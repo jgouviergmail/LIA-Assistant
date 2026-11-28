@@ -16,7 +16,7 @@
  * (the normalizer returns null for anything else).
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -32,6 +32,8 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { useArrivalFocus } from '@/hooks/useArrivalFocus';
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { cn } from '@/lib/utils';
 import type {
   HitlActionOption,
@@ -169,7 +171,7 @@ function ThirdPartySkillNote() {
   return (
     <div
       role="note"
-      className="mt-2 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs"
+      className="mt-2 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs"
     >
       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
       <p>{t('chat.hitl.egress.third_party_skill')}</p>
@@ -284,14 +286,22 @@ function ActionButtons({
   submitting,
   onAction,
   onEditToggle,
+  takeFocus = false,
 }: {
   payload: NormalizedHitlPayload;
   submitting: boolean;
   onAction: HitlActionCardProps['onAction'];
   /** Present when the card supports inline edit — 'edit' toggles the form. */
   onEditToggle?: () => void;
+  /** Drawn back in place of the edit form: the keyboard returns to the button that opened it. */
+  takeFocus?: boolean;
 }) {
   const { t } = useTranslation();
+  const edit = useRef<HTMLButtonElement>(null);
+  useArrivalFocus(edit, takeFocus);
+  // The answer on its way says so on the button it was given with; the others refuse
+  // meanwhile, focusable: `disabled` would blur the pressed one.
+  const answer = usePressedButton<string>(submitting);
   return (
     <>
       {payload.actions.map(option => {
@@ -300,11 +310,13 @@ function ActionButtons({
         return (
           <Button
             key={option.action}
+            ref={isEditToggle ? edit : undefined}
             type="button"
             size="sm"
             variant={BUTTON_VARIANTS[option.style]}
-            disabled={submitting}
-            onClick={() => (isEditToggle ? onEditToggle() : onAction(option.action, label))}
+            {...answer(option.action, () =>
+              isEditToggle ? onEditToggle() : onAction(option.action, label)
+            )}
           >
             {label}
           </Button>
@@ -389,18 +401,20 @@ function DraftEditForm({
         value={instructions}
         onChange={e => setInstructions(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Escape') onCancel();
+          // Busy, the field keeps the focus: Escape leaves no more than Cancel does.
+          if (e.key === 'Escape' && !submitting) onCancel();
         }}
         placeholder={t('chat.hitl.edit.placeholder')}
         aria-label={t('chat.hitl.edit.placeholder')}
-        disabled={submitting}
-        className="w-full resize-none rounded-md border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+        readOnly={submitting}
+        className="w-full resize-none rounded-lg border border-border bg-background/80 px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <div className="flex items-center gap-2">
         <Button
           type="button"
           size="sm"
-          disabled={submitting || !trimmed}
+          disabled={!trimmed}
+          isLoading={submitting}
           onClick={() => onSubmit(trimmed)}
         >
           {t('chat.hitl.edit.submit')}
@@ -419,6 +433,9 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
   // interrupt, last-wins) automatically leaves edit mode — derived state,
   // no effect needed.
   const [editingForMessageId, setEditingForMessageId] = useState<string | null>(null);
+  // The edit form closed by the person (sent or cancelled): the buttons it hid take the keyboard.
+  // Keyed by the card's message id, as the edit mode is: a later card never takes it.
+  const [backFromEdit, setBackFromEdit] = useState<string | null>(null);
   const { status, payload } = hitl;
 
   if (status === 'none' || !payload) return null;
@@ -437,7 +454,7 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
       aria-label={t(`chat.hitl.title.${payload.kind}`)}
       data-application-action-priority={showButtons}
       className={cn(
-        'mx-auto mb-3 w-full max-w-4xl lg:max-w-chat-composer rounded-xl border px-4 py-3 shadow-sm backdrop-blur-sm',
+        'mx-auto mb-3 w-full max-w-4xl lg:max-w-chat-composer rounded-surface border px-4 py-3 shadow-sm backdrop-blur-sm',
         tone.section
       )}
     >
@@ -469,18 +486,23 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
                 submitting={status === 'submitting'}
                 onAction={onAction}
                 onEditToggle={canEdit ? () => setEditing(true) : undefined}
+                takeFocus={backFromEdit === payload.messageId}
               />
             )}
             {showEditForm && (
               <DraftEditForm
                 submitting={status === 'submitting'}
                 onSubmit={instructions => {
+                  setBackFromEdit(payload.messageId);
                   setEditing(false);
                   // The instructions double as the visible user message —
                   // parity with the natural-language critique path.
                   onAction('edit', instructions, instructions);
                 }}
-                onCancel={() => setEditing(false)}
+                onCancel={() => {
+                  setBackFromEdit(payload.messageId);
+                  setEditing(false);
+                }}
               />
             )}
             <ResolutionBadge hitl={hitl} />

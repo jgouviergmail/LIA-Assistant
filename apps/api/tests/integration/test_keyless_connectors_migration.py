@@ -54,7 +54,10 @@ KEYLESS = ConnectorType.get_keyless_types()
 #: Born keyless, such a type never had a per-account row to delete, so it needs no
 #: migration of its own; the revision's frozen list rightly does not know it.
 KEYLESS_AFTER_THE_REVISION: frozenset[ConnectorType] = frozenset(
-    {ConnectorType.SEARXNG}  # ADR-382, 2026-11-13
+    {
+        ConnectorType.SEARXNG,  # ADR-382, 2026-11-13
+        ConnectorType.TMDB,  # ADR-401, 2026-11-26
+    }
 )
 KEYLESS_AT_THE_REVISION = KEYLESS - KEYLESS_AFTER_THE_REVISION
 
@@ -127,7 +130,7 @@ async def test_upgrade_removes_every_keyless_row_whatever_its_status_and_nothing
             _row(user_id, ConnectorType.GOOGLE_PLACES, ConnectorStatus.INACTIVE),
             _row(user_id, ConnectorType.GOOGLE_WEATHER, ConnectorStatus.REVOKED),
             _row(user_id, ConnectorType.WIKIPEDIA, ConnectorStatus.ACTIVE),
-            _row(user_id, ConnectorType.OPENWEATHERMAP, ConnectorStatus.ACTIVE),
+            _row(user_id, ConnectorType.PERPLEXITY, ConnectorStatus.ACTIVE),
             _row(user_id, ConnectorType.BRAVE_SEARCH, ConnectorStatus.INACTIVE),
         ]
     )
@@ -137,7 +140,7 @@ async def test_upgrade_removes_every_keyless_row_whatever_its_status_and_nothing
     async_session.expire_all()
 
     assert set(await _rows(async_session, user_id)) == {
-        ConnectorType.OPENWEATHERMAP,
+        ConnectorType.PERPLEXITY,
         ConnectorType.BRAVE_SEARCH,
     }
 

@@ -22,6 +22,14 @@ The register's own rule still holds: no model spend, no turn. A proactive sweep
 that concluded without calling a model files nothing (its reads are in the
 consultation register); a surface filed here files its run once a model was
 called.
+
+What that list cannot see is a model the PERSON pays for: a voice connection on
+their own Live key opens no accounting, so no module of it is an opener, and the
+list stayed complete while the run was absent (found 2026-11-25 on the private
+rehearsals' voice connections). Such a run has its own opener — the door that
+mints the provider's credential on the person's key — so it has its own list,
+``VOICE_CONNECTION_FILERS``, held by the same guard: a new surface that opens a
+voice connection cannot ship without naming who files its run.
 """
 
 from __future__ import annotations
@@ -35,6 +43,9 @@ _BRIEFING_ACT: Final[str] = "domains/briefing/act_decision.py"
 
 #: Each module opening an accounting, and the modules that file its run's row.
 DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
+    "domains/training/runner.py": ("domains/training/decision.py",),
+    "domains/focus/runner.py": ("domains/focus/coach_register.py",),
+    "domains/writing/assist_runner.py": ("domains/writing/assist_runner.py",),
     # The chat turn: ``decision_recorder`` wraps the stream it accounts for.
     "domains/agents/api/service.py": (_CHAT_TURN,),
     "domains/agents/services/conversation_orchestrator.py": (_CHAT_TURN,),
@@ -55,6 +66,22 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     "domains/briefing/service.py": (_BRIEFING_ACT, _OUT_OF_TURN_FUNNEL),
     # The progressive dashboard: one act across its section requests (D2), filed once.
     "domains/briefing/progressive.py": (_BRIEFING_ACT, _OUT_OF_TURN_FUNNEL),
+    # The weather page (2026-11-20): one act per request, filed like the cards.
+    "domains/briefing/weather_page_service.py": (_BRIEFING_ACT, _OUT_OF_TURN_FUNNEL),
+    # The weather alerts (2026-11-20): the sweep and the preview file their own act.
+    "infrastructure/scheduler/weather_alerts_runs.py": (
+        "infrastructure/scheduler/weather_alerts_runs.py",
+        _OUT_OF_TURN_FUNNEL,
+    ),
+    # The inbox analysis (2026-11-24): a run's model calls are recorded on its own
+    # accounting, never through the funnel, and the run files its act ONCE.
+    "infrastructure/scheduler/mail_analysis_runs.py": (
+        "infrastructure/scheduler/mail_analysis_runs.py",
+    ),
+    # A ticket's contract check (lot 29b) bills under the TICKET's run: that run's
+    # turn, driven through the chat's own door, filed its decision, and the check
+    # joins it rather than filing a second act.
+    "infrastructure/scheduler/workboard_contract.py": (_CHAT_TURN,),
     # The out-of-turn funnel files what it bills, and the surfaces that open an
     # accounting around a whole act bill their model calls through it.
     "infrastructure/proactive/tracking.py": (_OUT_OF_TURN_FUNNEL,),
@@ -75,8 +102,27 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     "domains/world/translation.py": ("domains/world/translation_register.py",),
 }
 
+#: Each module minting a Live credential on the person's OWN key (a call of
+#: ``LiveService._mint``, the one door a provider's voice credential leaves by),
+#: and the modules that file the run of the connection it opens. The platform
+#: bills none of it, so ``DECISION_FILERS`` never sees these runs.
+VOICE_CONNECTION_FILERS: Final[dict[str, tuple[str, ...]]] = {
+    # An ordinary Live session — its start, a reconnection, each wake from standby:
+    # one run, filed when the session ends (``live/session_end`` → the carrier-neutral
+    # closing).
+    "domains/live/service.py": (_VOICE_SESSION,),
+    "domains/live/session_start.py": (_VOICE_SESSION,),
+    "domains/live/standby.py": (_VOICE_SESSION,),
+    # A private rehearsal's voice connection: no session, card or learning — filed
+    # when the person closes it (``training/live_routes.close_live``).
+    "domains/training/live_runtime.py": ("domains/training/decision.py",),
+}
+
 #: Modules opening an accounting whose run is no turn, and why.
 NOT_A_TURN: Final[dict[str, str]] = {
+    "infrastructure/scheduler/usage_batch_recovery.py": (
+        "Re-ingests already received native usage under its original run; no model or new decision runs."
+    ),
     "domains/connectors/place_route_service.py": (
         "An explicit display request computes a route for an already acquired place, with no "
         "agent turn or model decision; its paid API request is attributed to the authenticated account."
@@ -114,4 +160,4 @@ NOT_A_TURN: Final[dict[str, str]] = {
 }
 
 
-__all__ = ["DECISION_FILERS", "NOT_A_TURN"]
+__all__ = ["DECISION_FILERS", "NOT_A_TURN", "VOICE_CONNECTION_FILERS"]

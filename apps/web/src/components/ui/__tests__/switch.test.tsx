@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 
-import { renderWithProviders, screen, userEvent } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, userEvent } from '@/__tests__/test-utils';
 import { Switch } from '../switch';
 
 /** A switch that saves its own change: busy from the toggle until the save answers. */
@@ -94,7 +94,7 @@ describe('Switch (busy while a save is on its way)', () => {
     await userEvent.click(toggle);
     expect(save).toHaveBeenCalledTimes(1);
 
-    answer();
+    await act(async () => answer());
     await vi.waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
     expect(toggle).not.toHaveAttribute('aria-busy');
   });

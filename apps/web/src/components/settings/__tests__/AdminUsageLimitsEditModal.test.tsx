@@ -87,6 +87,33 @@ describe('AdminUsageLimitsEditModal', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('keeps the save button focused and sends once while the limits save', async () => {
+    let release: (value: unknown) => void = () => {};
+    put.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const onSave = vi.fn();
+    const { user } = renderWithProviders(
+      <AdminUsageLimitsEditModal user={makeUser()} open onClose={vi.fn()} onSave={onSave} />
+    );
+    const button = save();
+    await user.click(button);
+
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    await waitFor(() => expect(button).toHaveAccessibleName('common.saving'));
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    await user.click(button);
+    expect(put).toHaveBeenCalledTimes(1);
+
+    release(makeUser());
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
+
   it('closes without saving on cancel', async () => {
     const onClose = vi.fn();
     const { user } = renderWithProviders(

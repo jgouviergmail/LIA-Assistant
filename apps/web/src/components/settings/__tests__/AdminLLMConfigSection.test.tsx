@@ -481,13 +481,19 @@ describe('dialog sampling-param visibility', () => {
 // --- dialog: reset ---------------------------------------------------------------
 
 describe('dialog reset', () => {
-  it('disables reset for non-overridden configs', async () => {
+  it('refuses reset for non-overridden configs, focusable', async () => {
+    // Refused through the dialog's pressed group (`aria-disabled`), still in the tab order. The
+    // config it reads is the snapshot the dialog opened on: a reset never changes it under the
+    // press, the dialog closes once the reset is done.
     renderSection([typeConfig('router', 'Router')]);
     await openDialog('Router');
     const reset = screen
       .getByText('settings.admin.llmConfig.config.resetButton')
       .closest('button')!;
-    expect(reset.disabled).toBe(true);
+    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    expect(resetConfig).not.toHaveBeenCalled();
   });
 
   it('calls resetConfig for overridden configs', async () => {
@@ -497,6 +503,35 @@ describe('dialog reset', () => {
     await openDialog('Router');
     fireEvent.click(screen.getByText('settings.admin.llmConfig.config.resetButton'));
     await waitFor(() => expect(resetConfig).toHaveBeenCalledWith('router'));
+  });
+});
+
+// --- dialog: presses -------------------------------------------------------------
+
+describe('dialog presses', () => {
+  it('forgets a finished save: a change on its way afterwards spins neither button', async () => {
+    const { rerender } = renderSection([
+      typeConfig('router', 'Router', { effective: { temperature: 1.5 }, isOverridden: true }),
+    ]);
+    await openDialog('Router');
+    // The hook's flag never rises for this save: the save's own end is what forgets its press.
+    fireEvent.click(screen.getByText('common.save'));
+    await waitFor(() => expect(updateConfig).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Opened again while another change of the slot is on its way.
+    await openDialog('Router');
+    llmConfigState.current = { ...llmConfigState.current, updatingConfig: true };
+    rerender(<AdminLLMConfigSection lng="en" />);
+
+    const save = screen.getByText('common.save').closest('button')!;
+    const reset = screen
+      .getByText('settings.admin.llmConfig.config.resetButton')
+      .closest('button')!;
+    for (const button of [save, reset]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('aria-busy');
+    }
   });
 });
 

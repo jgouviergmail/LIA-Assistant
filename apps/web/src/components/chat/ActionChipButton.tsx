@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 const ACTION_CHIP_BOX =
-  'p-1.5 rounded-md border border-border/30 transition-colors ' +
+  'p-1.5 rounded-lg border border-border/30 transition-colors ' +
   // The 18px colored drawing uses the existing padding; its layout footprint stays 14px.
   '[&>.app-icon]:size-[18px] [&>.app-icon]:-m-0.5 ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

@@ -127,6 +127,13 @@ préserve le service ; un refus définitif du fournisseur, revérifié contre le
 token stocké, marque les services concernés en erreur et permet la reconnexion
 explicite.
 
+L'échange applique une échéance globale calculée par `worst_case_refresh_seconds()` :
+elle couvre la réponse entière, les retries et leurs attentes. Le timeout HTTP par
+fragment ne suffit pas à borner cette durée. À expiration, la connexion est fermée,
+les appelants en attente reçoivent un échec temporaire et le consentement reste
+actif. Le même budget dimensionne le bail ; voir l'amendement du 2026-11-22 de
+[l'ADR-302](../architecture/ADR-302-OAuth-Grant-Par-Compte-Et-Consentement-Groupe.md).
+
 La déconnexion d'un service retire seulement son accès local. Le dernier
 service lié supprime le grant local. Une déconnexion unitaire ne révoque pas
 l'autorisation globale chez le fournisseur, car elle pourrait interrompre les

@@ -25,6 +25,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from src.core.config import settings
 from src.core.exceptions import ResourceNotFoundError
 from src.domains.shared.display_query import DisplayQuery
 from src.domains.workboard.category_router import (
@@ -33,6 +34,7 @@ from src.domains.workboard.category_router import (
     list_categories,
     update_category,
 )
+from src.domains.workboard.link_queries import LinkView
 from src.domains.workboard.router import (
     add_comment,
     board_summary,
@@ -59,6 +61,7 @@ from src.domains.workboard.schemas import (
     TicketUpdate,
 )
 from src.domains.workboard.service import TicketBundle
+from tests._routes import served_routes
 
 pytestmark = pytest.mark.unit
 
@@ -74,6 +77,9 @@ def _row(**overrides: Any) -> Any:
         "parent_id": None,
         "title": "Book the venue",
         "description": None,
+        "done_when": None,
+        "close_when_met": False,
+        "contract_verdict": None,
         "status": "todo",
         "priority": "medium",
         "start_at": None,
@@ -113,6 +119,19 @@ def _row(**overrides: Any) -> Any:
 def _service() -> Any:
     """Patch the service the router constructs, and hand back the instance."""
     return patch("src.domains.workboard.router.WorkboardService")
+
+
+NO_LINKS = LinkView(after=[], after_hidden=0, then=[], then_more=0, then_hidden=0)
+
+
+@pytest.fixture(autouse=True)
+def _no_links() -> Iterator[None]:
+    """No ticket comes after another unless a test says so (lot 29a)."""
+    with (
+        patch("src.domains.workboard.router.open_predecessor_counts", AsyncMock(return_value={})),
+        patch("src.domains.workboard.link_service.read_links", AsyncMock(return_value=NO_LINKS)),
+    ):
+        yield
 
 
 @contextmanager
@@ -546,3 +565,77 @@ class TestSummary:
         assert payload == figures
         service_cls.return_value.summary.assert_awaited_once_with(user)
         db.commit.assert_not_awaited()
+
+
+class TestLinks:
+    """« This ticket comes after that one » (lot 29a): the board says how many
+    open tickets each one waits on, the detail names them, and setting them is a
+    write like any other — committed on success only."""
+
+    async def test_the_board_publishes_how_many_open_tickets_each_one_waits_on(self) -> None:
+        db = AsyncMock()
+        waiting, free = _row(), _row()
+        counts = AsyncMock(return_value={waiting.id: 2})
+        with (
+            _service() as service_cls,
+            _lanes(),
+            patch("src.domains.workboard.router.open_predecessor_counts", counts),
+        ):
+            service_cls.return_value.board = AsyncMock(return_value=([waiting, free], 2, {}))
+            page = await _read_board(db)
+        assert page.waiting_on == {waiting.id: 2}
+        assert counts.await_args.args[1] == [waiting.id, free.id]
+
+    async def test_the_board_publishes_the_bounds_a_contract_is_held_to(self) -> None:
+        """A bound the form cannot read is a bound the person walks into (ADR-184):
+        the board is the read every form has already made when it opens."""
+        db = AsyncMock()
+        with (
+            _service() as service_cls,
+            _lanes(),
+            patch(
+                "src.domains.workboard.router.open_predecessor_counts", AsyncMock(return_value={})
+            ),
+        ):
+            service_cls.return_value.board = AsyncMock(return_value=([], 0, {}))
+            page = await _read_board(db)
+
+        assert page.done_when_max_chars == settings.workboard_done_when_max_chars
+        assert page.contract_max_criteria == settings.workboard_contract_max_criteria
+        assert page.contract_max_passes == settings.workboard_contract_max_passes
+        # The order's bound too: the creation form names tickets to come after.
+        assert page.max_after == settings.workboard_max_predecessors_per_ticket
+
+    async def test_the_detail_names_the_tickets_as_the_reader_sees_them(self) -> None:
+        db = AsyncMock()
+        user = _user()
+        ticket_id = uuid.uuid4()
+        before = _row(title="Book the venue", status="done")
+        view = LinkView(after=[before], after_hidden=1, then=[], then_more=3, then_hidden=0)
+        links = AsyncMock(return_value=view)
+        with (
+            _service() as service_cls,
+            patch("src.domains.workboard.link_service.read_links", links),
+        ):
+            service_cls.return_value.get = AsyncMock(
+                return_value=TicketBundle(
+                    ticket=_row(id=ticket_id), children=[], comments=[], events=[]
+                )
+            )
+            detail = await get_ticket(ticket_id=ticket_id, user=user, db=db)
+        assert [(item.id, item.title, item.status) for item in detail.links.after] == [
+            (before.id, "Book the venue", "done")
+        ]
+        assert detail.links.after_hidden == 1
+        # The followers past the list are counted, never dropped (ADR-185).
+        assert detail.links.then_more == 3
+        assert links.await_args.args[1:] == (ticket_id, user.id)
+        # The bound travels with the order (ADR-184): the picker states it
+        # instead of sending a list the service would refuse.
+        assert detail.links.max_after == settings.workboard_max_predecessors_per_ticket
+
+    def test_the_order_has_no_route_of_its_own(self) -> None:
+        """It is written with the ticket (``after`` on a creation and on an
+        update): a second door would be a second place to hold the same rule."""
+        served = {route.path for route in served_routes(router)}
+        assert not {path for path in served if path.endswith("/after")}

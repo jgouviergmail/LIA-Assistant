@@ -10,7 +10,7 @@ import { useState, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Eye, EyeOff, Shield, ExternalLink, Loader2, X } from '@/lib/icons';
+import { Eye, EyeOff, Shield, ExternalLink, X } from '@/lib/icons';
 import { toast } from 'sonner';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -103,8 +103,8 @@ export function AppleCredentialForm({
       </p>
 
       {/* Security notice */}
-      <div className="flex items-start gap-2 rounded-md border bg-background p-3">
-        <Shield className="h-4 w-4 mt-0.5 text-green-600" />
+      <div className="flex items-start gap-2 rounded-lg border bg-background p-3">
+        <Shield className="h-4 w-4 mt-0.5 text-success" />
         <div className="text-xs text-muted-foreground space-y-1">
           <p>{t('settings.connectors.apple.two_fa_required')}</p>
           <a
@@ -171,7 +171,7 @@ export function AppleCredentialForm({
               return (
                 <div
                   key={type}
-                  className="flex items-center gap-1.5 px-2 py-1 bg-background rounded-md"
+                  className="flex items-center gap-1.5 px-2 py-1 bg-background rounded-lg"
                 >
                   <ConnectorIcon connectorType={type} className="h-4 w-4" />
                   <span className="text-xs font-medium">{meta ? t(meta.labelKey) : type}</span>
@@ -184,16 +184,17 @@ export function AppleCredentialForm({
 
       {/* Connect button */}
       <Button
-        onClick={handleConnect}
-        disabled={!canConnect || connecting}
+        // Refused, never disabled: the fields a connection empties would blur the button pressed.
+        onClick={() => {
+          if (canConnect) void handleConnect();
+        }}
+        aria-disabled={!canConnect || undefined}
+        isLoading={connecting}
         className="w-full"
         size="sm"
       >
         {connecting ? (
-          <>
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            {t('settings.connectors.apple.connecting')}...
-          </>
+          <>{t('settings.connectors.apple.connecting')}...</>
         ) : (
           t('settings.connectors.apple.connect')
         )}

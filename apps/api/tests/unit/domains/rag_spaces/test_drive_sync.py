@@ -358,7 +358,7 @@ class TestRAGDriveSyncServiceUnlinkFolder:
         self, service, user_id, space_id, sample_space, sample_source
     ) -> None:
         """Should set drive_source_id to NULL when delete_documents is False."""
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
+        service.space_repo.get_by_id_for_owner_update = AsyncMock(return_value=sample_space)
         service.source_repo.get_by_id_and_space = AsyncMock(return_value=sample_source)
         service.source_repo.delete = AsyncMock()
 
@@ -369,60 +369,6 @@ class TestRAGDriveSyncServiceUnlinkFolder:
         call_args = service.db.execute.call_args
         sql_text = str(call_args[0][0].text)
         assert "drive_source_id = NULL" in sql_text
-
-        # Should delete the source record
-        service.source_repo.delete.assert_awaited_once_with(sample_source)
-        service.db.commit.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.drive_sync.settings")
-    @patch("src.domains.rag_spaces.drive_sync.Path")
-    async def test_unlink_folder_delete_documents(
-        self,
-        mock_path_cls,
-        mock_settings,
-        service,
-        user_id,
-        space_id,
-        sample_space,
-        sample_source,
-    ) -> None:
-        """Should delete documents, chunks, and physical files when requested."""
-        mock_settings.rag_spaces_storage_path = "/tmp/rag_storage"
-
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.source_repo.get_by_id_and_space = AsyncMock(return_value=sample_source)
-        service.source_repo.delete = AsyncMock()
-
-        # Create mock documents
-        doc1 = MagicMock()
-        doc1.id = uuid.uuid4()
-        doc1.filename = "file1.pdf"
-        doc2 = MagicMock()
-        doc2.id = uuid.uuid4()
-        doc2.filename = "file2.txt"
-        service.doc_repo.get_drive_documents_for_source = AsyncMock(return_value=[doc1, doc2])
-        service.chunk_repo.delete_by_document = AsyncMock()
-        service.doc_repo.delete = AsyncMock()
-
-        # Mock Path for file deletion
-        mock_file_path = MagicMock()
-        mock_file_path.exists.return_value = True
-        mock_file_path.unlink = MagicMock()
-        mock_path_cls.return_value.__truediv__ = MagicMock(return_value=mock_file_path)
-        mock_file_path.__truediv__ = MagicMock(return_value=mock_file_path)
-
-        await service.unlink_folder(space_id, sample_source.id, user_id, delete_documents=True)
-
-        # Should delete chunks for each document
-        assert service.chunk_repo.delete_by_document.await_count == 2
-        service.chunk_repo.delete_by_document.assert_any_await(doc1.id)
-        service.chunk_repo.delete_by_document.assert_any_await(doc2.id)
-
-        # Should delete document records
-        assert service.doc_repo.delete.await_count == 2
-        service.doc_repo.delete.assert_any_await(doc1)
-        service.doc_repo.delete.assert_any_await(doc2)
 
         # Should delete the source record
         service.source_repo.delete.assert_awaited_once_with(sample_source)
@@ -446,7 +392,7 @@ class TestRAGDriveSyncServiceTryAcquireSyncLock:
         service.db.execute = AsyncMock(return_value=mock_result)
 
         source_id = uuid.uuid4()
-        result = await service.try_acquire_sync_lock(source_id)
+        result = await service.try_acquire_sync_lock(source_id, worker_id="sync-test-owner")
 
         assert result is True
         service.db.commit.assert_awaited_once()
@@ -459,7 +405,7 @@ class TestRAGDriveSyncServiceTryAcquireSyncLock:
         service.db.execute = AsyncMock(return_value=mock_result)
 
         source_id = uuid.uuid4()
-        result = await service.try_acquire_sync_lock(source_id)
+        result = await service.try_acquire_sync_lock(source_id, worker_id="sync-test-owner")
 
         assert result is False
         service.db.commit.assert_awaited_once()

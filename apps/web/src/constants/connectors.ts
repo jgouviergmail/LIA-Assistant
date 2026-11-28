@@ -52,21 +52,25 @@ export const CONNECTOR_TYPES = [
   'microsoft_tasks',
   'microsoft_onedrive',
   // External API Key connectors
-  'openweathermap',
   'wikipedia',
   'perplexity',
   'brave_search',
   // The instance's own web search (lot 18, keyless — ADR-307)
   'searxng',
   'browser',
+  // The cinema of the Media section (2026-11-26, keyless — ADR-307)
+  'tmdb',
   // Smart Home connectors
   'philips_hue',
-  // Telephony connectors (per-user ElevenLabs account, agentic outbound calls)
+  // Telephony connectors (the person's own provider account, agentic outbound
+  // calls): one provider phones for an account (ADR-393)
   'elevenlabs_telephony',
+  'fishaudio_telephony',
   // Live voice mode (per-user provider key, ADR-299; an additive category)
   'gemini_live',
   'gpt_live',
   'elevenlabs_live',
+  'fishaudio_live',
   'simli',
   // Future connectors (not yet implemented)
   'slack',
@@ -111,20 +115,22 @@ export const CONNECTOR_LABELS: Record<ConnectorType, string> = {
   google_weather: 'Google Weather',
   google_environment: 'Google Environment',
   // External API Key connectors
-  openweathermap: 'OpenWeatherMap',
   wikipedia: 'Wikipedia',
   perplexity: 'Perplexity',
   brave_search: 'Brave Search',
   searxng: 'SearXNG',
   browser: 'Browser',
+  tmdb: 'TMDB',
   // Smart Home connectors
   philips_hue: 'Philips Hue',
   // Telephony connectors
   elevenlabs_telephony: 'ElevenLabs Telephony',
+  fishaudio_telephony: 'Fish Audio Telephony',
   // Live voice mode
   gemini_live: 'Live (Gemini)',
   gpt_live: 'Live (OpenAI)',
   elevenlabs_live: 'Live (ElevenLabs)',
+  fishaudio_live: 'Live (Fish Audio)',
   simli: 'Simli',
   // Future connectors
   slack: 'Slack',
@@ -163,17 +169,10 @@ export const CONNECTOR_CATEGORIES = {
     'microsoft_tasks',
     'microsoft_onedrive',
   ],
-  external: [
-    'openweathermap',
-    'wikipedia',
-    'perplexity',
-    'brave_search',
-    'searxng',
-    'browser',
-  ],
+  external: ['wikipedia', 'perplexity', 'brave_search', 'searxng', 'browser', 'tmdb'],
   smart_home: ['philips_hue'],
-  telephony: ['elevenlabs_telephony'],
-  live: ['gemini_live', 'gpt_live', 'elevenlabs_live'],
+  telephony: ['elevenlabs_telephony', 'fishaudio_telephony'],
+  live: ['gemini_live', 'gpt_live', 'elevenlabs_live', 'fishaudio_live'],
   avatar: ['simli'],
   productivity: ['slack', 'notion'],
   development: ['github'],
@@ -210,28 +209,6 @@ export const CONNECTOR_STATUS = {
 } as const;
 
 export type ConnectorStatus = (typeof CONNECTOR_STATUS)[keyof typeof CONNECTOR_STATUS];
-
-/**
- * Status labels and colors for UI display
- */
-export const CONNECTOR_STATUS_CONFIG: Record<ConnectorStatus, { label: string; color: string }> = {
-  [CONNECTOR_STATUS.ACTIVE]: {
-    label: 'Activé',
-    color: 'green',
-  },
-  [CONNECTOR_STATUS.INACTIVE]: {
-    label: 'Désactivé',
-    color: 'gray',
-  },
-  [CONNECTOR_STATUS.ERROR]: {
-    label: 'Erreur',
-    color: 'red',
-  },
-  [CONNECTOR_STATUS.PENDING]: {
-    label: 'En attente',
-    color: 'yellow',
-  },
-};
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -270,44 +247,4 @@ export function getConnectorCategory(
     }
   }
   return 'other';
-}
-
-/**
- * Format connector status for display.
- *
- * @param isActive - Whether the connector is active
- * @returns Formatted status string
- *
- * @example
- * const status = formatConnectorStatus(true); // 'Activé'
- */
-export function formatConnectorStatus(isActive: boolean): string {
-  return isActive
-    ? CONNECTOR_STATUS_CONFIG[CONNECTOR_STATUS.ACTIVE].label
-    : CONNECTOR_STATUS_CONFIG[CONNECTOR_STATUS.INACTIVE].label;
-}
-
-/**
- * Get connector badge color based on active state.
- *
- * @param isActive - Whether the connector is active
- * @returns Tailwind color class
- *
- * @example
- * <Badge className={getConnectorBadgeColor(connector.is_active)}>
- *   {formatConnectorStatus(connector.is_active)}
- * </Badge>
- */
-export function getConnectorBadgeColor(isActive: boolean): string {
-  const status = isActive ? CONNECTOR_STATUS.ACTIVE : CONNECTOR_STATUS.INACTIVE;
-  const color = CONNECTOR_STATUS_CONFIG[status].color;
-
-  const colorMap: Record<string, string> = {
-    green: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-    gray: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300',
-    red: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
-    yellow: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-  };
-
-  return colorMap[color] || colorMap.gray;
 }

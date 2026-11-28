@@ -52,6 +52,7 @@ from src.domains.meetings.schemas import (
 )
 from src.domains.meetings.transcript_rewrite import rewrite_for_template
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output_with_retry
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
@@ -113,7 +114,7 @@ class SynthesizedSection(BaseModel):
     )
 
 
-class SynthesizedMinutes(BaseModel):
+class SynthesizedMinutes(OutputSchema):
     """The model's answer: header fields + one entry per template section."""
 
     title: str = Field(description="Short, specific meeting title.")
@@ -125,7 +126,7 @@ class SynthesizedMinutes(BaseModel):
     )
 
 
-class CondensedNotes(BaseModel):
+class CondensedNotes(OutputSchema):
     """The condense pass answer for one transcript part."""
 
     notes: str = Field(description="Detailed working notes for this part of the transcript.")

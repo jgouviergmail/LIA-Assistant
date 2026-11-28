@@ -136,6 +136,7 @@ from src.core.i18n_space_create import SPACE_CREATE_COPY
 from src.core.i18n_space_delete import SPACE_DELETE_COPY
 from src.core.i18n_space_update import SPACE_UPDATE_COPY
 from src.core.i18n_types import Language
+from src.core.i18n_weather_alert_drafts import WEATHER_ALERT_DRAFT_LABELS
 from src.core.i18n_workboard_comment import WORKBOARD_COMMENT_COPY
 from src.core.i18n_workboard_create import WORKBOARD_CREATE_COPY
 from src.core.i18n_workboard_delete import WORKBOARD_DELETE_COPY
@@ -173,6 +174,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Filtre supprimé avec succès",
         "reminder_delete": "Rappel '{content}' supprimé",
         "ticket_delete": "Ticket '{title}' supprimé",
+        "sms": "SMS remis à ton iPhone pour **{name}**.",
         "phone_call": "J'appelle **{name}** maintenant, je te fais un retour dès que j'ai la réponse.",
         "_default": "Action exécutée avec succès",
     },
@@ -198,6 +200,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Filter deleted successfully",
         "reminder_delete": "Reminder '{content}' deleted",
         "ticket_delete": "Ticket '{title}' deleted",
+        "sms": "SMS handed to your iPhone for **{name}**.",
         "phone_call": "I'm calling **{name}** now — I'll get back to you as soon as I have an answer.",
         "_default": "Action completed successfully",
     },
@@ -223,6 +226,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Filtro eliminado con éxito",
         "reminder_delete": "Recordatorio '{content}' eliminado",
         "ticket_delete": "Ticket '{title}' eliminado",
+        "sms": "SMS entregado a tu iPhone para **{name}**.",
         "phone_call": "Estoy llamando a **{name}** ahora; te aviso en cuanto tenga una respuesta.",
         "_default": "Acción ejecutada con éxito",
     },
@@ -248,6 +252,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Filter erfolgreich gelöscht",
         "reminder_delete": "Erinnerung '{content}' gelöscht",
         "ticket_delete": "Ticket '{title}' gelöscht",
+        "sms": "SMS für **{name}** an dein iPhone übergeben.",
         "phone_call": "Ich rufe **{name}** jetzt an und melde mich, sobald ich eine Antwort habe.",
         "_default": "Aktion erfolgreich ausgeführt",
     },
@@ -273,6 +278,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Filtro eliminato con successo",
         "reminder_delete": "Promemoria '{content}' eliminato",
         "ticket_delete": "Ticket '{title}' eliminato",
+        "sms": "SMS consegnato al tuo iPhone per **{name}**.",
         "phone_call": "Sto chiamando **{name}** adesso; ti aggiorno appena ho una risposta.",
         "_default": "Azione eseguita con successo",
     },
@@ -298,6 +304,7 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "过滤器删除成功",
         "reminder_delete": "提醒 '{content}' 已删除",
         "ticket_delete": "工单 '{title}' 已删除",
+        "sms": "已将发给 **{name}** 的短信交给你的 iPhone。",
         "phone_call": "我正在拨打 **{name}**，一有答复我就告诉你。",
         "_default": "操作成功完成",
     },
@@ -331,6 +338,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Suppression annulée",
         "reminder_delete": "Suppression annulée",
         "ticket_delete": "Suppression annulée",
+        "sms": "SMS annulé",
         "phone_call": "Appel annulé",
         "_default": "Action annulée",
     },
@@ -356,6 +364,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Deletion cancelled",
         "reminder_delete": "Deletion cancelled",
         "ticket_delete": "Deletion cancelled",
+        "sms": "SMS cancelled",
         "phone_call": "Call cancelled",
         "_default": "Action cancelled",
     },
@@ -381,6 +390,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Eliminación cancelada",
         "reminder_delete": "Eliminación cancelada",
         "ticket_delete": "Eliminación cancelada",
+        "sms": "SMS cancelado",
         "phone_call": "Llamada cancelada",
         "_default": "Acción cancelada",
     },
@@ -406,6 +416,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Löschung abgebrochen",
         "reminder_delete": "Löschung abgebrochen",
         "ticket_delete": "Löschung abgebrochen",
+        "sms": "SMS abgebrochen",
         "phone_call": "Anruf abgebrochen",
         "_default": "Aktion abgebrochen",
     },
@@ -431,6 +442,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "Eliminazione annullata",
         "reminder_delete": "Eliminazione annullata",
         "ticket_delete": "Eliminazione annullata",
+        "sms": "SMS annullato",
         "phone_call": "Chiamata annullata",
         "_default": "Azione annullata",
     },
@@ -456,6 +468,7 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_filter_delete": "删除已取消",
         "reminder_delete": "删除已取消",
         "ticket_delete": "删除已取消",
+        "sms": "短信已取消",
         "phone_call": "通话已取消",
         "_default": "操作已取消",
     },
@@ -528,6 +541,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         # Label actions
         "label_delete": "Suppression label : {name}",
         # Phone call action
+        "sms": "SMS à {name} : {excerpt}",
         "phone_call": "Appel à {name} : {objective}",
         # Draft header
         "draft_created": "📄 **Brouillon créé** : {title}",
@@ -569,6 +583,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "task_delete": "Delete task: {title}",
         "file_delete": "Delete file: {name}",
         "label_delete": "Delete label: {name}",
+        "sms": "SMS to {name}: {excerpt}",
         "phone_call": "Call to {name}: {objective}",
         "draft_created": "📄 **Draft created**: {title}",
         "action_required": "**Action required**: confirm, edit, or cancel.",
@@ -609,6 +624,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "task_delete": "Eliminación tarea: {title}",
         "file_delete": "Eliminación archivo: {name}",
         "label_delete": "Eliminar etiqueta: {name}",
+        "sms": "SMS a {name}: {excerpt}",
         "phone_call": "Llamada a {name}: {objective}",
         "draft_created": "📄 **Borrador creado**: {title}",
         "action_required": "**Acción requerida**: confirma, modifica o cancela.",
@@ -649,6 +665,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "task_delete": "Aufgabe löschen: {title}",
         "file_delete": "Datei löschen: {name}",
         "label_delete": "Label löschen: {name}",
+        "sms": "SMS an {name}: {excerpt}",
         "phone_call": "Anruf an {name}: {objective}",
         "draft_created": "📄 **Entwurf erstellt**: {title}",
         "action_required": "**Aktion erforderlich**: bestätigen, bearbeiten oder abbrechen.",
@@ -689,6 +706,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "task_delete": "Elimina attività: {title}",
         "file_delete": "Elimina file: {name}",
         "label_delete": "Elimina etichetta: {name}",
+        "sms": "SMS a {name}: {excerpt}",
         "phone_call": "Chiamata a {name}: {objective}",
         "draft_created": "📄 **Bozza creata**: {title}",
         "action_required": "**Azione richiesta**: conferma, modifica o annulla.",
@@ -729,6 +747,7 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "task_delete": "删除任务：{title}",
         "file_delete": "删除文件：{name}",
         "label_delete": "删除标签：{name}",
+        "sms": "发给 {name} 的短信：{excerpt}",
         "phone_call": "致电 {name}：{objective}",
         "draft_created": "📄 **草稿已创建**：{title}",
         "action_required": "**需要操作**：确认、修改或取消。",
@@ -814,6 +833,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "Destinataire",
         "message": "Message",
         "callee": "Correspondant",
+        "sms_hand_off": "Remis à ton iPhone par un e-mail de ta boîte ; ton iPhone l’envoie depuis ton numéro.",
         "objective": "Objectif",
         "title": "Titre",
         "schedule": "Planification",
@@ -905,6 +925,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "Recipient",
         "message": "Message",
         "callee": "Callee",
+        "sms_hand_off": "Handed to your iPhone by an e-mail from your mailbox; your iPhone sends it from your number.",
         "objective": "Objective",
         "title": "Title",
         "schedule": "Schedule",
@@ -996,6 +1017,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "Destinatario",
         "message": "Mensaje",
         "callee": "Interlocutor",
+        "sms_hand_off": "Se entrega a tu iPhone mediante un correo de tu buzón; tu iPhone lo envía desde tu número.",
         "objective": "Objetivo",
         "title": "Título",
         "schedule": "Programación",
@@ -1087,6 +1109,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "Empfänger",
         "message": "Nachricht",
         "callee": "Angerufener",
+        "sms_hand_off": "Per E-Mail aus deinem Postfach an dein iPhone übergeben; dein iPhone sendet sie von deiner Nummer.",
         "objective": "Ziel",
         "title": "Titel",
         "schedule": "Zeitplan",
@@ -1178,6 +1201,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "Destinatario",
         "message": "Messaggio",
         "callee": "Interlocutore",
+        "sms_hand_off": "Consegnato al tuo iPhone con un’e-mail della tua casella; il tuo iPhone lo invia dal tuo numero.",
         "objective": "Obiettivo",
         "title": "Titolo",
         "schedule": "Pianificazione",
@@ -1269,6 +1293,7 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "recipient": "收件人",
         "message": "消息",
         "callee": "通话对象",
+        "sms_hand_off": "通过你邮箱发出的一封邮件交给你的 iPhone，再由 iPhone 用你的号码发出。",
         "objective": "目标",
         "title": "标题",
         "schedule": "计划",
@@ -1726,6 +1751,10 @@ _TASK_DETAIL_LABELS: dict[Language, dict[str, str]] = {
 for _language, _labels in _TASK_DETAIL_LABELS.items():
     DRAFT_PREVIEW_LABELS[_language].update(_labels)
 
+# The assistant's weather alert cards (2026-11-20).
+for _language, _labels in WEATHER_ALERT_DRAFT_LABELS.items():
+    DRAFT_PREVIEW_LABELS[_language].update(_labels)
+
 #: What an event's card says of a series, by language (ADR-369, lot 10).
 _EVENT_SERIES_LABELS: dict[Language, str] = {
     "fr": "Toute la série",
@@ -1746,6 +1775,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "Poste",
         "website": "Site web",
         "birthday": "Anniversaire",
+        "contact_groups": "Groupes",
+        "contact_groups_add": "Ajouter aux groupes",
+        "contact_groups_remove": "Retirer des groupes",
     },
     "en": {
         "given_name": "Given name",
@@ -1753,6 +1785,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "Job title",
         "website": "Website",
         "birthday": "Birthday",
+        "contact_groups": "Groups",
+        "contact_groups_add": "Add to groups",
+        "contact_groups_remove": "Remove from groups",
     },
     "es": {
         "given_name": "Nombre",
@@ -1760,6 +1795,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "Cargo",
         "website": "Sitio web",
         "birthday": "Cumpleaños",
+        "contact_groups": "Grupos",
+        "contact_groups_add": "Añadir a los grupos",
+        "contact_groups_remove": "Quitar de los grupos",
     },
     "de": {
         "given_name": "Vorname",
@@ -1767,6 +1805,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "Position",
         "website": "Website",
         "birthday": "Geburtstag",
+        "contact_groups": "Gruppen",
+        "contact_groups_add": "Zu Gruppen hinzufügen",
+        "contact_groups_remove": "Aus Gruppen entfernen",
     },
     "it": {
         "given_name": "Nome",
@@ -1774,6 +1815,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "Ruolo",
         "website": "Sito web",
         "birthday": "Compleanno",
+        "contact_groups": "Gruppi",
+        "contact_groups_add": "Aggiungi ai gruppi",
+        "contact_groups_remove": "Rimuovi dai gruppi",
     },
     "zh-CN": {
         "given_name": "名",
@@ -1781,6 +1825,9 @@ _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
         "job_title": "职位",
         "website": "网站",
         "birthday": "生日",
+        "contact_groups": "群组",
+        "contact_groups_add": "添加到群组",
+        "contact_groups_remove": "从群组移除",
     },
 }
 for _language, _labels in _CONTACT_DETAIL_LABELS.items():
@@ -2036,6 +2083,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "tâche", "plural": "tâches", "gender": "f"},
         "file": {"singular": "fichier", "plural": "fichiers", "gender": "m"},
         "label": {"singular": "label", "plural": "labels", "gender": "m"},
+        "sms": {"singular": "SMS", "plural": "SMS", "gender": "m"},
         "call": {"singular": "appel", "plural": "appels", "gender": "m"},
         "action": {"singular": "action", "plural": "actions", "gender": "f"},
         "script": {"singular": "script", "plural": "scripts", "gender": "m"},
@@ -2065,6 +2113,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "task", "plural": "tasks"},
         "file": {"singular": "file", "plural": "files"},
         "label": {"singular": "label", "plural": "labels"},
+        "sms": {"singular": "SMS", "plural": "SMS"},
         "call": {"singular": "call", "plural": "calls"},
         "action": {"singular": "action", "plural": "actions"},
         "script": {"singular": "script", "plural": "scripts"},
@@ -2090,6 +2139,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "tarea", "plural": "tareas", "gender": "f"},
         "file": {"singular": "archivo", "plural": "archivos", "gender": "m"},
         "label": {"singular": "etiqueta", "plural": "etiquetas", "gender": "f"},
+        "sms": {"singular": "SMS", "plural": "SMS", "gender": "m"},
         "call": {"singular": "llamada", "plural": "llamadas", "gender": "f"},
         "action": {"singular": "acción", "plural": "acciones", "gender": "f"},
         "script": {"singular": "script", "plural": "scripts", "gender": "m"},
@@ -2119,6 +2169,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "Aufgabe", "plural": "Aufgaben"},
         "file": {"singular": "Datei", "plural": "Dateien"},
         "label": {"singular": "Label", "plural": "Labels"},
+        "sms": {"singular": "SMS", "plural": "SMS"},
         "call": {"singular": "Anruf", "plural": "Anrufe"},
         "action": {"singular": "Aktion", "plural": "Aktionen"},
         "script": {"singular": "Skript", "plural": "Skripte"},
@@ -2141,6 +2192,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "attività", "plural": "attività", "gender": "f"},
         "file": {"singular": "file", "plural": "file", "gender": "m"},
         "label": {"singular": "etichetta", "plural": "etichette", "gender": "f"},
+        "sms": {"singular": "SMS", "plural": "SMS", "gender": "m"},
         "call": {"singular": "chiamata", "plural": "chiamate", "gender": "f"},
         "action": {"singular": "azione", "plural": "azioni", "gender": "f"},
         "script": {"singular": "script", "plural": "script", "gender": "m"},
@@ -2171,6 +2223,7 @@ DRAFT_RESULT_NOUNS: dict[Language, dict[str, dict[str, str]]] = {
         "task": {"singular": "任务", "plural": "任务"},
         "file": {"singular": "文件", "plural": "文件"},
         "label": {"singular": "标签", "plural": "标签"},
+        "sms": {"singular": "短信", "plural": "短信"},
         "call": {"singular": "通话", "plural": "通话"},
         "action": {"singular": "操作", "plural": "操作"},
         "script": {"singular": "脚本", "plural": "脚本"},
@@ -2220,6 +2273,12 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
             "f_sing": "passée",
             "f_plur": "passées",
         },
+        "handed": {
+            "m_sing": "remis à ton iPhone",
+            "m_plur": "remis à ton iPhone",
+            "f_sing": "remise à ton iPhone",
+            "f_plur": "remises à ton iPhone",
+        },
         "scheduled": {
             "m_sing": "programmé",
             "m_plur": "programmés",
@@ -2239,6 +2298,7 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
         "created": "created",
         "updated": "updated",
         "placed": "placed",
+        "handed": "handed to your iPhone",
         "scheduled": "scheduled",
         "executed": "executed",
     },
@@ -2273,6 +2333,12 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
             "f_sing": "realizada",
             "f_plur": "realizadas",
         },
+        "handed": {
+            "m_sing": "entregado a tu iPhone",
+            "m_plur": "entregados a tu iPhone",
+            "f_sing": "entregada a tu iPhone",
+            "f_plur": "entregadas a tu iPhone",
+        },
         "scheduled": {
             "m_sing": "programado",
             "m_plur": "programados",
@@ -2292,6 +2358,7 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
         "created": "erstellt",
         "updated": "aktualisiert",
         "placed": "getätigt",
+        "handed": "an dein iPhone übergeben",
         "scheduled": "geplant",
         "executed": "ausgeführt",
     },
@@ -2326,6 +2393,12 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
             "f_sing": "effettuata",
             "f_plur": "effettuate",
         },
+        "handed": {
+            "m_sing": "consegnato al tuo iPhone",
+            "m_plur": "consegnati al tuo iPhone",
+            "f_sing": "consegnata al tuo iPhone",
+            "f_plur": "consegnate al tuo iPhone",
+        },
         "scheduled": {
             "m_sing": "programmato",
             "m_plur": "programmati",
@@ -2345,6 +2418,7 @@ DRAFT_RESULT_VERBS_PAST: dict[Language, dict[str, str | dict[str, str]]] = {
         "created": "已创建",
         "updated": "已更新",
         "placed": "已拨打",
+        "handed": "已交给你的 iPhone",
         "scheduled": "已安排",
         "executed": "已执行",
     },

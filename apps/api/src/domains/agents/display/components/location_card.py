@@ -13,6 +13,7 @@ Created: 2026-04-08
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from src.core.i18n_cards import card_label
@@ -39,6 +40,47 @@ from src.domains.agents.display.values import scalar_text
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def _address_says(address: str, fact: str) -> bool:
+    """Whether the address line already says a fact, as a whole word.
+
+    « 69002 » is in « Place Bellecour, 69002 Lyon »; « France » is not in
+    « Lyon, Île-de-France »: a fact counts only between word boundaries.
+
+    Args:
+        address: The received address line ("" when none).
+        fact: The country or postal code a chip would show.
+
+    Returns:
+        True when the line holds the fact as a whole word, ignoring case.
+    """
+    if not address or not fact:
+        return False
+    pattern = rf"(?<![\w-]){re.escape(fact)}(?![\w-])"
+    return re.search(pattern, address, flags=re.IGNORECASE) is not None
+
+
+def _location_chips(address: str, country: str, postal_code: str) -> str:
+    """The country and the postal code the address line does not already say.
+
+    « 69002 » stood beside « Place Bellecour, 69002 Lyon » (owner request
+    2026-11-24): a fact the line holds is not said twice.
+
+    Args:
+        address: The received address line ("" when none).
+        country: The received country ("" when none).
+        postal_code: The received postal code ("" when none).
+
+    Returns:
+        The chip row, or "" when nothing is left to say.
+    """
+    chips = [
+        render_chip(value, "", symbol)
+        for value, symbol in ((country, "public"), (postal_code, "pin_drop"))
+        if value and not _address_says(address, value)
+    ]
+    return render_chip_row(" ".join(chips)) if chips else ""
 
 
 class LocationCard(BaseComponent):
@@ -139,12 +181,7 @@ class LocationCard(BaseComponent):
         card_top = render_card_top("navigation", "blue", title_html)
 
         # The locality is already shown whole in the heading.
-        chips = []
-        if country:
-            chips.append(render_chip(country, "", "public"))
-        if postal_code:
-            chips.append(render_chip(postal_code, "", "pin_drop"))
-        chip_row = render_chip_row(" ".join(chips)) if chips else ""
+        chip_row = _location_chips(address, country, postal_code)
 
         # Keep the complete source address, including any number it contains.
         address_html = ""

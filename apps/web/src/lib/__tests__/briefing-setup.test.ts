@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   INSTANCE_GATED_SECTIONS,
+  PERSON_FIXABLE_ONLY,
   SECTION_SETTINGS_TARGET,
   assertSettingsTargetCompleteness,
   unconfiguredCards,
@@ -66,9 +67,11 @@ describe('unconfiguredCards', () => {
 
   it('keeps the grid order rather than a table order', () => {
     const visible: BriefingSection[] = ['mails', 'weather', 'agenda'];
-    expect(unconfiguredCards(bundle(['weather', 'agenda', 'mails']), visible)).toEqual([
+    const cards = bundle(['weather', 'agenda', 'mails']);
+    (cards.weather as { error_code: string }).error_code = 'location_not_configured';
+    expect(unconfiguredCards(cards, visible)).toEqual([
       { section: 'mails', target: 'connectors' },
-      { section: 'weather', target: 'connectors' },
+      { section: 'weather', target: 'location' },
       { section: 'agenda', target: 'connectors' },
     ]);
   });
@@ -84,12 +87,11 @@ describe('unconfiguredCards', () => {
     ]);
   });
 
-  it('sends a weather card that misses its provider to the connectors', () => {
-    // An instance that withholds its weather key: the person's own provider
-    // (OpenWeatherMap) is then the way to the card.
-    expect(unconfiguredCards(bundle(['weather']), ALL)).toEqual([
-      { section: 'weather', target: 'connectors' },
-    ]);
+  it('keeps a weather card the instance withholds out of the hint', () => {
+    // The provider is the instance's Google Weather (ADR-307): withheld, it is
+    // nothing the person could switch on, and no page would offer it.
+    expect(unconfiguredCards(bundle(['weather']), ALL)).toEqual([]);
+    expect(PERSON_FIXABLE_ONLY.get('weather')).toBe('location_not_configured');
   });
 
   it('sends the health card to its own settings section', () => {

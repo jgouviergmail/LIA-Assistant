@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePlacePosition } from '../place-position-data';
+import links from './google-maps-links.json';
 
 const value = {
   version: 1,
@@ -36,6 +37,16 @@ describe('closed Position archive wire', () => {
     expect(
       parsePlacePosition(JSON.stringify({ ...value, places: [{ ...value.places[0], url }] }))
     ).toBeNull();
+  });
+  // The API's oracle too (test_google_maps_links_contract.py): a link it emits and the
+  // browser refuses costs the whole map, as Google's own link did on 2026-11-26.
+  const withLink = (url: string) =>
+    JSON.stringify({ ...value, places: [{ ...value.places[0], url }] });
+  it.each(links.accepted)('admits the Google Maps link %s, as the API emits it', url => {
+    expect(parsePlacePosition(withLink(url))?.places[0].url).toBe(url);
+  });
+  it.each(links.refused)('refuses the link %j, as the API never emits it', url => {
+    expect(parsePlacePosition(withLink(url))).toBeNull();
   });
   it('keeps explicitly unlocated entries and refuses duplicate references or impossible counts', () => {
     expect(

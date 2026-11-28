@@ -40,6 +40,8 @@ vi.mock('@/hooks/useApiQuery', async () => {
       }, [failure, notifyError]);
       return {
         ...response,
+        // The door's whole result: a re-read is said apart from a first load.
+        refreshing: response.refreshing ?? false,
         refetchVerified: async () => {
           await response.refetch();
           return true;

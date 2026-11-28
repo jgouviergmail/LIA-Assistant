@@ -15,6 +15,7 @@ import re
 import uuid
 
 import pytest
+from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.routing import RouteContext
 from starlette.routing import Match
 
@@ -66,3 +67,32 @@ def test_the_gauge_labels_every_request_as_the_router_routes_it() -> None:
 
     assert len(paths) > 400, "the walk no longer reaches the application's routes"
     assert apart == []
+
+
+def test_a_websocket_path_asked_over_http_is_unmatched() -> None:
+    """A WebSocket route serves no HTTP request: routing answers its path « unmatched ».
+
+    The walk returned an included WebSocket route with an EMPTY path until FastAPI
+    0.143.1, and the resolver skipped it by that accident; with its full path it
+    became a matcher serving any method — measured on 0.163.2, 21 labels apart
+    over the three WebSocket routes the suite's application serves.
+    """
+    domain = APIRouter(prefix="/voice")
+
+    @domain.websocket("/ws")
+    async def audio(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    @domain.get("/voices")
+    async def voices() -> list[str]:
+        return []
+
+    application = FastAPI()
+    application.include_router(domain, prefix="/api/v1")
+    resolver = _served_routes(application)
+
+    assert _template_before_routing(resolver, _scope("GET", "/api/v1/voice/ws")) == "unmatched"
+    assert (
+        _template_before_routing(resolver, _scope("GET", "/api/v1/voice/voices"))
+        == "/api/v1/voice/voices"
+    )

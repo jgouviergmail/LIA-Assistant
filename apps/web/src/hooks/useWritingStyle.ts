@@ -32,6 +32,8 @@ export type WritingStyleLearnResult =
 export interface UseWritingStyleReturn {
   style: WritingStyle | undefined;
   loading: boolean;
+  /** A re-read of what is shown — the style, or the failure it keeps said — is on its way. */
+  refreshing: boolean;
   error: boolean;
   refetch: () => void;
   /** Saves the switch; resolves to whether the server took it. */
@@ -47,7 +49,7 @@ export interface UseWritingStyleReturn {
 }
 
 export function useWritingStyle(): UseWritingStyleReturn {
-  const { data, loading, error, refetch, refetchVerified, setData, ownerId } =
+  const { data, loading, refreshing, error, refetch, refetchVerified, setData, ownerId } =
     useApplicationAccountQuery<WritingStyle>(ENDPOINT, COMPONENT);
   const switching = useApiMutation<{ writing_style_enabled: boolean }, WritingStyle>({
     method: 'PATCH',
@@ -119,6 +121,7 @@ export function useWritingStyle(): UseWritingStyleReturn {
   return {
     style: data,
     loading,
+    refreshing,
     error: Boolean(error),
     refetch: () => void refetch(),
     setEnabled,

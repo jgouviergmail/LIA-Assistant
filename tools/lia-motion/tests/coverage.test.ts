@@ -12,11 +12,20 @@ const inventory = source.match(
 );
 const keys = [...(inventory?.[1] ?? '').matchAll(/'([^']+)'/g)].map(match => match[1]).sort();
 
-test('the editorial source assigns every canonical public feature to an explicit beat', () => {
+// The chapter film stopped being the landing's presentation on 2026-11-14 (ADR-341
+// amendment): the motion-design film in `src/promo` presents what the landing adds
+// since. This film keeps its own inventory, complete and still true: every feature
+// it names is filmed, and every one is still a public feature of the landing.
+test('the chapter film films its whole inventory, and only features still public', () => {
   assert.ok(keys.length > 0, 'canonical public inventory could not be read');
   const filmed = FULL_SCENES.flatMap(scene => scene.beats.flatMap(beat => beat.featureKeys));
-  assert.deepEqual([...new Set(filmed)].sort(), keys);
-  assert.deepEqual(Object.keys(FEATURE_LABELS).sort(), keys);
+  const labelled = Object.keys(FEATURE_LABELS).sort();
+  assert.deepEqual([...new Set(filmed)].sort(), labelled);
+  assert.deepEqual(
+    labelled.filter(key => !keys.includes(key)),
+    [],
+    'the chapter film names a feature the landing no longer presents'
+  );
 });
 
 test('the editorial source preserves dedicated focuses for major feature families', () => {

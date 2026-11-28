@@ -1,0 +1,354 @@
+{
+  "snapshot": "2026-11-25",
+  "scope": "Local native contracts, existing software and controlled synthetic data. The suite module paths are relative to the specified working directory.",
+  "census": {
+    "workdir": ".",
+    "interpreter": "apps/api/.venv/Scripts/python.exe",
+    "commands": [
+      "scripts/audit/semantic_contracts.py --output .tmp/2026-11-25-semantic-native-audit.json",
+      "docs/superpowers/qualification/2026-11-25-native-semantics/measure.py on docs/superpowers/qualification/2026-11-25-native-semantics",
+      "docs/superpowers/qualification/2026-11-25-native-semantics/measure.py off docs/superpowers/qualification/2026-11-25-native-semantics"
+    ],
+    "exit_codes": [
+      0,
+      0,
+      0
+    ],
+    "egress": "The supplementary census rejects socket connections after the event loop starts. It uses the cached tokenizer and synthetic values. No tool is invoked."
+  },
+  "pytest": {
+    "workdir": "apps/api",
+    "interpreter": ".venv/Scripts/python.exe",
+    "replay_arguments": [
+      "-m",
+      "pytest",
+      "-q",
+      "--no-cov",
+      "--override-ini=log_cli=false"
+    ],
+    "replay": "Append the modules for the selected suite. Optional --junitxml=PATH writes a fresh report. The module order in this file is sorted for lookup.",
+    "test_services": "Integration requires Docker access for the disposable PostgreSQL Testcontainers fixture and TEST_REDIS_URL pointing to a dedicated temporary Redis database /15. No development or production database.",
+    "local_tokenizer": "The passing domain-consumer suite and SMS integration explicitly selected the populated .tmp/tiktoken directory under the repository root via TIKTOKEN_CACHE_DIR.",
+    "suites": [
+      {
+        "id": "unit",
+        "tests": 821,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 22.944,
+        "modules": [
+          "tests/unit/core/test_wall_time.py",
+          "tests/unit/domains/agents/context/test_descriptor_match.py",
+          "tests/unit/domains/agents/nodes/test_initiative_semantic_bridges.py",
+          "tests/unit/domains/agents/nodes/test_react_semantic_guard_references.py",
+          "tests/unit/domains/agents/nodes/test_reference_disambiguation_node.py",
+          "tests/unit/domains/agents/orchestration/test_failed_step_references.py",
+          "tests/unit/domains/agents/orchestration/test_pipeline_semantic_proof_scope.py",
+          "tests/unit/domains/agents/orchestration/test_step_references.py",
+          "tests/unit/domains/agents/registry/test_context_types_have_a_producer.py",
+          "tests/unit/domains/agents/registry/test_tool_manifests_follow_their_agent.py",
+          "tests/unit/domains/agents/semantic/test_application_committed_outcome.py",
+          "tests/unit/domains/agents/semantic/test_argument_guard.py",
+          "tests/unit/domains/agents/semantic/test_delegated_outcome_evidence.py",
+          "tests/unit/domains/agents/semantic/test_expansion_service.py",
+          "tests/unit/domains/agents/semantic/test_identity_bridge_coverage.py",
+          "tests/unit/domains/agents/semantic/test_jev_value_kind.py",
+          "tests/unit/domains/agents/semantic/test_literal_goal_boundaries.py",
+          "tests/unit/domains/agents/semantic/test_native_payload_semantics.py",
+          "tests/unit/domains/agents/semantic/test_ontology_current_contracts.py",
+          "tests/unit/domains/agents/semantic/test_param_guard.py",
+          "tests/unit/domains/agents/semantic/test_request_manifest_identity.py",
+          "tests/unit/domains/agents/semantic/test_request_semantic_contracts.py",
+          "tests/unit/domains/agents/semantic/test_requested_date_quotes.py",
+          "tests/unit/domains/agents/semantic/test_requested_outcomes.py",
+          "tests/unit/domains/agents/semantic/test_semantic_batch_execution.py",
+          "tests/unit/domains/agents/semantic/test_semantic_native_scenarios.py",
+          "tests/unit/domains/agents/semantic/test_semantic_planner_consumers.py",
+          "tests/unit/domains/agents/semantic/test_semantic_reasoning_scenarios.py",
+          "tests/unit/domains/agents/semantic/test_semantic_registry_alignment.py",
+          "tests/unit/domains/agents/semantic/test_semantic_registry_integrity.py",
+          "tests/unit/domains/agents/semantic/test_semantic_type.py",
+          "tests/unit/domains/agents/semantic/test_semantic_value_bindings.py",
+          "tests/unit/domains/agents/semantic/test_type_registry.py",
+          "tests/unit/domains/agents/services/catalogue/test_catalogue_closure.py",
+          "tests/unit/domains/agents/services/catalogue/test_constructive_source_paths.py",
+          "tests/unit/domains/agents/services/catalogue/test_semantic_deps_protection.py",
+          "tests/unit/domains/agents/services/test_turn_catalogue.py",
+          "tests/unit/domains/agents/tools/test_email_organize_tools.py",
+          "tests/unit/infrastructure/startup/test_agents_semantic_resilience.py",
+          "tests/unit/semantic/test_iso_functional.py",
+          "tests/unit/semantic/test_semantic_linking.py",
+          "tests/unit/semantic/test_semantic_simulation_harness.py",
+          "tests/unit/semantic/test_taxonomy_full_menu.py",
+          "tests/unit/semantic/test_taxonomy_probe.py",
+          "tests/unit/semantic/test_taxonomy_routing_corpus.py",
+          "tests/unit/test_turn_catalogue_single_authority_guard.py"
+        ],
+        "failing_cases": [],
+        "exit_code": 0
+      },
+      {
+        "id": "families-cached",
+        "tests": 406,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 25.875,
+        "modules": [
+          "tests/unit/domains/agents/application/test_asset_retention_contract.py",
+          "tests/unit/domains/agents/emails/test_email_draft_files.py",
+          "tests/unit/domains/agents/emails/test_inbox_analysis_availability.py",
+          "tests/unit/domains/agents/emails/test_mailbox_draft_create_tools.py",
+          "tests/unit/domains/agents/emails/test_mailbox_draft_edit_tools.py",
+          "tests/unit/domains/agents/emails/test_mailbox_drafts_manifests.py",
+          "tests/unit/domains/agents/sms/test_answer_context.py",
+          "tests/unit/domains/agents/sms/test_availability.py",
+          "tests/unit/domains/agents/sms/test_cards.py",
+          "tests/unit/domains/agents/sms/test_context_policy.py",
+          "tests/unit/domains/agents/sms/test_indirect_copies.py",
+          "tests/unit/domains/agents/sms/test_model_boundary.py",
+          "tests/unit/domains/agents/sms/test_phone_lookup.py",
+          "tests/unit/domains/agents/sms/test_projection.py",
+          "tests/unit/domains/agents/sms/test_prompt_surfaces.py",
+          "tests/unit/domains/agents/sms/test_state_policy.py",
+          "tests/unit/domains/agents/sms/test_tool_budget.py",
+          "tests/unit/domains/agents/sms/test_tool_contracts.py",
+          "tests/unit/domains/agents/sms/test_writing.py",
+          "tests/unit/domains/agents/tools/test_sms_send_tools.py",
+          "tests/unit/domains/connectors/clients/test_google_places_client_masks.py",
+          "tests/unit/domains/connectors/clients/test_mailbox_drafts.py",
+          "tests/unit/domains/sms/test_display_index.py",
+          "tests/unit/domains/sms/test_identity.py",
+          "tests/unit/domains/sms/test_ingest_contract.py",
+          "tests/unit/domains/sms/test_key_lifecycle.py",
+          "tests/unit/domains/sms/test_lexical_and_filter_edges.py",
+          "tests/unit/domains/sms/test_notification_policy.py",
+          "tests/unit/domains/sms/test_persisted_identities.py",
+          "tests/unit/domains/sms/test_recipients.py",
+          "tests/unit/domains/sms/test_search_limits.py",
+          "tests/unit/domains/sms/test_sender_policy_shared.py",
+          "tests/unit/domains/sms/test_sending_door_guard.py",
+          "tests/unit/domains/sms/test_sending_router.py",
+          "tests/unit/domains/sms/test_sending_schemas.py",
+          "tests/unit/domains/sms/test_sending_transport.py",
+          "tests/unit/domains/sms/test_sent_counts.py",
+          "tests/unit/domains/sms/test_sms_message_readers_guard.py",
+          "tests/unit/domains/sms/test_threads.py",
+          "tests/unit/domains/sms/test_wire_edges.py"
+        ],
+        "failing_cases": [],
+        "exit_code": 0
+      },
+      {
+        "id": "integration",
+        "tests": 38,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 20.875,
+        "modules": [
+          "tests/integration/domains/mail_analysis/test_inbox_analysis_tool_pg.py",
+          "tests/integration/test_application_asset_retention_flow.py",
+          "tests/integration/test_application_gallery_read.py",
+          "tests/integration/test_semantic_expansion_iso.py"
+        ],
+        "failing_cases": [],
+        "exit_code": 0
+      },
+      {
+        "id": "sms-integration",
+        "tests": 19,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 17.45,
+        "modules": [
+          "tests/integration/test_sms_agent_model_flow.py",
+          "tests/integration/test_sms_assistant_send.py",
+          "tests/integration/test_sms_authority_races.py",
+          "tests/integration/test_sms_directions.py",
+          "tests/integration/test_sms_identity_registry.py",
+          "tests/integration/test_sms_tool_flows.py"
+        ],
+        "failing_cases": [],
+        "exit_code": 0
+      }
+    ],
+    "diagnostic_attempts": [
+      {
+        "suite": "families",
+        "exit_code": 1,
+        "tests": 406,
+        "passed": 402,
+        "failures": 4,
+        "failing_cases": [
+          "tests.unit.domains.agents.sms.test_projection.test_multi_message_page_reserves_progress_for_every_body",
+          "tests.unit.domains.agents.sms.test_tool_budget.test_output_fits_a_smaller_actual_model_without_losing_the_source_page[pipeline-response]",
+          "tests.unit.domains.agents.sms.test_tool_budget.test_output_fits_a_smaller_actual_model_without_losing_the_source_page[react-react_agent]",
+          "tests.unit.domains.agents.sms.test_tool_budget.test_output_fits_a_smaller_actual_model_without_losing_the_source_page[react-response]"
+        ],
+        "conditions": "Same domain tests with the default tokenizer cache in the restricted environment. Budget projection fell back to its conservative bound. Repeated with the populated cache; the passing families-cached row is the qualifying run."
+      },
+      {
+        "surface": "PostgreSQL",
+        "initial_condition": "Sixteen integration checks skipped when the Docker socket was inaccessible. The subsequent disposable integration campaign actually executed these cases."
+      }
+    ]
+  },
+  "vitest": {
+    "workdir": "apps/web",
+    "env": {
+      "NEXT_PUBLIC_API_URL": ""
+    },
+    "command": "pnpm exec vitest run src/components/chat/__tests__/HitlActionCard.test.tsx src/lib/sse-handlers/__tests__/handlers.data.test.ts src/lib/__tests__/message-widgets.test.ts",
+    "files": 3,
+    "passed": 41,
+    "seconds": 4.32,
+    "exit_code": 0
+  },
+  "playwright": {
+    "workdir": "apps/web/e2e",
+    "env": {
+      "E2E_ALL_BROWSERS": "1",
+      "E2E_BASE_URL": "http://127.0.0.1:3109"
+    },
+    "command": "node node_modules/playwright/cli.js test smoke/chat-hitl-card.spec.ts --grep \"chooses the second e-mail by keyboard\" --output /tmp/native-semantics-choice-manual --reporter=list --workers=2",
+    "image": "mcr.microsoft.com/playwright:v1.64.0-noble",
+    "engines": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "viewport_widths_px": [
+      390,
+      1280
+    ],
+    "passed": 6,
+    "seconds": 24.3,
+    "exit_code": 0,
+    "assertions": [
+      "two named options and cancellation",
+      "axe reports no violations within the choice card",
+      "Enter on option two posts exactly one decision for selected_index=2",
+      "card closes after the simulated response"
+    ],
+    "limits": "The locally served build started on 2026-11-24, with controlled API/SSE. Linux WebKit used the container's running Xvfb display. No physical device and no production frontend/backend chain."
+  },
+  "tokenizer_countercheck": {
+    "sample": "Café東京🙂 repeated 30 times",
+    "with_cached_encoder": 120,
+    "with_unavailable_encoder_offline": 450,
+    "utf8_length": 450,
+    "counter": "src.core.token_budget.count_external_tokens"
+  },
+  "analysis_probe_checks": {
+    "ruff": "passed",
+    "black_check": "passed",
+    "mypy": "The three qualification scripts passed under the API pyproject using --follow-imports=silent. MyPy notes unrelated unused configuration sections.",
+    "strict_ast_max_function_complexity": 14,
+    "byte_identical_generated_files_across_runs": 8,
+    "resolved_local_links_in_analysis_and_plan": 95
+  },
+  "quality_countercheck": {
+    "probe": "apps/api/.venv/Scripts/python.exe docs/superpowers/qualification/2026-11-25-native-semantics/countercheck.py docs/superpowers/qualification/2026-11-25-native-semantics/countercheck.json",
+    "probe_exit_code": 0,
+    "repeat": "Repeated in a fresh process, compared byte for byte. Separate fresh on/off runs of measure.py also matched the original seven inventory files.",
+    "places": "The real registered callable with a typed runtime and an in-memory Store. The account's language, location sources, connector dependencies and Places transport are fixtures. One mock search returned one place, neither criterion-free call contacted that client.",
+    "sms": "Two synthetic records passed through the actual projection, output formatter, reference resolver and the registered callable's public input schema. The schema accepts another syntactically valid UUID; application ownership still requires the live read gate.",
+    "planner": "Normal filtering and the actual Pipeline text builder, all audit flags on, three controlled intents, fixed time, empty patterns and degradations. Each case used missing router scores and synthetic scores of 1 for fixture-expected tools. The counterfactual changed only the dependency rendering pool. No router model, SDK request, user traffic, ReAct prompt or billing was measured by this probe.",
+    "pytest_workdir": "apps/api",
+    "pytest_arguments": ".venv/Scripts/python.exe -m pytest --no-cov --override-ini=log_cli=false",
+    "existing_test_replays": [
+      {
+        "modules_or_cases": [
+          "tests/agents/tools/test_places_tools.py::TestListModeNoSearchCriteria",
+          "tests/unit/domains/agents/services/catalogue/test_constructive_source_paths.py",
+          "tests/unit/domains/agents/orchestration/test_reference_resolver.py"
+        ],
+        "passed": 71, "failed": 0, "errors": 0, "skipped": 0, "seconds": 1.50, "exit_code": 0
+      },
+      {
+        "modules_or_cases": [
+          "tests/integration/test_sms_assistant_send.py::test_a_confirmed_card_is_handed_over_once_as_the_assistant",
+          "tests/integration/test_sms_assistant_reads.py::test_the_assistant_reads_the_conversation_and_each_message_says_who_wrote_it"
+        ],
+        "environment": "Real PostgreSQL Testcontainers, LIA_REQUIRE_DB=1, isolated temporary Redis on loopback database 15, populated repository tokenizer cache. The mailbox transport was a fixture. The disposable Redis container stopped after pytest.",
+        "passed": 2, "failed": 0, "errors": 0, "skipped": 0, "seconds": 7.38, "exit_code": 0
+      }
+    ],
+    "overlap": "These targeted replays overlap some earlier module selections. They are not additive to the earlier totals."
+  },
+  "turn_catalogue_switch_probe": {
+    "probe": "apps/api/.venv/Scripts/python.exe docs/superpowers/qualification/2026-11-25-native-semantics/catalogue_switch.py --skills {on|off} --application-tools {on|off}",
+    "conditions": "Four fresh processes, one per combination of the two deployment switches. Other census flags off. Ordinary active synthetic account, empty active connector set, healthy default operator values. The persisted setting and actor reads are fixtures. Production turn catalogue, normal Pipeline selection, ReAct binding and the common resolver are real. No model or tool invocation. Network sockets are refused.",
+    "controls": "Same query-domain request with no Pipeline scores and with expected skill members scored 1. ReAct is supplied the sorted skill ranking. The unrelated local_query_engine_tool of the same query agent resolves in every profile. Each profile reproduced identical results on replay.",
+    "binding_unit_members": [
+      "activate_skill_tool",
+      "import_user_skill",
+      "read_skill_resource",
+      "run_skill_command",
+      "run_skill_script"
+    ],
+    "additional_application_alias": "import_user_skill is withheld in both profiles where application tools are off.",
+    "profiles": [
+      {
+        "skills_enabled": false,
+        "application_tools_enabled": false,
+        "boot_declarations": 5,
+        "boot_instances": 0,
+        "turn_catalogue": 4,
+        "pipeline_unscored": 4,
+        "pipeline_scored": 4,
+        "react_bound": 0,
+        "resolved_instances": 0
+      },
+      {
+        "skills_enabled": false,
+        "application_tools_enabled": true,
+        "boot_declarations": 5,
+        "boot_instances": 0,
+        "turn_catalogue": 5,
+        "pipeline_unscored": 5,
+        "pipeline_scored": 5,
+        "react_bound": 0,
+        "resolved_instances": 0
+      },
+      {
+        "skills_enabled": true,
+        "application_tools_enabled": false,
+        "boot_declarations": 5,
+        "boot_instances": 5,
+        "turn_catalogue": 4,
+        "pipeline_unscored": 4,
+        "pipeline_scored": 4,
+        "react_bound": 4,
+        "resolved_instances": 4
+      },
+      {
+        "skills_enabled": true,
+        "application_tools_enabled": true,
+        "boot_declarations": 5,
+        "boot_instances": 5,
+        "turn_catalogue": 5,
+        "pipeline_unscored": 5,
+        "pipeline_scored": 5,
+        "react_bound": 5,
+        "resolved_instances": 5
+      }
+    ],
+    "existing_guards": {
+      "command": ".venv/Scripts/python.exe -m pytest --no-cov --override-ini=log_cli=false tests/unit/domains/agents/services/test_turn_catalogue.py tests/unit/test_turn_catalogue_single_authority_guard.py",
+      "workdir": "apps/api",
+      "passed": 5,
+      "seconds": 2.73,
+      "exit_code": 0
+    },
+    "scope": "A reproducible availability mismatch in controlled deployment profiles. Real user frequency, attempted tool calls, billing and resulting answers were not observed."
+  },
+  "documentation": {
+    "task lint:docs:preview": {"exit_code": 0, "living_broken_links": 0, "living_stale_code_paths": 0, "living_orphans": 0},
+    "task lint": {"exit_code": 1, "indexed_living_broken_links": 8, "indexed_living_stale_code_paths": 4, "scope": "The indexed documentation diagnostic names existing mail-analysis, training, interests and MCP files outside these deliverables. The worktree preview clears all twelve diagnostics."}
+  },
+  "deployment_or_live_billing": "No deployment, external provider call, account data sampling or billed model qualification."
+}

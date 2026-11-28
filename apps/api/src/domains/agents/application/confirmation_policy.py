@@ -30,6 +30,16 @@ CONFIRMATION_FREE_FIELDS: dict[str, frozenset[str]] = {
             "moment_kinds_disabled",
         }
     ),
+    # Weather alerts (2026-11-20): the switch, the official level and the hours are
+    # reversible personalisation like the heartbeat's; a RULE still asks.
+    "weather_alert_preferences.update": frozenset(
+        {
+            "weather_alerts_enabled",
+            "weather_alerts_official_level",
+            "weather_alerts_notify_start_hour",
+            "weather_alerts_notify_end_hour",
+        }
+    ),
     "preferences.update": frozenset(
         {
             "timezone",

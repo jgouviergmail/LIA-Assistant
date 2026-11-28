@@ -55,6 +55,14 @@ function CardReadingDialog({
   const library = useRef<HTMLInputElement>(null);
   const call = useAssistCall<CardAnswer>();
   const busy = call.state.status === 'running';
+  // The source the card came from says it is being read; the other refuses meanwhile. The
+  // pickers are opened in the click handlers: a ref is read at the press, never in the render.
+  const [source, setSource] = useState<'camera' | 'library' | null>(null);
+  const pick = (from: 'camera' | 'library', input: HTMLInputElement | null) => {
+    if (busy) return;
+    setSource(from);
+    input?.click();
+  };
   const leave = () => {
     call.stop();
     onClose();
@@ -114,13 +122,15 @@ function CardReadingDialog({
           aria-hidden="true"
           onChange={event => void picked(event)}
         />
+        {/* Busy, never disabled: the picker hands the focus back to the source it opened from. */}
         <div className="grid gap-3">
           <Button
             type="button"
             variant="outline"
             className="h-auto min-h-11 whitespace-normal"
-            disabled={busy}
-            onClick={() => camera.current?.click()}
+            isLoading={busy && source === 'camera'}
+            aria-disabled={busy || undefined}
+            onClick={() => pick('camera', camera.current)}
           >
             <Camera className="mr-2 h-4 w-4" aria-hidden="true" />
             {t('workbench.assist.contacts.take_photo')}
@@ -129,8 +139,9 @@ function CardReadingDialog({
             type="button"
             variant="outline"
             className="h-auto min-h-11 whitespace-normal"
-            disabled={busy}
-            onClick={() => library.current?.click()}
+            isLoading={busy && source === 'library'}
+            aria-disabled={busy || undefined}
+            onClick={() => pick('library', library.current)}
           >
             <ImageIcon className="mr-2 h-4 w-4" aria-hidden="true" />
             {t('workbench.assist.contacts.choose_photo')}

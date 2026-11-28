@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -153,6 +154,9 @@ async def test_a_refused_weather_request_is_a_typed_error(monkeypatch: pytest.Mo
     )
     monkeypatch.setattr(google_weather_client.settings, "google_api_key", "test-key")
     monkeypatch.setattr(google_weather_client, "track_google_api_call", lambda *a, **k: None)
+    # Hermetic: the shared weather cache would answer from the developer's Redis.
+    monkeypatch.setattr(google_weather_client, "read_point", AsyncMock(return_value=None))
+    monkeypatch.setattr(google_weather_client, "write_point", AsyncMock())
     client = GoogleWeatherClient(uuid.uuid4(), rate_limit_per_second=1000)
 
     with pytest.raises(ConnectorAPIError) as refused:

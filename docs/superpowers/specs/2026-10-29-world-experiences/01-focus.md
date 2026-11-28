@@ -1,11 +1,20 @@
 # Workstream 1 — Accompanied focus lounge
 
 [Master plan](README.md) · [Contracts](contracts.md) ·
-[Decisions](decisions.md) · [Launch prompt](prompts/01-focus.md)
+[Decisions](decisions.md) · [Launch prompt](prompts/01-focus.md) ·
+[Detailed design](01-focus-design.md) · [Source refresh](01-focus-source-refresh.md) ·
+[Implementation plan](../../plans/2026-11-16-world-focus-lounge.md)
 
-**Status:** first-release direction accepted on 2026-11-03; detailed design only.
+**Status:** first-release direction accepted on 2026-11-03; detailed framing
+completed on 2026-11-16, design only. No FOC criterion is runtime-qualified here.
 Business implementation is not authorized by this framing request.
 **Accepted decisions:** D01, D02, D07, D09, D10 and D11.
+
+The [critical review](01-focus-critical-review.md) corrected the detailed design
+and B0–B6 without changing these decisions or the acceptance rows below. Recent
+ended work and saved results remain reachable; sharing has bounded explicit
+membership; paid coaching depends on native idempotent accounting, revocation
+and separate execution ownership, not just a successful model response.
 
 ## Job and useful result
 
@@ -23,7 +32,7 @@ result is the work interval plus a deliberate next step, not avatar attendance.
 - A duration chosen from server-published bounds, explicit start, leave/stop and
   a clear end state. Shared sessions use a common deadline; a person's departure
   never silently pauses everyone else.
-- Private intention and optional Workboard reference. Public projection contains
+- Private intention and optional Workboard reference. Participant projection contains
   only consented participation/availability and the shared rhythm.
 - Optional private LIA assistance at preparation, an explicit request for help,
   or debrief. No continuous surveillance, per-minute LLM or generated heartbeat.
@@ -37,8 +46,9 @@ interval remains useful when LLM access is disabled or quota is exhausted.
 
 The lounge gives a visible transition into a quiet period, a shared clock and a
 gentle completion cue. Avoid unnecessary animations or chat interruptions.
-Display encouragement from explicit peer gestures, not inferred judgments about
-how hard somebody is working. The owner controls whether peers see participation.
+Any encouragement comes from explicit peer gestures, not inferred judgments about
+how hard somebody is working. The detailed V1 adds no focus-specific gestures;
+existing World gestures stay separate. The owner controls shared participation.
 
 At the end, distinguish “interval ended” from “objective achieved.” Offer a short
 self-report and an optional next step. A person can leave without being publicly
@@ -46,9 +56,21 @@ labelled as failing. Existing radio/Live audio priority must remain intact.
 
 ## Lifecycle and technical direction
 
-Recommended session lifecycle: prepared → active → ended or stopped; an interrupted
-client re-reads authority. Any expiry or recovery state must be explicit. Final
-names and whether a solo pause exists belong to the feature design.
+The detailed proposal separates activity entry, the individual's interval and
+the optional shared rhythm. PostgreSQL owns deadlines/revisions and private
+records; Redis holds expiring connection hints and throttles. The same native
+private component opens in World and outside it. Proposed lifecycle:
+prepared → active ↔ paused → ended or stopped; interrupted clients re-read authority.
+
+Owner amendment (2026-11-17): **Interrupt** pauses the same private interval and
+preserves its exact remaining time, without a recap. **Resume** continues that
+time; only the deadline or **I'm done for now** opens the recap. The original
+no-pause proposal is superseded. A shared deadline never moves when a member
+pauses, resumes or leaves. A late
+arrival explicitly accepts the remaining time. Invite-only admission requires
+current accepted, unblocked peers and separate focus consent; shared views carry
+names and timing, never intentions, tickets, coaching or usage. After the start,
+the host has no authority to stop other people's time or erase their outcomes.
 
 Keep a server-owned deadline and revision, so backgrounding, another tab or a
 slow clock cannot extend or complete an interval incorrectly. No per-second API
@@ -60,6 +82,17 @@ Reuse World entry/privacy contracts (F01), native timer/lease/revision patterns
 (F12), and Workboard references (F10). Do not put private intentions into shared
 World state. Choose minimal persistence after D07; no new project entity is
 required for focus alone.
+
+The accepted 24-hour resume default applies to transient private text. The new
+proposal anchors it to the effective terminal instant, bounds preparation too,
+and forbids extension by reads, edits or late model responses. Explicitly saved
+outcomes and native accounting retain their separate lifetimes. See the
+[resource-by-resource retention contract](01-focus-design.md#8-retention-and-account-lifecycle).
+
+The detailed proposal adds independent native focus/coaching controls and one
+private model slot. Limits beyond D07 are labelled measurement candidates;
+neither exact monetary capping nor native accounting under every crash is claimed.
+The [source refresh](01-focus-source-refresh.md) states the actual native gaps.
 
 ## Paid work and actions
 

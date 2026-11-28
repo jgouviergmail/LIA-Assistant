@@ -40,6 +40,16 @@ def test_source_fields_extend_request_but_require_semantic_review():
         # Reviewed 2026-11-11: the lane a ticket is born in — one of the
         # owner's own categories, or its parent's when it is a step.
         "category_id",
+        # Reviewed 2026-11-25 (lot 29b): the contract « Terminé quand… », the
+        # owner's words bounded by the service, and the owner's choice that a
+        # kept one closes the ticket — strict, so no string is coerced into it.
+        "done_when",
+        "close_when_met",
+        # Reviewed 2026-11-25 (lot 29c): the tickets it comes after — the
+        # owner's own, bounded by the service and refused before anything is
+        # written. The card names them by TITLE (`comes_after`), read again at
+        # execution, and the links are verified once the ticket is created.
+        "after",
     }
     assert set(TicketCreate.model_fields) == fields == set(WorkboardCreateInput.model_fields)
     assert (
@@ -50,6 +60,7 @@ def test_source_fields_extend_request_but_require_semantic_review():
     for extra in (
         {"owner_user_id": str(uuid4())},
         {"follow": "true"},
+        {"close_when_met": "true"},
         {"start_at": "2026-10-09T12:00:00"},
     ):
         with pytest.raises(ValidationError):
@@ -125,6 +136,55 @@ def test_the_confirmation_names_the_category_the_ticket_is_filed_under(language)
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "&lt;b&gt;Home&lt;/b&gt;" in html and "<b>Home</b>" not in html
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "zh-CN"])
+def test_the_confirmation_names_the_tickets_it_comes_after(language):
+    """The person confirms TITLES, in the order asked — the request holds ids —
+    and a title is somebody's own text, escaped like the one beside it."""
+    first, second = uuid4(), uuid4()
+    selected = WorkboardCreateSelection(
+        request=WorkboardCreateInput(title="Send the report", after=[first, second]),
+        assignee_kind="lia",
+        holder_id=None,
+        holder_name=None,
+        parent_title=None,
+        comes_after=["<b>Write</b> the report", "Review the report"],
+        owned_count=2,
+        max_tickets=5,
+        state_digest="e" * 64,
+    )
+    scope = selected.public_scope()
+    assert scope["comes_after"] == ["<b>Write</b> the report", "Review the report"]
+    assert scope["configuration"]["after"] == [str(first), str(second)]
+    assert selected.public_scope(after=True)["comes_after"] == scope["comes_after"]
+    draft = build_action_content(
+        uuid4(),
+        WORKBOARD_CREATE_OPERATION,
+        WorkboardCreatePatch(workboard_create=selected),
+        {"workboard_create": scope},
+        {"workboard_create": selected.public_scope(after=True)},
+    )
+    lines = render_application_preview(
+        draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
+    )
+    html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
+    assert "&lt;b&gt;Write&lt;/b&gt; the report" in html and "<b>Write</b>" not in html
+    assert "Review the report" in html
+
+
+def test_a_ticket_that_comes_after_nothing_says_an_empty_order():
+    selected = WorkboardCreateSelection(
+        request=WorkboardCreateInput(title="Sort the mail"),
+        assignee_kind="human",
+        holder_id=None,
+        holder_name=None,
+        parent_title=None,
+        owned_count=0,
+        max_tickets=5,
+        state_digest="e" * 64,
+    )
+    assert selected.public_scope()["comes_after"] == []
 
 
 def test_a_ticket_filed_under_nothing_says_so_explicitly():

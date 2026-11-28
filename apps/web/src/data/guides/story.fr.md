@@ -4,7 +4,7 @@
 
 **Version** : 3.0
 **Date** : 2026-11-14
-**Application** : LIA v5.1.0
+**Application** : LIA v6.0.0
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ La quasi-totalité du code a été écrite par une IA. Mon travail a été de la
 | Indicateur | Valeur |
 | --- | --- |
 | Code écrit par une IA, dirigée, encadrée et contrôlée | **≈ 100 %** |
-| Lignes de source (hors tests), réparties en une soixantaine de paquets de domaines backend | **1 238 386** |
-| Tests automatisés inventoriés, en suites adaptées au commit et à la livraison | **89 444** |
-| Décisions d'architecture documentées (ADR) | **389** |
-| Versions livrées à rythme régulier | **298** |
+| Lignes de source (hors tests), réparties en environ soixante-dix paquets de domaines backend | **1 409 638** |
+| Tests automatisés inventoriés, en suites adaptées au commit et à la livraison | **99 139** |
+| Décisions d'architecture documentées (ADR) | **399** |
+| Versions livrées à rythme régulier | **299** |
 | Langues, avec une parité vérifiée automatiquement | **6** |
 | Audit technique sur 24 périmètres | **7,9/10** |
 
@@ -29,7 +29,7 @@ Ce que j'en retiens : le développement assisté par IA peut déjà s'industrial
 
 J'ai appliqué la même discipline au produit. Quand LIA confie une petite décision à un modèle, par exemple choisir un parcours ou un format, elle limite les choix possibles, mesure ce que cela coûte et garde l'autorité de vérifier et de confirmer le résultat. Ces décisions sont facultatives, et la confiance d'un modèle ne devient jamais une permission.
 
-Les fonctions qui servent dans la durée montrent, elles aussi, leur limite. On retrouve une décision dans le compte rendu complet d'une réunion. On transmet un savoir-faire réutilisable à une personne de confiance : une capacité partagée arrive désactivée, sans les identifiants de la personne qui l'envoie. LIA peut qualifier un e-mail, mais cette qualification reste un indice et ne prouve pas qu'il est sûr. Elle peut placer sur une même carte les lieux qu'elle propose ; ouvrir cette carte interactive reste le choix de la personne, et son coût est affiché. Un lieu choisi sur la carte livre ses détails et un itinéraire, facturé une fois et compté.
+Les fonctions qui servent dans la durée montrent, elles aussi, leur limite. On retrouve une décision dans le compte rendu complet d'une réunion. On transmet un savoir-faire réutilisable à une personne de confiance : une capacité partagée arrive désactivée, sans les identifiants de la personne qui l'envoie. LIA peut qualifier un e-mail, mais cette qualification reste un indice et ne prouve pas qu'il est sûr. Elle peut placer sur une même carte les lieux qu'elle propose ; ouvrir cette carte interactive reste le choix de la personne, et son coût est affiché. Un lieu choisi sur la carte livre ses détails et un itinéraire, facturé une fois et compté. Dans Rédaction, une proposition de LIA porte sur la révision qu'elle a lue et arrive en modifications suivies que seule l'acceptation de la personne écrit ; une répétition ou une séance de langue, elle, ne nourrit ni la mémoire ni les journaux.
 
 LIA peut aussi ouvrir d'elle-même une discussion personnelle, mais seulement aux heures, à partir des sources et sur les sujets que la personne a permis. Elle montre pourquoi elle écrit, sur quel contexte elle s'appuie et ce que cela coûte, et quatre réactions permettent d'y répondre. Les SMS relayés par un téléphone rejoignent une archive privée, que l'assistante ne lit qu'avec un consentement à part.
 
@@ -64,7 +64,7 @@ Le monde partagé donne à l'assistante des lieux : une bibliothèque pour les c
 
 Je voulais aussi qu’un assistant laisse la place à ce que l’on fait soi-même. L’espace Outils utilise les mêmes services connectés, mais un geste à la main n’y appelle aucun modèle et ne devient pas un acte de LIA ; ce qu’un clic lui demande reste une proposition, tracée et facturée à qui l’a demandée. Déléguer et garder la main peuvent partager une interface, à condition de savoir qui a décidé, qui a agi et ce qui a été approuvé.
 
-Voici trois décisions structurantes, parmi les 389 documentées.
+Voici trois décisions structurantes, parmi les 399 documentées.
 
 La première porte sur la **souveraineté** : je ne voulais aucune dépendance irréversible envers un fournisseur. Les modèles d'IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity et des modèles locaux avec Ollama) passent tous par une même abstraction, si bien que chaque usage peut changer de fournisseur par simple configuration, coûts comparés. Côté services, Google, Apple et Microsoft sont interchangeables pour chaque catégorie, qu'il s'agisse de la messagerie, de l'agenda ou des contacts. L'auto-hébergement donne la maîtrise du serveur : les données du compte sont stockées sur l'instance et les identifiants des connecteurs sont chiffrés. Les services distants que la personne choisit reçoivent tout de même les données utiles à leur part de la demande.
 
@@ -82,7 +82,7 @@ Ce qu'un inconnu envoie, un e-mail ou sa pièce jointe, reste une donnée à lir
 
 Je pilote ce système aux instruments.
 
-- **Observabilité** : une trentaine de tableaux de bord couvrent la santé de l'application, les engagements de service, les coûts d'IA, le comportement des agents et l'infrastructure. Ils s'appuient sur plus de 600 métriques, des journaux structurés centralisés et un traçage distribué de bout en bout. Journaux, métriques et traces ne gardent que des faits, jamais les mots ni les noms des personnes. Plus de cinquante procédures d'exploitation sont écrites, pour le diagnostic, la remédiation et la restauration. Les instruments descendent jusqu'aux processus : chaque worker de l'API publie ce qu'il occupe en mémoire, si bien que le total d'un conteneur se lit processus par processus. Un instrument mesure aussi ce qu'il annonce : l'alerte de latence ne compte que les tours qu'une personne attend, et le rapport quotidien du serveur commence par ce que la supervision a enregistré, plutôt que par un instantané.
+- **Observabilité** : une trentaine de tableaux de bord couvrent la santé de l'application, les engagements de service, les coûts d'IA, le comportement des agents et l'infrastructure. Ils s'appuient sur plus de 700 métriques, des journaux structurés centralisés et un traçage distribué de bout en bout. Journaux, métriques et traces ne gardent que des faits, jamais les mots ni les noms des personnes. Plus de cinquante procédures d'exploitation sont écrites, pour le diagnostic, la remédiation et la restauration. Les instruments descendent jusqu'aux processus : chaque worker de l'API publie ce qu'il occupe en mémoire, si bien que le total d'un conteneur se lit processus par processus. Un instrument mesure aussi ce qu'il annonce : l'alerte de latence ne compte que les tours qu'une personne attend, et le rapport quotidien du serveur commence par ce que la supervision a enregistré, plutôt que par un instantané.
 - **Autodiagnostic** : l'assistante lit elle-même cette télémétrie. Elle se contrôle à intervalles réguliers, garde la mémoire des incidents qu'elle a diagnostiqués à partir de ces procédures et contourne dans ses réponses une panne connue. Chaque diagnostic montre les preuves sur lesquelles il repose.
 - **Livraison** : déploiement en conteneurs, migrations de schéma automatisées, images publiées pour deux architectures matérielles (amd64 et arm64).
 - **Chaîne logicielle** : chaque brique du serveur est épinglée par son empreinte et inventoriée à chaque version. Une veille hebdomadaire lit les alertes de sécurité que publie chaque dépendance, y compris celles qu'aucune base publique ne relaie. Une mise à jour attend un délai de prudence et ne revient jamais en arrière, et chaque version est installée sur des machines vierges avant d'être publiée.

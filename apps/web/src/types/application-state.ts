@@ -40,6 +40,7 @@ const applicationResource = z.enum([
   'spaces',
   'generated_assets',
   'writing_style',
+  'weather_alerts',
 ]);
 
 /** Hints contain identities and field names only; values come from authenticated queries. */

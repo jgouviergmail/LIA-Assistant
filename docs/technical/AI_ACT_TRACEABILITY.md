@@ -156,6 +156,53 @@ the account.
 The register's own limit is unchanged and still stated: it records what a
 capability was ASKED to do and what came back, never the words of the request.
 
+### The private workspaces and the inbox analysis
+
+Five features call a model outside the conversation graph. Each files its runs
+and its reads through the doors above; none performs an action of LIA's, so
+none writes an action row, and what the person does there by hand writes
+nothing ([ADR-369](../architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md), D5).
+
+| Feature | Decision (`agent_decisions`) | Consultations (`agent_treatments`) | Authorship |
+|---|---|---|---|
+| Focus coach | One per call that was SENT, route `focus_coach` | `focus:ticket`: the selected ticket read for the model | `user` |
+| Theatre, written | One per call that was sent, route the slot that answered (`theatre_actor`, `theatre_feedback`, `theatre_research`) | `training:ticket`; `training:brave` or `training:searxng` for an explicit search | `user` |
+| Theatre, voice | One per connection, filed when the person closes it, route `theatre_live`, lasting the connected time it measured | `training:ticket`, read for the voice at the opening, under the connection's run | `user` |
+| Language Quarter, written | One per call that was sent, route `language_partner` or `language_coach` | None: the workspace admits no source of the person | `user` |
+| Language Quarter, voice | One per connection, filed at its close, route `language_live` | None | `user` |
+| Writing assist | One per request that started, route `writing_assist` | `writing:document`; `writing:knowledge` when a space was searched; the search provider that was asked | `user` |
+| Inbox analysis | One per run that opened something, route `mail_analysis` | `mail_analysis:mail` and what a brief read around it (address book, calendar, tasks, reminders, the sender's overview) | `scheduled` |
+
+Three rules hold across the seven rows, each proven by a test of the feature:
+
+- **A voice connection is filed although the platform bills nothing for it.**
+  It runs on the person's own Live key, so no accounting names its run; it is a
+  run LIA set up all the same, and it is filed like an ordinary Live session,
+  with no archive, card or learning (`training/decision.file_live_decision`). A
+  connection whose credential was never issued files nothing. The row states
+  what the connection MEASURED: it lasts the connected time its repetition
+  shows, even when the close comes days after a lost transport, and reads
+  `answered` only when some was measured. Like an ordinary Live session it is
+  filed at its explicit end: one the person never closes is filed when they do,
+  and the workspace asks for that close before any new voice connection.
+- **Only what was opened is a consultation.** A selected ticket that can no
+  longer be read is filed as failed; a manual preview, an address book its cache
+  served, an account with no knowledge space, a request with nothing to search
+  for and a web search refused before any provider was asked file nothing.
+- **A read of the mailbox that opened no new mail files nothing**, and neither
+  does one the mailbox refused: the refusal is said on the panel, by its code.
+
+What LIA's OWN context reads of these workspaces is filed by the surface that
+reads it: the week of Focus sessions and Theatre rehearsals (`briefing:focus`,
+`heartbeat:theatre`, `phone_call:focus`, `discussion:theatre`…), under that
+surface's authorship — `proactive` for a sweep or a discussion LIA opens, so
+those reads are the ones shown under « LIA's own initiative ». A workspace
+switched off — by the deployment, or by the operator's switch its own reader
+asks at call time — is opened by none of them and filed by none
+(`shared/consultation_surfaces.SourceNotOpened` for a surface that plans its
+reads ahead). Nothing of the Language Quarter or of a writing document is read
+by any surface.
+
 ### What is deliberately NOT recorded
 
 A consultation records the **capability**, never the request. "Consulted your
@@ -385,6 +432,7 @@ des journaux*.
 | Reading the five registers, shared by both surfaces | `domains/agents/effects/technical_reads.py` |
 | The series, aggregated in SQL | `domains/agents/effects/statistics.py` |
 | The period as the model asks for it (ADR-318) | `domains/agents/effects/activity.py` |
+| A rehearsal's written calls and voice connections | `domains/training/decision.py` |
 | The user's card | `apps/web/src/components/effects/ChainSealCard.tsx` |
 | The administrator's sweep | `apps/web/src/components/settings/AdminChainVerification.tsx` |
 | The charts, one component for both audiences | `apps/web/src/components/effects/RegisterCharts.tsx` |

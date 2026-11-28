@@ -1,6 +1,6 @@
 {
-  "revision": "7e3f9ea1bad93d73",
-  "capturedAt": "2026-11-10T10:55:23.032Z",
+  "revision": "e39b597381b3905b",
+  "capturedAt": "2026-11-28T15:49:52.406Z",
   "locale": "en",
   "theme": "light",
   "provenance": "Real World canvas and controls; fictional people and inert local session authority. No shared server, real account or external action.",
@@ -11,7 +11,7 @@
       "file": "lia-world.jpg",
       "width": 1600,
       "height": 1050,
-      "sha256": "7e3f9ea1bad93d73752f88074135813d080fa6b91da86e13a19d76814fb12d51"
+      "sha256": "e39b597381b3905bc6bf7cbe92ee57b6fee8d2648513ecab85ea54cbfca0cd84"
     }
   ]
 }

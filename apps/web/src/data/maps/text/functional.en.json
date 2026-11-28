@@ -233,6 +233,12 @@
       "goal": "Go from research to a clean deliverable.",
       "src": "f712529a36af"
     },
+    "f.writing": {
+      "name": "Writing workspace",
+      "role": "Draft documents directly with optional help from LIA, then review each proposal.",
+      "goal": "Keep control of the saved text and where a copy goes.",
+      "src": "d98c2bbb56fc"
+    },
     "f.images": {
       "name": "Generated images",
       "role": "Create or edit an image with several providers, each with its own formats and its price shown; enrich the description on request, find an image again by asking, share it with a connection.",
@@ -289,9 +295,9 @@
     },
     "f.workboard": {
       "name": "Workboard",
-      "role": "Tickets handed to LIA or to a peer: lifecycle, questions asked on the ticket, result and cost.",
+      "role": "Tickets handed to LIA or to a peer: lifecycle, chaining, a “Done when…” contract checked against what was actually done, questions asked on the ticket, result and cost.",
       "goal": "Hand off work that outgrows a conversation.",
-      "src": "b6502c335d28"
+      "src": "6c3199a9dcdd"
     },
     "f.notifications": {
       "name": "Notifications and channels",
@@ -383,6 +389,12 @@
       "goal": "Manage LIA without hunting through every screen, while staying in control of the change and its result.",
       "src": "c02744de2ba8"
     },
+    "f.media": {
+      "name": "Media",
+      "role": "Your country's TV guide and the films showing at the cinema, in your language: tonight, the grid, a whole programme, a film and its trailer. Be reminded of it, add it to your calendar, keep it in your list; LIA tells you when a film of your list airs on TV.",
+      "goal": "Choose what to watch tonight or at the cinema, never with a wrong hour or an invented fact.",
+      "src": "b9bf52ea077c"
+    },
     "f.nativeavatar": {
       "name": "Animated native companions",
       "role": "Choose a style and its offered variants from the native catalogue. Emotions, gaze and accessories follow activity and available context. The volume is approximate relief from frontal artwork; the fixed drawing takes over when presentation or resources do not permit animation.",
@@ -391,15 +403,33 @@
     },
     "f.sms": {
       "name": "My SMS",
-      "role": "Archives phone-supplied text, resolves senders and offers it in chat, relationships and home with explicit assistant access.",
-      "goal": "Keep a searchable personal archive with separate ingestion, push and model permissions.",
-      "src": "4972a13608d3"
+      "role": "Archives the texts the phone receives and those you send through your iPhone, resolves senders and shows them as conversations in chat, relationships and home, with explicit assistant access.",
+      "goal": "Keep a searchable personal archive and answer from LIA with no SMS provider, without mixing up reception, sending, push and model access.",
+      "src": "75f5eb0bbcc1"
     },
     "f.world": {
       "name": "LIA World",
       "role": "A shared isometric campus with movement, a map, LIA, public or direct written exchanges, gestures, arcade cabinets and private photos. Your account name and appearance are visible with your consent; functions and home stay private, and consented translations follow ordinary quotas.",
       "goal": "Meet others and use your own LIA in a welcoming place without sharing personal data.",
       "src": "96725650a718"
+    },
+    "f.focus": {
+      "name": "Focus",
+      "role": "One task, a chosen duration and a private recap; optional LIA help and voluntary sessions with connections.",
+      "goal": "Make progress at your own pace without equating elapsed time with completed work.",
+      "src": "6c94397e9d15"
+    },
+    "f.languages": {
+      "name": "Language quarter",
+      "role": "Practise selected situations, keep words in a private notebook and revisit them on a review schedule.",
+      "goal": "Practise a language at your level and follow progress from sessions and reviews.",
+      "src": "165aaac3b6c4"
+    },
+    "f.theatre": {
+      "name": "Theatre",
+      "role": "Rehearse a difficult conversation, read an overall assessment and specific observations, then choose what to keep.",
+      "goal": "Prepare wording and a next step before a real conversation.",
+      "src": "7ab091d76731"
     }
   },
   "flows": {

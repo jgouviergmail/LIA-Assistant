@@ -13,7 +13,7 @@
  * n'est pas propre »). A panel that has nothing to show renders nothing.
  */
 import { Coins, History, ListTree, MessageSquare, Sparkles } from '@/lib/icons';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
@@ -23,8 +23,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { lifecycleTone } from '@/lib/status-tone';
 import { cn } from '@/lib/utils';
 import {
+  compactEventStamp,
   eventChanges,
   eventLabelKey,
+  eventLabelRepeatsChanges,
   holderParty,
   partyLabel,
   type EventChange,
@@ -75,7 +77,7 @@ export function Panel({ icon, title, aside, children, className }: PanelProps) {
   return (
     <section
       aria-labelledby={headingId}
-      className={cn('rounded-xl border border-border bg-card p-3 shadow-sm', className)}
+      className={cn('rounded-lg border border-border bg-card p-3 shadow-sm', className)}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <Heading id={headingId} icon={icon}>
@@ -408,6 +410,7 @@ export function HistoryBlock({
   peers: readonly PeerName[];
 }) {
   const { t } = useTranslation();
+  const [currentYear] = useState(() => new Date().getFullYear());
   const holderName: HolderName = holder => partyLabel(holderParty(holder, ownerId, meId, peers), t);
   return (
     <Panel icon={History} title={t('workboard.detail.history')}>
@@ -417,9 +420,18 @@ export function HistoryBlock({
         <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
           {events.map(event => {
             const changes = eventChanges(event);
+            // On a phone an entry keeps to one line: a wording the change already
+            // states is read to the ear alone, and the stamp drops what it need not say.
             return (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-1.5">
-                <span className="font-medium text-foreground">{t(eventLabelKey(event))}</span>
+                <span
+                  className={cn(
+                    'font-medium text-foreground',
+                    eventLabelRepeatsChanges(event) && 'max-sm:sr-only'
+                  )}
+                >
+                  {t(eventLabelKey(event))}
+                </span>
                 {changes.map((change, index) => (
                   <Change
                     key={`${event.id}-${index}`}
@@ -428,11 +440,16 @@ export function HistoryBlock({
                     holderName={holderName}
                   />
                 ))}
-                <time dateTime={event.created_at} className="ms-auto">
-                  {new Intl.DateTimeFormat(locale, {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  }).format(new Date(event.created_at))}
+                <time dateTime={event.created_at} className="ms-auto whitespace-nowrap">
+                  <span className="sm:hidden">
+                    {compactEventStamp(event.created_at, locale, currentYear)}
+                  </span>
+                  <span className="max-sm:hidden">
+                    {new Intl.DateTimeFormat(locale, {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    }).format(new Date(event.created_at))}
+                  </span>
                 </time>
               </li>
             );

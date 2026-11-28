@@ -17,6 +17,7 @@ This test suite covers:
 """
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -40,6 +41,24 @@ from src.domains.users.schemas import (  # noqa: E402
 )
 from src.domains.users.service import UserService  # noqa: E402
 from tests.fixtures.factories import UserFactory  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def account_lifecycles(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
+    """Focus and training settle a deactivated account through their ports: recorded here.
+
+    The ports are installed by their domains at import and run real SQL; a unit session is a
+    mock, so each port is replaced by a fake whose calls the tests read.
+    """
+    focus, training = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(
+        "src.domains.users.service.focus_lifecycle", lambda: SimpleNamespace(account=focus)
+    )
+    monkeypatch.setattr(
+        "src.domains.users.service.training_lifecycle", lambda: SimpleNamespace(account=training)
+    )
+    return focus, training
+
 
 # ============================================================================
 # Fixtures
@@ -793,7 +812,14 @@ class TestUpdateUserActivation:
     """Test UserService.update_user_activation() - Admin operation"""
 
     async def test_activate_user_success(
-        self, service, mock_repository, mock_db, sample_user, admin_user, mock_request
+        self,
+        service,
+        mock_repository,
+        mock_db,
+        sample_user,
+        admin_user,
+        mock_request,
+        account_lifecycles,
     ):
         """Test activating an inactive user."""
         # Arrange
@@ -841,9 +867,19 @@ class TestUpdateUserActivation:
             # committed, then the e-mail leaves: no transaction stays open
             # across the send (ADR-304).
             assert order == ["commit", "audit", "commit", "email"]
+            # Activating settles nothing: only a deactivation withdraws the account's work.
+            for settle in account_lifecycles:
+                settle.assert_not_awaited()
 
     async def test_deactivate_user_success(
-        self, service, mock_repository, mock_db, sample_user, admin_user, mock_request
+        self,
+        service,
+        mock_repository,
+        mock_db,
+        sample_user,
+        admin_user,
+        mock_request,
+        account_lifecycles,
     ):
         """Test deactivating an active user."""
         # Arrange
@@ -895,6 +931,9 @@ class TestUpdateUserActivation:
                 # are dropped in Redis and the e-mail leaves: no transaction
                 # stays open across either network call (ADR-304).
                 assert order == ["commit", "audit", "commit", "sessions", "email"]
+                # Focus and training settle the account in the deactivation's transaction.
+                for settle in account_lifecycles:
+                    settle.assert_awaited_once_with(mock_db, sample_user.id)
 
     async def test_update_user_activation_not_found(self, service, mock_repository, admin_user):
         """Test activating non-existent user raises HTTPException."""

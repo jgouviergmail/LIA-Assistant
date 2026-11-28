@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 4;
   right: 12px;
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: max(8px, env(safe-area-inset-bottom));
   width: min(368px, calc(100% - 24px));
   pointer-events: none;
 }
@@ -22,11 +22,17 @@
 .world-compact-heading {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 2px;
   flex-shrink: 0;
 }
+.world-compact-heading-actions {
+  display: flex;
+  gap: 2px;
+}
 .world-compact-recipient {
-  min-width: 0;
+  min-width: min(7rem, 100%);
   flex: 1;
   min-height: 44px;
   background: var(--color-background);
@@ -87,34 +93,74 @@
 [data-world-compact-chat-host][data-keyboard='true'] .world-compact-history {
   height: 38px;
 }
+@media (min-width: 768px) and (min-height: 521px) {
+  :has(> [data-world-compact-chat-host] .world-compact-chat) > .world-session-strip {
+    max-width: calc(100% - 400px);
+  }
+  :has(> [data-world-compact-chat-host] .world-compact-chat)
+    > .world-session-strip
+    > button
+    > span:not(.sr-only):not(.world-message-unread) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 521px) {
+  :has(> [data-world-compact-chat-host] .world-compact-chat) > .world-session-strip > button {
+    width: 44px;
+    padding-inline: 0;
+  }
+  :has(> [data-world-compact-chat-host] .world-compact-chat)
+    > .world-session-strip
+    > button
+    > span:not(.sr-only):not(.world-message-unread) {
+    display: none;
+  }
+}
 @media (max-width: 767px), (max-height: 520px) and (orientation: landscape) {
   [data-world-compact-chat-host] {
-    left: 8px;
     right: 8px;
-    width: auto;
-    bottom: calc(112px + env(safe-area-inset-bottom));
+    width: min(368px, calc(100% - 116px));
   }
   :has(> .world-prototype[data-hud-expanded='true']) > [data-world-compact-chat-host] {
     display: none;
   }
+  :has(> [data-world-compact-chat-host] .world-compact-chat)
+    > .world-session-strip:has(> [data-world-conversations]) {
+    left: var(--world-chat-launcher-left, 56px);
+    right: auto;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px);
+  }
+  :has(> [data-world-compact-chat-host] .world-compact-chat) .world-bottom > .world-nearby-action {
+    position: absolute;
+    grid-area: auto;
+    left: var(--world-chat-nearby-left, 0px);
+    right: auto;
+    bottom: 96px;
+  }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   [data-world-compact-chat-host] {
-    left: auto;
-    width: min(368px, calc(100% - 120px));
+    width: min(368px, calc(100% - 164px));
+  }
+  :has(> [data-world-compact-chat-host] .world-compact-chat) {
+    --world-chat-launcher-left: 108px;
+    --world-chat-nearby-left: 52px;
+  }
+  /* Keep the joystick beside the menu rail on scenes too short to stack both. */
+  .world-prototype[data-hud-expanded='false'] .world-bottom > .world-joystick {
+    margin-left: 52px;
   }
   .world-compact-history {
     height: 42px;
   }
 }
 @media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
-  [data-world-compact-chat-host] {
-    bottom: calc(64px + env(safe-area-inset-bottom));
-  }
   .world-prototype[data-hud-expanded='false'] .world-nearby-action {
     position: absolute;
     grid-area: auto;
-    left: 0;
+    left: 52px;
     right: auto;
     bottom: 96px;
   }

@@ -54,7 +54,7 @@ inversions are tracked in section *Known conflicts* below.
 
 | Env var | Field | Default | Range | Used in | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `HTTP_TIMEOUT_OAUTH` | `http_timeout_oauth` | 10.0 s | 1.0–60.0 | `base_oauth_client.py` | OAuth authorization redirects |
+| `HTTP_TIMEOUT_OAUTH` | `http_timeout_oauth` | 10.0 s | 1.0–60.0 | `base_oauth_client.py`, `oauth_refresh_exchange.py` | OAuth HTTP phase timeout; refresh additionally enforces one total deadline from `worst_case_refresh_seconds()`, including retries and backoffs, shared with the claim's budget (AC-029, ADR-302 amendment 2026-11-22) |
 | `HTTP_TIMEOUT_TOKEN` | `http_timeout_token` | 5.0 s | 1.0–60.0 | `base_oauth_client.py` | Token exchange endpoint |
 | `HTTP_TIMEOUT_EXTERNAL_API` | `http_timeout_external_api` | 5.0 s | 1.0–60.0 | OAuth fallback | Generic external HTTP fallback |
 | `HTTP_TIMEOUT_ROUTES_API` | `http_timeout_routes_api` | 30.0 s | 1.0–60.0 | `google_routes_client.py` | Connect splitted: `connect=10.0` |

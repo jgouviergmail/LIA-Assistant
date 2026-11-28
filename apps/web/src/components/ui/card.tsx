@@ -27,7 +27,7 @@ import { type DomainAccent, DOMAIN_ACCENTS } from '@/constants/card';
  */
 const cardVariants = cva(
   // Base: use LIA tokens for consistency with domain cards
-  'rounded-[var(--lia-radius-lg)] border text-card-foreground transition-all duration-200',
+  'rounded-surface border text-card-foreground transition-all duration-200',
   {
     variants: {
       surface: {

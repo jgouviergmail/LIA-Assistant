@@ -10,8 +10,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from src.core.config import settings
 from src.domains.rag_spaces import embedding as embedding_module
 from src.domains.rag_spaces.embedding import embed_rag_query_cached
+
+
+def _vector(value: float) -> list[float]:
+    """Return a provider result matching the configured dimensionality."""
+    return [value] * settings.rag_spaces_embedding_dimensions
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +35,7 @@ def _clean_query_cache():
 async def test_sequential_identical_queries_hit_cache():
     """A second identical query returns the cached vector without an API call."""
     mock_embeddings = AsyncMock()
-    mock_embeddings.aembed_query.return_value = [0.1, 0.2, 0.3]
+    mock_embeddings.aembed_query.return_value = _vector(0.1)
 
     with patch(
         "src.domains.rag_spaces.embedding.get_rag_embeddings",
@@ -38,8 +44,8 @@ async def test_sequential_identical_queries_hit_cache():
         first = await embed_rag_query_cached("quantum physics")
         second = await embed_rag_query_cached("quantum physics")
 
-    assert first == [0.1, 0.2, 0.3]
-    assert second == [0.1, 0.2, 0.3]
+    assert first == _vector(0.1)
+    assert second == _vector(0.1)
     assert mock_embeddings.aembed_query.await_count == 1
 
 
@@ -55,7 +61,7 @@ async def test_concurrent_identical_queries_single_flight():
 
     async def _slow_embed(query: str) -> list[float]:
         await release.wait()
-        return [0.5] * 4
+        return _vector(0.5)
 
     mock_embeddings = AsyncMock()
     mock_embeddings.aembed_query.side_effect = _slow_embed
@@ -72,7 +78,7 @@ async def test_concurrent_identical_queries_single_flight():
         release.set()
         vec_a, vec_b = await asyncio.gather(task_a, task_b)
 
-    assert vec_a == vec_b == [0.5] * 4
+    assert vec_a == vec_b == _vector(0.5)
     assert mock_embeddings.aembed_query.await_count == 1
 
 
@@ -81,7 +87,7 @@ async def test_concurrent_identical_queries_single_flight():
 async def test_different_queries_are_not_deduplicated():
     """Different texts each get their own embedding call."""
     mock_embeddings = AsyncMock()
-    mock_embeddings.aembed_query.side_effect = [[0.1], [0.2]]
+    mock_embeddings.aembed_query.side_effect = [_vector(0.1), _vector(0.2)]
 
     with patch(
         "src.domains.rag_spaces.embedding.get_rag_embeddings",
@@ -90,8 +96,8 @@ async def test_different_queries_are_not_deduplicated():
         first = await embed_rag_query_cached("question A")
         second = await embed_rag_query_cached("question B")
 
-    assert first == [0.1]
-    assert second == [0.2]
+    assert first == _vector(0.1)
+    assert second == _vector(0.2)
     assert mock_embeddings.aembed_query.await_count == 2
 
 
@@ -100,7 +106,7 @@ async def test_different_queries_are_not_deduplicated():
 async def test_embed_failure_is_not_cached():
     """A failed embed propagates and does NOT poison the cache: the next call retries."""
     mock_embeddings = AsyncMock()
-    mock_embeddings.aembed_query.side_effect = [RuntimeError("API down"), [0.9]]
+    mock_embeddings.aembed_query.side_effect = [RuntimeError("API down"), _vector(0.9)]
 
     with patch(
         "src.domains.rag_spaces.embedding.get_rag_embeddings",
@@ -112,7 +118,7 @@ async def test_embed_failure_is_not_cached():
         assert embedding_module._query_inflight == {}
         retry = await embed_rag_query_cached("flaky question")
 
-    assert retry == [0.9]
+    assert retry == _vector(0.9)
     assert mock_embeddings.aembed_query.await_count == 2
 
 
@@ -129,7 +135,7 @@ async def test_initiator_cancellation_does_not_kill_shared_task():
 
     async def _slow_embed(query: str) -> list[float]:
         await release.wait()
-        return [0.7] * 4
+        return _vector(0.7)
 
     mock_embeddings = AsyncMock()
     mock_embeddings.aembed_query.side_effect = _slow_embed
@@ -148,7 +154,7 @@ async def test_initiator_cancellation_does_not_kill_shared_task():
 
         result = await joiner  # must still resolve — the shared task survived
 
-    assert result == [0.7] * 4
+    assert result == _vector(0.7)
     with pytest.raises(asyncio.CancelledError):
         await initiator
     assert mock_embeddings.aembed_query.await_count == 1
@@ -162,7 +168,7 @@ async def test_joiner_cancellation_does_not_kill_initiator():
 
     async def _slow_embed(query: str) -> list[float]:
         await release.wait()
-        return [0.3] * 4
+        return _vector(0.3)
 
     mock_embeddings = AsyncMock()
     mock_embeddings.aembed_query.side_effect = _slow_embed
@@ -181,7 +187,7 @@ async def test_joiner_cancellation_does_not_kill_initiator():
 
         result = await initiator  # initiator must still resolve
 
-    assert result == [0.3] * 4
+    assert result == _vector(0.3)
     with pytest.raises(asyncio.CancelledError):
         await joiner
     assert mock_embeddings.aembed_query.await_count == 1
@@ -195,7 +201,7 @@ async def test_shared_task_completes_and_caches_even_if_all_waiters_cancel():
 
     async def _slow_embed(query: str) -> list[float]:
         await release.wait()
-        return [0.42] * 4
+        return _vector(0.42)
 
     mock_embeddings = AsyncMock()
     mock_embeddings.aembed_query.side_effect = _slow_embed
@@ -218,5 +224,5 @@ async def test_shared_task_completes_and_caches_even_if_all_waiters_cancel():
         # Next identical query hits the cache — no second embed.
         result = await embed_rag_query_cached("q3")
 
-    assert result == [0.42] * 4
+    assert result == _vector(0.42)
     assert mock_embeddings.aembed_query.await_count == 1

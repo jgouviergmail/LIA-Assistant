@@ -1,21 +1,35 @@
 'use client';
 
+import { useState } from 'react';
 import { AlertTriangle, RefreshCw } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 
 interface BriefingErrorProps {
-  onRetry: () => void;
+  /** Reads the briefing again; settles once that read has landed or failed. */
+  onRetry: () => Promise<void>;
 }
 
 /**
  * Page-level fallback when the initial GET /briefing/today fails entirely
  * (network down, backend 5xx, etc.). The card-level errors are handled inside
  * <BriefingCard /> instead.
+ *
+ * The failure stays said while its retry reads: the Retry says so and refuses another press.
+ * Once the briefing is read, the fallback leaves, and the keyboard its Retry held goes on.
  */
 export function BriefingError({ onRetry }: BriefingErrorProps) {
   const { t } = useTranslation();
+  const [retrying, setRetrying] = useState(false);
+  async function retry() {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  }
   return (
     <Card variant="elevated" status="error" className="max-w-md mx-auto">
       <CardContent className="p-6 flex flex-col items-center text-center gap-4">
@@ -28,10 +42,10 @@ export function BriefingError({ onRetry }: BriefingErrorProps) {
             {t('dashboard.briefing.errors.page_description')}
           </p>
         </div>
-        <Button variant="default" size="sm" onClick={onRetry}>
+        <RetryButton variant="default" size="sm" busy={retrying} onRetry={() => void retry()}>
           <RefreshCw className="h-4 w-4" />
           {t('dashboard.briefing.errors.retry')}
-        </Button>
+        </RetryButton>
       </CardContent>
     </Card>
   );

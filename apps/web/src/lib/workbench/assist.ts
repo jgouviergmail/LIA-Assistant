@@ -12,6 +12,7 @@ export const ASSIST_TIMEOUT_MS = 85_000;
 export const ASSIST_PATHS = {
   mailSummary: '/tool-assists/mail/summary',
   mailReply: '/tool-assists/mail/reply',
+  smsReply: '/tool-assists/sms/reply',
   mailCompose: '/tool-assists/mail/compose',
   mailSubject: '/tool-assists/mail/subject',
   mailTranslate: '/tool-assists/mail/translate',

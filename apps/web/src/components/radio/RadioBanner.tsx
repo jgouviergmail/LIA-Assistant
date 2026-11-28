@@ -226,9 +226,9 @@ function PauseAction({
   return (
     <Button
       type="button"
-      size="sm"
+      size={compact ? 'icon' : 'sm'}
       variant="outline"
-      className={cn(compact ? 'h-9 w-9 p-0' : 'w-full', INERT)}
+      className={cn(compact ? 'shrink-0' : 'w-full', INERT)}
       aria-disabled={!pausable || undefined}
       aria-label={compact ? label : undefined}
       title={compact ? label : undefined}
@@ -270,9 +270,9 @@ function StopAction({
   return (
     <Button
       type="button"
-      size="sm"
+      size={compact ? 'icon' : 'sm'}
       variant="destructive"
-      className={cn(compact ? 'h-9 w-9 p-0' : 'w-full gap-1.5', INERT)}
+      className={cn(compact ? 'shrink-0' : 'w-full gap-1.5', INERT)}
       aria-disabled={ending || undefined}
       aria-label={compact ? t('radio.banner.stop') : undefined}
       title={compact ? t('radio.banner.stop') : undefined}
@@ -396,9 +396,9 @@ export function RadioBanner({ lng, onDismiss }: { lng: Language; onDismiss: () =
           <Button
             ref={expandRef}
             type="button"
-            size="sm"
+            size="icon"
             variant="ghost"
-            className="h-9 w-9 shrink-0 p-0"
+            className="shrink-0"
             aria-label={t('radio.banner.expand')}
             title={t('radio.banner.expand')}
             onClick={() => {
@@ -443,9 +443,9 @@ export function RadioBanner({ lng, onDismiss }: { lng: Language; onDismiss: () =
         <Button
           ref={collapseRef}
           type="button"
-          size="sm"
+          size="icon"
           variant="ghost"
-          className={cn('absolute right-2 top-2 h-9 w-9 p-0 md:hidden', compact && 'hidden')}
+          className={cn('absolute right-2 top-2 md:hidden', compact && 'hidden')}
           aria-label={t('radio.banner.collapse')}
           title={t('radio.banner.collapse')}
           onClick={() => {

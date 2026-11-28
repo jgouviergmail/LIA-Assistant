@@ -97,6 +97,7 @@ from src.domains.connectors.clients.email_compose import reply_recipients, reply
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 logger = structlog.get_logger(__name__)
 
@@ -527,6 +528,11 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             emails_with_details = await self._fetch_full_details(
                 client, user_id, [hit["id"] for hit in hits], use_cache
             )
+        # LIA's own SMS command e-mails are never read (spec 2026-11-18): their subject is
+        # the sending code. Set aside on the page, and said so (ADR-185).
+        emails_with_details, commands = without_sms_commands(emails_with_details)
+        if commands:
+            paging[FIELD_SET_ASIDE_ON_PAGE] = (paging[FIELD_SET_ASIDE_ON_PAGE] or 0) + commands
 
         logger.info(
             "get_emails_query_success",
@@ -544,7 +550,7 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "user_timezone": user_timezone,
             "locale": locale,
             "mode": "query",
-            "failed_read_count": len(hits) - len(emails_with_details) + skipped,
+            "failed_read_count": len(hits) - len(emails_with_details) - commands + skipped,
             **paging,
         }
 
@@ -579,10 +585,9 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             )
             ids_to_fetch = ids_to_fetch[:EMAILS_TOOL_ID_BATCH_MAX]
 
-        # Fetch full details
-        emails_with_details = await self._fetch_full_details(
-            client, user_id, ids_to_fetch, use_cache
-        )
+        # Fetch full details; LIA's own SMS command e-mails are never read (spec 2026-11-18).
+        fetched = await self._fetch_full_details(client, user_id, ids_to_fetch, use_cache)
+        emails_with_details, commands = without_sms_commands(fetched)
 
         logger.info(
             "get_emails_id_success",
@@ -598,7 +603,8 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "locale": locale,
             "mode": "id",
             "message_ids": ids_to_fetch,
-            "failed_read_count": len(ids_to_fetch) - len(emails_with_details),
+            "failed_read_count": len(ids_to_fetch) - len(fetched),
+            FIELD_SET_ASIDE_ON_PAGE: commands or None,
         }
 
     async def _fetch_full_details(
@@ -724,9 +730,10 @@ async def get_emails_tool(
 
     Returns:
         UnifiedToolOutput with registry items containing the messages;
-        ``set_aside_on_page``, when present, counts messages of the page a date
-        or read-state condition set aside after the provider's search — fewer
-        than asked, and ``next_page_token`` may hold more matches. And
+        ``set_aside_on_page``, when present, counts messages of the page set aside
+        after the provider's search — by a date or read-state condition, or LIA's
+        own SMS command e-mails, which are never read — fewer than asked, and
+        ``next_page_token`` may hold more matches. And
         each message carries `reply_state` when its mailbox could tell where it
         stands in its conversation: `answered` (the person already replied;
         `summary` says when, to whom and their first words), `answer_drafted`

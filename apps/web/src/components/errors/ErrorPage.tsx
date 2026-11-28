@@ -80,25 +80,19 @@ export function ErrorPage({
     <div className="container mx-auto py-8 px-4">
       <Card className="p-8 max-w-2xl mx-auto">
         <div className="text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/20 mb-4">
-            <AlertTriangle className="h-8 w-8 text-red-600 dark:text-red-400" />
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 mb-4">
+            <AlertTriangle className="h-8 w-8 text-destructive" />
           </div>
 
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-            {t(titleKey)}
-          </h2>
+          <h2 className="text-2xl font-bold text-foreground mb-2">{t(titleKey)}</h2>
 
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">{t(messageKey)}</p>
+          <p className="text-sm text-muted-foreground mb-6">{t(messageKey)}</p>
 
           {process.env.NODE_ENV === 'development' && (
             <div className="mb-6 rounded-lg bg-muted p-4 text-left">
-              <p className="text-xs font-mono text-gray-800 dark:text-gray-200 break-all">
-                {error.message}
-              </p>
+              <p className="text-xs font-mono text-foreground break-all">{error.message}</p>
               {error.digest && (
-                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-                  Error ID: {error.digest}
-                </p>
+                <p className="mt-2 text-xs text-muted-foreground">Error ID: {error.digest}</p>
               )}
             </div>
           )}

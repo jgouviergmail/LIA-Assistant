@@ -234,6 +234,39 @@ describe('original-browser personal MCP OAuth', () => {
     expect(calls.publish).not.toHaveBeenCalled();
   });
 
+  it('states the reason a refused start names, and offers no second start', async () => {
+    // 2026-11-18: the settings card and this card read one refusal; this card used to say
+    // « not yet confirmed » for an authorization the server had refused, reason given.
+    calls.post.mockRejectedValue({
+      status: 422,
+      data: { detail: { code: 'mcp_oauth_client_required' } },
+    });
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'Open provider authorization' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        en.settings.mcp.oauth_failures.client_required
+      )
+    );
+    expect(calls.navigate).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: 'Open provider authorization' })
+    ).not.toBeInTheDocument();
+    expect(calls.post).toHaveBeenCalledOnce();
+  });
+
+  it('keeps « not yet confirmed » for a start whose answer never came', async () => {
+    calls.post.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'Open provider authorization' }));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('not yet confirmed'));
+    expect(document.body.textContent).not.toContain('Failed to fetch');
+  });
+
   it('expired consent offers observation only', () => {
     const before = status(true);
     before.expires_at = new Date(Date.now() - 1_000).toISOString();

@@ -43,13 +43,17 @@ function instance(): WorldRuntime {
     setPrivateSignals: vi.fn(),
     setActingSource: vi.fn(),
     setConversationOpen: vi.fn(),
+    offerRemarks: vi.fn(),
     setSeason: vi.fn(),
+    setQuarter: vi.fn(),
     setReducedMotion: vi.fn(),
     setPaused: vi.fn(),
     snapshot: () => INITIAL,
     destroy: vi.fn(),
   };
 }
+/** The quarter before its words are known: one stable value, as the page keeps it. */
+const QUIET_QUARTER = { language: null, signs: {}, people: {} } as const;
 function Harness({
   ownerId,
   scene,
@@ -67,6 +71,7 @@ function Harness({
     paused: false,
     reducedMotion: true,
     conversationOpen: true,
+    quarterSpeech: QUIET_QUARTER,
     scene,
     onActingState,
   });

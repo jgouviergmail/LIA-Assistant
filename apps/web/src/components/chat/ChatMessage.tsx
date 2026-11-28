@@ -40,7 +40,7 @@ import { ShareImageButton } from '@/components/peers/ShareImageButton';
 import { FileEmailShareButton } from '@/components/email-share/FileEmailShareButton';
 import { WorkboardNotificationActions } from '@/components/chat/WorkboardNotificationActions';
 import { ReminderFiringActions } from '@/components/chat/ReminderFiringActions';
-import { isInterestNotificationMetadata } from './InterestNotificationCard';
+import { isInterestNotificationMetadata } from './interest-notification';
 import { MeetingMinutesCard } from '@/components/meetings/MeetingMinutesCard';
 import { isMeetingNotificationMetadata } from '@/types/meetings';
 import { CallDebrief } from '@/components/telephony/CallDebrief';
@@ -68,7 +68,7 @@ import { TurnNoteMark } from './TurnNoteMark';
 import { ActionChipButton } from './ActionChipButton';
 import { ShareResponseActions } from './ShareResponseActions';
 import { toast } from 'sonner';
-import { formatFileSize } from '@/lib/utils/image-compress';
+import { formatFileSize } from '@/lib/format';
 import { API_ENDPOINTS } from '@/lib/api-config';
 import { ImageLightbox } from '@/components/ui/image-lightbox';
 import { SkillBadge } from '@/components/ui/skill-badge';
@@ -411,7 +411,7 @@ function AssistantActionRow({
     <div className="flex flex-wrap items-center gap-1 mt-2 pt-2 border-t border-border/30">
       <ActionChipButton label={t('chat.message.copy')} onClick={onCopy}>
         {copied ? (
-          <Check className="h-3.5 w-3.5 text-green-600" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
         ) : (
           <Copy className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
         )}
@@ -437,7 +437,7 @@ function AssistantActionRow({
         <button
           type="button"
           onClick={() => retryFromCardMessage(onRetry, retryPrompt, message)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border/30 bg-background/80 px-2 py-1 text-xs font-medium text-foreground/90 hover:bg-background transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/80 px-2 py-1 text-xs font-medium text-foreground/90 hover:bg-background transition-colors"
         >
           <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
           {t('chat.message.retry')}
@@ -544,7 +544,7 @@ function ImageExpiryNotice({
     <p
       className={cn(
         'mt-1 text-px-11',
-        expiry.kind === 'soon' ? 'text-amber-600 dark:text-amber-500' : 'text-muted-foreground'
+        expiry.kind === 'soon' ? 'text-warning' : 'text-muted-foreground'
       )}
     >
       {expiry.kind === 'soon'
@@ -576,11 +576,11 @@ function GoneFileCard({ family, name }: { family: 'image' | 'document'; name: st
 /** A round action over an image card: faint until hovered or FOCUSED (a keyboard
  * user must see where they are), always visible on touch. */
 const IMAGE_OVERLAY_ACTION =
-  'p-1.5 rounded-full bg-black/50 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black/70 max-sm:opacity-70';
+  'p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black/70 max-sm:opacity-70';
 
 /** An icon action at the end of a document card (download, send by e-mail). */
 const DOCUMENT_CARD_ACTION =
-  'inline-flex items-center justify-center min-w-11 min-h-11 p-2 shrink-0 rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'inline-flex items-center justify-center min-w-11 min-h-11 p-2 shrink-0 rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /**
  * AI-generated image cards — rendered outside markdown to avoid
@@ -740,7 +740,7 @@ function GeneratedDocumentCards({ documents }: { documents?: GeneratedDocument[]
                     {doc.filename}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {doc.doc_type.toUpperCase()} · {formatFileSize(doc.size_bytes)}
+                    {doc.doc_type.toUpperCase()} · {formatFileSize(doc.size_bytes, i18n.language)}
                   </div>
                   <ImageExpiryNotice expiresAt={doc.expires_at} kept={doc.kept} family="document" />
                 </div>
@@ -862,7 +862,7 @@ function BrowserScreenshotCard({ screenshot }: { screenshot: { url: string; alt:
  * Reconstructed from message_metadata.attachments for history display.
  */
 function MessageAttachments({ attachments }: { attachments: MessageAttachmentMeta[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [expandedImage, setExpandedImage] = useState<{ url: string; filename: string } | null>(
     null
   );
@@ -928,7 +928,7 @@ function MessageAttachments({ attachments }: { attachments: MessageAttachmentMet
               <FileText className="h-4 w-4 flex-shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs font-medium truncate max-w-[120px]">{att.filename}</p>
-                <p className="text-px-10 opacity-70">{formatFileSize(att.size)}</p>
+                <p className="text-px-10 opacity-70">{formatFileSize(att.size, i18n.language)}</p>
               </div>
             </a>
           );
@@ -953,7 +953,7 @@ function MessageAttachments({ attachments }: { attachments: MessageAttachmentMet
             {/* Close button */}
             <button
               type="button"
-              className="absolute top-4 right-4 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors z-10"
+              className="absolute top-4 right-4 p-2 rounded-lg bg-black/50 text-white hover:bg-black/70 transition-colors z-10"
               onClick={() => setExpandedImage(null)}
               aria-label={t('common.close')}
             >
@@ -1141,7 +1141,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
         {/* System message content */}
         <div className="flex flex-col flex-1 max-w-2xl">
           <div className="px-4 py-3 rounded-xl shadow-md bg-card/70 backdrop-blur-md border border-warning/20">
-            <p className="text-px-13 mobile:text-sm text-muted-foreground">{message.content}</p>
+            <p className="text-sm text-muted-foreground">{message.content}</p>
           </div>
           <span className="text-px-11 mobile:text-xs text-muted-foreground mt-1.5 px-1 font-medium">
             {formatTime(message.timestamp)}
@@ -1275,7 +1275,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
                 Same metadata flag for live bubbles (synthesized done) and
                 archived history rows. */}
             {Boolean(message.metadata?.interrupted) && (
-              <span className="text-amber-500" title={t('chat.message.interrupted_tooltip')}>
+              <span className="text-warning" title={t('chat.message.interrupted_tooltip')}>
                 {' '}
                 ⏸ {t('chat.message.interrupted')}
               </span>

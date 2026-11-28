@@ -115,7 +115,7 @@ function Totals({
     else toast.error(t('radio.settings.news.forget_failed'));
   };
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
       <p className="text-sm" aria-live="polite">
         {t('radio.settings.news.totals', {
           hours: sources.window_hours,

@@ -103,10 +103,7 @@ describe('DetailBar', () => {
 
   it('runs what the menu holds', async () => {
     const onSelect = vi.fn();
-    const { user } = draw([
-      { ...LATER, label: 'Rename', onSelect },
-      LATER,
-    ]);
+    const { user } = draw([{ ...LATER, label: 'Rename', onSelect }, LATER]);
 
     await user.click(screen.getByRole('button', { name: MORE }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
@@ -116,7 +113,10 @@ describe('DetailBar', () => {
 
   it('runs nothing for an act held back behind « … »', async () => {
     const onSelect = vi.fn();
-    const { user } = draw([{ ...LATER, onSelect, held: true }, { ...LATER, label: 'Sooner' }]);
+    const { user } = draw([
+      { ...LATER, onSelect, held: true },
+      { ...LATER, label: 'Sooner' },
+    ]);
 
     await user.click(screen.getByRole('button', { name: MORE }));
     const held = await screen.findByRole('menuitem', { name: 'Later' });
@@ -284,13 +284,7 @@ describe('DetailBar — an act that must be told where', () => {
   });
 
   it('stands at its place in the order, before « … »', async () => {
-    const { user } = draw([
-      EDIT,
-      moving('Team').act,
-      DROP,
-      { ...LATER, label: 'Rename' },
-      LATER,
-    ]);
+    const { user } = draw([EDIT, moving('Team').act, DROP, { ...LATER, label: 'Rename' }, LATER]);
 
     expect(acts()).toEqual(['Edit', 'Move', MORE, 'Drop']);
     await user.click(screen.getByRole('button', { name: MORE }));
@@ -409,5 +403,28 @@ describe('actIf', () => {
   it('leaves an act out on its condition', () => {
     expect(actIf(false, EDIT)).toEqual([]);
     expect(actIf(true, EDIT)).toEqual([EDIT]);
+  });
+
+  it('keeps the button, and its focus, of an act whose words follow its state', () => {
+    const flip = (label: string): DetailAct => ({
+      id: 'completion',
+      label,
+      icon: Pencil,
+      onSelect: vi.fn(),
+    });
+    const { rerender } = draw([flip('Mark done')]);
+    const button = screen.getByRole('button', { name: 'Mark done' });
+    button.focus();
+    rerender(
+      <DetailBar
+        lng="en"
+        closeLabel="Close"
+        backLabel="Files"
+        onClose={vi.fn()}
+        acts={[flip('Reopen')]}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Reopen' })).toBe(button);
+    expect(button).toHaveFocus();
   });
 });

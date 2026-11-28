@@ -156,7 +156,8 @@ export function useNtfySubscriptions(enabled: boolean) {
     overview: query.data,
     // Monotone: once one answer landed, a refresh never shows the first-load skeleton again.
     firstLoad: enabled && query.data === undefined && query.error === null,
-    refreshing: query.loading && query.data !== undefined,
+    // Any read while the subscriptions are shown: a re-read after each change.
+    refreshing: (query.loading || query.refreshing) && query.data !== undefined,
     readFailed: query.error !== null,
     create,
     update,

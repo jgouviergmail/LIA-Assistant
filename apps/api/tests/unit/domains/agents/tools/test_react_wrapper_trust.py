@@ -91,9 +91,15 @@ class TestExternalWrapping:
         assert EXTERNAL_CONTENT_OPEN_TAG in out
 
     def test_internal_payload_is_not_wrapped(self) -> None:
-        out = _process(RegistryItemType.WEATHER, {"temperature": 18, "description": "clear"})
+        out = _process(RegistryItemType.ROUTE, {"distance": "18 km", "duration": "20 min"})
         assert EXTERNAL_CONTENT_OPEN_TAG not in out
-        assert '"temperature": 18' in out
+        assert '"distance": "18 km"' in out
+
+    def test_a_weather_answer_carrying_an_authority_s_words_is_wrapped(self) -> None:
+        """Official alerts relay the issuing authority's text (2026-11-20)."""
+        alerts = {"status": "used", "alerts": [{"title": "Vigilance orange vent"}]}
+        out = _process(RegistryItemType.WEATHER, {"temperature": 18, "official_alerts": alerts})
+        assert EXTERNAL_CONTENT_OPEN_TAG in out
 
     def test_mixed_registry_wraps_the_block_once(self) -> None:
         """One block, one warning: the JSON dump has no per-item lines to prefix."""

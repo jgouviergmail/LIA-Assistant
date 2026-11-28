@@ -17,6 +17,7 @@ import pytest
 from src.infrastructure.locks import redis_claim
 from src.infrastructure.locks.redis_claim import (
     REFRESH_SCRIPT,
+    ClaimLossReason,
     ClaimLost,
     acquire_claim,
     held_claim,
@@ -150,16 +151,21 @@ class TestHeldClaim:
         assert redis.ops["refresh"] >= 2
         assert "k" not in redis.store
 
-    async def test_an_expired_claim_nobody_took_is_taken_back(self) -> None:
-        """A cache outage longer than the margin is nobody's loss."""
+    async def test_an_expired_claim_is_never_reacquired_by_its_old_work(self) -> None:
+        """An absent token cannot prove that no successor ran and released it."""
         redis = FakeRedis()
+        effects: list[str] = []
 
         async def _work() -> None:
             del redis.store["k"]  # expired while the cache was away
             await asyncio.sleep(self._REFRESH * 5)
-            assert redis.store["k"] == "holder"
+            effects.append("unprotected work")
 
-        await self._hold(redis, _work)
+        with pytest.raises(ClaimLost) as lost:
+            await self._hold(redis, _work)
+        assert lost.value.reason == "ownership_lost"
+        assert effects == []
+        assert "k" not in redis.store
 
     async def test_a_successor_stops_the_work_and_keeps_its_claim(self) -> None:
         redis = FakeRedis()
@@ -173,23 +179,50 @@ class TestHeldClaim:
         with pytest.raises(ClaimLost) as lost:
             await self._hold(redis, _work)
 
-        assert lost.value.reason == "taken_over"
+        assert lost.value.reason == "ownership_lost"
         assert effects == []
         assert redis.store["k"] == "successor"
         # The successor's claim is not even asked to be released.
         assert redis.ops["release"] == 0
 
-    async def test_an_unreachable_cache_stops_nothing(self) -> None:
+    async def test_an_unreachable_cache_stops_the_guarded_work(self) -> None:
         redis = FakeRedis()
+        effects: list[str] = []
 
         async def _work() -> None:
             redis.broken = True
             await asyncio.sleep(self._REFRESH * 5)
-            redis.broken = False
-            await asyncio.sleep(self._REFRESH * 5)
+            effects.append("work without a verified owner")
 
-        await self._hold(redis, _work)
+        with pytest.raises(ClaimLost) as lost:
+            await self._hold(redis, _work)
+        assert lost.value.reason == "renewal_failed"
+        assert effects == []
 
+    async def test_a_hung_renewal_is_cancelled_and_joined_before_the_work_returns(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        redis = FakeRedis()
+        joined = asyncio.Event()
+        effects: list[str] = []
+
+        async def hung(*_args: object, **_kwargs: object) -> bool:
+            try:
+                await asyncio.Event().wait()
+                return True
+            finally:
+                joined.set()
+
+        async def work() -> None:
+            await asyncio.sleep(1)
+            effects.append("unverified work")
+
+        monkeypatch.setattr(redis_claim, "refresh_claim", hung)
+        with pytest.raises(ClaimLost) as lost:
+            await self._hold(redis, work)
+        assert lost.value.reason == "renewal_failed"
+        assert joined.is_set()
+        assert effects == []
         assert "k" not in redis.store
 
     async def test_a_cancellation_that_is_not_the_keeper_s_stays_one(self) -> None:
@@ -211,7 +244,7 @@ class TestHeldClaim:
 
 
 def _keeper_firing_on(
-    fire: asyncio.Event, reason: str = "taken_over"
+    fire: asyncio.Event, reason: ClaimLossReason = "ownership_lost"
 ) -> Callable[..., Awaitable[None]]:
     """A stand-in keeper that reports the claim lost when the test says so."""
 
@@ -333,7 +366,7 @@ class TestHeldClaimEdges:
         with pytest.raises(ClaimLost) as lost:
             await holder
 
-        assert lost.value.reason == "taken_over"
+        assert lost.value.reason == "ownership_lost"
         assert redis.ops["release"] == 0
 
     async def test_a_cancellation_during_the_unwind_propagates_once_released(
@@ -430,7 +463,7 @@ class TestHeldClaimEdges:
         with pytest.raises(ClaimLost) as lost:
             await holder
 
-        assert lost.value.reason == "taken_over"
+        assert lost.value.reason == "ownership_lost"
         assert isinstance(lost.value.__cause__, RuntimeError)
         assert requests_left == [0]
 

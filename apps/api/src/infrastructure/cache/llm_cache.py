@@ -1,26 +1,25 @@
 """
-LLM Response Caching for Router and Planner.
+LLM response caching (the semantic pivot is its one decorated call).
 
-Phase 3.2.8.2: Implements deterministic LLM response caching to reduce:
+Implements deterministic LLM response caching to reduce:
 - Latency: 90%+ reduction for cached queries
 - Cost: Cached queries are free
-- API load: Fewer calls to OpenAI/Anthropic
+- API load: Fewer calls to the provider
 
 Architecture:
 - Uses Redis for distributed caching
 - Hash-based cache keys (query + context + model)
-- Configurable TTL (default: 5 minutes)
+- Lifetime and switch from ``LLM_CACHE_TTL_SECONDS`` / ``LLM_CACHE_ENABLED``, read
+  when the call runs, unless the decorator names its own
 - Only caches deterministic calls (temperature=0.0)
 
 Usage:
     from src.infrastructure.cache.llm_cache import cache_llm_response
 
-    @cache_llm_response(ttl_seconds=300)
-    async def call_router_llm(query: str, history: list) -> dict:
+    @cache_llm_response()
+    async def pivot_query(query: str) -> dict:
         # ... LLM call ...
         return response
-
-Compliance: LangGraph v1.0, async/await, type hints
 """
 
 import asyncio
@@ -503,9 +502,23 @@ async def _store_cached_result(
     )
 
 
+def _cache_enabled(enabled: bool | None) -> bool:
+    """The decorator's own switch, else ``LLM_CACHE_ENABLED`` read when the call runs."""
+    from src.core.config import settings
+
+    return settings.llm_cache_enabled if enabled is None else enabled
+
+
+def _cache_lifetime(ttl_seconds: int | None) -> int:
+    """The decorator's own lifetime, else ``LLM_CACHE_TTL_SECONDS`` read when the call runs."""
+    from src.core.config import settings
+
+    return settings.llm_cache_ttl_seconds if ttl_seconds is None else ttl_seconds
+
+
 def cache_llm_response(
-    ttl_seconds: int = 300,
-    enabled: bool = True,
+    ttl_seconds: int | None = None,
+    enabled: bool | None = None,
 ) -> Callable[[F], F]:
     """
     Decorator to cache LLM responses in Redis.
@@ -514,14 +527,16 @@ def cache_llm_response(
     Non-deterministic calls should NOT be cached as it breaks randomness.
 
     Args:
-        ttl_seconds: Time-to-live in seconds (default: 300 = 5 minutes)
-        enabled: Enable/disable caching (default: True, can use env var)
+        ttl_seconds: Lifetime of an entry in seconds; ``None`` reads
+            ``settings.llm_cache_ttl_seconds`` each time the call runs.
+        enabled: Whether the call is cached; ``None`` reads
+            ``settings.llm_cache_enabled`` each time the call runs.
 
     Returns:
         Decorator function
 
     Example:
-        >>> @cache_llm_response(ttl_seconds=600)
+        >>> @cache_llm_response()
         >>> async def classify_intent(query: str, model: str = "gpt-4") -> dict:
         >>>     # ... LLM call with temperature=0.0 ...
         >>>     return {"intent": "search", "confidence": 0.95}
@@ -546,7 +561,7 @@ def cache_llm_response(
         @wraps(func)
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
             # Skip caching if disabled
-            if not enabled:
+            if not _cache_enabled(enabled):
                 logger.debug("llm_cache_disabled", func=func.__name__)
                 return await func(*args, **kwargs)
 
@@ -607,7 +622,13 @@ def cache_llm_response(
             if is_initiator and redis is not None:
                 try:
                     await _store_cached_result(
-                        redis, cache_key, result, ttl_seconds, func.__name__, user_id, kwargs
+                        redis,
+                        cache_key,
+                        result,
+                        _cache_lifetime(ttl_seconds),
+                        func.__name__,
+                        user_id,
+                        kwargs,
                     )
                 except (
                     Exception

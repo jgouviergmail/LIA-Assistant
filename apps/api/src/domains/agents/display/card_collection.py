@@ -1,11 +1,13 @@
-"""Pure collection presentation: disclosure preserves selection, failure is local."""
+"""Pure collection presentation: every selected card is drawn, failure is local.
 
-from collections.abc import Sequence
+No collection folds part of its cards behind a disclosure (owner request
+2026-11-25, ADR-332): the answer's cards already stand under one.
+"""
+
 from html import escape
 from typing import TYPE_CHECKING
 
 from src.core.i18n_cards import card_label
-from src.core.i18n_v3 import V3Messages
 from src.domains.agents.display.icons import Icons, icon
 from src.domains.agents.display.values import first_present, scalar_text
 from src.domains.workbench.card_targets import CARD_KIND_FIELD, CARD_TARGET_FIELD
@@ -69,20 +71,3 @@ def render_collection_item(
             error_type=type(error).__name__,
         )
         return _unavailable(ctx.language, item)
-
-
-def fold_card_collection(
-    cards: Sequence[str], limit: int, language: str, *, initial_limit: int | None = None
-) -> str:
-    """The limit controls the initial view, never the selected result set."""
-    visible = max(1, min(limit, initial_limit) if initial_limit is not None else limit)
-    initial = "\n".join(cards[:visible])
-    remaining = cards[visible:]
-    if not remaining:
-        return initial
-    label = escape(V3Messages.get_see_more(language))
-    return (
-        f'{initial}<details class="lia-card-collection" data-card-version="2">'
-        f"<summary>{label} <span>({len(remaining)})</span></summary>"
-        f'<div class="lia-card-collection__content">{"\n".join(remaining)}</div></details>'
-    )

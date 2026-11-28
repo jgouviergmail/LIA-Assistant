@@ -76,12 +76,13 @@ function proposal(operation_id: string, before: Record<string, unknown>) {
 beforeEach(() => {
   vi.clearAllMocks();
   location.search = '';
+  window.history.replaceState(null, '', '/');
   config.current = {
     features: { sms_enabled: true },
     capabilities: { sms: { enabled: true } },
   };
   post.mockImplementation(async (path: string) =>
-    path === '/sms/search'
+    ['/sms/search', '/sms/display-search'].includes(path)
       ? { items: [message], total: 1, revision: 1, as_of: message.received_at, next_cursor: null }
       : proposal('sms_sender_block.update', {})
   );
@@ -151,7 +152,7 @@ it('automatically opens results from the external search and applies dates in th
   await waitFor(() => expect(archive).toHaveAttribute('open'));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
-      '/sms/search',
+      '/sms/display-search',
       expect.objectContaining({
         query: 'dîner',
         from_ts: '2026-10-24T22:00:00.000Z',
@@ -227,7 +228,7 @@ it('blocks a sender and unblocks one through the reviewed confirmation', async (
 
 it('proposes erasing a period in the account’s days, and refuses one that ends first', async () => {
   post.mockImplementation(async (path: string) =>
-    path === '/sms/search'
+    ['/sms/search', '/sms/display-search'].includes(path)
       ? { items: [], total: 0, revision: 1, as_of: message.received_at, next_cursor: null }
       : proposal('sms_messages.delete', {
           sms_messages_to_delete: {
@@ -283,6 +284,70 @@ it('does not read a focused message id that is not one', async () => {
 
   expect(await screen.findByText(message.display_name)).toBeVisible();
   expect(readPaths().some(path => path.includes('invalid-private-value'))).toBe(false);
+});
+
+it('lets a notification’s « Reply » go once the answer is handed over: a reload never reopens it', async () => {
+  const line = '+33612345678';
+  config.current = {
+    features: { sms_enabled: true },
+    capabilities: { sms: { enabled: true }, sms_sending: { enabled: true } },
+  };
+  const reads = get.getMockImplementation();
+  get.mockImplementation(async (path: string) =>
+    path === '/sms/sending'
+      ? {
+          offered: true,
+          enabled: true,
+          assistant_reads: true,
+          connector: 'ready',
+          provider: 'google',
+          address: 'me@example.com',
+          destination: 'me@example.com',
+          destination_custom: false,
+          destination_pending: null,
+          destination_pending_until: null,
+          destination_code_length: 6,
+          destination_changed: false,
+          has_code: true,
+          sent_today: 0,
+          failed_today: 0,
+          uncertain_today: 0,
+          region: 'FR',
+          max_recipients: 10,
+          max_body_chars: 1000,
+          recipient_query_min_chars: 2,
+        }
+      : path === `/sms/${message.id}`
+        ? { ...message, direction: 'in', sender: line }
+        : reads?.(path)
+  );
+  const searches = post.getMockImplementation();
+  post.mockImplementation(async (path: string, body?: unknown) =>
+    path === '/sms/send'
+      ? {
+          submission_id: 'submission-1',
+          outcomes: [{ message_id: 'sent-1', line, state: 'emailed', error_code: null }],
+        }
+      : searches?.(path, body)
+  );
+  location.search = `message=${message.id}&reply=1`;
+  window.history.replaceState(null, '', `/en/dashboard/sms?message=${message.id}&reply=1#sms`);
+  await open('en');
+
+  const focused = await screen.findByLabelText(en.sms.title, { selector: 'div[tabindex="-1"]' });
+  fireEvent.change(await within(focused).findByLabelText(en.sms.send.message_label), {
+    target: { value: 'Oui !' },
+  });
+  fireEvent.click(within(focused).getByRole('button', { name: en.sms.send.reply_action }));
+
+  expect(
+    await within(focused).findByRole('list', { name: en.sms.send.outcomes_label })
+  ).toHaveTextContent(en.sms.state.emailed);
+  expect(within(focused).queryByLabelText(en.sms.send.message_label)).toBeNull();
+  // The address keeps the message the notification named, and nothing else of it changes.
+  expect(window.location.pathname).toBe('/en/dashboard/sms');
+  expect(window.location.search).toBe(`?message=${message.id}`);
+  expect(window.location.hash).toBe('#sms');
 });
 
 it('erases one SMS without a visible reload: the sender stays open and takes the focus', async () => {
@@ -372,7 +437,7 @@ it('says SMS are not offered when the instance switched them off, and reads noth
 function dayFrames(body: string): HTMLElement[] {
   return screen
     .getAllByText(body)
-    .map(text => text.closest('div.rounded-xl:not([tabindex])'))
+    .map(text => text.closest('div.rounded-surface:not([tabindex])'))
     .filter((frame): frame is HTMLElement => frame instanceof HTMLElement);
 }
 
@@ -392,7 +457,9 @@ it('alternates its grounds: a fold is the card, what it holds the page, a fold w
   // …and a fold within it holds the card again.
   unfold(message.display_name);
   await within(sender).findByText(message.body);
-  expect(within(sender).getByText(message.body).closest('div.rounded-xl')).toHaveClass('bg-card');
+  expect(within(sender).getByText(message.body).closest('div.rounded-surface')).toHaveClass(
+    'bg-card'
+  );
 
   // The « by day » view sets its days straight in the archive: the page's background.
   fireEvent.click(screen.getByRole('button', { name: fr.sms.by_day }));
@@ -414,5 +481,20 @@ it('draws an empty archive on the page’s background', async () => {
     next_cursor: null,
   }));
   await open('fr');
-  expect((await screen.findByText(fr.sms.empty)).closest('p')).toHaveClass('bg-background');
+  expect(
+    (await screen.findByText(fr.sms.empty)).closest('[data-testid="empty-state"]')
+  ).toHaveClass('bg-background');
+});
+
+it('reads no sending status while the instance offers SMS but not their sending', async () => {
+  config.current = {
+    features: { sms_enabled: true },
+    capabilities: { sms: { enabled: true }, sms_sending: { enabled: false } },
+  };
+  await open('en');
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(get.mock.calls.map(([path]) => path)).not.toContain('/sms/sending');
+  expect(screen.queryByRole('button', { name: en.sms.send.new_action })).toBeNull();
 });

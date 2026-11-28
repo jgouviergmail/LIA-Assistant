@@ -18,6 +18,8 @@ import {
 import { useSpaces } from '@/hooks/useSpaces';
 import { getLanguageFromPath, buildLocalizedPath } from '@/utils/i18n-path-utils';
 import { fallbackLng } from '@/i18n/settings';
+import { cn } from '@/lib/utils';
+import { HEADER_BADGE_TONE, HEADER_CONTROL_SHAPE } from '@/components/chat/header-chrome';
 
 /**
  * Active RAG spaces count in the chat header — a discreet quick-toggle pill
@@ -32,8 +34,9 @@ import { fallbackLng } from '@/i18n/settings';
  * The old absolute centring reserved no width and overlapped the left group;
  * the wider R01 text surfaced that latent collision. Its colour is
  * DELIBERATELY subdued (muted, not the loud primary badge) while its
- * dimensions match the sibling pills exactly (rounded-full, px-3 py-1.5,
- * text-px-11) — homogeneous in shape, discreet in tone.
+ * shape is the header's one shape (`header-chrome.ts`: the discussion
+ * selector's 40 px and the controls' radius, owner request 2026-11-24) —
+ * homogeneous in shape, discreet in tone.
  *
  * The visible text is the bare count at every width — the icon says what is
  * counted (owner decision 2026-10-01). The accessible name lives on the
@@ -77,10 +80,13 @@ export function ActiveSpacesIndicator() {
           type="button"
           data-testid="active-spaces-indicator"
           aria-label={t('spaces.indicator_tooltip', { count: activeCount })}
-          // Homogeneous with the sibling header pills (offline / processing /
-          // delete / context): same rounded-full px-3 py-1.5 text-px-11
-          // shell. Discreet TONE: muted neutral, not the primary badge.
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2 sm:px-3 py-1.5 text-px-11 mobile:text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          // The header's one shape and neutral tone (`header-chrome.ts`):
+          // the context gauge beside it reads the same two strings.
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 px-2 sm:px-3 text-px-11 mobile:text-xs font-semibold transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            HEADER_CONTROL_SHAPE,
+            HEADER_BADGE_TONE
+          )}
         >
           <Library className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="tabular-nums">{activeCount}</span>

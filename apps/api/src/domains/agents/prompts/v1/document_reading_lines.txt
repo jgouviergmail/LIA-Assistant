@@ -1,0 +1,26 @@
+# One-line scaffolds of the document reading door (rag_spaces/document_reading.py), `key|template`
+# per line; blank lines and #-comments are ignored (ADR-284: prose never lives in a .py).
+# str.format templates. They stand IN the text of a document where words could not be read, so
+# every reader after the door (the search, the whole read, the agent) sees the cut, stated
+# (ADR-185), instead of a page that silently is not there.
+
+# A page whose words are a picture the OCR slot could not transcribe (its call failed, or its
+# answer was cut or empty).
+unread_page|[Page {number}: not read. Its words are a picture that could not be transcribed.]
+
+# The same page, on an instance where reading pictures is switched off (DOCUMENT_OCR_ENABLED).
+unread_page_off|[Page {number}: not read. Its words are a picture, and reading pictures is switched off on this instance.]
+
+# A picture embedded in a document (a Word file of pasted scans) that could not be transcribed.
+unread_picture|[Picture {number}: not read. It could not be transcribed.]
+
+# The pages a reading in a turn LEFT, past the pages of pictures one reading sends: named once, at
+# the end of the text, as spans (« 9-12, 15 »).
+cut_pages|[Pages {pages}: not read in this reading. Their words are pictures, and only the first {limit} pages of pictures are read at a time.]
+cut_pictures|[Pictures {pages}: not read in this reading. Only the first {limit} pictures are read at a time.]
+
+# A whole document of pictures none of whose words were read, told to the model in its place (a
+# document joined to a message), by why.
+document_pictures_off|[Not read: the words of this document are pictures, and reading pictures is switched off on this instance.]
+document_pictures_skipped|[Not read: the words of this document are pictures, and a spend ceiling stopped reading them.]
+document_pictures_failed|[Not read: the words of this document are pictures that could not be transcribed.]

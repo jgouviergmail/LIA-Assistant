@@ -149,9 +149,44 @@ class TestMapsUrlBuilders:
     def test_directions_url_accepts_a_non_string_destination(self) -> None:
         assert build_directions_url(42).endswith("=42")  # type: ignore[arg-type]
 
-    def test_place_url_prefers_the_place_id(self) -> None:
-        url = build_place_url(place_id="ChIJabc", query="ignored")
-        assert url == "https://www.google.com/maps/place/?q=place_id:ChIJabc"
+    def test_place_url_is_the_link_the_provider_gave(self) -> None:
+        given = "https://maps.google.com/?cid=1234567890"
+        url = build_place_url(place_id="ChIJabc", query="Le Comptoir", maps_url=given)
+        assert url == given
+
+    @pytest.mark.parametrize(
+        "given",
+        [
+            "javascript:alert(1)",
+            "http://maps.google.com/?cid=1",
+            "https://maps.google.com.evil.test/?cid=1",
+            "https://evil.test/maps.google.com/?cid=1",
+            "",
+            None,
+        ],
+    )
+    def test_place_url_ignores_a_link_that_is_not_googles(self, given: str | None) -> None:
+        url = build_place_url(place_id="ChIJabc", query="Le Comptoir", maps_url=given)
+        assert url == (
+            "https://www.google.com/maps/search/?api=1&query=Le%20Comptoir&query_place_id=ChIJabc"
+        )
+
+    def test_place_url_names_the_place_in_the_documented_form(self) -> None:
+        # Maps URLs: `query` is required, `query_place_id` wins when it is known. The
+        # former `maps/place/?q=place_id:` form is documented nowhere and opened the
+        # wrong place (owner report 2026-11-25).
+        url = build_place_url(place_id="ChIJ a/b", query="Eiffel Tower, Paris")
+        assert url == (
+            "https://www.google.com/maps/search/?api=1"
+            "&query=Eiffel%20Tower%2C%20Paris&query_place_id=ChIJ%20a%2Fb"
+        )
+        assert "maps/place/?q=place_id" not in url
+
+    def test_place_url_with_an_id_and_no_words_still_opens_the_place(self) -> None:
+        url = build_place_url(place_id="ChIJabc")
+        assert (
+            url == "https://www.google.com/maps/search/?api=1&query=ChIJabc&query_place_id=ChIJabc"
+        )
 
     def test_place_url_falls_back_to_a_search_query(self) -> None:
         url = build_place_url(query="Eiffel Tower, Paris")

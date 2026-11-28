@@ -391,7 +391,10 @@ async function assertEveryReceivedItem(page: Page, locale: Locale) {
       })
       .toBeLessThanOrEqual(1);
   }
-  const forecastDays = briefingCard(page, 'weather', locale).getByRole('listitem');
+  // The strip's days carry a <time>; the official alerts are a list of their own.
+  const forecastDays = briefingCard(page, 'weather', locale)
+    .getByRole('listitem')
+    .filter({ has: page.locator('time') });
   await expect(forecastDays).toHaveCount(5);
   await forecastDays.last().scrollIntoViewIfNeeded();
   await expect(forecastDays.last()).toBeInViewport({ ratio: 0.99 });
@@ -420,6 +423,9 @@ async function assertEveryReceivedItem(page: Page, locale: Locale) {
     await healthScroll.press('End');
   }
   await unit.scrollIntoViewIfNeeded();
+  // The figure's box is taller than its unit's: bring it into the PAGE's view
+  // too, or the window's bottom edge (not the card) clips it by a few pixels.
+  await finalMetric.scrollIntoViewIfNeeded();
   await expect(finalMetric).toBeInViewport({ ratio: 0.99 });
   await expect(unit).toBeInViewport({ ratio: 0.99 });
   await expect(briefingCard(page, 'mails', locale).getByText('42', { exact: true })).toHaveCount(1);
@@ -740,6 +746,25 @@ async function assertConsumption(page: Page, locale: Locale) {
     });
     await expect(row.getByRole('cell')).toHaveText([period, total]);
   }
+  // The readout ends the page: scrolled to its end, the floating launcher must leave
+  // its last cell readable (the page keeps room for it under the last row).
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+  );
+  const launcher = await page.locator('[data-companion-presence]').boundingBox();
+  const lastCell = await table.getByRole('row').last().getByRole('cell').last().boundingBox();
+  expect(launcher, 'the floating launcher is drawn').not.toBeNull();
+  expect(lastCell, 'the last cell is drawn').not.toBeNull();
+  if (launcher && lastCell) {
+    const overlaps =
+      launcher.x < lastCell.x + lastCell.width &&
+      lastCell.x < launcher.x + launcher.width &&
+      launcher.y < lastCell.y + lastCell.height &&
+      lastCell.y < launcher.y + launcher.height;
+    expect(overlaps, 'the launcher covers the last cell at the end of the page').toBe(false);
+  }
+  await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), scrolled);
 }
 
 test.use({ timezoneId: 'Asia/Tokyo' });
@@ -1422,11 +1447,13 @@ test('mixed unavailable, empty and failed cards keep the real content and naviga
   await prepareTheme(page, 'light');
   const user = await authenticate({ language: 'fr', timezone: HOME_TIMEZONE, theme: 'light' });
   const degraded = homeBriefing();
+  // The one weather piece the PERSON owns is their address: its provider is the
+  // instance's Google Weather (ADR-307, `PERSON_FIXABLE_ONLY` in briefing-setup).
   degraded.cards.weather = {
     ...degraded.cards.weather,
     status: 'not_configured',
     data: null,
-    error_code: 'connector_not_configured',
+    error_code: 'location_not_configured',
   };
   degraded.cards.agenda = { ...degraded.cards.agenda, status: 'empty', data: null };
   degraded.cards.mails = {
@@ -1451,10 +1478,7 @@ test('mixed unavailable, empty and failed cards keep the real content and naviga
     exact: true,
   });
   await expect(configureWeather).toBeVisible();
-  await expect(configureWeather).toHaveAttribute(
-    'href',
-    '/fr/dashboard/settings?section=connectors'
-  );
+  await expect(configureWeather).toHaveAttribute('href', '/fr/dashboard/settings?section=location');
   await configureWeather.focus();
   await expect(configureWeather).toBeFocused();
 
@@ -1495,6 +1519,7 @@ test('mixed unavailable, empty and failed cards keep the real content and naviga
     await link.focus();
     await expect(link).toBeFocused();
   }
+  // The fixture's instance offers no world, so the bar has no world tile.
   await expect(
     main
       .getByRole('navigation', {
@@ -1502,7 +1527,7 @@ test('mixed unavailable, empty and failed cards keep the real content and naviga
         exact: true,
       })
       .getByRole('link')
-  ).toHaveCount(5);
+  ).toHaveCount(4);
   await expect(
     main.getByRole('heading', { name: 'Hermetic Home Radio', exact: true })
   ).toBeVisible();

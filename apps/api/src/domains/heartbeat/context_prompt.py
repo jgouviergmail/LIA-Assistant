@@ -204,6 +204,12 @@ def _section_workboard(context: HeartbeatContext, sections: list[str]) -> None:
         )
 
 
+def _section_private_sessions(context: HeartbeatContext, sections: list[str]) -> None:
+    for lines in (context.focus_sessions, context.theatre_rehearsals):
+        if lines:
+            sections.append("\n".join(lines))
+
+
 def _section_habits(context: HeartbeatContext, sections: list[str]) -> None:
     if context.habits:
         rhythm = context.habits.get("rhythm") or {}
@@ -238,6 +244,7 @@ def render_context(context: HeartbeatContext) -> str:
     _section_departure_advice(context, sections)
     _section_open_loops(context, sections)
     _section_workboard(context, sections)
+    _section_private_sessions(context, sections)
     _section_habits(context, sections)
     _section_hours_since_last_interaction(context, sections)
     sections.extend(sms_prompt_sections(context.sms))

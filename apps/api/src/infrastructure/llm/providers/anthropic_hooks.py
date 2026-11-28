@@ -17,7 +17,9 @@ instance:
   so without it a stream could not say which of its writes were for the hour.
   The copy uses keys the client never writes, and the usage reader takes the
   larger of two sources, so a later client that reports the breakdown itself is
-  never counted twice.
+  never counted twice. At the stream's END it also keeps the category of a
+  refusal (``stop_details.category``), which the client drops while keeping
+  ``stop_reason`` (ADR-303 amendment 2026-11-24).
 
 Both hooks lean on private methods of the client; the contract test drives the
 real client (``test_anthropic_hooks.py``), so a version that renames them fails
@@ -45,6 +47,7 @@ from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_prompt_cache import (
     llm_cache_write_breakdown_missing_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = get_logger(__name__)
 
@@ -94,8 +97,11 @@ def _install_stream_hook(llm: Any) -> None:
 
     def _make_message_chunk(event: Any, **kwargs: Any) -> tuple[Any, Any]:
         chunk, block_start_event = original(event, **kwargs)
-        if chunk is not None and getattr(event, "type", None) == "message_start":
+        kind = getattr(event, "type", None)
+        if chunk is not None and kind == "message_start":
             chunk = with_stream_write_breakdown(chunk, event)
+        elif chunk is not None and kind == "message_delta":
+            chunk = with_refusal_category(chunk, event)
         return chunk, block_start_event
 
     llm._make_message_chunk_from_anthropic_event = _make_message_chunk
@@ -114,12 +120,16 @@ def with_stream_write_breakdown(chunk: Any, event: Any) -> Any:
         so they are 0 here), or ``chunk`` itself when there is nothing to carry.
     """
     message = getattr(event, "message", None)
+    model = str(getattr(message, "model", "unknown"))
+    # No list names every model: each stream start exports its model's series at
+    # zero, so LLMCacheWriteLifetimeUnreported reads a later gap as a rise
+    # (ADR-119). Only a model whose very first stream lacks the breakdown is unseen.
+    export_at_zero(llm_cache_write_breakdown_missing_total, model=(model,))
     usage = getattr(message, "usage", None)
     breakdown = _as_mapping(getattr(usage, "cache_creation", None))
     if breakdown is None:
         written = _count(getattr(usage, "cache_creation_input_tokens", None))
         if written > 0:
-            model = str(getattr(message, "model", "unknown"))
             llm_cache_write_breakdown_missing_total.labels(model=model).inc()
             logger.warning(
                 "llm_cache_write_breakdown_missing", model=model, cache_write_tokens=written
@@ -140,6 +150,35 @@ def with_stream_write_breakdown(chunk: Any, event: Any) -> Any:
     return chunk.model_copy(update={"usage_metadata": merged})
 
 
+def with_refusal_category(chunk: Any, event: Any) -> Any:
+    """The stream end's chunk, carrying the category of a refusal (ADR-303 amendment 2026-11-24).
+
+    ``langchain-anthropic`` keeps the stream end's ``stop_reason`` and drops its
+    ``stop_details``: a refusal said ``refusal`` and never why, and the 2026-11-24
+    routines took a paid replay to learn it was ``reasoning_extraction``. Only the
+    category travels — a bounded vendor word; its explanation is not guaranteed
+    stable and is not kept.
+
+    Args:
+        chunk: The ``AIMessageChunk`` the client built for ``message_delta``.
+        event: The SDK's ``RawMessageDeltaEvent``.
+
+    Returns:
+        A copy of ``chunk`` whose response metadata also holds
+        ``stop_details: {"type": "refusal", "category": ...}``, or ``chunk``
+        itself when the delta declares no refusal category.
+    """
+    details = getattr(getattr(event, "delta", None), "stop_details", None)
+    category = getattr(details, "category", None)
+    if not isinstance(category, str) or not category:
+        return chunk
+    metadata = {
+        **(chunk.response_metadata or {}),
+        "stop_details": {"type": "refusal", "category": category},
+    }
+    return chunk.model_copy(update={"response_metadata": metadata})
+
+
 def _as_mapping(value: Any) -> Mapping[str, Any] | None:
     if isinstance(value, BaseModel):
         return value.model_dump()
@@ -150,4 +189,4 @@ def _count(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
-__all__ = ["install_claude_hooks", "with_stream_write_breakdown"]
+__all__ = ["install_claude_hooks", "with_refusal_category", "with_stream_write_breakdown"]

@@ -2,10 +2,12 @@
  * Chat — the « + » attaches a document of a knowledge space, paused or not.
  *
  * Hermetic, in a real engine: with the spaces on, the composer's « + » opens
- * a menu; its knowledge entry lists the person's indexed documents with the
- * space named beside each (a paused one badged); a pick posts the copy
- * endpoint, the copy joins the strip like an upload, and the message leaves
- * with that attachment id. Desktop and 390 px.
+ * a menu; its knowledge entry opens on the person's SPACES, each with the
+ * number of its INDEXED documents — never its total, a document still being
+ * indexed is no row (a paused one badged); choosing one lists ITS documents
+ * alone — asked of the API with that space — the focus on « All spaces »; a
+ * pick posts the copy endpoint, the copy joins the strip like an upload, and
+ * the message leaves with that attachment id. Desktop and 390 px.
  */
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
 
@@ -63,9 +65,46 @@ const LISTING = {
   max_limit: 100,
 };
 
+const SPACES = {
+  spaces: [
+    {
+      id: LISTING.items[0].space_id,
+      name: 'Contrats',
+      description: null,
+      is_active: true,
+      is_favorite: false,
+      kind: null,
+      // Two more still being indexed: the step counts what it will list.
+      document_count: 3,
+      ready_document_count: 1,
+      total_size: 20480,
+      created_at: '2026-09-01T09:00:00Z',
+      updated_at: '2026-09-10T09:00:00Z',
+    },
+    {
+      id: LISTING.items[1].space_id,
+      name: 'Archives',
+      description: null,
+      is_active: false,
+      is_favorite: false,
+      kind: null,
+      document_count: 1,
+      ready_document_count: 1,
+      total_size: 10240,
+      created_at: '2026-08-01T09:00:00Z',
+      updated_at: '2026-08-01T09:00:00Z',
+    },
+  ],
+  total: 2,
+};
+
 const COPY_ID = '00000000-0000-4000-8000-0000000000e1';
 
-function routes(copies: unknown[], bodies: Record<string, unknown>[]): MockRoute[] {
+function routes(
+  copies: unknown[],
+  bodies: Record<string, unknown>[],
+  listed: (string | null)[]
+): MockRoute[] {
   return [
     { url: '**/api/v1/config', json: APP_CONFIG },
     { url: '**/api/v1/conversations/me', json: CONVERSATION },
@@ -84,7 +123,22 @@ function routes(copies: unknown[], bodies: Record<string, unknown>[]): MockRoute
     { url: '**/api/v1/agents/runs/active', json: { active: false } },
     { url: '**/api/v1/agents/hitl/pending', json: null },
     { url: '**/api/v1/usage/**', json: {} },
-    { url: '**/api/v1/rag-spaces/documents*', json: LISTING },
+    { url: '**/api/v1/rag-spaces', json: SPACES },
+    {
+      url: '**/api/v1/rag-spaces/documents*',
+      handler: async route => {
+        const spaceId = new URL(route.request().url()).searchParams.get('space_id');
+        listed.push(spaceId);
+        const items = spaceId
+          ? LISTING.items.filter(item => item.space_id === spaceId)
+          : LISTING.items;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...LISTING, items, total: items.length }),
+        });
+      },
+    },
     {
       url: '**/api/v1/attachments/from-knowledge-document',
       method: 'POST',
@@ -125,9 +179,7 @@ function routes(copies: unknown[], bodies: Record<string, unknown>[]): MockRoute
   ];
 }
 
-async function attachThePausedSpaceDocument(
-  page: import('@playwright/test').Page
-): Promise<void> {
+async function attachThePausedSpaceDocument(page: import('@playwright/test').Page): Promise<void> {
   // Opened from the keyboard: on a phone-wide dev server the Next.js dev
   // overlay badge sits over the composer's bottom-left corner and swallows a
   // pointer click; the keyboard path is the one every user of the menu has.
@@ -141,10 +193,21 @@ async function attachThePausedSpaceDocument(
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('bail 2026.pdf')).toBeVisible();
+  // The spaces come first, each with its INDEXED documents, the paused one badged.
+  const spaces = dialog.getByRole('list', { name: 'Tes espaces de connaissances' });
+  await expect(spaces.getByRole('button', { name: /Contrats/ })).toContainText(
+    '1 document indexé'
+  );
+  const archives = spaces.getByRole('button', { name: /Archives/ });
+  await expect(archives).toContainText('1 document indexé');
+  await expect(archives).toContainText('espace en pause');
+  await archives.click();
+
+  // Its documents alone, the way back focused.
+  await expect(dialog.getByRole('button', { name: 'Tous les espaces' })).toBeFocused();
   const paused = dialog.locator('li', { hasText: 'ancien bail 2019.pdf' });
-  await expect(paused).toContainText('Archives');
-  await expect(paused).toContainText('espace en pause');
+  await expect(paused).toBeVisible();
+  await expect(dialog.getByText('bail 2026.pdf', { exact: true })).toHaveCount(0);
   await paused.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: /^Joindre 1 document$/ }).click();
   await expect(dialog).toBeHidden();
@@ -160,13 +223,16 @@ for (const width of [1280, 390]) {
     await authenticate({ language: 'fr' });
     const copies: unknown[] = [];
     const bodies: Record<string, unknown>[] = [];
-    await mockApi(routes(copies, bodies));
+    const listed: (string | null)[] = [];
+    await mockApi(routes(copies, bodies, listed));
 
     await page.goto('/fr/dashboard/chat');
     await waitForHydration(page);
 
     await attachThePausedSpaceDocument(page);
 
+    // The documents were read for the chosen space alone, never all of them first.
+    expect(listed).toEqual([LISTING.items[1].space_id]);
     // The copy was asked of the API with the space AND the document.
     expect(copies).toEqual([
       { space_id: LISTING.items[1].space_id, document_id: LISTING.items[1].id },

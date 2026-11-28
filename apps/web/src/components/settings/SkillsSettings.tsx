@@ -117,20 +117,22 @@ function makeDeleteHandler(deps: {
   t: Translator;
   hook: SkillsHook;
   deletingName: string | null;
-  setDeletingName: (value: string | null) => void;
-  onDeleted: () => void;
+  setDeletingName: React.Dispatch<React.SetStateAction<string | null>>;
+  onDeleted: (name: string) => void;
 }) {
   const { t, hook, deletingName, setDeletingName, onDeleted } = deps;
   return async () => {
     if (!deletingName) return;
+    const acted = deletingName;
     try {
-      await hook.deleteSkill(deletingName);
+      await hook.deleteSkill(acted);
       toast.success(t('settings.skills.delete_success'));
-      onDeleted();
+      onDeleted(acted);
     } catch {
       toast.error(t('settings.skills.delete_error'));
     }
-    setDeletingName(null);
+    // A confirmation opened meanwhile for another skill stays open: only this one is done.
+    setDeletingName(current => (current === acted ? null : current));
   };
 }
 
@@ -200,7 +202,8 @@ function useSkillsActions(args: {
   t: Translator;
   hook: SkillsHook;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onDeleted: () => void;
+  /** The skill just deleted. */
+  onDeleted: (name: string) => void;
 }) {
   const { t, hook, fileInputRef, onDeleted } = args;
   const [importing, setImporting] = useState(false);
@@ -334,6 +337,49 @@ function ScopeDisclosure(props: {
   );
 }
 
+/**
+ * The confirmation a deletion asks first. While one runs its confirm says so and
+ * refuses another: never `disabled`, which would throw the keyboard to `<body>`.
+ */
+function SkillDeleteConfirm(props: {
+  /** The skill to delete; null keeps the dialog closed. */
+  name: string | null;
+  t: Translator;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { name, t, busy, onCancel, onConfirm } = props;
+  return (
+    <AlertDialog open={name !== null} onOpenChange={open => !open && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('settings.skills.delete_confirm_title')}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t('settings.skills.delete_confirm_description', { name: name ?? '' })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+          <AlertDialogAction
+            aria-disabled={busy || undefined}
+            onClick={event => {
+              if (busy) {
+                event.preventDefault();
+                return;
+              }
+              onConfirm();
+            }}
+            variant="destructive"
+          >
+            {t('common.delete')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function SkillsSettings({ lng }: SkillsSettingsProps) {
   const { t } = useTranslation(lng);
   const hook = useSkills();
@@ -382,7 +428,13 @@ export function SkillsSettings({ lng }: SkillsSettingsProps) {
     handleToggle,
     handleDormant,
     handleRestore,
-  } = useSkillsActions({ t, hook, fileInputRef, onDeleted: () => setSelected(null) });
+  } = useSkillsActions({
+    t,
+    hook,
+    fileInputRef,
+    // The sheet of another skill opened meanwhile stays open.
+    onDeleted: name => setSelected(current => (current?.name === name ? null : current)),
+  });
 
   const adminSkills = skills.filter(s => s.scope === 'admin');
   const userSkills = skills.filter(s => s.scope === 'user');
@@ -517,25 +569,13 @@ export function SkillsSettings({ lng }: SkillsSettingsProps) {
         onConfirm={handleRestore}
       />
 
-      <AlertDialog
-        open={deletingName !== null}
-        onOpenChange={open => !open && setDeletingName(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.skills.delete_confirm_title')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('settings.skills.delete_confirm_description', { name: deletingName ?? '' })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={deleting} variant="destructive">
-              {t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SkillDeleteConfirm
+        name={deletingName}
+        t={t}
+        busy={deleting}
+        onCancel={() => setDeletingName(null)}
+        onConfirm={() => void handleDelete()}
+      />
       <CapabilitySharingDialog sharing={sharing} ownerId={hook.ownerId} enabled={sharingEnabled} />
     </SettingsSection>
   );

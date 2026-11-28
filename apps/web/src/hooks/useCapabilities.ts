@@ -46,19 +46,23 @@ export interface UseCapabilitiesOptions {
 }
 
 export function useCapabilities({ enabled = true }: UseCapabilitiesOptions = {}) {
-  const { data, loading, error, refetch } = useApiQuery<CapabilityMap>('/capabilities', {
-    componentName: 'useCapabilities',
-    enabled,
-  });
+  const { data, loading, refreshing, error, refetch } = useApiQuery<CapabilityMap>(
+    '/capabilities',
+    {
+      componentName: 'useCapabilities',
+      enabled,
+    }
+  );
 
   return {
     nodes: data?.nodes,
     live: data?.live ?? 0,
     total: data?.total ?? 0,
-    // Derived from `data`, never from `error`: a refetch clears the error, and
-    // a spinner keyed on it would blank the map mid-refresh.
+    // Derived from `data`, never from `error`: an error says a read failed, not
+    // that nothing is on screen.
     firstLoad: data === undefined && loading,
-    loading,
+    // Any read in flight, a re-read of the shown map included.
+    loading: loading || refreshing,
     error,
     refetch,
   };

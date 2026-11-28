@@ -30,7 +30,7 @@ from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, LIVE_DIRECT_TRANSC
 from src.core.reservation_work import require_reserved_work
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.errors import (
-    raise_live_instance_busy,
+    LiveRefusedError,
     raise_live_mint_rate_limited,
     raise_live_session_awake,
     raise_live_session_expired,
@@ -54,6 +54,10 @@ from src.infrastructure.observability.metrics_live import (
     live_sessions_standby,
 )
 from src.infrastructure.scheduler.voice_session_closing import schedule_standby_relay
+from src.infrastructure.streaming.live_capacity import (
+    release_live_capacity_when_joined,
+    waking_capacity,
+)
 
 if TYPE_CHECKING:
     from src.domains.live.service import LiveService
@@ -102,6 +106,7 @@ async def enter_standby(
     if not await store.extend(asleep, ttl_seconds=life):
         # The claim is a successor's: this session is over for this tab.
         raise_live_session_not_found(language)
+    await release_live_capacity_when_joined()
     await store.unregister_active(session_id)
     await store.register_standby(
         session_id, asleep.standby_deadline(settings.live_standby_max_seconds)
@@ -184,9 +189,6 @@ async def wake(
         refused("rate_limited")
         raise_live_mint_rate_limited(language)
     store = await service._store()
-    if await store.count_active(now) >= settings.live_max_concurrent_sessions:
-        refused("instance_busy")
-        raise_live_instance_busy(language)
     connector = await service.connectors.connector_of(user, record.provider, language=language)
     connector_type = ConnectorType(connector.connector_type)
     provider = PROVIDERS[connector_type]
@@ -218,25 +220,27 @@ async def wake(
     # render's reads end before the vendor is asked (ADR-304).
     await service.db.commit()
     try:
-        await service._sync_agent(provider, connector, api_key, inputs, language=language)
-    except Exception:
-        refused("provider_error")
+        async with waking_capacity(language=language):
+            await service._sync_agent(provider, connector, api_key, inputs, language=language)
+            credential = await service._mint(
+                provider,
+                api_key,
+                inputs,
+                expires_at=awake.expires_at,
+                language=language,
+                on_failure=_asleep_still,
+            )
+            awake = replace(awake, setup_inputs=setup_inputs_to_dict(inputs))
+            if provider.connection == "offer":
+                awake = replace(
+                    awake, nonce=credential.credential, nonce_until=credential.connect_deadline_at
+                )
+            if not await store.extend(awake, ttl_seconds=awake.remaining_life_seconds(now)):
+                raise_live_session_not_found(language)
+    except LiveRefusedError as error:
+        if error.code == "instance_busy":
+            refused("instance_busy")
         raise
-    credential = await service._mint(
-        provider,
-        api_key,
-        inputs,
-        expires_at=awake.expires_at,
-        language=language,
-        on_failure=_asleep_still,
-    )
-    awake = replace(awake, setup_inputs=setup_inputs_to_dict(inputs))
-    if provider.connection == "offer":
-        awake = replace(
-            awake, nonce=credential.credential, nonce_until=credential.connect_deadline_at
-        )
-    if not await store.extend(awake, ttl_seconds=awake.remaining_life_seconds(now)):
-        raise_live_session_not_found(language)
     await store.unregister_standby(session_id)
     await store.register_active(session_id, awake.expires_at)
     live_sessions_active.set(await store.count_active(now))

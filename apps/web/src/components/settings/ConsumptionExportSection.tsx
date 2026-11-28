@@ -273,7 +273,7 @@ function ConsumptionExportContent({
       <p className="-mt-2 text-sm leading-relaxed text-muted-foreground sm:pl-[60px]">
         {t(`${i18n}.description`)}
       </p>
-      <div className="rounded-2xl border border-border bg-background [--lia-field-background:var(--color-card)] p-4 sm:p-5">
+      <div className="rounded-lg border border-border bg-background [--lia-field-background:var(--color-card)] p-4 sm:p-5">
         <FormSection icon={CalendarRange} title={t(`${i18n}.period_title`)}>
           <p className="text-sm leading-relaxed text-muted-foreground">
             {t(`${i18n}.period_description`)}
@@ -356,7 +356,7 @@ function ConsumptionExportContent({
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive"
         >
           {t(`${i18n}.error`)}
         </p>
@@ -364,7 +364,7 @@ function ConsumptionExportContent({
       <ul
         aria-label={t(`${i18n}.title`)}
         aria-busy={exporting !== null}
-        className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background [--lia-field-background:var(--color-card)]"
+        className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background [--lia-field-background:var(--color-card)]"
       >
         {EXPORT_TYPES.map(item => (
           <ExportRow

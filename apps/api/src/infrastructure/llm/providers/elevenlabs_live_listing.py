@@ -14,6 +14,8 @@ built per call on the PERSON's key and never kept (the singleton rule);
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 
 from src.core.constants import (
@@ -59,4 +61,29 @@ async def list_agents(api_key: str) -> list[tuple[str, str]]:
     ]
 
 
-__all__ = ["AUTH_HEADER", "http_client", "list_agents"]
+async def list_voices(api_key: str) -> list[dict[str, Any]]:
+    """The voices of the person's own library, as the vendor serves them.
+
+    One answer holds them all (measured 2026-11-25: 52 voices, no cursor), each
+    with what the vendor declares of it: the language it was made in
+    (``labels.language``), who made it (``category``), and the languages it was
+    verified in with their locale (``verified_languages``).
+
+    Args:
+        api_key: The person's ElevenLabs key.
+
+    Returns:
+        The voice rows; an answer without a list holds none.
+
+    Raises:
+        httpx.HTTPStatusError: The provider refused the key or the listing.
+    """
+    async with http_client() as client:
+        response = await client.get("/voices", headers={AUTH_HEADER: api_key})
+        response.raise_for_status()
+        payload = response.json()
+    rows = payload.get("voices") if isinstance(payload, dict) else None
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+__all__ = ["AUTH_HEADER", "http_client", "list_agents", "list_voices"]

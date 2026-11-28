@@ -165,19 +165,69 @@ function crystal(m: Model, w: number, d: number): void {
     m.face([b, a, { x: cx, y: cy, z: 1.15 }], ['#557cb9', '#786cba', '#809edb', '#b3acdf'][i]);
   }
 }
+type CatPose = 'rest' | 'stretch' | 'walk';
+const CAT_POSES: Record<
+  CatPose,
+  {
+    bodyZ: number;
+    bodyHeight: number;
+    legHeight: number;
+    headZ: number;
+    earZ: number;
+    eyeZ: number;
+    tailZ: number;
+  }
+> = {
+  rest: {
+    bodyZ: 0.04,
+    bodyHeight: 0.18,
+    legHeight: 0.08,
+    headZ: 0.15,
+    earZ: 0.42,
+    eyeZ: 0.28,
+    tailZ: 0.16,
+  },
+  stretch: {
+    bodyZ: 0.12,
+    bodyHeight: 0.2,
+    legHeight: 0.2,
+    headZ: 0.23,
+    earZ: 0.5,
+    eyeZ: 0.36,
+    tailZ: 0.23,
+  },
+  walk: {
+    bodyZ: 0.12,
+    bodyHeight: 0.28,
+    legHeight: 0.2,
+    headZ: 0.35,
+    earZ: 0.62,
+    eyeZ: 0.48,
+    tailZ: 0.35,
+  },
+};
+function catLegs(m: Model, w: number, d: number, pose: CatPose): void {
+  for (const x of [0.07, w - 0.16])
+    for (const y of [0.12, d - 0.21]) {
+      if (pose === 'stretch' && y > 0.12) m.box(x, d - 0.32, 0, 0.09, 0.3, 0.08, '#1d2731');
+      else m.box(x, y, 0, 0.09, 0.09, CAT_POSES[pose].legHeight, '#1d2731');
+    }
+}
+function cat(m: Model, o: WorldProp, w: number, d: number): void {
+  const pose: CatPose = o.height < 0.5 ? 'rest' : o.height < 0.7 ? 'stretch' : 'walk';
+  const { bodyZ, bodyHeight, headZ, earZ, eyeZ, tailZ } = CAT_POSES[pose];
+  m.box(0.05, 0.12, bodyZ, w - 0.1, d - 0.24, bodyHeight, '#26313d');
+  catLegs(m, w, d, pose);
+  m.box(0.04, d - 0.3, headZ, w - 0.08, 0.26, 0.27, '#1b2632');
+  m.box(0.04, d - 0.28, earZ, 0.09, 0.11, 0.12, '#17212b');
+  m.box(w - 0.13, d - 0.28, earZ, 0.09, 0.11, 0.12, '#17212b');
+  m.panel(0.09, d - 0.035, eyeZ, 0.06, 0.045, '#e3d377');
+  m.panel(w - 0.15, d - 0.035, eyeZ, 0.06, 0.045, '#e3d377');
+  m.box(w / 2 - 0.035, 0.01, tailZ, 0.07, 0.13, 0.25, '#25313e');
+}
 type Factory = (m: Model, o: WorldProp, w: number, d: number) => void;
 const SOCIAL: Partial<Record<WorldProp['kind'], Factory>> = {
-  cat: (m, _o, w, d) => {
-    m.box(0.05, 0.12, 0.12, w - 0.1, d - 0.24, 0.28, '#26313d');
-    for (const x of [0.07, w - 0.16])
-      for (const y of [0.12, d - 0.21]) m.box(x, y, 0, 0.09, 0.09, 0.2, '#1d2731');
-    m.box(0.04, d - 0.3, 0.35, w - 0.08, 0.26, 0.27, '#1b2632');
-    m.box(0.04, d - 0.28, 0.62, 0.09, 0.11, 0.12, '#17212b');
-    m.box(w - 0.13, d - 0.28, 0.62, 0.09, 0.11, 0.12, '#17212b');
-    m.panel(0.09, d - 0.035, 0.48, 0.06, 0.045, '#e3d377');
-    m.panel(w - 0.15, d - 0.035, 0.48, 0.06, 0.045, '#e3d377');
-    m.box(w / 2 - 0.035, 0.01, 0.35, 0.07, 0.13, 0.25, '#25313e');
-  },
+  cat,
 
   bench: seating,
   sofa: seating,

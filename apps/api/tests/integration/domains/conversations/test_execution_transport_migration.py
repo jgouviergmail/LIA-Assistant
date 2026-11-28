@@ -136,7 +136,38 @@ async def test_live_work_downgrade_requires_the_whole_voice_reservation_to_be_cl
         await db.commit()
 
     def downgrade(connection: Connection) -> None:
+        # Recreate the two versioned tables as they stood at this revision. The
+        # current schema has a later recap FK which correctly prevents dropping
+        # its live work table until that later revision is rolled back.
+        schema = f"voice_rollback_{uuid4().hex}"
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+        connection.execute(text("CREATE TABLE users (id uuid PRIMARY KEY)"))
+        connection.execute(
+            text("INSERT INTO users VALUES (:owner)"), {"owner": sources.annex.owner_id}
+        )
         with Operations.context(MigrationContext.configure(connection)):
+            parent = _migration("2026_11_10_0800-c58d9e2f4a61_conversation_execution_authority.py")
+            parent.upgrade()
+            migration.upgrade()
+            # Project the actual repository transitions onto the historical
+            # column types, including the admission fence and the work's status.
+            connection.execute(
+                text(
+                    "INSERT INTO conversation_executions OVERRIDING SYSTEM VALUE "
+                    "SELECT (jsonb_populate_record(NULL::conversation_executions, to_jsonb(e))).* "
+                    "FROM public.conversation_executions e WHERE e.id = :activity"
+                ),
+                {"activity": admission.activity_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO conversation_reservation_work "
+                    "SELECT (jsonb_populate_record(NULL::conversation_reservation_work, to_jsonb(w))).* "
+                    "FROM public.conversation_reservation_work w WHERE w.activity_id = :activity"
+                ),
+                {"activity": admission.activity_id},
+            )
             if state == "closed":
                 migration.downgrade()
                 assert not inspect(connection).has_table("conversation_reservation_work")

@@ -19,15 +19,22 @@ export interface MultipartCapture {
   errors: string[];
 }
 
-export interface MultipartCaptureOptions {
+interface MultipartCaptureRoute {
   upstream: string;
   pathname: string;
-  response: unknown;
+  method?: 'POST' | 'PUT';
 }
+
+export type MultipartCaptureOptions = MultipartCaptureRoute &
+  (
+    | { response: unknown; respond?: never }
+    | { response?: never; respond: (upload: MultipartUpload) => Promise<unknown> }
+  );
 
 export interface OwnedMultipartCapture {
   upstream: URL;
   pathname: string;
+  method: 'POST' | 'PUT';
   capture: MultipartCapture;
   receive: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 }
@@ -87,16 +94,21 @@ export function createMultipartCapture(
     throw new Error('Multipart capture requires an exact API pathname without a query');
   }
   const payload = JSON.stringify(options.response);
-  if (payload === undefined) throw new Error('Multipart capture requires a JSON response');
+  if (payload === undefined && !options.respond)
+    throw new Error('Multipart capture requires a JSON response');
   const capture: MultipartCapture = { origin, uploads: [], errors: [] };
   return {
     upstream,
     pathname: options.pathname,
+    method: options.method ?? 'POST',
     capture,
     receive: async (request, response) => {
       try {
-        capture.uploads.push(await readMultipart(request));
-        response.writeHead(201, { 'Content-Type': 'application/json' }).end(payload);
+        const upload = await readMultipart(request);
+        capture.uploads.push(upload);
+        const answer = options.respond ? JSON.stringify(await options.respond(upload)) : payload;
+        if (answer === undefined) throw new Error('Multipart capture requires a JSON response');
+        response.writeHead(201, { 'Content-Type': 'application/json' }).end(answer);
       } catch (error) {
         capture.errors.push(error instanceof Error ? error.message : String(error));
         if (!response.headersSent) response.writeHead(400);

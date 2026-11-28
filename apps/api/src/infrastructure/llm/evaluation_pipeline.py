@@ -25,6 +25,7 @@ from src.core.config import settings
 from src.core.exceptions import UsageLimitExceededError
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_langfuse import langfuse_evaluation_score
@@ -101,14 +102,14 @@ class EvaluationResult:
     metadata: dict[str, Any] | None = None
 
 
-class RelevanceScore(BaseModel):
+class RelevanceScore(OutputSchema):
     """Structured output for relevance evaluation."""
 
     score: float
     reasoning: str
 
 
-class HallucinationScore(BaseModel):
+class HallucinationScore(OutputSchema):
     """Structured output for hallucination detection."""
 
     score: float

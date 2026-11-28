@@ -56,6 +56,7 @@ import {
 } from '@/lib/workbench/mail-compose';
 import type { AttachableFile, MailAttachment, MailDraft, MailSent } from '@/lib/workbench/types';
 import { generateUUID } from '@/lib/utils';
+import type { TrainingMailImportAuthority, TrainingMailImportStatus } from '@/types/training';
 
 export type ComposerStatus = 'editing' | 'holding' | 'sending' | 'saving' | 'unknown';
 
@@ -75,6 +76,7 @@ interface DraftHandle {
 }
 
 export interface ComposerState {
+  importStatus?: TrainingMailImportStatus;
   fields: ComposerFields;
   set: (change: Partial<ComposerFields>) => void;
   /** A file arrived: it joins what the message carries, whatever arrived meanwhile. */
@@ -97,6 +99,7 @@ export interface ComposerState {
 }
 
 export interface UseComposerOptions {
+  trainingImport?: TrainingMailImportAuthority;
   target: ComposerTarget;
   writing: WorkbenchMailWriting;
   recipientsMax: number;
@@ -143,11 +146,13 @@ function senderOf(fields: ComposerFields): { send_as?: string } {
   return fields.sendAs ? { send_as: fields.sendAs } : {};
 }
 
-/** A save: the words, the files that join, those that leave, and an alias newly chosen. */
-function draftSave(fields: ComposerFields, saved: ComposerFields) {
+/** A save carries a body only when it is new or edited. Header edits keep the provider's MIME. */
+function draftSave(fields: ComposerFields, saved: ComposerFields, creating: boolean) {
+  const { body, ...headers } = draftWords(fields);
+  const bodyChanged = creating || body !== saved.body || fields.html !== saved.html;
   return {
-    ...draftWords(fields),
-    ...formattingOf(fields),
+    ...headers,
+    ...(bodyChanged ? { body, ...formattingOf(fields) } : {}),
     ...filesToSend(fields.files),
     removed_files: fields.removedFiles,
     ...(fields.sendAs === saved.sendAs ? {} : senderOf(fields)),
@@ -160,6 +165,8 @@ function firstSave(
   save: MailDraftSaveBody,
   reachRead: boolean
 ): MailDraftSaveBody {
+  if (target.kind === 'new' && target.training)
+    return { ...save, training_handoff_id: target.training.id };
   if (target.kind !== 'reply' && target.kind !== 'forward') return save;
   const answer = { ...save, bcc: undefined, subject: undefined };
   const message_id = target.message.id;
@@ -167,6 +174,14 @@ function firstSave(
   const reach = reachRead ? {} : { to: undefined, cc: undefined };
   const kind = target.all ? 'reply_all' : 'reply';
   return { ...answer, ...reach, origin: { message_id, kind } };
+}
+
+/** A draft write failed before any send was attempted. */
+function draftSaveProblem(error: unknown): ComposerProblem {
+  const failure = composeFailure(error);
+  return failure.kind === 'refused' && failure.refusal
+    ? { key: failure.refusal.key, values: failure.refusal.values }
+    : { key: 'workbench.mail.compose.save_failed' };
 }
 
 export function useComposer({
@@ -179,17 +194,20 @@ export function useComposer({
   autosaveMs = 0,
   signatureBlock = '',
   onLost,
+  trainingImport,
 }: UseComposerOptions): ComposerState {
+  const imported = target.kind === 'new' ? target.training : undefined;
   const [key] = useState(newKey);
-  const [draftKey] = useState(newKey);
+  const [draftKey] = useState(() => imported?.id ?? newKey());
   const [fields, setFields] = useState<ComposerFields>(() => initialFields(target, signatureBlock));
   const [saved, setSaved] = useState<ComposerFields>(() => initialFields(target, signatureBlock));
   const [status, setStatus] = useState<ComposerStatus>('editing');
   const [problem, setProblem] = useState<ComposerProblem | null>(null);
-  const [held, setHeld] = useState<MailAttachment[]>(
+  const [held, setHeld] = useState<MailAttachment[]>(() =>
     target.kind === 'draft' ? target.draft.attachments : []
   );
   const [autosave, setAutosave] = useState<ComposerAutosave>('idle');
+  const [trainingAdopted, setTrainingAdopted] = useState(false);
   const [answered, setAnswered] = useState(false);
   const draft = useRef<DraftHandle | null>(
     target.kind === 'draft' ? { id: target.draft.id, revision: target.draft.revision } : null
@@ -214,6 +232,15 @@ export function useComposer({
     savedNow.current = next(savedNow.current);
     setSaved(savedNow.current);
   }, []);
+  const activeImport = trainingAdopted ? undefined : trainingImport;
+  const withdrawn = activeImport?.withdrawn;
+  const importWithdrawn = useRef(false);
+  useEffect(() => {
+    if (!withdrawn || draft.current) return;
+    importWithdrawn.current = true;
+    change(previous => ({ ...previous, body: '', html: null }));
+    settle(previous => ({ ...previous, body: '', html: null }));
+  }, [withdrawn, change, settle]);
 
   useEffect(() => {
     if (target.kind !== 'reply') return;
@@ -235,7 +262,12 @@ export function useComposer({
   }, [change, replyRecipients, settle, target]);
 
   const set = useCallback(
-    (fresh: Partial<ComposerFields>) => change(previous => ({ ...previous, ...fresh })),
+    (fresh: Partial<ComposerFields>) =>
+      change(previous => ({
+        ...previous,
+        ...fresh,
+        ...(importWithdrawn.current ? { body: '', html: null } : {}),
+      })),
     [change]
   );
 
@@ -271,7 +303,7 @@ export function useComposer({
   const store = useCallback(
     async (words: ComposerFields) => {
       const handle = draft.current;
-      const save = draftSave(words, savedNow.current);
+      const save = draftSave(words, savedNow.current, handle === null);
       const stored = handle
         ? await saveToMailbox({
             draft_id: handle.id,
@@ -282,13 +314,29 @@ export function useComposer({
             ...firstSave(target, save, answered),
             idempotency_key: draftKey,
           });
+      if (!stored) throw new Error('mail_draft_unacknowledged');
       keep(stored, words);
+      if (imported && !handle) {
+        setTrainingAdopted(true);
+        // A read can withdraw the temporary copy between the claim and the save reply.
+        // Only this confirmed save makes those words independent of the old source.
+        if (importWithdrawn.current) {
+          importWithdrawn.current = false;
+          change(previous => ({ ...previous, body: words.body, html: words.html }));
+        }
+      }
+      return stored;
     },
-    [answered, draftKey, keep, saveToMailbox, target]
+    [answered, change, draftKey, imported, keep, saveToMailbox, target]
   );
 
   const quiet =
-    autosaveMs > 0 && writes(target).bcc && dirty && holdsWords(fields) && status === 'editing';
+    !imported &&
+    autosaveMs > 0 &&
+    writes(target).bcc &&
+    dirty &&
+    holdsWords(fields) &&
+    status === 'editing';
 
   useEffect(() => {
     if (!quiet) return;
@@ -309,21 +357,23 @@ export function useComposer({
     return () => window.clearTimeout(timer);
   }, [autosaveMs, fields, quiet, store]);
 
-  /** Sends the draft held: its latest words saved first, then that revision, once. */
-  const sendStored = useCallback(
-    async (words: ComposerFields, stored: DraftHandle): Promise<MailSent | undefined> => {
-      let handle = stored;
-      if (wordsKey(words) !== wordsKey(savedNow.current)) {
-        await store(words);
-        handle = draft.current ?? stored;
-      }
-      return writing.sendDraft({
+  const sendRevision = useCallback(
+    (handle: DraftHandle) =>
+      writing.sendDraft({
         draft_id: handle.id,
         expected_revision: handle.revision,
         idempotency_key: key,
-      });
+      }),
+    [key, writing]
+  );
+
+  /** Sends the draft held: its latest words saved first, then that revision, once. */
+  const sendStored = useCallback(
+    async (words: ComposerFields, stored: DraftHandle): Promise<MailSent | undefined> => {
+      const handle = wordsKey(words) === wordsKey(savedNow.current) ? stored : await store(words);
+      return sendRevision(handle);
     },
-    [key, store, writing]
+    [sendRevision, store]
   );
 
   const deliver = useCallback(
@@ -372,14 +422,36 @@ export function useComposer({
     [answered, key, sendStored, target, writing]
   );
 
+  /** Join the private handoff to the mailbox before delivering its acknowledged revision. */
+  const deliverReviewed = useCallback(
+    async (words: ComposerFields): Promise<MailSent | undefined | null> => {
+      if (!imported || draft.current) return deliver(words);
+      let adopted: DraftHandle;
+      try {
+        adopted = await store(words);
+      } catch (error) {
+        await trainingImport?.refresh();
+        setProblem(draftSaveProblem(error));
+        setStatus('editing');
+        return null; // No send was attempted.
+      }
+      // The save was acknowledged, but the compose session no longer owns a next request.
+      if (!mounted.current) return null;
+      setAutosave('saved');
+      return sendRevision(adopted);
+    },
+    [deliver, imported, sendRevision, store, trainingImport]
+  );
+
   const leave = useCallback(
     async (words: ComposerFields) => {
       busy.current = true;
       setStatus('sending');
       setProblem(null);
       try {
-        await deliver(words);
-        onSent(false);
+        const sent = await deliverReviewed(words);
+        if (sent) onSent(false);
+        else if (sent === undefined) setStatus('unknown');
       } catch (error: unknown) {
         const failure = composeFailure(error);
         if (failure.kind === 'already_sent') {
@@ -409,11 +481,12 @@ export function useComposer({
         busy.current = false;
       }
     },
-    [deliver, onLost, onSent]
+    [deliverReviewed, onLost, onSent]
   );
 
   const send = useCallback(async () => {
     if (busy.current || status === 'unknown') return;
+    if (imported && !draft.current && !trainingImport?.canSave) return;
     busy.current = true;
     await saving.current;
     const words = fieldsNow.current;
@@ -434,7 +507,7 @@ export function useComposer({
       void leave(words);
     };
     holding.current = { timer: window.setTimeout(go, holdMs), leave: go };
-  }, [answered, holdMs, leave, recipientsMax, status, target]);
+  }, [answered, holdMs, imported, leave, recipientsMax, status, target, trainingImport]);
 
   const undoSend = useCallback(() => {
     if (!holding.current) return;
@@ -455,7 +528,7 @@ export function useComposer({
   }, []);
 
   const saveDraft = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current || (imported && !draft.current && !trainingImport?.canSave)) return;
     // A forward draft is addressed from the start: a provider refuses one that is not.
     if (target.kind === 'forward' && recipientsOf(fieldsNow.current.to).length === 0) {
       setProblem({ field: 'to', key: 'workbench.mail.compose.no_recipient' });
@@ -469,19 +542,16 @@ export function useComposer({
       await store(fieldsNow.current);
       onDraftSaved();
     } catch (error: unknown) {
-      const refusal = composeFailure(error);
-      setProblem(
-        refusal.kind === 'refused' && refusal.refusal
-          ? { key: refusal.refusal.key, values: refusal.refusal.values }
-          : { key: 'workbench.mail.compose.save_failed' }
-      );
+      await trainingImport?.refresh();
+      setProblem(draftSaveProblem(error));
     } finally {
       busy.current = false;
       setStatus(previous => (previous === 'saving' ? 'editing' : previous));
     }
-  }, [onDraftSaved, store, target]);
+  }, [onDraftSaved, store, target, imported, trainingImport]);
 
   return {
+    importStatus: activeImport?.status,
     fields,
     set,
     addFile,

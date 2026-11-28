@@ -44,7 +44,7 @@ from src.domains.agents.tools.mailbox_settings_tools import (
     execute_email_filter_draft,
     execute_vacation_responder_draft,
 )
-from src.domains.agents.tools.workspace_docs_tools import (
+from src.domains.agents.tools.workspace_docs_executors import (
     execute_document_append_draft,
     execute_document_replace_draft,
     execute_spreadsheet_write_draft,

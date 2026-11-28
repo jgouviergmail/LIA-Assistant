@@ -1,9 +1,10 @@
 """The HTML of a Gmail message, mixed into ``GoogleGmailClient`` (ADR-369, D3).
 
 Which parts are the body's HTML is ``mail_html``'s rule. The ``format=full``
-payload is walked in document order; Gmail serves a part's bytes decoded from
-their transfer encoding but still in the part's own charset, which its
-``Content-Type`` names. A part too large to travel inline carries an
+payload is walked in document order; Gmail serves a text part's bytes decoded
+from their transfer encoding AND transcoded to UTF-8, while the part still names
+its original charset and ``body.size`` still counts that charset's bytes
+(:func:`served_text`). A part too large to travel inline carries an
 attachment handle and is read through it. The message is the cached one when
 the cache holds it: a sent message's HTML never changes. The images it carries and
 the way out it names are read from the same payload (``mail_inline_images``,
@@ -63,8 +64,30 @@ def html_body_parts(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return body_parts(payload, HTML_TYPE)
 
 
+def served_text(data: bytes, charset: str | None) -> str:
+    """A Gmail text part's bytes as text: UTF-8 as served, else the charset it names.
+
+    Measured on a production mailbox (2026-11-25): three messages of twenty-five
+    named ``iso-8859-1`` and were served as valid UTF-8, each accented letter two
+    bytes, their ``size`` short by exactly that many. Read in the charset they
+    named, « é » became « Ã© » in the card's text; held to their ``size``, their
+    layout was refused. Bytes that are not UTF-8 are read in the named charset.
+
+    Args:
+        data: The part's decoded bytes.
+        charset: The charset its ``Content-Type`` names, if any.
+
+    Returns:
+        The text; never raises (``decode_text``).
+    """
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return decode_text(data, charset)
+
+
 def _inline_text(part: dict[str, Any]) -> str:
-    """A part's bytes carried inline, read in the charset it names; "" when it carries none.
+    """A part's bytes carried inline, read as Gmail serves them; "" when it carries none.
 
     A normalisation never fails on a part: unreadable base64 reads as nothing, as the text
     walker always did (the strict size check guards an attachment's downloaded bytes).
@@ -76,7 +99,12 @@ def _inline_text(part: dict[str, Any]) -> str:
         data = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
     except binascii.Error, ValueError:
         return ""
-    return decode_text(data, part_charset(part))
+    return served_text(data, part_charset(part))
+
+
+def inline_html_body(payload: dict[str, Any]) -> str | None:
+    """The HTML already present in a full Gmail payload."""
+    return "".join(_inline_text(part) for part in html_body_parts(payload)) or None
 
 
 def shown_body(payload: dict[str, Any]) -> str:
@@ -87,8 +115,7 @@ def shown_body(payload: dict[str, Any]) -> str:
     normalisation does not make.
     """
     text = "".join(_inline_text(part) for part in body_parts(payload, TEXT_TYPE))
-    html = "".join(_inline_text(part) for part in html_body_parts(payload))
-    return shown_words(text, html or None)
+    return shown_words(text, inline_html_body(payload))
 
 
 def part_charset(part: dict[str, Any]) -> str | None:
@@ -136,10 +163,10 @@ class GmailHtmlMixin:
             if handle:
                 data = await self.get_attachment(message_id, str(handle))
             elif body.get("data"):
-                data = decode_gmail_part_body(body)
+                data = decode_gmail_part_body(body, transcoded=True)
             else:
                 continue
-            pieces.append(decode_text(data, part_charset(part)))
+            pieces.append(served_text(data, part_charset(part)))
         return "".join(pieces) or None
 
     async def read_inline_images(

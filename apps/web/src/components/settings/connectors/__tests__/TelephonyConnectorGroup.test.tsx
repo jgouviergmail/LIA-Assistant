@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { appConfigFixture } from '@/__tests__/fixtures/app-config';
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { Accordion } from '@/components/ui/accordion';
 import type { AppConfig } from '@/hooks/useAppConfig';
 
@@ -100,7 +100,7 @@ describe('TelephonyConnectorGroup', () => {
     expect(refetch).not.toHaveBeenCalled();
 
     await user.click(screen.getByTitle(CONNECT));
-    h.form?.onSuccess?.();
+    act(() => h.form?.onSuccess?.());
 
     await waitFor(() => expect(screen.queryByTestId('telephony-form')).not.toBeInTheDocument());
     expect(refetch).toHaveBeenCalledTimes(1);

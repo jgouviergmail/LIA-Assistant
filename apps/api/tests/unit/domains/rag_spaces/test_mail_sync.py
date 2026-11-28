@@ -25,7 +25,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.core.exceptions import ConnectorAPIError
-from src.domains.rag_spaces import mail_render, mail_sync
+from src.domains.rag_spaces import drive_ingest, mail_render, mail_sync
 from src.domains.rag_spaces.drive_ingest import IngestResult
 from src.domains.rag_spaces.mail_render import document_name, render_thread, thread_carries
 from src.domains.rag_spaces.mail_sync import (
@@ -34,8 +34,14 @@ from src.domains.rag_spaces.mail_sync import (
     sync_source,
     threads_to_revisit,
 )
+from tests.helpers.source_worker_sql import source_worker_sql_stub as source_worker_sql_stub
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _source_sql(source_worker_sql_stub: None) -> None:
+    """Source orchestration uses SQL doubles; the real lease has integration coverage."""
 
 
 @pytest.fixture(autouse=True)
@@ -201,6 +207,14 @@ def settings_patch(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+async def _all_present(documents):
+    return {doc.id: True for doc in documents}
+
+
+async def _none_present(documents):
+    return {doc.id: False for doc in documents}
+
+
 @pytest.mark.usefixtures("settings_patch")
 async def test_an_unchanged_thread_is_skipped_and_a_changed_one_replaced() -> None:
     space_id, source_id, user_id = _ids()
@@ -215,8 +229,9 @@ async def test_an_unchanged_thread_is_skipped_and_a_changed_one_replaced() -> No
     doc_repo.count_for_space = AsyncMock(return_value=0)
     with (
         patch.object(mail_sync, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(mail_sync, "discard_document", AsyncMock()) as discard,
-        patch.object(mail_sync, "create_pending_document", AsyncMock()) as create,
+        patch.object(drive_ingest, "discard_document", AsyncMock()) as discard,
+        patch.object(drive_ingest, "create_pending_document", AsyncMock()) as create,
+        patch.object(drive_ingest, "originals_present", _all_present),
     ):
         result = await ingest_thread(
             AsyncMock(),
@@ -241,8 +256,10 @@ async def test_an_unchanged_thread_is_skipped_and_a_changed_one_replaced() -> No
             thread_id="t1",
         )
     assert result.outcome == "queued"
-    discard.assert_awaited_once()
+    discard.assert_not_awaited()
+    create.assert_awaited_once()
     fields = create.await_args.kwargs
+    assert fields["replaces"] is existing
     assert fields["content_type"] == "text/markdown"
     assert fields["extension"] == ".md"
     assert fields["original_name"] == "s.md"
@@ -252,6 +269,121 @@ async def test_an_unchanged_thread_is_skipped_and_a_changed_one_replaced() -> No
         "mail_thread_id": "t1",
         "mail_last_message_at": datetime.fromtimestamp(2000, tz=UTC),
     }
+
+
+@pytest.mark.usefixtures("settings_patch")
+async def test_an_unchanged_thread_whose_original_was_lost_gets_it_back_in_place() -> None:
+    """ADR-395: same newest message, rendering erased with a container — written back.
+
+    The row and its passages are what the search serves: no new document, nothing
+    embedded again, no moment when the thread's document is not there.
+    """
+    space_id, source_id, user_id = _ids()
+    thread = _thread(
+        _message(message_id="m1", at_ms=2_000_000, sender="a", to="b", subject="s", body="hi")
+    )
+    client = AsyncMock()
+    client.get_thread = AsyncMock(return_value=thread)
+    existing = MagicMock(
+        status="ready",
+        mail_last_message_at=datetime.fromtimestamp(2000, tz=UTC),
+        content_type="text/markdown",  # what every thread document is stored as
+    )
+    doc_repo = MagicMock()
+    doc_repo.get_by_mail_thread_id = AsyncMock(return_value=existing)
+    doc_repo.count_for_space = AsyncMock(return_value=0)
+    with (
+        patch.object(mail_sync, "RAGDocumentRepository", return_value=doc_repo),
+        patch.object(drive_ingest, "discard_document", AsyncMock()) as discard,
+        patch.object(drive_ingest, "create_pending_document", AsyncMock()) as create,
+        patch.object(drive_ingest, "restore_in_place", AsyncMock()) as restore,
+        patch.object(drive_ingest, "originals_present", _none_present),
+    ):
+        result = await ingest_thread(
+            AsyncMock(),
+            client,
+            space_id=space_id,
+            source_id=source_id,
+            user_id=user_id,
+            thread_id="t1",
+        )
+    assert result.outcome == "restored"
+    restore.assert_awaited_once()
+    assert restore.await_args.args[1] is existing
+    assert b"hi" in restore.await_args.args[2]  # the thread rendered again
+    discard.assert_not_awaited()
+    create.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("settings_patch")
+async def test_a_changed_thread_stages_a_revision_without_retiring_the_serving_copy() -> None:
+    space_id, source_id, user_id = _ids()
+    thread = _thread(
+        _message(message_id="m1", at_ms=2_000_000, sender="a", to="b", subject="s", body="hi")
+    )
+    client = AsyncMock()
+    client.get_thread = AsyncMock(return_value=thread)
+    existing = MagicMock(status="ready", mail_last_message_at=datetime.fromtimestamp(1000, tz=UTC))
+    doc_repo = MagicMock()
+    doc_repo.get_by_mail_thread_id = AsyncMock(return_value=existing)
+    doc_repo.count_for_space = AsyncMock(return_value=0)
+    create = AsyncMock(return_value={"document_id": existing.id})
+    discard = AsyncMock()
+
+    with (
+        patch.object(mail_sync, "RAGDocumentRepository", return_value=doc_repo),
+        patch.object(drive_ingest, "discard_document", discard),
+        patch.object(drive_ingest, "create_pending_document", create),
+        patch.object(drive_ingest, "originals_present", _all_present),
+    ):
+        result = await ingest_thread(
+            AsyncMock(),
+            client,
+            space_id=space_id,
+            source_id=source_id,
+            user_id=user_id,
+            thread_id="t1",
+        )
+    assert result.outcome == "queued"
+    create.assert_awaited_once()
+    assert create.await_args.kwargs["replaces"] is existing
+    assert b"hi" in create.await_args.kwargs["content"]
+    discard.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("settings_patch")
+async def test_a_replacement_that_cannot_be_created_keeps_the_old_document() -> None:
+    """Retiring first left a changed thread with no document at all, its passages gone."""
+    space_id, source_id, user_id = _ids()
+    thread = _thread(
+        _message(message_id="m1", at_ms=2_000_000, sender="a", to="b", subject="s", body="hi")
+    )
+    client = AsyncMock()
+    client.get_thread = AsyncMock(return_value=thread)
+    existing = MagicMock(status="ready", mail_last_message_at=datetime.fromtimestamp(1000, tz=UTC))
+    doc_repo = MagicMock()
+    doc_repo.get_by_mail_thread_id = AsyncMock(return_value=existing)
+    doc_repo.count_for_space = AsyncMock(return_value=0)
+    with (
+        patch.object(mail_sync, "RAGDocumentRepository", return_value=doc_repo),
+        patch.object(drive_ingest, "discard_document", AsyncMock()) as discard,
+        patch.object(
+            drive_ingest,
+            "create_pending_document",
+            AsyncMock(side_effect=OSError("controlled disk failure")),
+        ),
+        patch.object(drive_ingest, "originals_present", _all_present),
+    ):
+        result = await ingest_thread(
+            AsyncMock(),
+            client,
+            space_id=space_id,
+            source_id=source_id,
+            user_id=user_id,
+            thread_id="t1",
+        )
+    assert result.outcome == "failed"
+    discard.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("settings_patch")
@@ -588,8 +720,9 @@ async def test_one_unreadable_thread_does_not_stop_the_pass() -> None:
         patch.object(mail_sync, "process_queued", AsyncMock(return_value=(1, 0))),
     ):
         outcome = await apply_history(AsyncMock(), client, source, user_id=source.user_id)
-    assert outcome == "indexed"
+    assert outcome == "error"
     assert ingest.await_args.kwargs["thread_id"] == "good"
+    assert "last_history_id" not in source_repo.update.await_args.args[1]
 
 
 # ---------------------------------------------------------------------------

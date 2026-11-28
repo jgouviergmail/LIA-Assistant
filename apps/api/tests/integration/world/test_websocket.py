@@ -5,10 +5,13 @@ Native session/database policy is qualified separately against disposable SQL.
 """
 
 import asyncio
+import json
+import math
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import ExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -20,6 +23,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.core.config import settings
 from src.core.exceptions import AuthorizationError
+from src.domains.world import collision
 from src.domains.world import router as world_router
 from src.domains.world import service as world_service
 from src.domains.world.avatar import AvatarAppearance, PublicWorldIdentity
@@ -184,6 +188,78 @@ def test_reconnect_rotates_control_without_moving_or_duplicating_the_avatar(
             if moved.ack == 1:
                 break
         assert moved.ack == 1
+
+
+@pytest.mark.parametrize("venue", ["station", "cafe"])
+def test_language_counter_arrival_and_return_have_only_a_public_avatar(
+    world_client: Harness, venue: str
+) -> None:
+    """Position two people at a counter, then traverse its approach via the real move socket."""
+    from src.domains.world.configuration import configured_store
+
+    owner, neighbour = str(uuid4()), str(uuid4())
+    portal = world_client.client.portal
+    assert portal is not None
+    catalogue = Path(collision.__file__).parent / "assets" / "campus-v1.json"
+    world = json.loads(catalogue.read_text(encoding="utf-8"))["world"]
+    house = next(prop for prop in world["props"] if prop.get("key") == f"language-{venue}")
+    # The authored frontOf contract: a tile centre just south of this venue's door.
+    counter_x = math.floor(house["x"] + house["width"] / 2) + 0.5
+    front_y = math.ceil(house["y"] + house["depth"]) + 0.5
+    approach_y = front_y + 0.8
+    assert collision.fits(counter_x, approach_y)
+
+    async def arrange_approach() -> None:
+        store = configured_store(await world_router.get_redis_cache())
+
+        def place(state: WorldState, now: float) -> None:
+            state.actors[owner].position = {"x": counter_x, "y": approach_y}
+            state.actors[owner].moved_at = now - 1
+            state.actors[neighbour].position = {"x": counter_x + 1.0, "y": approach_y + 0.2}
+
+        await store.update(place)
+
+    with ExitStack() as stack:
+        sender, _, own = world_client.connect(stack, owner)
+        receiver, _, _ = world_client.connect(stack, neighbour)
+        assert own.you is not None
+        portal.call(arrange_approach)
+        sender.send_json(
+            {"type": "move", "version": 2, "epoch": own.epoch, "seq": 1, "dx": 0, "dy": -1}
+        )
+        for _ in range(30):
+            reached = WorldView.model_validate(sender.receive_json())
+            if reached.ack == 1:
+                break
+        assert reached.ack == 1 and reached.you is not None
+        position = reached.you.position
+        assert position["x"] == counter_x and front_y - 0.5 < position["y"] < approach_y
+        for _ in range(30):
+            peer = WorldView.model_validate(receiver.receive_json())
+            avatar = next((actor for actor in peer.actors if actor.id == own.you.id), None)
+            if avatar is not None and avatar.position == position:
+                break
+        assert avatar is not None and avatar.position == position and not peer.receipts
+        assert set(avatar.model_dump()) == {
+            "id",
+            "alias",
+            "appearance",
+            "position",
+            "facing",
+            "walking",
+            "pose",
+            "emote",
+        }
+        assert owner not in peer.model_dump_json()
+        sender.send_json(
+            {"type": "move", "version": 2, "epoch": own.epoch, "seq": 2, "dx": 0, "dy": 1}
+        )
+        for _ in range(30):
+            returned = WorldView.model_validate(sender.receive_json())
+            if returned.ack == 2:
+                break
+        assert returned.ack == 2 and returned.you is not None
+        assert returned.you.position["y"] > position["y"]
 
 
 def test_real_socket_projects_a_finite_gesture_without_exposing_owner_receipts(

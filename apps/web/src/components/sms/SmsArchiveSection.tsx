@@ -18,8 +18,19 @@ const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  */
 export function SmsArchiveSection({ lng }: { lng: Language }) {
   const { t } = useTranslation(lng, 'translation');
-  const message = useSearchParams().get('message');
+  const params = useSearchParams();
+  const message = params.get('message');
   const focused = message && MESSAGE_ID.test(message) ? message : null;
+  // `?reply=1` opens the answer field with the message; a link never sends anything.
+  const reply = params.get('reply') === '1';
+  // Once that field closes, answer handed over or cancelled, the address lets `reply` go (the
+  // message it named stays): a reload, a restored tab or a step back never reopens it.
+  const replyClosed = () => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('reply')) return;
+    url.searchParams.delete('reply');
+    window.history.replaceState(window.history.state, '', url);
+  };
   const [open, setOpen] = useState(true);
   const [previousFocused, setPreviousFocused] = useState(focused);
   if (previousFocused !== focused) {
@@ -42,7 +53,15 @@ export function SmsArchiveSection({ lng }: { lng: Language }) {
           onOpenChange={setOpen}
         >
           <div className="min-w-0 space-y-4 pt-2">
-            {focused && <SmsFocusedMessage key={focused} messageId={focused} lng={lng} />}
+            {focused && (
+              <SmsFocusedMessage
+                key={focused}
+                messageId={focused}
+                lng={lng}
+                reply={reply}
+                onReplyClosed={replyClosed}
+              />
+            )}
             {content}
           </div>
         </Disclosure>

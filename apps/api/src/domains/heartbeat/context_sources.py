@@ -29,6 +29,12 @@ from src.core.i18n import normalize_language
 from src.core.time_utils import resolve_user_timezone
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.domains.heartbeat.schemas import WeatherChange
+from src.domains.shared.consultation_surfaces import SourceNotOpened
+from src.domains.shared.private_sessions import (
+    SessionKind,
+    read_sessions,
+    render_sessions,
+)
 from src.domains.workboard.constants import AssigneeKind, TicketStatus
 from src.domains.workboard.notifications import excerpt_of
 
@@ -413,6 +419,65 @@ def _nudge_reason(ticket: Any, now: datetime, due_before: datetime) -> str | Non
     if ticket.status == TicketStatus.VALIDATING.value:
         return "validating"
     return None
+
+
+async def _private_sessions(
+    kind: SessionKind, user_id: UUID, user: Any, *, titles: bool
+) -> list[str] | None:
+    """One private workspace's week as the decision reads it.
+
+    Args:
+        kind: The workspace.
+        user_id: Whose week.
+        user: User model, for the day a session is dated on.
+        titles: False where a title must not reach the notification.
+
+    Returns:
+        The rendered lines, or None with nothing to tell.
+
+    Raises:
+        SourceNotOpened: The workspace is switched off (the operator's switch, asked
+            by its reader): nothing was read, so the sweep files no consultation.
+        RuntimeError: The workspace could not be read — a blind source is
+            a failed one, never read as an empty week.
+    """
+    summary = await read_sessions(kind, user_id, now=datetime.now(UTC))
+    if summary.status == "disabled":
+        raise SourceNotOpened(kind)
+    if summary.status == "unavailable":
+        raise RuntimeError(f"{kind}_sessions_unavailable")
+    return render_sessions(summary, tz=resolve_user_tz(user), titles=titles) or None
+
+
+async def fetch_focus_context(user_id: UUID, user: Any, settings: Any) -> list[str] | None:
+    """The person's Focus week: how many sessions, how long, under which titles.
+
+    Args:
+        user_id: Whose week.
+        user: User model, for the display timezone.
+        settings: Application settings (unused: the reader asks the switch).
+
+    Returns:
+        The rendered lines, or None with nothing to tell.
+    """
+    return await _private_sessions("focus", user_id, user, titles=True)
+
+
+async def fetch_theatre_context(user_id: UUID, user: Any, settings: Any) -> list[str] | None:
+    """The person's Theatre week: how many rehearsals and how long — never a title.
+
+    A rehearsal is named after a difficult conversation, and a notification
+    shows on a locked screen: the decision reads the figures alone.
+
+    Args:
+        user_id: Whose week.
+        user: User model, for the display timezone.
+        settings: Application settings (unused: the reader asks the switch).
+
+    Returns:
+        The rendered lines, or None with nothing to tell.
+    """
+    return await _private_sessions("theatre", user_id, user, titles=False)
 
 
 async def fetch_workboard_context(

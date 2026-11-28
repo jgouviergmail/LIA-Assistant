@@ -107,3 +107,12 @@ attachment is a picture. Read before writing:
   planner cannot run a sandbox).
 - Reading the vision slot's configuration from the catalogue to decide a
   route: the bytes decide, the slot answers or refuses.
+
+## Amendment 2026-11-26 — a scan is transcribed by OCR
+
+A document attachment is read through the one reading door ([ADR-400](ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md)): its text
+layer, and the pages whose words are pictures transcribed by the `document_ocr` slot on the
+turn's config — the first `DOCUMENT_OCR_TURN_MAX_PAGES`, the others named in the text. A picture
+is still SEEN by the `vision_analysis` slot, which answers the reader's question; so is a scan
+while reading pictures is switched off (`DOCUMENT_OCR_ENABLED`), as before. The tool's step waits
+for both slots (`TOOL_LLM_SLOTS`).

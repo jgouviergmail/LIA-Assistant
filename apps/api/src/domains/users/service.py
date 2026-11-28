@@ -26,6 +26,8 @@ from src.core.exceptions import (
 from src.core.field_names import FIELD_IS_ACTIVE, FIELD_USER_ID
 from src.core.i18n import _, normalize_language
 from src.core.sql_search import LIKE_ESCAPE, escape_like
+from src.domains.shared.focus_lifecycle import focus_lifecycle
+from src.domains.shared.training_lifecycle import training_lifecycle
 from src.domains.users.activation_policy import assert_activation_allowed
 from src.domains.users.display_preferences import requires_preference_lock, validate_display_patch
 from src.domains.users.models import User
@@ -677,6 +679,9 @@ class UserService:
         assert_activation_allowed(user, requested=update_data.is_active)
 
         # Update activation status
+        if not update_data.is_active:
+            await focus_lifecycle().account(self.db, user_id)
+            await training_lifecycle().account(self.db, user_id)
         user.is_active = update_data.is_active
         await self.repository.update(user, {FIELD_IS_ACTIVE: update_data.is_active})
         await self.db.commit()

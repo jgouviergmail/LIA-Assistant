@@ -66,6 +66,8 @@ SOURCE_PLACEMENTS: dict[str, SourcePlacement] = {
     "habits": SourcePlacement("habits"),
     "departure": SourcePlacement("departure_advice"),
     "workboard": SourcePlacement("workboard"),
+    "focus": SourcePlacement("focus_sessions"),
+    "theatre": SourcePlacement("theatre_rehearsals"),
     "recent_heartbeats": SourcePlacement("recent_heartbeats", announces=False),
     "recent_interests": SourcePlacement("recent_interest_notifications", announces=False),
     "recent_other": SourcePlacement("recent_other_notifications", announces=False),

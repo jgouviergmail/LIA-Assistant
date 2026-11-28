@@ -35,6 +35,8 @@ from src.domains.workboard.assignment_notifications import dispatch_committed_as
 from src.domains.workboard.board_queries import BoardFilters
 from src.domains.workboard.category_router import router as category_router
 from src.domains.workboard.category_service import WorkboardCategoryService
+from src.domains.workboard.link_queries import open_predecessor_counts
+from src.domains.workboard.link_service import read_ticket_links
 from src.domains.workboard.schemas import (
     BoardPage,
     BoardSummary,
@@ -141,6 +143,11 @@ async def list_board(
         total=total,
         counts_by_status=counts,
         lanes=await WorkboardCategoryService(db).lanes(user, filters),
+        waiting_on=await open_predecessor_counts(db, [row.id for row in rows]),
+        done_when_max_chars=settings.workboard_done_when_max_chars,
+        contract_max_criteria=settings.workboard_contract_max_criteria,
+        contract_max_passes=settings.workboard_contract_max_passes,
+        max_after=settings.workboard_max_predecessors_per_ticket,
     )
 
 
@@ -234,6 +241,7 @@ async def get_ticket(
         children=[TicketRow.model_validate(child) for child in bundle.children],
         comments=[CommentRow.model_validate(comment) for comment in bundle.comments],
         events=[EventRow.model_validate(event) for event in bundle.events],
+        links=await read_ticket_links(db, ticket_id, user.id),
     )
 
 

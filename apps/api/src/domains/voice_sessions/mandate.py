@@ -194,11 +194,12 @@ def delegation_request_schema() -> dict[str, Any]:
 
 
 def neutralise_vendor_syntax(value: str) -> str:
-    """Break any ``{{…}}`` inside a VALUE so an ElevenLabs agent reads it as text.
+    """Break any ``{{…}}`` inside a VALUE so a vendor's agent reads it as text.
 
-    Both frames bound for that vendor read it — the phone's override, value by
+    Both agent vendors expand ``{{name}}`` in a prompt (ElevenLabs, Fish Audio),
+    and both frames bound for them read it — the phone's override, value by
     value (its baked third-party prompt keeps the vendor's own ``{{user_name}}``),
-    and the browser's initiation frame, whole (LIA renders all of it).
+    and the browser's prompt override, whole (LIA renders all of it).
 
     Args:
         value: Text bound for the vendor's prompt.

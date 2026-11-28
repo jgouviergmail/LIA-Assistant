@@ -73,7 +73,7 @@ export function CalendarSearchBox({
       <Button
         type="submit"
         variant="outline"
-        size="icon"
+        size="icon-sm"
         aria-label={t('workbench.calendar.search_go')}
       >
         <Search className="h-4 w-4" aria-hidden="true" />
@@ -82,7 +82,7 @@ export function CalendarSearchBox({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label={t('workbench.calendar.search_clear')}
           onClick={() => {
             setTyped('');
@@ -138,7 +138,11 @@ function CalendarSearchResults({
       <EmptyState
         className="flex-1"
         description={t('workbench.calendar.search_failed')}
-        action={{ label: t('workbench.states.retry'), onClick: () => void found.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void found.refresh(),
+          busy: found.refreshing,
+        }}
       />
     );
   }

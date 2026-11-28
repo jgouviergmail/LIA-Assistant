@@ -1,12 +1,14 @@
 /**
- * PersonalitySelector — animated emoji wiring on the header trigger.
+ * PersonalitySelector — animated emoji wiring on the header trigger, and a menu
+ * that refuses to open while a choice saves.
  *
- * The dropdown content (hover-to-animate items) is exercised in runtime UAT:
- * Radix menus need real pointer events that jsdom does not deliver reliably.
+ * The hover-to-animate items are exercised in runtime UAT; whether the menu
+ * opens is what user-event's pointer and keys tell.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { PersonalitySelector } from '../PersonalitySelector';
 
@@ -37,6 +39,7 @@ vi.mock('@/hooks/usePersonality', () => ({
 describe('PersonalitySelector', () => {
   beforeEach(() => {
     mockReturn.loading = false;
+    mockReturn.updating = false;
     mockReturn.currentPersonality = PERSONALITY;
   });
 
@@ -92,6 +95,50 @@ describe('PersonalitySelector', () => {
       'title',
       'personality.selector_label'
     );
+  });
+
+  /**
+   * The menu hands the focus back to its trigger as it closes on the choice
+   * being saved: a trigger disabled meanwhile would throw it to <body>.
+   */
+  it('keeps the trigger focusable and busy while a choice saves', () => {
+    const { rerender } = render(<PersonalitySelector />);
+    const trigger = screen.getByRole('button', { name: 'personality.selector_label' });
+    trigger.focus();
+
+    mockReturn.updating = true;
+    rerender(<PersonalitySelector />);
+
+    expect(screen.getByRole('button', { name: 'personality.selector_label' })).toBe(trigger);
+    expect(trigger).toHaveFocus();
+    expect(trigger).not.toBeDisabled();
+    expect(trigger).toHaveAttribute('aria-disabled', 'true');
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('refuses to open its menu while a choice saves, by pointer and by key', async () => {
+    mockReturn.updating = true;
+    const user = userEvent.setup();
+    render(<PersonalitySelector />);
+    const trigger = screen.getByRole('button', { name: 'personality.selector_label' });
+
+    await user.click(trigger);
+    expect(screen.queryByRole('menu')).toBeNull();
+    trigger.focus();
+    for (const key of ['{Enter}', ' ', '{ArrowDown}']) {
+      await user.keyboard(key);
+      expect(screen.queryByRole('menu')).toBeNull();
+    }
+    expect(trigger).toHaveFocus();
+  });
+
+  it('opens its menu once the choice is kept', async () => {
+    const user = userEvent.setup();
+    render(<PersonalitySelector />);
+
+    await user.click(screen.getByRole('button', { name: 'personality.selector_label' }));
+
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
   });
 
   it('names the trigger while loading, when no title exists at all', () => {

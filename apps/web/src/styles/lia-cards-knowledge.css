@@ -5,8 +5,6 @@
     container-type: inline-size;
     container-name: card lia-knowledge;
     color: var(--lia-craft-ink);
-    background: var(--lia-craft-paper);
-    border-color: var(--lia-craft-line);
   }
 
   :is(
@@ -23,31 +21,22 @@
     min-inline-size: 0;
   }
 
-  /* Drive: a labelled folder, with the actual source thumbnail on its paper. */
+  /* Drive: the file's labels, then its record beside the actual source thumbnail. */
   .lia-file {
     display: block;
-    padding: var(--lia-space-md);
-    border-radius: 6px 22px 16px 16px;
-    background: var(--lia-craft-tint);
   }
   .lia-file__tab {
     inline-size: fit-content;
     max-inline-size: 100%;
-    padding: 0 var(--lia-space-sm);
   }
   .lia-file__tab .lia-chip-row {
     margin: 0;
-    padding-block: var(--lia-space-xs) var(--lia-space-md);
+    padding-block: 0 var(--lia-space-md);
     border: 0;
   }
   .lia-file__sheet {
     display: grid;
     gap: var(--lia-space-lg);
-    padding: var(--lia-space-lg);
-    border: 1px solid var(--lia-craft-line);
-    border-radius: 3px 14px 3px 3px;
-    background: var(--lia-craft-paper);
-    box-shadow: 3px 4px 0 var(--lia-craft-soft);
   }
   .lia-file__record > .lia-card-top {
     align-items: center;
@@ -65,7 +54,6 @@
     margin: 0;
     padding: var(--lia-space-sm);
     border: 1px solid var(--lia-craft-line);
-    border-radius: 3px;
     background: var(--lia-craft-soft);
   }
   .lia-file__preview .lia-file__thumb {
@@ -79,29 +67,14 @@
     padding-block: var(--lia-space-xs);
     align-items: flex-start;
   }
-  .lia-file > .lia-collapsible-wrapper {
-    margin: var(--lia-space-md) 0 0 var(--lia-space-md);
-    padding: var(--lia-space-sm) var(--lia-space-md);
-    border-inline-start: 2px solid var(--lia-craft-accent);
-    background: var(--lia-craft-paper);
-  }
 
   /* Encyclopedia: an editorial reading page with the supplied index in its margin. */
   .lia-article {
     display: block;
-    border-radius: 4px 18px 18px 4px;
-    border-inline-start: 7px solid var(--lia-craft-tint);
-    padding: var(--lia-space-lg);
   }
   .lia-article > .lia-card-top {
     align-items: center;
     padding-bottom: var(--lia-space-lg);
-  }
-  .lia-article .lia-card-top__title {
-    font-family: var(--lia-craft-display-font);
-    font-size: calc(1.75rem * var(--lia-text-scale, 1));
-    font-weight: 500;
-    line-height: 1.15;
   }
   .lia-article__spread {
     display: grid;
@@ -123,9 +96,6 @@
     line-height: 1.7;
     font-size: var(--lia-text-base);
   }
-  .lia-article__body > .lia-card-text:first-child {
-    font-family: var(--lia-craft-display-font);
-  }
   .lia-article__margin {
     padding-block-start: var(--lia-space-md);
     border-block-start: 1px solid var(--lia-craft-line);
@@ -141,55 +111,34 @@
     margin-block-start: var(--lia-space-md);
   }
 
-  /* Search clippings distinguish source provenance from the received answer. */
+  /* A search names its provenance above the received answer. */
   .lia-search {
     display: block;
-    padding: var(--lia-space-sm);
-    background: var(--lia-craft-tint);
-    border-radius: 14px;
   }
   .lia-search__provenance {
-    padding: var(--lia-space-sm) var(--lia-space-md);
+    padding-block-end: var(--lia-space-sm);
   }
   .lia-search__provenance > .lia-card__meta {
     margin: 0;
     color: var(--lia-craft-ink);
   }
-  .lia-search__clipping {
-    padding: var(--lia-space-lg);
-    background: var(--lia-craft-paper);
-    border: 1px solid var(--lia-craft-line);
-    border-radius: 3px 16px 3px 3px;
-  }
   .lia-search__clipping > .lia-card-top {
     align-items: center;
     border: 0;
   }
-  .lia-search__clipping .lia-card-top__title {
-    font-family: var(--lia-craft-display-font);
-    font-size: calc(1.5rem * var(--lia-text-scale, 1));
-    line-height: 1.3;
-  }
   .lia-search__answer {
-    border-inline-start: 3px solid var(--lia-craft-tint);
-    padding-inline-start: var(--lia-space-md);
     line-height: 1.65;
-  }
-  .lia-search--answer .lia-search__answer {
-    border-inline-start-style: double;
   }
 
   /* A research brief keeps original sources beside, never inside, the synthesis. */
   .lia-web-search {
     display: block;
     padding: 0;
-    border-radius: 16px;
   }
   .lia-web-search > .lia-card-top {
     margin: 0;
-    padding: var(--lia-space-lg);
+    padding: var(--lia-craft-pad);
     background: var(--lia-craft-tint);
-    border-radius: 15px 15px 0 0;
   }
   .lia-web-search > .lia-card-top .lia-illus {
     border-radius: 3px;
@@ -201,14 +150,13 @@
     display: grid;
   }
   .lia-web-search__reading {
-    padding: var(--lia-space-lg);
+    padding: var(--lia-craft-pad);
     line-height: 1.65;
   }
   .lia-web-search__references {
-    padding: var(--lia-space-lg);
+    padding: var(--lia-craft-pad);
     border-block-start: 1px solid var(--lia-craft-line);
     background: var(--lia-craft-soft);
-    border-radius: 0 0 15px 15px;
   }
   .lia-web-search__references .lia-research-list {
     padding-inline-start: 1.5em;
@@ -225,20 +173,17 @@
   .lia-mcp {
     display: block;
     padding: 0;
-    border-radius: 6px 6px 2px 2px;
-    border-block-end: 3px double var(--lia-craft-line);
   }
   .lia-mcp > .lia-card-top {
     margin: 0;
-    padding: var(--lia-space-lg);
+    padding: var(--lia-craft-pad);
     border-block-end: 1px dashed var(--lia-craft-muted);
     background: var(--lia-craft-tint);
-    border-radius: 5px 5px 0 0;
   }
   .lia-mcp__metadata,
   .lia-mcp__receipt {
     margin: 0;
-    padding: var(--lia-space-md) var(--lia-space-lg);
+    padding: var(--lia-space-md) var(--lia-craft-pad);
   }
   .lia-mcp__metadata {
     border-block-end: 1px solid var(--lia-craft-line);
@@ -331,14 +276,9 @@
     .lia-web-search__references {
       border-block-start: 0;
       border-inline-start: 1px solid var(--lia-craft-line);
-      border-radius: 0 0 15px;
     }
   }
   @container lia-knowledge (max-width: 270px) {
-    .lia-file > .lia-collapsible-wrapper {
-      margin-inline-start: 0;
-      padding-inline: 0;
-    }
     .lia-hues__composition {
       grid-template-columns: 1fr;
     }
@@ -348,27 +288,17 @@
       inline-size: 100%;
       margin-inline: auto;
     }
-    .lia-file__sheet,
-    .lia-search__clipping {
-      padding: var(--lia-space-md);
-    }
   }
 }
 
-/* A proposal's paper remains visibly unsigned; a result carries its explicit mark. */
+/* A proposal lays what it asks on a framed sheet under a dashed rule; a result
+   carries its outcome on a tinted band. Both wear the shell every card wears
+   (lia-cards-craft.css), grounds alternating from it inward. */
 .lia-card:is(.lia-draft, .lia-draft-result) {
   /* Draft rows use the same theme palette as their paper, including on tinted surfaces. */
   --lia-text-secondary: var(--lia-craft-muted);
   color: var(--lia-craft-ink);
-  background: var(--lia-craft-paper);
-  border: 1px solid var(--lia-craft-line);
-  padding: var(--lia-space-lg);
   overflow-wrap: anywhere;
-}
-.lia-card.lia-draft {
-  border-inline-start: 5px solid var(--lia-craft-accent);
-  border-radius: 3px 20px 20px 3px;
-  background: var(--lia-craft-soft);
 }
 .lia-card.lia-draft .lia-card-top {
   border-block-end: 1px dashed var(--lia-craft-muted);
@@ -377,26 +307,26 @@
   min-inline-size: 0;
   padding: var(--lia-space-md);
   border: 1px solid var(--lia-craft-line);
-  border-radius: 3px;
-  background: var(--lia-craft-paper);
+  border-radius: var(--lia-radius-md);
+  background: var(--lia-craft-soft);
 }
 .lia-draft__paper .lia-desc-block {
-  background: var(--lia-craft-soft);
+  /* Outside the cards' wrapper, so the side rule is withdrawn here too. */
+  border: 0;
+  background: var(--lia-craft-paper);
   color: var(--lia-craft-ink);
   line-height: 1.65;
-}
-.lia-card.lia-draft-result {
-  border-radius: 5px;
-  border-block-end: 3px double var(--lia-craft-line);
 }
 .lia-draft-result .lia-card-top {
   background: var(--lia-craft-tint);
   padding: var(--lia-space-md);
-  border-radius: 3px;
+  border-radius: var(--lia-radius-md);
 }
 .lia-draft-result .lia-draft__paper {
   border: 0;
   border-block-start: 1px dashed var(--lia-craft-muted);
+  border-radius: 0;
+  background: none;
 }
 
 /* The existing generated-file lifecycle and previews remain React-owned. */
@@ -409,7 +339,7 @@
   background: var(--lia-craft-soft);
   border-color: var(--lia-craft-line);
   padding: var(--lia-space-md);
-  border-radius: 18px;
+  border-radius: var(--lia-craft-radius);
 }
 .lia-generated-document__header {
   flex-wrap: wrap;
@@ -424,7 +354,7 @@
 .lia-generated-documents > .lia-generated-file-gone {
   max-inline-size: none;
   padding: var(--lia-space-lg);
-  border-radius: 3px 18px 3px 3px;
+  border-radius: var(--lia-craft-radius);
   border-color: var(--lia-craft-muted);
   color: var(--lia-craft-muted);
   background: var(--lia-craft-soft);
@@ -444,8 +374,10 @@
   padding: var(--lia-space-sm) var(--lia-space-md);
   border-block-end: 1px solid var(--lia-craft-line);
 }
+/* A text document is prose: its extract reads in the person's font, not in the
+   monospace a `pre` brings. */
 .lia-document-preview:is(.lia-document-preview--docx, .lia-document-preview--pptx) > pre {
-  font-family: var(--lia-craft-display-font);
+  font-family: inherit;
   font-size: var(--lia-text-base);
   line-height: 1.7;
   padding: var(--lia-space-lg);
@@ -481,7 +413,6 @@
   }
 }
 @media (forced-colors: active) {
-  .lia-file__sheet,
   .lia-generated-document .lia-document-preview {
     box-shadow: none;
   }

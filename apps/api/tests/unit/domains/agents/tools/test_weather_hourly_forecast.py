@@ -16,7 +16,6 @@ from zoneinfo import ZoneInfo
 from src.core.config import get_settings
 from src.core.i18n import language_scope
 from src.core.i18n_v3 import V3Messages
-from src.domains.agents.tools import weather_tools
 from src.domains.agents.tools.weather_formatting import (
     _entry_local_date,
     _format_hourly_response,
@@ -131,13 +130,12 @@ class TestExecuteBeyondForecast:
     async def test_far_future_date_returns_explicit_error(self):
         max_days = get_settings().weather_forecast_max_days
         far = (datetime.now(UTC).date() + timedelta(days=max_days + 3)).isoformat()
-        # runtime=None -> timezone stays UTC, no client/geocode needed (guard is
+        # No runtime -> timezone stays UTC, no client/geocode needed (guard is
         # evaluated before location resolution).
         result = await _get_hourly_forecast_tool_impl.execute_api_call(
             AsyncMock(),
             uuid4(),
             date=far,
-            runtime=None,
         )
         assert result["success"] is False
         assert result["error"] == "date_beyond_forecast"
@@ -145,7 +143,8 @@ class TestExecuteBeyondForecast:
 
     async def test_within_window_date_does_not_trigger_beyond_guard(self):
         max_days = get_settings().weather_forecast_max_days
-        within = (datetime.now(UTC).date() + timedelta(days=max_days)).isoformat()
+        # The last day of the window: today + max_days - 1 (offset max_days is past it).
+        within = (datetime.now(UTC).date() + timedelta(days=max_days - 1)).isoformat()
         # Anchor the synthetic payload at LOCAL MIDNIGHT of the target day rather
         # than "now + 3h steps": the latter only reaches day+max_days when the
         # wall clock is past 03:00 UTC, so the test went red between 00:00 and
@@ -166,9 +165,8 @@ class TestExecuteBeyondForecast:
         fake_client.get_forecast = AsyncMock(
             return_value={"list": entries, "city": {"name": "Paris", "country": "FR"}}
         )
-        with patch.object(
-            weather_tools,
-            "_geocode_with_city_fallback",
+        with patch(
+            "src.domains.agents.tools.weather_location.forward_geocode",
             new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
         ):
             result = await _get_hourly_forecast_tool_impl.execute_api_call(
@@ -176,7 +174,6 @@ class TestExecuteBeyondForecast:
                 uuid4(),
                 location="Paris",
                 date=within,
-                runtime=None,
                 units="metric",
             )
         assert result["success"] is True
@@ -255,9 +252,8 @@ class TestExecuteHonorsDate:
         )
 
         target = (now.date() + timedelta(days=2)).isoformat()
-        with patch.object(
-            weather_tools,
-            "_geocode_with_city_fallback",
+        with patch(
+            "src.domains.agents.tools.weather_location.forward_geocode",
             new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
         ):
             result = await _get_hourly_forecast_tool_impl.execute_api_call(
@@ -265,7 +261,6 @@ class TestExecuteHonorsDate:
                 uuid4(),
                 location="Paris",
                 date=target,
-                runtime=None,
                 units="metric",
             )
 
@@ -300,9 +295,8 @@ class TestExecuteHonorsDate:
         fake_client.get_forecast = AsyncMock(
             return_value={"list": entries, "city": {"name": "Paris", "country": "FR"}}
         )
-        with patch.object(
-            weather_tools,
-            "_geocode_with_city_fallback",
+        with patch(
+            "src.domains.agents.tools.weather_location.forward_geocode",
             new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
         ):
             result = await _get_hourly_forecast_tool_impl.execute_api_call(
@@ -310,13 +304,13 @@ class TestExecuteHonorsDate:
                 uuid4(),
                 location="Paris",
                 hours=12,
-                runtime=None,
                 units="metric",
             )
         assert result["success"] is True
-        # hours=12 -> 12//3 + 1 = 5 slots requested and returned (sliding window).
-        assert fake_client.get_forecast.await_args.kwargs["cnt"] == 5
-        assert result["data"]["forecast_entries"] == 5
+        # hours=12 -> four 3-hour blocks requested and returned (sliding window).
+        assert fake_client.get_forecast.await_args.kwargs["cnt"] == 4
+        assert result["data"]["forecast_entries"] == 4
+        assert result["data"]["interval"] == "3 hours"
 
 
 class TestRegistryResponse:
@@ -410,9 +404,8 @@ class TestExecuteNoSlotsForDate:
         assert 3 <= get_settings().weather_forecast_max_days
         # No runtime: the language is the declared one (ADR-323).
         with (
-            patch.object(
-                weather_tools,
-                "_geocode_with_city_fallback",
+            patch(
+                "src.domains.agents.tools.weather_location.forward_geocode",
                 new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
             ),
             language_scope(language),
@@ -422,7 +415,6 @@ class TestExecuteNoSlotsForDate:
                 uuid4(),
                 location="Paris",
                 date=target,
-                runtime=None,
                 units="metric",
             )
         result["_target"] = target
@@ -474,9 +466,8 @@ class TestThePersonsLanguage:
         target = (now.date() + timedelta(days=3)).isoformat()
         assert 3 <= get_settings().weather_forecast_max_days
         with (
-            patch.object(
-                weather_tools,
-                "_geocode_with_city_fallback",
+            patch(
+                "src.domains.agents.tools.weather_location.forward_geocode",
                 new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
             ),
             patch(
@@ -488,15 +479,19 @@ class TestThePersonsLanguage:
                 return_value="",
             ),
         ):
-            result = await _get_hourly_forecast_tool_impl.execute_api_call(
-                fake_client,
-                uuid4(),
-                location="Paris",
-                date=target,
-                runtime=object(),
-                units="metric",
-                language="ja",  # a stale plan's argument: ignored
-            )
+            # The run's runtime, as ``ConnectorTool.execute`` binds it for the call.
+            _get_hourly_forecast_tool_impl.runtime = object()
+            try:
+                result = await _get_hourly_forecast_tool_impl.execute_api_call(
+                    fake_client,
+                    uuid4(),
+                    location="Paris",
+                    date=target,
+                    units="metric",
+                    language="ja",  # a stale plan's argument: ignored
+                )
+            finally:
+                _get_hourly_forecast_tool_impl.runtime = None
 
         assert fake_client.get_forecast.await_args.kwargs["lang"] == "de"
         assert result["error"] == "no_slots_for_date"

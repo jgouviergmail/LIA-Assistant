@@ -1,13 +1,31 @@
 import { z } from '@/lib/zod';
 
+/**
+ * The hosts Google answers a place's own link on: the API's `GOOGLE_MAPS_HOSTS`
+ * (`apps/api/src/domains/agents/display/urls.py`), held equal by
+ * `test_google_maps_links_contract.py`. The API hands Google's `googleMapsUri`
+ * when it has one; a link it emits and this file refuses costs the whole map.
+ */
+export const GOOGLE_MAPS_HOSTS = [
+  'maps.google.com',
+  'www.google.com',
+  'google.com',
+  'maps.app.goo.gl',
+] as const;
+
+/** What WHATWG and Python parse apart is refused on both sides: blanks, controls, backslashes. */
+const UNSAFE_LINK_CHARACTERS = /[\u0000-\u0020\u007f\\]/;
+
 function mapsLink(value: string) {
+  if (UNSAFE_LINK_CHARACTERS.test(value)) return false;
   try {
     const url = new URL(value);
     return (
-      url.origin === 'https://www.google.com' &&
+      url.protocol === 'https:' &&
+      (GOOGLE_MAPS_HOSTS as readonly string[]).includes(url.hostname) &&
+      url.port === '' &&
       !url.username &&
-      !url.password &&
-      (url.pathname === '/maps/place/' || url.pathname === '/maps/search/')
+      !url.password
     );
   } catch {
     return false;
@@ -21,7 +39,7 @@ const point = z
   .strict();
 function websiteLink(value: string) {
   try {
-    if (/[\u0000-\u0020\u007f\\]/.test(value)) return false;
+    if (UNSAFE_LINK_CHARACTERS.test(value)) return false;
     const url = new URL(value);
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
   } catch {

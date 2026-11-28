@@ -14,6 +14,7 @@ import { test, expect, idleNotificationStream, makeTestUser } from '../fixtures'
 import type { MockRoute } from '../fixtures';
 import { installApiCatchAll, registerRoutes, stopApiRequests } from '../fixtures/api-mock';
 import { appConfig, dashboardShellMocks } from '../fixtures/dashboard-shell';
+import { smsSendingOff } from '../fixtures/sms-sending';
 
 type Picture = 'light' | 'dark' | 'OLED';
 interface Reveal {
@@ -84,11 +85,12 @@ function schedule(night: boolean): {
 /** What the SMS page reads besides the account. */
 const pageRoutes: MockRoute[] = [
   idleNotificationStream,
+  smsSendingOff,
   {
     url: '**/api/v1/config',
     json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
   },
-  { url: '**/api/v1/sms/search', json: empty },
+  { url: '**/api/v1/sms/{search,display-search}', json: empty },
   { url: '**/api/v1/sms/senders**', json: empty },
   {
     url: '**/api/v1/sms/blocked-senders**',

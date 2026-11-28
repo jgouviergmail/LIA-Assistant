@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.client_ip import resolve_client_ip
+from src.domains.system_settings.fence import lock_setting
 from src.domains.system_settings.models import SystemSetting, SystemSettingKey
 from src.domains.system_settings.registry import (
     get_setting_spec,
@@ -111,11 +112,20 @@ async def write_setting(
 
     spec = get_setting_spec(key)
     new_value = spec.serialize(value)
-    result = await db.execute(select(SystemSetting).where(SystemSetting.key == key))
+    # Row locking alone cannot serialize two writers of a previously absent key.
+    # Refresh any previously loaded identity after the fence, not before waiting.
+    await lock_setting(db, key)
+    result = await db.execute(
+        select(SystemSetting)
+        .where(SystemSetting.key == key)
+        .execution_options(populate_existing=True)
+    )
     setting: SystemSetting | None = result.scalar_one_or_none()
     old_value = setting.value if setting else spec.serialize(spec.default)
 
     if setting:
+        if setting.value != new_value:
+            setting.revision += 1
         setting.value = new_value
         setting.updated_by = admin_user_id
         setting.change_reason = change_reason
@@ -123,6 +133,7 @@ async def write_setting(
         setting = SystemSetting(
             key=key,
             value=new_value,
+            revision=1,
             updated_by=admin_user_id,
             change_reason=change_reason,
         )

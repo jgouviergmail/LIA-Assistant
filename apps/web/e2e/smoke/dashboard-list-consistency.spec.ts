@@ -39,7 +39,7 @@ const routes: MockRoute[] = [
   },
   { url: '**/api/v1/meetings*', json: { items: [], total: 0, limit: 20, offset: 0 } },
   { url: '**/api/v1/sms/senders*', json: emptySms },
-  { url: '**/api/v1/sms/search', json: emptySms },
+  { url: '**/api/v1/sms/{search,display-search}', json: emptySms },
   { url: '**/api/v1/sms/blocked-senders*', json: { ...emptySms, blocks: [] } },
   {
     url: '**/api/v1/notifications/hub-counts',

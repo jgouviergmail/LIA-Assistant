@@ -27,7 +27,11 @@ class ReminderCreate(BaseModel):
     content: str = Field(..., description="What to remind (interpreted)")
     original_message: str = Field(..., description="Original user message")
     trigger_at: datetime | None = Field(
-        None, description="Local wall clock of a SINGLE firing; omit when sending a recurrence."
+        None,
+        description=(
+            "A SINGLE firing: a local wall time, or its exact instant with an offset (a night "
+            "the clocks go back names two instants with one wall time); omit with a recurrence."
+        ),
     )
     recurrence: RecurrenceSpec | None = Field(
         None, description="The schedule; its first occurrence IS the armed instant."

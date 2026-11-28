@@ -88,7 +88,15 @@ async function renderModal(model: LLMModelPricing | null) {
   // Mounting reads the reasoning family even while its controls are hidden.
   // Keep that request inside the render's act lifetime.
   await act(async () => {
-    render(<ModelPricingModal lng="en" model={model} onClose={onClose} onSubmit={onSubmit} />);
+    render(
+      <ModelPricingModal
+        lng="en"
+        model={model}
+        pending={false}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />
+    );
   });
   return { onSubmit, onClose };
 }

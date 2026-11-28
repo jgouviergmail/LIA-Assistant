@@ -149,7 +149,7 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
           : 'bg-transparent'
       )}
     >
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav className="max-w-7xl mx-auto gutter-page">
         <div className="flex h-16 items-center justify-between gap-3">
           {/* Logo */}
           <Link href={`/${lng}`} className="flex shrink-0 items-center gap-2 font-bold text-lg">

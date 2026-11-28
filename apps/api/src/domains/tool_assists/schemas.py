@@ -83,6 +83,13 @@ class ReplyAssist(MessageAssist):
     instruction: OptionalInstruction = Field(default=None, description="What it should say.")
 
 
+class SmsReplyAssist(BaseModel):
+    """An answer to a received SMS to propose (spec 2026-11-18, § 5.9)."""
+
+    message_id: UUID = Field(description="The received SMS, as the archive names it.")
+    instruction: OptionalInstruction = Field(default=None, description="What it should say.")
+
+
 #: The person's own words, under the bound a writing helper publishes.
 PersonWords = Annotated[
     str, StringConstraints(min_length=1, max_length=settings.tool_assist_text_max_chars)

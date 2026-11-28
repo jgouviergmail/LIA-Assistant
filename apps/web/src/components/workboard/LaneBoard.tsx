@@ -255,7 +255,7 @@ export function LaneBoard({
       <div
         role="group"
         aria-label={t('workboard.lanes.board_label')}
-        className="overflow-clip rounded-xl border border-border"
+        className="overflow-clip rounded-surface border border-border"
       >
         {lanes.map(lane => laneFor(lane, [shown.current], true))}
       </div>
@@ -267,7 +267,7 @@ export function LaneBoard({
       data-testid="lane-board"
       // ONE scroll region, both ways, bounded to the screen under the
       // application header: what lets the column names stick.
-      className="max-h-[calc(100dvh-5rem)] overflow-auto rounded-xl border border-border"
+      className="max-h-[calc(100dvh-5rem)] overflow-auto rounded-surface border border-border"
     >
       <div style={floor}>
         <div

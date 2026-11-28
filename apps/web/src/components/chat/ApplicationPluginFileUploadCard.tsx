@@ -57,7 +57,7 @@ export function ApplicationPluginFileUploadCard({
   checkResult: () => Promise<void>;
   readError: Error | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const action = useApplicationPluginFileUpload(status, checkResult);
   const checkButton = useRef<HTMLButtonElement>(null);
   const expired = useApplicationCommandDeadline(status.expires_at, action.scopeKey);
@@ -65,7 +65,7 @@ export function ApplicationPluginFileUploadCard({
   const { receipt, cachePending } = reportState(status, action);
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.plugin_file_upload_title`)}
       aria-busy={action.mode === 'sending'}
     >
@@ -85,9 +85,9 @@ export function ApplicationPluginFileUploadCard({
           </p>
           <p>
             {t(`${copy}.plugin_file_upload_limits`, {
-              size: formatFileSize(selection.max_file_size_bytes),
+              size: formatFileSize(selection.max_file_size_bytes, i18n.language),
               files: selection.max_package_files,
-              unpacked: formatFileSize(selection.max_decompressed_bytes),
+              unpacked: formatFileSize(selection.max_decompressed_bytes, i18n.language),
             })}
           </p>
           <p>{t(`${copy}.plugin_file_upload_effects`)}</p>

@@ -49,7 +49,8 @@ def hourly_payload():
 def test_full_supplied_slot_measurements_survive_the_real_registry_round_trip():
     slot = hourly_payload()["hourly"][0]
     assert slot["wind_direction"] == "0°"
-    assert slot["wind_gust"] == "2.4 m/s"
+    # 2.4 m/s, stated in the dashboard's unit.
+    assert slot["wind_gust"] == "9 km/h"
     assert slot["pressure"] == "1008 hPa"
     assert slot["visibility"] == "0.0 km"
     assert slot["precipitation_probability"] == "0"
@@ -66,7 +67,7 @@ def test_every_slot_has_a_named_native_selector_full_details_and_comparison(lang
     assert len(selectors) == 3
     assert len({selector.get_text() for selector in selectors}) == 3
     assert "1008 hPa" in soup.get_text()
-    assert "2.4 m/s" in soup.get_text()
+    assert "9 km/h" in soup.get_text()
     assert "1.5 mm / 3 h" in soup.get_text()
     assert soup.select_one("table caption")
     assert len(soup.select("table tbody tr")) == 3
@@ -111,20 +112,21 @@ def test_north_zero_and_zero_pressure_remain_real_current_measurements():
     )
 
 
-def test_missing_daily_measurements_are_not_averaged_as_zero():
-    from src.domains.connectors.clients.weather_normalization import aggregate_daily_forecast
+def test_missing_daily_measurements_are_never_stated_as_zero():
+    from src.domains.agents.tools.weather_formatting import _format_forecast_response
 
-    raw = weather_slots()
-    raw["list"] = [
-        raw["list"][0],
-        {"dt": raw["list"][0]["dt"], "main": {}, "wind": {}, "weather": []},
+    summary = {
+        "date": "2026-10-03",
+        "temp_min": 0.0,
+        "temp_max": 5.0,
+        "day": {"main": "Clear", "description": "clear sky", "icon": "01d"},
+    }
+    [day] = _format_forecast_response([summary], "Lyon", "FR", 1, "metric", "2026-10-03")["data"][
+        "daily"
     ]
-    raw["list"][0]["main"].update({"temp": 10, "humidity": 80})
-    raw["list"][0]["wind"]["speed"] = 4
-    day = aggregate_daily_forecast(raw, 1, "Europe/Paris")["daily"][0]
-    assert day["temp_min"] == day["temp_max"] == day["temp_avg"] == 10
-    assert day["humidity_avg"] == 80
-    assert day["wind_speed_avg"] == 4
+    assert day["temp"] == {"min": "0.0°C", "max": "5.0°C"}
+    absent = {"precipitation_probability", "wind_speed", "rain_amount", "uv_index", "sunrise"}
+    assert not absent & set(day)
 
 
 def test_legacy_temperature_range_does_not_change_fahrenheit_to_celsius():
@@ -142,12 +144,9 @@ def test_actual_daily_registry_items_form_one_selectable_series_in_both_display_
         [
             {
                 "date": f"2026-10-{day:02d}",
-                "temp_min": 0,
-                "temp_max": 5,
-                "temp_avg": 2,
-                "condition": "clear sky",
-                "humidity_avg": 0,
-                "wind_speed_avg": 0,
+                "temp_min": 0.0,
+                "temp_max": 5.0,
+                "day": {"main": "Clear", "description": "clear sky", "icon": "01d", "pop": 0.0},
             }
             for day in range(3, 6)
         ],
@@ -220,7 +219,7 @@ def test_actual_weather_context_keeps_new_fields_through_a_strict_json_round_tri
 
     context = WeatherForecastItem.model_validate(hourly_payload())
     restored = WeatherForecastItem.model_validate_json(context.model_dump_json())
-    assert restored.hourly[0]["wind_gust"] == "2.4 m/s"
+    assert restored.hourly[0]["wind_gust"] == "9 km/h"
     assert restored.timezone == "Europe/Paris"
     with pytest.raises(ValueError):
         WeatherForecastItem.model_validate({"location": "Lyon", "uv_index": True})

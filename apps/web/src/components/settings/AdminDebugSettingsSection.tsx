@@ -3,6 +3,7 @@
 import { toast } from 'sonner';
 import { Microscope } from '@/lib/icons';
 import { InfoBox } from '@/components/ui/info-box';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useApiMutation } from '@/hooks/useApiMutation';
@@ -132,7 +133,7 @@ export default function AdminDebugSettingsSection({ lng }: BaseSettingsProps) {
   };
 
   const content = loading ? (
-    <div className="animate-pulse text-muted-foreground py-4">{t('common.loading')}</div>
+    <ListSkeleton rows={4} label={t('common.loading')} />
   ) : (
     <div className="space-y-6">
       {/* Debug Panel Toggle (Admin's own) */}
@@ -143,7 +144,7 @@ export default function AdminDebugSettingsSection({ lng }: BaseSettingsProps) {
           </Label>
           <div className="text-sm text-muted-foreground">
             {isEnabled ? (
-              <span className="text-green-600 dark:text-green-400 font-medium">
+              <span className="text-success font-medium">
                 {t('settings.admin.debug.statusEnabled')}
               </span>
             ) : (
@@ -186,7 +187,7 @@ export default function AdminDebugSettingsSection({ lng }: BaseSettingsProps) {
           </Label>
           <div className="text-sm text-muted-foreground">
             {isUserAccessEnabled ? (
-              <span className="text-green-600 dark:text-green-400 font-medium">
+              <span className="text-success font-medium">
                 {t('settings.admin.debug.userAccessStatusEnabled')}
               </span>
             ) : (

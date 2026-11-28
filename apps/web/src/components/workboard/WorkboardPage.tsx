@@ -12,23 +12,26 @@
  *
  * The URL carries the open ticket, so a panel is a link somebody can send.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, SquareKanban, Tags } from '@/lib/icons';
 import { toast } from 'sonner';
 
-import { SectionToolbar } from '@/components/settings/SectionToolbar';
+import { Button } from '@/components/ui/button';
+import { SectionHeader } from '@/components/ui/section-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/ui/use-confirm';
 import { Board } from '@/components/workboard/Board';
 import { BoardFilters } from '@/components/workboard/BoardFilters';
+import { COLUMN_PICKER_FOCUS_KEY } from '@/components/workboard/board-gestures';
 import { TicketDetailPanel } from '@/components/workboard/TicketDetailPanel';
 import { useBoardCategories } from '@/components/workboard/useBoardCategories';
 import { useBoardGlance } from '@/components/workboard/useBoardGlance';
 import { useTicketCreation } from '@/components/workboard/useTicketCreation';
 import { useAuth } from '@/hooks/useAuth';
+import { FOCUS_KEY_ATTRIBUTE, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePeerRecipients } from '@/hooks/usePeerRecipients';
 import { useWorkboard } from '@/hooks/useWorkboard';
@@ -92,6 +95,20 @@ function AccountWorkboardPage({
   // The whole board's figures, above the filters they can set.
   const glance = useBoardGlance({ lng, board, revision, wide, embedded, onFilters: setFilters });
 
+  // A card a write or a re-read moves — another column, another lane, out of
+  // the column a phone shows, off the board — keeps the keyboard on it, or on
+  // the card now at its place: never on the page (owner rule 2026-11-26).
+  const pageRef = useRef<HTMLDivElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
+  useFocusKeeper(pageRef, {
+    fallbacks: () => [
+      pageRef.current?.querySelector<HTMLElement>(
+        `[${FOCUS_KEY_ATTRIBUTE}="${COLUMN_PICKER_FOCUS_KEY}"]`
+      ),
+      createRef.current,
+    ],
+  });
+
   useEffect(() => {
     if (embedded) return;
     const current = window.location.search.replace(/^\?/, '');
@@ -113,6 +130,8 @@ function AccountWorkboardPage({
     embedded,
     blocked: !!open,
     categories: categories.own,
+    contractLimits: board.contractLimits,
+    maxAfter: board.maxAfter,
   });
 
   const openTicket = useCallback(
@@ -179,38 +198,24 @@ function AccountWorkboardPage({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
-          <SquareKanban className="h-7 w-7 text-primary" aria-hidden="true" />
-          {t('workboard.title')}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('workboard.subtitle')}</p>
-      </div>
-
-      {/* No « refresh » button: the board re-reads itself (every 30 s, on
-          focus, after every write) and a button for it said the opposite
-          (owner, 2026-09-10). */}
-      <SectionToolbar
-        count={t('workboard.filters.total', { count: board.total })}
-        primary={{
-          key: 'create',
-          label: t('workboard.actions.create'),
-          icon: Plus,
-          onSelect: creation.start,
-        }}
-        // Pinned: folded behind « ⋯ » on a phone it would read as absent, and
-        // it is the only way to a first category.
-        secondary={[
-          {
-            key: 'categories',
-            label: t('workboard.categories.manage'),
-            icon: Tags,
-            onSelect: categories.manage,
-            pinned: true,
-          },
-        ]}
-        menuLabel={t('common.more_actions')}
+    <div ref={pageRef} className="space-y-6">
+      <SectionHeader
+        level={1}
+        icon={SquareKanban}
+        title={t('workboard.title')}
+        description={t('workboard.subtitle')}
+        actions={
+          <>
+            <Button ref={createRef} onClick={creation.start}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t('workboard.actions.create')}
+            </Button>
+            <Button variant="outline" className="bg-card" onClick={categories.manage}>
+              <Tags className="size-4" aria-hidden="true" />
+              {t('workboard.categories.manage')}
+            </Button>
+          </>
+        }
       />
 
       {glance}
@@ -265,6 +270,8 @@ function AccountWorkboardPage({
             countsByStatus={board.countsByStatus}
             loaded={board.tickets}
             total={board.total}
+            // What each card waits on is the board's own exact aggregate.
+            waitingOn={board.waitingOn}
             meId={user?.id}
             peers={peers}
             lng={lng}
@@ -299,6 +306,7 @@ function AccountWorkboardPage({
         revision={revision}
         categories={categories.own}
         categoryName={categories.nameOf}
+        contractLimits={board.contractLimits}
         // Closing the panel re-reads the board: whatever the person did in it
         // — answered a confirmation, changed a column — the board behind must
         // already show it when the dialog goes (owner feedback, 2026-09-09).
@@ -308,6 +316,8 @@ function AccountWorkboardPage({
         }}
         onPatch={(id, body) => settle(board.patch(id, body))}
         onComment={(id, body) => settle(board.comment(id, body))}
+        // The order is the ticket's own write: the same door as its words.
+        onSetAfter={(id, after) => settle(board.patch(id, { after: [...after] }))}
         onRunNow={async id => {
           const result = await settle(board.runNow(id));
           if (result.ok) toast.success(t('workboard.run_requested'));

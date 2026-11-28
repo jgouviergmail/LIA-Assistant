@@ -73,7 +73,7 @@ services:
       BACKUP_KEEP_DAYS: "${POSTGRES_BACKUP_KEEP_DAYS:-7}"
       BACKUP_KEEP_WEEKS: "${POSTGRES_BACKUP_KEEP_WEEKS:-4}"
       BACKUP_KEEP_MONTHS: "${POSTGRES_BACKUP_KEEP_MONTHS:-6}"
-      POSTGRES_EXTRA_OPTS: "${POSTGRES_BACKUP_EXTRA_OPTS:--Z6 --clean --if-exists}"
+      POSTGRES_EXTRA_OPTS: "${POSTGRES_BACKUP_EXTRA_OPTS:--Z6 --clean --if-exists} --exclude-table-data=public.training_mail_payloads"
       TZ: "${POSTGRES_BACKUP_TZ:-Etc/UTC}"
     volumes:
       - postgres_backups:/backups
@@ -486,7 +486,7 @@ services:
   # target from BLACKBOX_PUBLIC_PROBE_URL at startup. Leave the variable unset
   # in development — zero probe targets, PublicEndpointDown stays silent.
   prometheus:
-    image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     container_name: lia-prometheus-dev
     security_opt:
       - no-new-privileges:true

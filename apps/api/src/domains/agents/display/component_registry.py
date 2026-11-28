@@ -6,11 +6,13 @@ from typing import Literal
 from src.domains.agents.data_registry.models import RegistryItemType as Kind
 from src.domains.agents.display.components.article_card import ArticleCard
 from src.domains.agents.display.components.base import BaseComponent
+from src.domains.agents.display.components.broadcast_card import BroadcastCard
 from src.domains.agents.display.components.calendar_card import CalendarCard
 from src.domains.agents.display.components.contact_card import ContactCard
 from src.domains.agents.display.components.email_card import EmailCard
 from src.domains.agents.display.components.event_card import EventCard
 from src.domains.agents.display.components.file_item import FileItem
+from src.domains.agents.display.components.film_card import FilmCard
 from src.domains.agents.display.components.location_card import LocationCard
 from src.domains.agents.display.components.mcp_app_sentinel import McpAppSentinel
 from src.domains.agents.display.components.mcp_result_card import McpResultCard
@@ -67,6 +69,8 @@ PRESENTATIONS: dict[Kind, Presentation] = {
     ),
     Kind.HUE_LIGHT: Presentation("card", HueLightCard),
     Kind.TICKET: Presentation("card", TicketCard),
+    Kind.BROADCAST: Presentation("card", BroadcastCard),
+    Kind.FILM: Presentation("card", FilmCard),
     Kind.NOTE: Presentation(
         "inline",
         reason="Authorized RAG excerpts use the existing ephemeral document result preview, not the final card registry.",

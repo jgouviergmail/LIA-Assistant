@@ -2185,6 +2185,237 @@
         }
       },
       "description": "What the « later » and « stop » of a reminder that rang did, by surface (chat bubble or toast, web push action, Telegram button). 'collides' is a delay the series already covers (the person picks a shorter one); 'expired' a press after the window. Push presses near zero while chat presses are not says the browsers do not draw the actions. Any 'not recorded' means reminders rang without their buttons: the occurrence's write failed."
+    },
+    {
+      "id": 74,
+      "type": "row",
+      "title": "Weather alerts (2026-11-20)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 140
+      },
+      "panels": []
+    },
+    {
+      "id": 75,
+      "title": "People served by the weather alerts sweep (24h)",
+      "type": "timeseries",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(weather_alerts_sweep_people_total[24h])) or vector(0)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Each person a sweep served, by what happened: evaluated, failed (a weather read that was asked failed), disabled, nothing_watched, no_place, weather_withheld (the instance does not serve Google Weather), inactive, error (a defect: read the sweep's logs).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 76,
+      "title": "Weather alert facts met (24h)",
+      "type": "timeseries",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "sum by (kind, outcome) (increase(weather_alert_notifications_total[24h])) or vector(0)",
+          "legendFormat": "{{kind}} — {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Each fact a sweep met (a person's rule, an authority's alert), by outcome: delivered (a channel the person finds later accepted it), failed (claimed, but no such channel did), already_notified (claimed by an earlier sweep), quiet_hours (held until the person's hours open). A failed rise with no delivered is the WeatherAlertsNotDelivered alert.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 77,
+      "type": "row",
+      "title": "Inbox analysis (2026-11-24)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 149
+      },
+      "panels": []
+    },
+    {
+      "id": 78,
+      "title": "People served by the inbox analysis sweep (24h)",
+      "type": "timeseries",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 150
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(mail_analysis_runs_total[24h])) or vector(0)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Each person a sweep served, by what the run did: analysed (a mail sorted or briefed), read (new mail listed, nothing analysed), idle, paused (a spending ceiling refuses the person: their mails wait, untouched), mailbox (no connector, a reconnection, a throttle), switched_off, error (a defect: read the sweep's logs, mail_analysis_sweep_person_failed).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 79,
+      "title": "Inbox analysis steps (24h)",
+      "type": "timeseries",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 150
+      },
+      "targets": [
+        {
+          "expr": "sum by (step, outcome) (increase(mail_analysis_steps_total[24h])) or vector(0)",
+          "legendFormat": "{{step}} — {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Each step of a mail: sort and brief succeeded or failed (the model gave nothing the schema reads, or its call failed), read failed or gone (the provider no longer finds it), defect. Failures with no success is the MailAnalysisModelFailing alert.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 80,
+      "title": "Inbox analysis mailbox reads (24h)",
+      "type": "timeseries",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 150
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(mail_analysis_reads_total[24h])) or vector(0)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "description": "Each read of a mailbox: read (new mail listed), nothing_new, or the connectors' refusal code (not_connected, reconnect_required, provider_unavailable…). A reconnect_required rise is a person to reconnect, never a defect.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

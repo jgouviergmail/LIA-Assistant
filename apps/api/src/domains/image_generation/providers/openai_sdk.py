@@ -1,13 +1,14 @@
 """The OpenAI SDK as the transport of the OpenAI-compatible image vendors (ADR-305).
 
 OpenAI's Images API and Qwen's compatible mode speak one wire, so both clients
-reach their vendor through an SDK client built here, in one way: the key and the
-base URL resolve exactly as the chat factory's do (``_require_api_key``,
-``_get_base_url``, so ``{PROVIDER}_BASE_URL`` reaches an image call too) and the
-timeout is the image slot's. The SDK's failures are translated into the
-client contract (:func:`vendor_errors`), so no tool ever reads an SDK exception. An
-image is a billed generation: the client follows the one relaunch policy (never sent
-again after a timeout — ADR-221 amendment 2026-10-28), not the SDK's two retries.
+reach their vendor through an SDK client built here, in one way: the key
+(``keys.require_provider_key``) and the base URL resolve exactly as the chat
+factory's do (``_get_base_url``, so ``{PROVIDER}_BASE_URL`` reaches an image call
+too) and the timeout is the image slot's. The SDK's failures are translated into
+the client contract (:func:`vendor_errors`), so no tool ever reads an SDK
+exception. An image is a billed generation: the client follows the one relaunch
+policy (never sent again after a timeout — ADR-221 amendment 2026-10-28), not the
+SDK's two retries.
 """
 
 from __future__ import annotations
@@ -19,38 +20,9 @@ import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
 
 from src.core.llm_config_helper import llm_call_timeout_seconds
-from src.domains.image_generation.providers.base import (
-    ImageGenerationError,
-    ImageProviderNotConfiguredError,
-)
-from src.infrastructure.llm.providers.adapter import (
-    API_KEY_NOT_CONFIGURED,
-    _get_base_url,
-    _require_api_key,
-)
+from src.domains.image_generation.providers.base import ImageGenerationError
+from src.infrastructure.llm.providers.adapter import _get_base_url
 from src.infrastructure.llm.providers.retry_policy import adopt_relaunch_policy
-
-
-def require_provider_key(provider: str) -> str:
-    """The provider's API key, resolved as the chat factory resolves it.
-
-    Args:
-        provider: The provider identifier.
-
-    Returns:
-        The key (Admin UI first, then the environment).
-
-    Raises:
-        ImageProviderNotConfiguredError: When neither holds a key — a clear
-            failure beats a 401.
-    """
-    key = _require_api_key(provider)
-    if key == API_KEY_NOT_CONFIGURED:
-        raise ImageProviderNotConfiguredError(
-            f"{provider} API key not configured. "
-            "Set it via Settings > Administration > LLM Configuration."
-        )
-    return key
 
 
 def openai_sdk_client(
@@ -60,7 +32,7 @@ def openai_sdk_client(
 
     Args:
         provider: The provider identifier (its base URL is resolved from it).
-        api_key: The key :func:`require_provider_key` returned — resolved BEFORE
+        api_key: The key ``keys.require_provider_key`` returned — resolved BEFORE
             the caller builds a transport, so a missing key leaves none open.
         http_client: A transport the caller also uses; the SDK closes it.
 

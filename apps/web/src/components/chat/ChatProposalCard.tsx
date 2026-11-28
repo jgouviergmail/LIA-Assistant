@@ -33,7 +33,7 @@ export function ChatProposalCard({ proposal, decisions }: ChatProposalCardProps)
   return (
     <section
       aria-label={title}
-      className="mx-auto mb-3 w-full max-w-4xl rounded-xl border border-primary/30 bg-card/70 px-4 py-3 shadow-sm backdrop-blur-sm lg:max-w-chat-composer"
+      className="mx-auto mb-3 w-full max-w-4xl rounded-surface border border-primary/30 bg-card/70 px-4 py-3 shadow-sm backdrop-blur-sm lg:max-w-chat-composer"
     >
       <div className="flex items-start gap-3">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">

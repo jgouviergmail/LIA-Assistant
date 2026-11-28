@@ -13,11 +13,7 @@ import {
 } from '../fixtures/world-session';
 import { enterWorld } from '../fixtures/world-admission';
 import { scanPage } from '../a11y/scan';
-import {
-  EMOTES,
-  EMOTE_SECONDS,
-  type EmoteKind,
-} from '../../src/features/world/emote-catalogue';
+import { EMOTES, EMOTE_SECONDS, type EmoteKind } from '../../src/features/world/emote-catalogue';
 import en from '../../locales/en/translation.json';
 
 type Verdict = Extract<WorldReceipt, { kind: 'emote' }>['result'];
@@ -51,27 +47,20 @@ function gestureDesk() {
   };
 }
 
-/** Desktop gestures live in a menu, phone gestures are direct buttons. */
-async function gestureSurface(page: Page, phone: boolean): Promise<Locator> {
-  if (phone) {
-    const group = page.getByRole('group', { name: en.world.emotes.title, exact: true });
-    await expect(group).toBeVisible();
-    return group;
-  }
-  await page.getByRole('button', { name: en.world.emotes.title, exact: true }).click();
-  const menu = page.getByRole('menu');
+async function gestureSurface(page: Page): Promise<Locator> {
+  const trigger = page.getByRole('button', { name: en.world.emotes.title, exact: true });
+  if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
+  const menu = page.getByRole('menu', { name: en.world.emotes.title, exact: true });
   await expect(menu).toBeVisible();
   return menu;
 }
-async function gesture(page: Page, phone: boolean, kind: EmoteKind): Promise<void> {
-  const surface = await gestureSurface(page, phone);
-  const name = en.world.emotes[kind];
-  await (phone
-    ? surface.getByRole('button', { name, exact: true })
-    : surface.getByRole('menuitem', { name: new RegExp(`^${name}\\b`) })
-  ).click();
+async function gesture(page: Page, kind: EmoteKind): Promise<void> {
+  const surface = await gestureSurface(page);
+  await surface.getByRole('menuitem', { name: new RegExp('^' + en.world.emotes[kind]) }).click();
   // A gesture hands the keyboard back to the scene it was made in.
+  await page.clock.fastForward(32);
   await expect(page.locator('canvas.world-canvas')).toBeFocused();
+  await expect(surface).toBeVisible();
 }
 
 for (const [device, viewport] of [
@@ -83,9 +72,9 @@ for (const [device, viewport] of [
     authenticate,
   }, info) => {
     await page.setViewportSize(viewport);
-    const phone = device === 'phone';
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.clock.install();
     const user = await authenticate();
     const desk = gestureDesk();
     const world = await installInertWorldAdmission(page, user.id, { commands: desk.authority });
@@ -95,21 +84,14 @@ for (const [device, viewport] of [
     const announced = (kind: EmoteKind) =>
       page.locator(`[data-world-emote="${kind}"][data-world-emote-actor="${user.id}"]`);
 
-    const surface = await gestureSurface(page, phone);
-    const scan = await scanPage(
-      page,
-      info,
-      `world-gestures-${device}`,
-      phone ? '.world-emote-buttons' : '[role="menu"]'
-    );
+    const surface = await gestureSurface(page);
+    const scan = await scanPage(page, info, 'world-gestures-' + device, '[role="menu"]');
     expect(scan.blocking, scan.summary).toEqual([]);
-    if (!phone) {
-      await page.keyboard.press('Escape');
-      await expect(surface).toBeHidden();
-    }
+    await page.keyboard.press('Escape');
+    await expect(surface).toBeHidden();
 
     const feedback = page.locator('[data-world-emote-feedback]');
-    await gesture(page, phone, 'wave');
+    await gesture(page, 'wave');
     await expect.poll(desk.sent).toEqual(['wave']);
     // One translated sentence names who made which gesture.
     await expect(announced('wave')).toHaveText(
@@ -122,8 +104,11 @@ for (const [device, viewport] of [
 
     // Past the interval the page sends again; the authority's refusal wins,
     // announces nothing and is said to the person.
+    // Hold the browser clock through the next two presses so rendering and
+    // automation delays cannot turn an inside-window press into an allowed one.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     desk.answerNext('rate_limited');
-    await gesture(page, phone, 'thanks');
+    await gesture(page, 'thanks');
     await expect.poll(desk.sent).toEqual(['wave', 'thanks']);
     const sentence = page.locator('[data-world-emote-feedback="rate_limited"] p');
     await expect(sentence).toHaveText(en.world.emotes.rate_limited);
@@ -136,7 +121,8 @@ for (const [device, viewport] of [
 
     // Inside the interval the page refuses on its own: nothing is sent, and the
     // refusal is said again, as a new announcement.
-    await gesture(page, phone, 'laugh');
+    await page.clock.fastForward((EMOTE_SECONDS * 1000) / 2);
+    await gesture(page, 'laugh');
     await expect.poll(() => serverRefusal?.evaluate(node => node.isConnected)).toBe(false);
     await expect(sentence).toHaveText(en.world.emotes.rate_limited);
     await world.afterSnapshots(5);

@@ -1335,6 +1335,23 @@ class TestAFailedRoutineSaysSo:
 
         assert env.notice.await_args.kwargs["kind"] is RoutineNotice.FAILED
 
+    async def test_an_answer_nobody_wrote_is_a_failure_told_by_its_notice_alone(self) -> None:
+        """ADR-303 amendment 2026-11-24: six routines « succeeded » with nothing in
+        the chat. The apology stands in the chat for the answer; the routine is
+        marked failed, and one push says so — never the apology pushed beside it."""
+        from src.domains.agents.services.unanswered import DONE_KEY
+
+        done = SimpleNamespace(type="done", content="", metadata={DONE_KEY: "reasoning_extraction"})
+        apology = _chunk("token", "Je n'ai pas pu rédiger cette réponse.")
+        with _executor_env(chunks=[apology, done]) as env:
+            env.repo.mark_execution_failure = AsyncMock(return_value=_marked(1))
+            await execute_single_action(env.action_id, env.user_id)
+
+        assert "reasoning_extraction" in env.repo.mark_execution_failure.await_args.args[1]
+        env.repo.mark_execution_success.assert_not_awaited()
+        assert env.notice.await_args.kwargs["kind"] is RoutineNotice.FAILED
+        env.fcm.send_to_user.assert_not_awaited()
+
     async def test_a_run_that_answered_sends_its_result_and_no_notice(self) -> None:
         with _executor_env(chunks=[_chunk("token", "hello")]) as env:
             await execute_single_action(env.action_id, env.user_id)

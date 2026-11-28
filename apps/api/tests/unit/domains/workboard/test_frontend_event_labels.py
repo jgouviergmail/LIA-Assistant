@@ -6,14 +6,17 @@ the key itself, so a kind added on the backend alone would show a raw
 i18n parity gate green — parity proves the six locales agree with each other,
 never that a key exists.
 
-Six wordings are DERIVED rather than kinds: the release path and a run's
+Some wordings are DERIVED rather than kinds: the release path and a run's
 hand-back both write an ``assigned`` event, and the panel tells a hand-over
 from the three ways a ticket comes back — a peer returns it, LIA's run returns
 it, a connection ends — from the payload (``eventLabelKey`` in
 ``lib/workboard/display.ts``), as it tells the three answers to a
-confirmation (lot 7). They are declared here so the orphan check knows them,
-and a wording nobody derives any more cannot survive as a string nobody can
-read.
+confirmation (lot 7), a ticket before that was deleted from one the owner
+took out of the order (lot 29a), and what the check of a contract decided for
+a run (lot 29b: one wording per decision of ``ContractOutcome``, so a decision
+added to the rule alone fails here). They are declared here so the orphan
+check knows them, and a wording nobody derives any more cannot survive as a
+string nobody can read.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from src.domains.workboard.constants import TicketEventKind
+from src.domains.workboard.contract import ContractOutcome
 
 pytestmark = pytest.mark.unit
 
@@ -32,15 +36,35 @@ WEB_LOCALES = Path(__file__).resolve().parents[5] / "web" / "locales"
 
 #: Wordings the panel derives from an event's payload: the three ways a ticket
 #: comes back to its owner (a peer, LIA's run — lot 15 —, a connection that
-#: ended), and the three answers to a confirmation (lot 7).
-DERIVED_WORDINGS = frozenset(
-    {"returned", "returned_by_run", "released", "approved", "amended", "refused"}
+#: ended), the three answers to a confirmation (lot 7), and a ticket before it
+#: that was deleted (``link_removed`` with ``reason: deleted``, lot 29a).
+#: What a run's entry says once its contract was checked (``run_finished`` with
+#: ``contract``): one wording per decision, and the kept contract that closed
+#: its ticket (``closed``).
+CONTRACT_WORDINGS = frozenset(
+    {f"contract_{outcome.value}" for outcome in ContractOutcome} | {"contract_met_closed"}
+)
+
+DERIVED_WORDINGS = (
+    frozenset(
+        {
+            "returned",
+            "returned_by_run",
+            "released",
+            "approved",
+            "amended",
+            "refused",
+            "link_deleted",
+        }
+    )
+    | CONTRACT_WORDINGS
 )
 
 
 def _events_block(language: str) -> dict[str, str]:
     path = WEB_LOCALES / language / "translation.json"
-    return json.loads(path.read_text(encoding="utf-8"))["workboard"]["events"]
+    events: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))["workboard"]["events"]
+    return events
 
 
 class TestTheFrontendCanNameEveryEvent:

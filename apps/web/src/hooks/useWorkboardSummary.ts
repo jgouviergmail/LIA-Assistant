@@ -30,7 +30,7 @@ export function useWorkboardSummary(enabled = true, stamp = ''): UseWorkboardSum
   const { data, loading, error } = useApiQuery<BoardSummary>('/workboard/summary', {
     componentName: 'useWorkboardSummary',
     enabled,
-    deps: [stamp],
+    refreshOn: [stamp],
   });
   return { summary: data, loading, error: !!error };
 }

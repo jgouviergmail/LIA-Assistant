@@ -46,7 +46,7 @@ async def _retrieve(chunks, *, min_score=GATE, bonus=0.05, limit=5, corpus_extra
         retrieval_settings(min_score=min_score, bm25_bonus_weight=bonus, limit=limit),
         retrieval_stack(chunks, space_id=space_id, corpus_extra=corpus_extra),
     ):
-        result = await retrieve_rag_context(user_id=uuid4(), query="q", db=object())
+        result = await retrieve_rag_context(user_id=uuid4(), query="q")
     return result.chunks if result else []
 
 
@@ -167,7 +167,7 @@ class TestBm25Bonus:
             ) as mocks,
         ):
             mocks["bm25"].get_scores.return_value = [2.0, 10.0]
-            result = await retrieve_rag_context(user_id=uuid4(), query="q", db=object())
+            result = await retrieve_rag_context(user_id=uuid4(), query="q")
 
         # 2.0 / 10.0 = 0.2 of the budget, not the whole of it.
         assert result is not None
@@ -226,7 +226,7 @@ class TestFusionResilience:
             retrieval_stack(corpus, space_id=space_id) as mocks,
         ):
             mocks["chunk_repo"].get_corpus_for_spaces.side_effect = RuntimeError("bm25 down")
-            result = await retrieve_rag_context(user_id=uuid4(), query="q", db=object())
+            result = await retrieve_rag_context(user_id=uuid4(), query="q")
 
         assert result is not None
         assert [c.content for c in result.chunks] == ["First.", "Second."]

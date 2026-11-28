@@ -24,7 +24,7 @@ export async function PositioningSection({ lng }: { lng: string }) {
       aria-labelledby="positioning-title"
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card/70 py-12 sm:py-20"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page">
         <FadeInOnScroll>
           {/* Centred under the hero's centred tagline (owner, 2026-11-15). */}
           <h2

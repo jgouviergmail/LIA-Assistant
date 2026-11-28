@@ -7,7 +7,10 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({
-    config: { features: { sms_enabled: true }, capabilities: { sms: { enabled: true } } },
+    config: {
+      features: { sms_enabled: true },
+      capabilities: { sms: { enabled: true }, sms_sending: { enabled: true } },
+    },
   }),
 }));
 vi.mock('@/lib/api-client', async importOriginal => ({
@@ -64,6 +67,11 @@ it('pages received SMS in server chronology, retains focus during reads, and re-
   const { publishApplicationResources } = await import('@/lib/application-resources');
   const message = (body: string, received_at: string): SmsMessage => ({
     id: body,
+    direction: 'in',
+    state: null,
+    author: null,
+    in_reply_to_id: null,
+    error_code: null,
     display_name: 'Alice',
     sender: 'Alice',
     body,
@@ -130,6 +138,11 @@ it('dates each hub SMS on its own line and opens the message with its sender', a
   post.mockResolvedValueOnce({
     items: [
       {
+        direction: 'in' as const,
+        state: null,
+        author: null,
+        in_reply_to_id: null,
+        error_code: null,
         id: 'sms-1',
         display_name: 'Alice',
         sender: '+33600000000',

@@ -176,7 +176,7 @@ export function PdfViewer({ lng, data, name, className }: PdfViewerProps) {
         tabIndex={0}
         role="region"
         aria-label={name}
-        className={cn('space-y-3 overflow-auto rounded-md border bg-muted/40 p-2', className)}
+        className={cn('space-y-3 overflow-auto rounded-lg border bg-muted/40 p-2', className)}
       >
         {Array.from({ length: pdf.pages }, (_, index) => (
           <PdfPage

@@ -1,5 +1,5 @@
 import { readPublicAssetResponse } from '@/lib/api-client';
-import { WORLD_AUDIO_CACHE_BYTES } from './soundscape';
+import { WORLD_AUDIO_CACHE_BYTES, WORLD_AUDIO_MAX_SECONDS } from './soundscape';
 import { soundUrl, type SoundId } from './catalogue';
 import type { DecodedSound, SoundBackend, SoundVoice } from './soundscape';
 const MAX_ENCODED = 512 * 1024;
@@ -144,7 +144,7 @@ export class BrowserWorldAudio implements SoundBackend {
       const buffer = await context.decodeAudioData(bytes);
       if (timeout.signal.aborted || this.closed) throw new Error('World audio cancelled');
       if (
-        buffer.duration > 33 ||
+        buffer.duration > WORLD_AUDIO_MAX_SECONDS ||
         buffer.numberOfChannels > 2 ||
         buffer.length * buffer.numberOfChannels * 4 > WORLD_AUDIO_CACHE_BYTES
       )

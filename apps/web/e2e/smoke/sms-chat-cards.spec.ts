@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, waitForHydration } from '../fixtures';
 import { loadedChatRoutes } from '../fixtures/chat';
 import { prepareTheme, awaitStyledPage, expectNoOverflow } from './overflow-report';
+import { smsSendingOff } from '../fixtures/sms-sending';
 const [{ html }] = JSON.parse(
   readFileSync(
     path.join(__dirname, '../../../api/tests/unit/domains/agents/sms/card_reference_corpus.json'),
@@ -27,6 +28,7 @@ for (const sample of [
       await prepareTheme(page, sample.theme);
       await authenticate({ language: 'fr', theme: sample.theme, response_display_mode: mode });
       await mockApi([
+        smsSendingOff,
         ...loadedChatRoutes(),
         {
           url: '**/api/v1/conversations/me/messages*',
@@ -59,6 +61,19 @@ for (const sample of [
         'href',
         '/fr/dashboard/sms?message=10000000-0000-4000-8000-000000000006'
       );
+      // The sender reads as an e-mail's (owner request 2026-11-24): a name in
+      // the message's ink, at the body's size, underlined only under the hand.
+      const sender = await page.locator('.lia-sms .lia-card-top__info > a').evaluate(link => {
+        const style = getComputedStyle(link);
+        const message = link.closest('.lia-sms')!.querySelector('.lia-card-content')!;
+        return {
+          size: style.fontSize,
+          weight: style.fontWeight,
+          line: style.textDecorationLine,
+          inked: style.color === getComputedStyle(message).color,
+        };
+      });
+      expect(sender).toEqual({ size: '14px', weight: '400', line: 'none', inked: true });
       await expectNoOverflow(page, `sms ${mode}`);
       const audit = await new AxeBuilder({ page }).include('.lia-sms').analyze();
       expect(

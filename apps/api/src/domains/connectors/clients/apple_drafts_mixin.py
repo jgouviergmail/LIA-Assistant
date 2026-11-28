@@ -36,7 +36,11 @@ from imap_tools import AND, MailBox, MailMessage, MailMessageFlags
 from imap_tools.query import Header
 
 from src.core.constants import SMTP_CANCELLATION_GRACE_ATTEMPTS
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_MAILBOX_DRAFT_REVISION
+from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
+    FIELD_MAILBOX_DRAFT_ID,
+    FIELD_MAILBOX_DRAFT_REVISION,
+)
 from src.domains.connectors.clients.apple_compose import (
     forward_message,
     new_message,
@@ -171,6 +175,7 @@ def _draft_uid(location: MessageLocation, folder: str, scope: str) -> str:
 def _as_draft(message: MailMessage, folder: str, scope: str) -> dict[str, Any]:
     """A scoped message ID and a distinct draft handle for the same immutable MIME."""
     draft = normalize_imap_message(message, folder, keep_quoted=True, scope=scope)
+    draft[FIELD_MAILBOX_DRAFT_HTML] = message.html or None
     draft[FIELD_MAILBOX_DRAFT_ID] = f"{_DRAFT_PREFIX}{draft['id']}"
     # IMAP messages are immutable, but a folder rebuild can reuse its UIDs.
     # Hash all MIME bytes so HTML-only and same-named file changes are seen.

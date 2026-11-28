@@ -215,7 +215,7 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
                 self.user_id,
                 cache_key,
                 results,
-                ttl_seconds=settings.get_connector_cache_ttl("google_contacts_search"),
+                ttl_seconds=settings.contacts_cache_search_ttl_seconds,
             )
 
         logger.info(
@@ -316,7 +316,7 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
 
         # Cache first page only (configurable TTL, default: 5 min)
         if use_cache and not page_token:
-            ttl = settings.get_connector_cache_ttl("google_contacts")
+            ttl = settings.contacts_cache_list_ttl_seconds
             await cache.set_list(
                 self.user_id,
                 results,
@@ -471,7 +471,7 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
             self.user_id,
             cache_key,
             response,
-            ttl_seconds=settings.get_connector_cache_ttl("google_contacts_details"),
+            ttl_seconds=settings.contacts_cache_details_ttl_seconds,
         )
 
         logger.info(
@@ -842,7 +842,7 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
                 self.user_id,
                 cache_key,
                 results,
-                ttl_seconds=settings.get_connector_cache_ttl("google_contacts_search"),
+                ttl_seconds=settings.contacts_cache_search_ttl_seconds,
             )
 
         logger.info(

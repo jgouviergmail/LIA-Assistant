@@ -72,10 +72,12 @@ it('adds verges only beside grass, never between path tiles or beyond the platea
     grounds: [{ x: 0, y: 0, width: 2, height: 3, kind: 'path' as const }],
   };
   paintPathVerge(c, world, 0, 0, { x: 0, y: 0 });
-  expect(c.stroke).not.toHaveBeenCalled();
+  expect(c.fill).not.toHaveBeenCalled();
+  expect(c.fillRect).not.toHaveBeenCalled();
   paintPathVerge(c, world, 1, 1, { x: 0, y: 0 });
-  expect(c.stroke).toHaveBeenCalledTimes(1);
-  expect(c.fillRect).toHaveBeenCalledTimes(3);
+  // One edge meets the lawn: its shade, its creeping turf and four lighter blades.
+  expect(c.fill).toHaveBeenCalledTimes(2);
+  expect(c.fillRect).toHaveBeenCalledTimes(4);
 });
 
 it.each(['dawn', 'evening', 'night'] as const)(

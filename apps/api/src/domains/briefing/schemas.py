@@ -26,10 +26,17 @@ from src.core.llm_usage import LLMUsage
 from src.core.mail_reply_state import ReplyState
 from src.domains.briefing.constants import SECTION_NAMES
 
+# The Media card's payload lives in a module of its own (this file's size); re-exported here,
+# where the section union names it.
+from src.domains.briefing.media_schemas import MediaData as MediaData
+from src.domains.briefing.media_schemas import MediaTonightPick as MediaTonightPick
+
 # BirthdayItem moved to the neutral connectors home (P7 — heartbeat consumes
 # it too and briefing→heartbeat→briefing would cycle). Re-exported here to
 # keep the historical briefing import surface stable.
 from src.domains.connectors.birthdays import BirthdayItem as BirthdayItem
+from src.domains.connectors.clients.google_weather_alerts import PublicAlertSeverity
+from src.domains.connectors.official_alerts import OfficialAlertsState
 from src.domains.sms.summary import SmsCardData as SmsData
 
 # =============================================================================
@@ -59,7 +66,7 @@ class CardStatus(str, Enum):
 
 
 class DailyForecastItem(BaseModel):
-    """One day in the 5-day forecast (compact summary).
+    """One day of the card's daily strip (compact summary).
 
     Frontend derives the localized weekday label from ``date_iso`` via
     ``Intl.DateTimeFormat`` — the API does not pre-format it.
@@ -71,15 +78,74 @@ class DailyForecastItem(BaseModel):
     temp_min_c: float
     temp_max_c: float
     condition_code: str = Field(
-        ..., description="OpenWeatherMap main condition code (most frequent of the day)"
+        ..., description="Condition code, OWM 'main' vocabulary (most severe of the day)"
     )
     icon_emoji: str = Field(..., description="Single emoji representing the dominant condition")
+    # Absent from a card cached before 2026-11-20: read defensively.
+    precipitation_percent: int | None = Field(
+        None, ge=0, le=100, description="Highest chance of rain of the day's two halves, %"
+    )
+    thunderstorm_percent: int | None = Field(
+        None, ge=0, le=100, description="Highest chance of thunderstorm of the day, %"
+    )
+
+
+class HourlyForecastPoint(BaseModel):
+    """One hour of the card's 24-hour chart, as the provider forecast it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    starts_at: datetime = Field(..., description="Start instant of the hour (UTC)")
+    time_local: str = Field(..., description="Start of the hour, 'HH:MM' on the person's clock")
+    temperature_c: float = Field(..., description="Temperature in Celsius (one decimal)")
+    precipitation_percent: int | None = Field(
+        None, ge=0, le=100, description="Chance of rain within the hour, % (None: not given)"
+    )
+    condition_code: str = Field(..., description="Condition code, OWM 'main' vocabulary")
+
+
+class OfficialAlertItem(BaseModel):
+    """One official alert as the card states it: the authority's own words."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(..., description="The authority's title (its language, never translated)")
+    severity: PublicAlertSeverity = Field(..., description="The provider's severity scale")
+    event_type: str = Field("", description="The provider's event code ('WIND', '' when unset)")
+    starts_at: datetime = Field(..., description="Start instant (UTC)")
+    ends_at: datetime | None = Field(None, description="End instant (UTC); None: until lifted")
+    # On the person's clock, like ``ForecastAlert.time``: the card reads no zone.
+    starts_local: str = Field(..., description="Start, 'HH:MM' local")
+    starts_date_iso: str = Field(..., description="Local date of the start, 'YYYY-MM-DD'")
+    ends_local: str | None = Field(None, description="End, 'HH:MM' local")
+    ends_date_iso: str | None = Field(None, description="Local date of the end, 'YYYY-MM-DD'")
+    in_force: bool = Field(..., description="Started when the card was built (else announced)")
+    source_name: str = Field("", description="Issuing authority ('Météo-France')")
+    source_url: str = Field("", description="The authority's page, when the provider gives one")
+
+
+class OfficialAlertsData(BaseModel):
+    """The official alerts of the card's period, and what kind of nothing an empty list is."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state: OfficialAlertsState = Field(
+        ...,
+        description=(
+            "used (alerts listed), empty (the provider covers the place, none concerns "
+            "the period), not_covered (no alert service there), unavailable (could not look)"
+        ),
+    )
+    alerts: list[OfficialAlertItem] = Field(
+        default_factory=list, description="Most severe first, then earliest"
+    )
+    truncated: bool = Field(False, description="The provider held more alerts than one page")
 
 
 class ForecastAlertKind(str, Enum):
     """Notable upcoming-weather change kinds detected by the briefing.
 
-    Mirrors the OpenWeatherMap ``main`` field values that warrant a heads-up
+    Mirrors the ``main`` condition codes (OWM vocabulary) that warrant a heads-up
     when the current weather is not already in that state.
     """
 
@@ -156,12 +222,14 @@ class WeatherData(BaseModel):
     """Weather payload, fully UI-ready (description already localized).
 
     Includes:
-    - Current conditions (temp, description, emoji, location)
-    - Today's expected min/max
+    - Current conditions (temp, feels like, description, emoji, location)
+    - Today's low and high (the provider's daily summary) and its sun
     - Wind (speed km/h + cardinal direction)
     - Next 3 h precipitation probability
-    - 5-day daily forecast (icon + min/max per day)
-    - Optional short-term alert (rain start, etc.)
+    - The next 24 hours, hour by hour (temperature, chance of rain)
+    - The daily strip (icon, low/high, chances of rain and thunderstorm)
+    - Optional short-term change (rain start, etc.)
+    - The official alerts of the next 24 hours
     """
 
     model_config = ConfigDict(frozen=True)
@@ -179,7 +247,7 @@ class WeatherData(BaseModel):
     )
     condition_code: str = Field(
         ...,
-        description="OpenWeatherMap main condition code: 'Clear', 'Rain', 'Snow', etc.",
+        description="Condition code, OWM 'main' vocabulary: 'Clear', 'Rain', 'Snow', etc.",
     )
     description: str = Field(..., description="Localized humanized description (e.g. 'sunny')")
     icon_emoji: str = Field(..., description="Single emoji representing the condition")
@@ -222,6 +290,22 @@ class WeatherData(BaseModel):
     pollen: list[PollenItem] = Field(
         default_factory=list,
         description="In-season pollen types for today (empty when none or not enriched)",
+    )
+    # 2026-11-20 additions: absent from a card cached before them, read defensively.
+    feels_like_c: float | None = Field(None, description="Feels-like temperature, Celsius")
+    humidity_percent: float | None = Field(None, description="Relative humidity, percent")
+    pressure_hpa: float | None = Field(None, description="Atmospheric pressure, hPa")
+    uv_index: float | None = Field(None, description="Current UV index")
+    sunrise_local: str | None = Field(None, description="Today's sunrise, 'HH:MM' local")
+    sunset_local: str | None = Field(None, description="Today's sunset, 'HH:MM' local")
+    hourly_forecast: list[HourlyForecastPoint] = Field(
+        default_factory=list, description="The next hours, one point per hour (24 at most)"
+    )
+    official_alerts: OfficialAlertsData | None = Field(
+        None, description="Official alerts in force or announced within the next 24 hours"
+    )
+    today_iso: str | None = Field(
+        None, description="The person's local date when the card was built, 'YYYY-MM-DD'"
     )
 
 
@@ -566,6 +650,7 @@ SectionPayload = Annotated[
     | TasksData
     | DocumentsData
     | WorkboardData
+    | MediaData
     | None,
     Field(description="Section-specific payload. None if status != OK."),
 ]
@@ -647,6 +732,12 @@ class CardsBundle(BaseModel):
             status=CardStatus.NOT_CONFIGURED, generated_at=datetime.now(UTC)
         ),
         description="Safe placeholder for pre-SMS cached bundles.",
+    )
+    media: CardSection = Field(
+        default_factory=lambda: CardSection(
+            status=CardStatus.NOT_CONFIGURED, generated_at=datetime.now(UTC)
+        ),
+        description="Safe placeholder for bundles cached before the Media card.",
     )
 
 
@@ -748,6 +839,7 @@ RefreshSectionLiteral = Literal[
     "documents",
     "workboard",
     "sms",
+    "media",
     "all",
 ]
 

@@ -30,8 +30,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import suppress
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -54,9 +53,14 @@ from src.domains.bookmarks.models import BookmarkIndexState, MessageBookmark
 from src.domains.bookmarks.projection_deletion import require_owned_projection
 from src.domains.bookmarks.repository import BookmarkRepository
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
-from src.domains.rag_spaces.document_access import document_file_path
 from src.domains.rag_spaces.document_names import sanitize_document_name
-from src.domains.rag_spaces.drive_ingest import create_pending_document
+from src.domains.rag_spaces.drive_ingest import DocumentProcessingArgs, create_pending_document
+from src.domains.rag_spaces.file_lifecycle import (
+    FileWriteReceipt,
+    cleanup_retired_files,
+    close_failed_file,
+    retire_document_file,
+)
 from src.domains.rag_spaces.models import RAGDocument, RAGDocumentSourceType, RAGSpace
 from src.domains.rag_spaces.processing import process_document
 from src.domains.rag_spaces.repository import (
@@ -65,7 +69,9 @@ from src.domains.rag_spaces.repository import (
     RAGSpaceRepository,
 )
 from src.domains.usage_limits.enforcement import spend_blocked
+from src.domains.users.file_writers import account_file_write
 from src.domains.users.repository import UserRepository
+from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.metrics_rag_spaces import bookmark_index_total
 
@@ -243,18 +249,52 @@ def _count(outcome: str) -> None:
         bookmark_index_total.labels(outcome=outcome).inc()
 
 
-async def _take_back_document(db: AsyncSession, document_id: UUID) -> None:
-    """Delete a committed PENDING document no bookmark points at, row then file."""
-    document = await RAGDocumentRepository(db).get_by_id(document_id)
-    if document is None:
-        return
-    path = document_file_path(document)
-    await RAGDocumentRepository(db).delete(document)
-    await db.commit()
-    await asyncio.to_thread(unlink_quietly, path)
+async def _publish_document(
+    db: AsyncSession, bookmark_id: UUID, user_id: UUID, space_id: UUID, content: bytes, name: str
+) -> DocumentProcessingArgs | None:
+    """Publish one projection and its bookmark link in the same transaction."""
+    async with account_file_write(db, user_id):
+        bookmarks = BookmarkRepository(db)
+        await bookmarks.lock_keep_owner(user_id)
+        user = await UserRepository(db).get_by_id_for_preference_update(user_id)
+        bookmark = await bookmarks.get_for_user(user_id, bookmark_id)
+        if bookmark is not None:
+            await db.refresh(bookmark)
+        if user is None or not user.is_active or bookmark is None or bookmark.rag_document_id:
+            await db.rollback()
+            return None
+        receipt = FileWriteReceipt()
+        try:
+            kwargs = await create_pending_document(
+                db,
+                space_id=space_id,
+                user_id=user_id,
+                content=content,
+                extension=BOOKMARKS_DOCUMENT_EXTENSION,
+                original_name=name,
+                content_type=BOOKMARKS_DOCUMENT_CONTENT_TYPE,
+                source_fields={"source_type": RAGDocumentSourceType.BOOKMARK},
+                commit=False,
+                file_receipt=receipt,
+            )
+            linked = await bookmarks.set_index_state(
+                bookmark_id,
+                state=BookmarkIndexState.PENDING.value,
+                rag_document_id=kwargs["document_id"],
+            )
+            if linked != 1:
+                raise RuntimeError("The projection's bookmark disappeared before publication")
+            await db.commit()
+            return kwargs
+        except Exception, asyncio.CancelledError:
+            if receipt.ticket is not None:
+                await finish_owned_task(asyncio.create_task(close_failed_file(db, receipt.ticket)))
+            else:
+                await db.rollback()
+            raise
 
 
-async def _prepare(bookmark_id: UUID) -> dict[str, Any] | None:
+async def _prepare(bookmark_id: UUID) -> DocumentProcessingArgs | None:
     """Claim, gate, render and create the PENDING document; the ``process_document`` kwargs.
 
     Returns None when nothing is to be processed — the state already says why.
@@ -299,40 +339,7 @@ async def _prepare(bookmark_id: UUID) -> dict[str, Any] | None:
         content = render_bookmark(bookmark, language=language, timezone=zone).encode("utf-8")
         name = document_name(bookmark, language=language, timezone=zone)
         space = await ensure_bookmarks_space(db, user_id, language)
-        kwargs = await create_pending_document(
-            db,
-            space_id=space.id,
-            user_id=user_id,
-            content=content,
-            extension=BOOKMARKS_DOCUMENT_EXTENSION,
-            original_name=name,
-            content_type=BOOKMARKS_DOCUMENT_CONTENT_TYPE,
-            source_fields={"source_type": RAGDocumentSourceType.BOOKMARK},
-        )
-        try:
-            linked = await BookmarkRepository(db).set_index_state(
-                bookmark_id,
-                state=BookmarkIndexState.PENDING.value,
-                rag_document_id=kwargs["document_id"],
-            )
-            await db.commit()
-        except Exception:
-            # The document row is already committed: a bookmark that does not
-            # point at it would leave an orphan in the space, and the sweep
-            # would project a second one. Take it back, then let the caller
-            # settle ``error``.
-            await db.rollback()
-            await _take_back_document(db, kwargs["document_id"])
-            raise
-        if linked == 0:
-            # The second click landed between the document's commit and the
-            # link's: the bookmark is gone, and a document nobody points at
-            # would be one the sweep cannot see and the person cannot delete.
-            await _take_back_document(db, kwargs["document_id"])
-            _count("vanished")
-            logger.info("bookmark_index_vanished", bookmark_id=str(bookmark_id))
-            return None
-    return kwargs
+        return await _publish_document(db, bookmark_id, user_id, space.id, content, name)
 
 
 async def index_bookmark(bookmark_id: UUID) -> bool:
@@ -379,19 +386,19 @@ async def index_bookmark(bookmark_id: UUID) -> bool:
 # ============================================================================
 
 
-async def discard_index(db: AsyncSession, bookmark: MessageBookmark) -> Path | None:
+async def discard_index(db: AsyncSession, bookmark: MessageBookmark) -> UUID | None:
     """Delete the projection's chunks and row INSIDE the caller's transaction.
 
     No commit here: the caller deletes the bookmark and commits once, then
-    unlinks the returned file (best effort — a stale file is harmless and the
-    storage tree goes with the account).
+    asks the durable journal to remove the exact retired file. An interrupted
+    caller leaves a resumable retirement, never an untracked file.
 
     Args:
         db: The caller's session.
         bookmark: The bookmark being removed.
 
     Returns:
-        The stored file's path, or None when there was no projection.
+        The durable retirement identity, or None when there was no projection.
     """
     if bookmark.rag_document_id is None:
         return None
@@ -401,18 +408,16 @@ async def discard_index(db: AsyncSession, bookmark: MessageBookmark) -> Path | N
     if document is None:
         return None
     await require_owned_projection(db, bookmark, document)
-    path = document_file_path(document)
+    retirement = await retire_document_file(db, document)
     await RAGChunkRepository(db).delete_by_document(document.id)
     await RAGDocumentRepository(db).delete(document)
-    return path
+    return retirement
 
 
-def unlink_quietly(path: Path | None) -> None:
-    """Remove a stored file after the caller's commit; a missing file is not an event."""
-    if path is None:
-        return
-    with suppress(OSError):
-        path.unlink(missing_ok=True)
+async def cleanup_index(retirement: UUID | None) -> None:
+    """Resume the projection file retirement after its owning transaction commits."""
+    if retirement is not None:
+        await cleanup_retired_files(only_ids=(retirement,))
 
 
 # ============================================================================
@@ -465,5 +470,5 @@ __all__ = [
     "index_bookmark",
     "reconcile_bookmark_index",
     "render_bookmark",
-    "unlink_quietly",
+    "cleanup_index",
 ]

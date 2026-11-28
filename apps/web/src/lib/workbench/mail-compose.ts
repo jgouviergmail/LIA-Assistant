@@ -13,6 +13,7 @@
  */
 import { getApiErrorFields } from '@/lib/api-error';
 import { parseRecipients } from '@/lib/email-share/share';
+import type { TrainingMailComposition } from '@/types/training';
 
 import { workbenchRefusal, type WorkbenchRefusal } from './errors';
 import type {
@@ -69,8 +70,10 @@ export type ComposerTarget =
       to?: string;
       subject?: string;
       body?: string;
+      html?: string;
       files?: AttachableFile[];
       assisted?: boolean;
+      training?: TrainingMailComposition;
     }
   /** `propose`: it opens with LIA's proposal on its way (ADR-372). */
   | { kind: 'reply'; message: MailMessage; all: boolean; propose?: boolean }
@@ -202,7 +205,7 @@ export function reachFields(reach: MailReplyRecipients): Pick<ComposerFields, 't
  */
 export function initialFields(target: ComposerTarget, signature = ''): ComposerFields {
   if (target.kind === 'new') {
-    const { to = '', subject = '', body = '', files = [] } = target;
+    const { to = '', subject = '', body = '', files = [], html = null } = target;
     return {
       to,
       cc: '',
@@ -212,7 +215,7 @@ export function initialFields(target: ComposerTarget, signature = ''): ComposerF
       files,
       removedFiles: [],
       sendAs: '',
-      html: null,
+      html,
     };
   }
   if (target.kind !== 'draft') {
@@ -238,7 +241,7 @@ export function initialFields(target: ComposerTarget, signature = ''): ComposerF
     files: [],
     removedFiles: [],
     sendAs: '',
-    html: null,
+    html: draft.html ?? null,
   };
 }
 

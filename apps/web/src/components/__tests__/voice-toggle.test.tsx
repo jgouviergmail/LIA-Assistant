@@ -107,6 +107,26 @@ describe('VoiceToggle', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
   });
 
+  it('keeps the busy toggle focused and saves once while the change is on its way', async () => {
+    let answer: (value: unknown) => void = () => {};
+    patch.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+    useAuth.mockReturnValue(authed({ voice_enabled: false }));
+    const { user } = renderWithProviders(<VoiceToggle />);
+    const button = screen.getByRole('button', { name: 'voice.toggle.enable' });
+
+    await user.click(button);
+
+    // Busy, never disabled: the button pressed keeps the keyboard.
+    expect(button).toHaveFocus();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await user.click(button);
+    expect(patch).toHaveBeenCalledTimes(1);
+
+    answer({});
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+  });
+
   it('is disabled when no user is authenticated', () => {
     useAuth.mockReturnValue({ user: null, refreshUser: vi.fn() });
     renderWithProviders(<VoiceToggle />);

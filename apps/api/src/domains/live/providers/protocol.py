@@ -12,12 +12,44 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Final, Literal, Protocol, runtime_checkable
 
+from src.core.i18n_types import Language
+from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.preferences import LivePreferences, read_live_preferences
 from src.domains.live.schemas import LiveModel, LiveVendorBill, LiveVoicesResponse
 from src.domains.voice.expressive_cues import NO_CUES, CueDialect
+
+#: The audio wire a session runs on, as the browser names it: frames over a
+#: socket the controller feeds and plays, or tracks the transport carries itself.
+AudioTransport = Literal["websocket", "webrtc"]
+#: Why an agent-bound provider cannot prepare the person's agent — each one a
+#: state THEY settle on the provider's portal: an agent never published, or a
+#: draft carrying edits of their own that a publication would ship.
+LiveAgentNotReadyReason = Literal["unpublished", "draft_pending"]
+
+
+class LiveAgentNotReady(Exception):
+    """The person's agent cannot be prepared, for a reason they settle on the provider's portal.
+
+    A KNOWN refusal: nothing was left behind at the vendor, and the start says
+    in the person's language what to do — never the generic « provider refused ».
+    """
+
+    def __init__(self, reason: LiveAgentNotReadyReason) -> None:
+        super().__init__(f"live agent not ready: {reason}")
+        self.reason: LiveAgentNotReadyReason = reason
+
+
+class LiveAgentGone(Exception):
+    """The empty agent LIA built for private sessions is no longer held by the vendor.
+
+    Removed on the provider's portal: the record naming it points at nothing.
+    Neither « changed » (an agent the portal edited is refused, never repaired)
+    nor a vendor failure (which says nothing of the agent): nothing of the
+    person's lived there, so the caller builds another.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,8 +129,9 @@ class LiveSetupInputs:
     trigger_tokens: int
     target_tokens: int
     direct_tools: tuple[dict[str, Any], ...] = ()
-    audio_transport: Literal["websocket", "webrtc"] = "websocket"
+    audio_transport: AudioTransport = "websocket"
     cue_dialect: str = NO_CUES.name
+    resumable: bool = True
 
 
 def setup_inputs_to_dict(inputs: LiveSetupInputs) -> dict[str, Any]:
@@ -129,6 +162,7 @@ def setup_inputs_from_dict(record_inputs: dict[str, Any]) -> LiveSetupInputs:
         audio_transport=record_inputs.get("audio_transport", "websocket"),
         # A record written before the wire existed is words alone.
         cue_dialect=str(record_inputs.get("cue_dialect") or NO_CUES.name),
+        resumable=record_inputs.get("resumable", True),
     )
 
 
@@ -136,6 +170,16 @@ def setup_inputs_from_dict(record_inputs: dict[str, Any]) -> LiveSetupInputs:
 #: (``token`` — Gemini's ephemeral token), or by handing LIA an SDP offer that
 #: the API exchanges on the person's key (``offer`` — GPT-Live over WebRTC).
 LiveConnection = Literal["token", "offer"]
+#: How a provider's voices relate to a language. ``free``: any voice speaks any
+#: language as its own, the accent follows the words (a native-audio model whose
+#: vendor names no language per voice). ``bound``: a voice carries the accent of
+#: the language it was made in — said by three vendors in their own words, and
+#: heard on 2026-11-25 (a French voice told to speak Spanish spoke Spanish with a
+#: French accent, whatever the language tag). Every provider names the voice of
+#: a session in a practised language (:class:`LanguageVoices`): a ``bound`` one
+#: on the language and the played character's gender, a ``free`` one on the
+#: gender alone.
+VoiceLanguageBinding = Literal["free", "bound"]
 #: Who prices a session's meter: the platform's tariff table, or the vendor alone.
 LiveBilling = Literal["tariff", "vendor"]
 #: How the model delegates: through a declared function the browser answers
@@ -162,6 +206,14 @@ class LiveProvider(Protocol):
     #: (``VendorBilling``) — owner rule 2026-09-20: what runs on the person's
     #: key is displayed from the vendor and never priced by us.
     billing: LiveBilling
+    #: The audio wires a session of this provider may run on, its own choice
+    #: first: the browser asks for one (``served_audio_transport``), and is
+    #: served it only where the provider speaks it.
+    audio_transports: tuple[AudioTransport, ...]
+    #: Whether a voice carries a language of its own (:data:`VoiceLanguageBinding`).
+    #: DECLARED by every provider, never inferred: a session in a practised
+    #: language otherwise inherits the person's everyday voice, and its accent.
+    voice_language: VoiceLanguageBinding
 
     async def list_models(self, api_key: str) -> list[LiveModel]:
         """The conversational live models the key may open, with their ladders."""
@@ -229,6 +281,24 @@ class LiveProvider(Protocol):
         ...
 
 
+def served_audio_transport(provider: LiveProvider, requested: AudioTransport) -> AudioTransport:
+    """The audio wire a session of ``provider`` runs on, given what the browser asked for.
+
+    The browser's wish is served where the provider speaks that wire; anywhere
+    else the session runs on the provider's own (its first declared one) — a
+    provider with one wire is never asked to speak another.
+
+    Args:
+        provider: The session's provider.
+        requested: The wire the browser asked for.
+
+    Returns:
+        The wire the session's setup, credential and record all name.
+    """
+    offered = provider.audio_transports
+    return requested if requested in offered else offered[0]
+
+
 @runtime_checkable
 class VendorBilling(Protocol):
     """A provider that states, once a conversation ended, what IT billed the person for it.
@@ -240,7 +310,12 @@ class VendorBilling(Protocol):
     """
 
     async def conversation_bill(
-        self, api_key: str, conversation_id: str, *, timeout: float
+        self,
+        api_key: str,
+        conversation_id: str,
+        *,
+        timeout: float,
+        expected_model: str | None = None,
     ) -> LiveVendorBill | None:
         """The vendor's bill of one conversation, or None when it cannot be read."""
         ...
@@ -261,6 +336,142 @@ class AgentSyncing(Protocol):
         self, api_key: str, metadata: dict[str, Any], inputs: LiveSetupInputs
     ) -> dict[str, Any]:
         """Prepare the agent for THIS session's setup; returns the metadata to store."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class LanguageVoice:
+    """The voice a session in a practised language speaks with.
+
+    Attributes:
+        voice: The provider's own id of a voice to speak with INSTEAD of the
+            session's ordinary one, or None to keep the ordinary one: the voice
+            of the practised language, and of the played character's gender.
+        native: Whether the provider declares the voice the session will speak
+            with for that language. False is said to the person: the words will
+            be in the practised language, the accent the voice's own.
+    """
+
+    voice: str | None
+    native: bool
+
+
+#: What a session outside a practised language speaks with.
+ORDINARY_VOICE: Final = LanguageVoice(voice=None, native=True)
+
+
+@runtime_checkable
+class LanguageVoices(Protocol):
+    """A provider names the voice a session in a practised language speaks with.
+
+    Every provider owes this (a startup assert). Two things a voice carries
+    decide it: the LANGUAGE it was made in, where the provider declares
+    ``voice_language = "bound"``, and its GENDER, on every provider — a session
+    plays a character, and a woman heard in a man's voice is as wrong as
+    Spanish heard with a French accent. Both are read from what the VENDOR
+    declares of its voices — a language, a regional variant, a gender — never
+    from a list LIA maintains by ear.
+    """
+
+    async def language_voice(
+        self, api_key: str, inputs: LiveSetupInputs, variant: str, gender: VoiceGender | None
+    ) -> LanguageVoice:
+        """The voice a session in ``variant`` speaks with, playing a character of ``gender``.
+
+        The session's ordinary voice is kept wherever the vendor declares it
+        for the variant's language and nothing it declares speaks against it.
+        Another is named when it is not of that language; when the vendor
+        declares it of the OTHER gender and names a voice of the character's;
+        or when the vendor declares it of ANOTHER region and names a voice of
+        the practised one. The gender goes before the region: a region is a
+        nuance of the accent, a gender is who speaks. A voice whose gender or
+        region the vendor does not say is not presumed wrong.
+
+        Args:
+            api_key: The person's key.
+            inputs: The session's setup: its ordinary voice, and for an
+                agent-bound provider the person's agent as its model.
+            variant: The practised regional variant (``es-MX``, ``en-GB``).
+            gender: The gender of the character the session plays; None when
+                nobody declared one, and then only the language decides.
+
+        Returns:
+            The voice to speak with, and whether the vendor declares it for the
+            language. A vendor whose voices cannot be read answers the ordinary
+            voice as not native: a voice lookup never refuses a session.
+        """
+        ...
+
+
+@runtime_checkable
+class IsolatedAgents(Protocol):
+    """An agent-bound provider able to run a PRIVATE session on an empty agent of LIA's own.
+
+    A private session (a Theatre rehearsal) never runs on the person's agent:
+    its tools, knowledge, webhooks, analysis or memory would receive words
+    meant for nobody else. The provider builds an agent carrying the person's
+    SOUND and MODEL settings alone, every capability-bearing field constructed
+    empty, and proves it so before any credential is issued. Every
+    :class:`AgentSyncing` provider owes this (a startup assert): a private
+    session is offered on every provider, never on a list of them.
+    """
+
+    async def create_isolated_agent(
+        self,
+        api_key: str,
+        source_agent_id: str,
+        name: str,
+        description: str,
+        *,
+        language: Language | None = None,
+        voice: str | None = None,
+    ) -> str:
+        """Create the empty agent from the person's agent's sound and model; returns its id.
+
+        ``description`` says, in the person's language, what this agent is to
+        whoever finds it on the provider's portal — written where the vendor's
+        agent carries one. ``language`` is the language the rehearsal speaks
+        (a language session's practised one); None keeps the person's agent's.
+        ``voice`` is the voice it speaks that language with
+        (:class:`LanguageVoices`); None keeps the person's agent's.
+        """
+        ...
+
+    async def refresh_isolated_agent(
+        self,
+        api_key: str,
+        source_agent_id: str,
+        agent_id: str,
+        description: str,
+        *,
+        language: Language | None = None,
+        voice: str | None = None,
+    ) -> None:
+        """Copy the person's CURRENT sound and model onto an existing empty agent.
+
+        An agent built before it was described receives ``description`` here.
+        The language and the voice are written each time (``language``,
+        ``voice``, as on a creation): the one empty agent serves every
+        rehearsal in turn.
+        """
+        ...
+
+    async def checked_isolated_agent(
+        self,
+        api_key: str,
+        agent_id: str,
+        *,
+        target: Language | None = None,
+        voice: str | None = None,
+    ) -> CueDialect | None:
+        """The dialect its engine performs when the agent is still empty; None when it is not.
+
+        With ``target``, the agent must also speak that language; with
+        ``voice``, in that voice.
+
+        Raises:
+            LiveAgentGone: The vendor no longer holds the agent.
+        """
         ...
 
 

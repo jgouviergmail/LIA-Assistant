@@ -19,6 +19,9 @@ logger = get_logger(__name__)
 class PersonalSms(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
     id: UUID
+    # ``in``: received by the person; ``out``: sent from LIA, ``sender`` then names the
+    # recipient (spec 2026-11-18). A reader never reads a sent SMS as one that arrived.
+    direction: Literal["in", "out"] = "in"
     sender: str
     display_name: str
     body: str

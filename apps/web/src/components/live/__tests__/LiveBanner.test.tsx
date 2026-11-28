@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 
-import { act, renderWithProviders, screen } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { useLiveStore } from '@/stores/liveStore';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn() }));
@@ -16,6 +16,7 @@ import { LiveBanner } from '../LiveBanner';
 
 const session = {
   start: vi.fn(async () => {}),
+  startTraining: vi.fn(async () => {}),
   end: vi.fn(async () => {}),
   toggleMute: vi.fn(),
   extend: vi.fn(async () => true),
@@ -49,6 +50,18 @@ describe('LiveBanner', () => {
   it('renders nothing while idle', () => {
     const { container } = renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('offers no ordinary controls, captions or toast for a private rehearsal', () => {
+    const store = useLiveStore.getState();
+    store.begin('private', 'direct', undefined, 'training');
+    store.apply('minted');
+    store.apply('setup_complete');
+    const { container } = renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(toast.success).not.toHaveBeenCalled();
+    act(() => store.finish('error', 'private_error'));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('shows the state, the last caption, and reachable controls while live', async () => {
@@ -190,6 +203,28 @@ describe('LiveBanner', () => {
     act(() => useLiveStore.getState().offerExtension(true));
     await userEvent.click(screen.getByRole('button', { name: 'live.extend.decline' }));
     expect(session.declineExtension).toHaveBeenCalled();
+  });
+
+  it('asks the extension once, the dialog leaving with the press', async () => {
+    live();
+    let settle: ((extended: boolean) => void) | undefined;
+    // As the controller does: the offer is withdrawn before the request leaves.
+    session.extend.mockImplementationOnce(() => {
+      useLiveStore.getState().offerExtension(false);
+      return new Promise<boolean>(resolve => {
+        settle = resolve;
+      });
+    });
+    useLiveStore.getState().setExpiry(Date.now() + 45_000, 0);
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    act(() => useLiveStore.getState().offerExtension(true));
+
+    await userEvent.click(screen.getByRole('button', { name: 'live.extend.confirm' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(session.extend).toHaveBeenCalledTimes(1);
+    await act(async () => settle?.(true));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('tells when an extension was refused', async () => {
@@ -373,7 +408,12 @@ describe('LiveBanner', () => {
         useLiveStore.getState().setVoiceState('idle');
         useLiveStore.getState().setDelegating(true);
       });
-      expect(screen.getByRole('button', { name: 'live.button.standby' })).toBeDisabled();
+      // Closed, never disabled: a door holding the focus keeps it.
+      const closed = screen.getByRole('button', { name: 'live.button.standby' });
+      expect(closed).not.toBeDisabled();
+      expect(closed).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(closed);
+      expect(session.standby).toHaveBeenCalledTimes(2);
       unmount();
     });
 
@@ -389,10 +429,15 @@ describe('LiveBanner', () => {
       act(() => useLiveStore.getState().leaveStandby());
       // Opening the connection: the door stays, closed, and keeps the focus.
       const opening = screen.getByRole('button', { name: 'live.button.standby' });
-      expect(opening).toBeDisabled();
       expect(opening).toBe(door);
+      expect(opening).not.toBeDisabled();
+      expect(opening).toHaveAttribute('aria-disabled', 'true');
+      expect(opening).toHaveFocus();
+      await userEvent.click(opening);
+      expect(session.standby).not.toHaveBeenCalled();
       act(() => useLiveStore.getState().apply('setup_complete'));
-      expect(screen.getByRole('button', { name: 'live.button.standby' })).toBeEnabled();
+      expect(opening).not.toHaveAttribute('aria-disabled');
+      expect(opening).toHaveFocus();
     });
 
     it('says the session sleeps and what wakes it, offers Wake up and hides the microphone', async () => {

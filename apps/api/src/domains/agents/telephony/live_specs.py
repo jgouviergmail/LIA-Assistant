@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Final
 
-from src.domains.telephony.live_tools import LiveToolParameter
+from src.domains.telephony.tool_wire import LiveToolParameter
 
 
 @dataclass(frozen=True)

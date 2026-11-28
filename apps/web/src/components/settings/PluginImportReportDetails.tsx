@@ -8,10 +8,10 @@ import type { TextTranslator } from '@/i18n/types';
 type Translator = TextTranslator;
 const statusVariant: Record<
   PluginComponentReport['status'],
-  'default' | 'secondary' | 'outline' | 'destructive'
+  'default' | 'outline' | 'destructive'
 > = {
   installed: 'default',
-  updated: 'secondary',
+  updated: 'default',
   skipped: 'outline',
   removed: 'destructive',
 };

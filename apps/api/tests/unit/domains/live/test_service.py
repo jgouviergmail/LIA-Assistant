@@ -251,6 +251,8 @@ def _fake_provider(credential_name: str = "auth_tokens/t") -> MagicMock:
     # Priced by the platform's tariff table (Gemini, GPT-Live); a vendor-billed
     # provider (an ElevenLabs agent) is priced by nobody here.
     provider.billing = "tariff"
+    # One wire, like Gemini: a browser asking for another is served this one.
+    provider.audio_transports = ("websocket",)
     provider.sample_rate = 24_000
     provider.sample_voice = AsyncMock(return_value=b"\x00\x01" * 4)
     provider.capabilities_of = MagicMock(
@@ -336,12 +338,19 @@ async def test_a_held_slot_whose_close_fails_refuses_409() -> None:
     store.claim.assert_not_awaited()
 
 
-async def test_a_full_instance_refuses_503_and_releases_the_claim() -> None:
-    service, store, _ = _service(_connector(), active=8)
-    with pytest.raises(LiveRefusedError) as raised:
+async def test_native_full_instance_refuses_before_redis_or_provider() -> None:
+    service, store, _ = _service(_connector())
+    refusal = LiveRefusedError(status_code=503, code="instance_busy", message="Synthetic refusal")
+    provider = _fake_provider()
+    with (
+        patch("src.domains.live.session_start.opening_work", side_effect=refusal),
+        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
         await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.status_code == 503
-    store.release.assert_awaited_once()
+    store.claim.assert_not_awaited()
+    provider.mint.assert_not_awaited()
 
 
 async def test_a_record_superseded_during_its_own_mint_is_refused_and_never_counted() -> None:
@@ -468,6 +477,53 @@ async def test_webrtc_preference_does_not_change_a_gemini_session() -> None:
         )
     assert response.audio_transport == "websocket"
     assert provider.mint.call_args.args[1].audio_transport == "websocket"
+
+
+async def test_a_provider_with_one_wire_runs_on_it_whatever_the_browser_asked() -> None:
+    # A token provider that speaks WebRTC alone (an agent on LiveKit): the record
+    # must say so, or every extension would mint a credential for a connection
+    # that needs none — a NEW provider conversation, its context lost.
+    service, store, _ = _service(_connector())
+    provider = _fake_provider()
+    provider.audio_transports = ("webrtc",)
+    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+        response = await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            audio_transport="websocket",
+        )
+    assert response.audio_transport == "webrtc"
+    assert store.claim.call_args.args[0].setup_inputs["audio_transport"] == "webrtc"
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [("unpublished", "agent_unpublished"), ("draft_pending", "agent_draft_pending")],
+)
+async def test_an_agent_the_person_must_settle_refuses_the_start_in_its_own_words(
+    reason: str, code: str
+) -> None:
+    # ADR-393: a known refusal of the agent's own state is named to the person
+    # (publish it, or settle your draft) — never the generic « provider refused »
+    # — and nothing is claimed or minted.
+    from src.domains.live.providers import LiveAgentNotReady
+
+    service, store, _ = _service(_connector())
+    provider = _fake_provider()
+
+    async def _not_ready(api_key: str, metadata: dict, inputs: object) -> dict:
+        raise LiveAgentNotReady(reason)  # type: ignore[arg-type]
+
+    provider.sync_agent = _not_ready
+    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+        with pytest.raises(LiveRefusedError) as raised:
+            await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
+    assert raised.value.code == code
+    assert raised.value.status_code == 409
+    store.claim.assert_not_awaited()
+    provider.mint.assert_not_awaited()
 
 
 async def test_start_reads_the_models_own_cap_and_silence() -> None:
@@ -973,6 +1029,7 @@ def _offer_provider() -> MagicMock:
     provider.provider_id = "openai"
     provider.connector_type = "gpt_live"
     provider.connection = "offer"
+    provider.audio_transports = ("webrtc",)
     provider.delegation_wire = "native"
     provider.default_model = "gpt-live-1"
     provider.knows_voice = MagicMock(side_effect=lambda name: name == "quartz")

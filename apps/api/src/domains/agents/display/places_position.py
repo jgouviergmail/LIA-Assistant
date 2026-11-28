@@ -151,6 +151,7 @@ def _project_place(ref: str, payload: Mapping[str, object], identity: str) -> Po
     url = build_place_url(
         place_id=provider_id if 0 < len(provider_id) <= 512 else None,
         query=f"{label} {address}",
+        maps_url=scalar_text(payload.get("google_maps_url") or payload.get("googleMapsUri")),
     )
     return PositionPlace(
         ref=ref, label=label, url=url, position=_point(payload), details=_details(payload)

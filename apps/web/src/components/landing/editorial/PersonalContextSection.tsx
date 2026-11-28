@@ -30,7 +30,7 @@ export async function PersonalContextSection({ lng }: { lng: string }) {
       aria-labelledby="personal-context-title"
       className="landing-section scroll-mt-24 py-12 sm:py-20"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page">
         <div>
           <h2 id="personal-context-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
             {t('landing.context.title')}

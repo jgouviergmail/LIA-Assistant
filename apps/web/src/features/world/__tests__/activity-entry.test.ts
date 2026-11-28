@@ -42,6 +42,15 @@ const POLICY = {
   config: null,
 };
 
+it('keeps the chosen resident and venue when entering a private language conversation', () => {
+  expect(
+    activityEntry(
+      { kind: 'workspace', id: 'language', venue: 'cafe', npc: 'keeper.cafe' },
+      key => key
+    )
+  ).toEqual({ selection: 'world-language', venue: 'cafe', npc: 'keeper.cafe' });
+});
+
 it.each([
   ['en', en, 'Generate the image ', 'Call '],
   ['fr', fr, "Génère l'image ", 'Appelle '],
@@ -90,23 +99,55 @@ it('keeps the requested gallery family as explicit host input and rejects unavai
     activityAvailable({ kind: 'gallery', tab: 'images' }, { ...policy, native: new Set() })
   ).toBe(false);
 });
+it.each(['station', 'cafe', 'teahouse'] as const)(
+  'names the %s storefront and opens its own private preparation',
+  venue => {
+    const counter = { kind: 'workspace', id: 'language', venue } as const;
+    const translate = (key: string) =>
+      key === 'languageQuarter.venues.' + venue ? fr.languageQuarter.venues[venue] : key;
+    expect(activityTitle(counter, translate)).toBe(fr.languageQuarter.venues[venue]);
+    expect(activityEntry(counter, translate)).toEqual({ selection: 'world-language', venue });
+  }
+);
 it('does not mount gated workspaces until the instance confirms the same native feature', () => {
-  for (const id of ['meetings', 'workboard', 'sms'] as const) {
+  for (const id of ['meetings', 'workboard', 'sms', 'theatre', 'language'] as const) {
     expect(workspaceAvailable(id, null)).toBe(false);
     expect(workspaceAvailable(id, config())).toBe(false);
   }
-  const enabled = config({ meetings_enabled: true, workboard_enabled: true, sms_enabled: true });
-  for (const id of ['meetings', 'workboard', 'sms', 'relations', 'alerts', 'registers'] as const)
+  const enabled = config({
+    meetings_enabled: true,
+    workboard_enabled: true,
+    sms_enabled: true,
+    theatre_enabled: true,
+    language_quarter_enabled: true,
+  });
+  for (const id of [
+    'meetings',
+    'workboard',
+    'sms',
+    'theatre',
+    'language',
+    'relations',
+    'alerts',
+    'registers',
+  ] as const)
     expect(workspaceAvailable(id, enabled)).toBe(true);
 });
 
 it('closes a workspace the operator switched off, whatever the deployment ceiling says', () => {
   // The ceiling mounts the routes; the operator's switch closes them (ADR-280).
   // A workspace still offered would open on a refusal.
-  const ceiling = { meetings_enabled: true, workboard_enabled: true, sms_enabled: true };
-  for (const id of ['meetings', 'workboard', 'sms'] as const) {
-    const off = config(ceiling, { [id]: { enabled: false, family: 'work' } });
-    const on = config(ceiling, { [id]: { enabled: true, family: 'work' } });
+  const ceiling = {
+    meetings_enabled: true,
+    workboard_enabled: true,
+    sms_enabled: true,
+    theatre_enabled: true,
+    language_quarter_enabled: true,
+  };
+  for (const id of ['meetings', 'workboard', 'sms', 'theatre', 'language'] as const) {
+    const capability = id === 'language' ? 'language_quarter' : id;
+    const off = config(ceiling, { [capability]: { enabled: false, family: 'work' } });
+    const on = config(ceiling, { [capability]: { enabled: true, family: 'work' } });
     expect(workspaceAvailable(id, off)).toBe(false);
     expect(activityAvailable({ kind: 'workspace', id }, { ...POLICY, config: off })).toBe(false);
     expect(workspaceAvailable(id, on)).toBe(true);

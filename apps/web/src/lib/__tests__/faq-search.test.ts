@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 import { highlightText, stripHtml } from '@/lib/faq-search';
 import { findNormalizedMatches, normalizeSearchText } from '@/lib/utils';
 
-const MARK_OPEN = '<mark class="bg-yellow-200 dark:bg-yellow-800 rounded px-0.5">';
+const MARK_OPEN = '<mark class="lia-search-mark">';
 
 /** The substrings the highlighter wrapped, in order. */
 function highlighted(output: string): string[] {

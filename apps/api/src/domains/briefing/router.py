@@ -27,7 +27,10 @@ from src.core.dependencies import get_db
 from src.core.exceptions import BaseAPIException, raise_internal_error, raise_invalid_input
 from src.core.i18n import normalize_language
 from src.core.private_input_route import PrivateApplicationInputRoute
-from src.core.session_dependencies import get_current_active_session
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_active_session_for_stream,
+)
 from src.domains.briefing.companion import CompanionEnvironment, read_present_weather
 from src.domains.briefing.preferences import (
     BriefingPreferences,
@@ -42,6 +45,20 @@ from src.domains.briefing.schemas import (
     WeatherData,
 )
 from src.domains.briefing.service import BriefingService, build_briefing_windows
+from src.domains.briefing.weather_page_schemas import (
+    OfficialAlertsPageData,
+    OfficialAlertsPageResponse,
+    WeatherDaysData,
+    WeatherDaysResponse,
+    WeatherPageData,
+    WeatherPageResponse,
+    WeatherReading,
+)
+from src.domains.briefing.weather_page_service import (
+    read_weather_days,
+    read_weather_page,
+    read_weather_page_alerts,
+)
 from src.domains.users.models import User
 from src.domains.voice.text_readout import synthesize_user_text
 
@@ -75,6 +92,57 @@ async def get_cached_weather(
     ):
         return None
     return section
+
+
+@router.get(
+    "/weather",
+    response_model=WeatherPageResponse,
+    summary="The weather page: the person's place read in full (no LLM)",
+)
+async def get_weather_page(
+    response: Response,
+    current_user: User = Depends(get_current_active_session),
+) -> WeatherReading[WeatherPageData]:
+    """The conditions, the next 24 hours, the provider's days, the official alerts.
+
+    Read live at each call (the days and the alerts are cached per place for
+    every account); billed to the person, recorded in the consultation register.
+    """
+    response.headers["Cache-Control"] = "private, no-store"
+    return await read_weather_page(current_user)
+
+
+@router.get(
+    "/weather/official-alerts",
+    response_model=OfficialAlertsPageResponse,
+    summary="Official warnings for the person's weather location",
+)
+async def get_weather_page_alerts(
+    response: Response,
+    current_user: User = Depends(get_current_active_session_for_stream),
+) -> WeatherReading[OfficialAlertsPageData]:
+    """Read the official warnings without requesting forecasts or calling a model."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await read_weather_page_alerts(current_user)
+
+
+@router.get(
+    "/weather/days",
+    response_model=WeatherDaysResponse,
+    summary="The provider's days at the person's place, alone (no LLM)",
+)
+async def get_weather_days(
+    response: Response,
+    current_user: User = Depends(get_current_active_session_for_stream),
+) -> WeatherReading[WeatherDaysData]:
+    """The days the weather page shows, for a screen that draws them beside its own.
+
+    One ``days:lookup`` at most, from the cache every account at the place shares;
+    no conditions, hours, warnings or geocoding. Billed to the person and recorded
+    as the page's reading is (the agenda's weather, 2026-11-26).
+    """
+    response.headers["Cache-Control"] = "private, no-store"
+    return await read_weather_days(current_user)
 
 
 # Stable error code — the frontend refuses to offer refresh on hidden cards;

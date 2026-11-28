@@ -43,6 +43,7 @@ from src.core.time_utils import format_datetime_for_display
 from src.domains.connectors.clients.calendar_lists import read_owned_events
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.shared.consultation_surfaces import record_surface_consultations
+from src.domains.shared.private_sessions import SessionKind, read_sessions, render_sessions
 from src.domains.telephony.budget import fit_lines, token_count
 
 logger = structlog.get_logger(__name__)
@@ -62,6 +63,9 @@ SECTION_ORDER: Final[tuple[str, ...]] = (
     "agenda",
     "reminders",
     "open_loops",
+    # The week in the private workspaces: counts, time, titles (owner rule 2026-11-18).
+    "focus",
+    "theatre",
     "recent_exchanges",
 )
 
@@ -156,6 +160,26 @@ async def _fetch_open_loops(user_id: UUID) -> list[str]:
     return lines
 
 
+async def _fetch_private_sessions(
+    kind: SessionKind, user_id: UUID, *, timezone: str
+) -> list[str] | None:
+    """The week in one private workspace: how many sessions, how long, under which titles.
+
+    Returns:
+        The lines, or None while the workspace is switched off (not opened).
+
+    Raises:
+        RuntimeError: The workspace could not be read — a failed section, never
+            an empty week.
+    """
+    summary = await read_sessions(kind, user_id, now=datetime.now(UTC))
+    if summary.status == "disabled":
+        return None
+    if summary.status == "unavailable":
+        raise RuntimeError(f"{kind}_sessions_unavailable")
+    return render_sessions(summary, tz=ZoneInfo(timezone))
+
+
 async def _fetch_recent_exchanges(
     user_id: UUID,
     *,
@@ -230,6 +254,8 @@ def default_fetchers(
         "agenda": lambda: _fetch_agenda(user_id, timezone=timezone, language=language),
         "reminders": lambda: _fetch_reminders(user_id, timezone=timezone, language=language),
         "open_loops": lambda: _fetch_open_loops(user_id),
+        "focus": lambda: _fetch_private_sessions("focus", user_id, timezone=timezone),
+        "theatre": lambda: _fetch_private_sessions("theatre", user_id, timezone=timezone),
         "recent_exchanges": lambda: _fetch_recent_exchanges(
             user_id,
             flatten=flatten,

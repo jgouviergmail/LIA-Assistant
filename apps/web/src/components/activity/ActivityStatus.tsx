@@ -13,12 +13,15 @@ export function ActivityEmptyState({
   failed,
   filtered,
   retry,
+  retrying,
   clear,
 }: {
   lng: string;
   failed: boolean;
   filtered: boolean;
   retry: () => void;
+  /** A read of the feed is on its way: the failure stays said until it lands. */
+  retrying: boolean;
   clear: () => void;
 }) {
   const { t } = useTranslation();
@@ -30,7 +33,7 @@ export function ActivityEmptyState({
         reason="no-data"
         title={t('activity.unavailable_title')}
         description={t('activity.partial_warning')}
-        action={{ label: t('activity.retry'), onClick: retry }}
+        action={{ label: t('activity.retry'), onClick: retry, busy: retrying }}
       />
     );
   if (filtered)

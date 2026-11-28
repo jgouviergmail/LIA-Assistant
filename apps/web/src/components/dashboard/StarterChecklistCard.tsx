@@ -259,7 +259,7 @@ function ChecklistBody({
   return (
     <section
       aria-labelledby="starter-checklist-heading"
-      className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm"
+      className="rounded-surface border border-border bg-card px-4 py-3 shadow-sm"
     >
       <div className="flex items-center gap-2">
         <ListChecks className="h-4 w-4 shrink-0 text-primary" aria-hidden />
@@ -280,7 +280,7 @@ function ChecklistBody({
           type="button"
           onClick={dismiss}
           aria-label={t('dashboard.checklist.dismiss')}
-          className="p-1 rounded-full hover:bg-muted"
+          className="p-1 rounded-lg hover:bg-muted"
         >
           <X className="h-3.5 w-3.5" aria-hidden />
         </button>

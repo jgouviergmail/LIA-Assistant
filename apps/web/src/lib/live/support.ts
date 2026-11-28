@@ -25,3 +25,9 @@ export function isLiveSupported(): boolean {
 export function isAppleMobile(): boolean {
   return typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
 }
+
+/** Only a desktop-style Macintosh UA needs a hint to distinguish an iPad from a Mac. */
+export function trainingAppleMobileHint(): boolean | undefined {
+  if (typeof navigator === 'undefined' || !/Macintosh/i.test(navigator.userAgent)) return undefined;
+  return navigator.maxTouchPoints > 1;
+}

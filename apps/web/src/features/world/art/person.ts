@@ -52,6 +52,32 @@ export function paintPerson(
   appearance?: AvatarAppearance,
   interaction?: PersonInteraction
 ): Sprite {
+  return personMesh(phase, tone, heading, pose, appearance, interaction).mesh.sprite(ratio);
+}
+/**
+ * A person as a mesh, before it is baked: what a character of the language quarter wears or
+ * carries is added to the same mesh (`quarter-folk.ts`), so it is lit, sorted and turned with it.
+ * `bob` is how far the body sits above or below its standing height.
+ */
+/** The torso's box, the frame of the body: what a person holds stands before its front. */
+const TORSO = { x: 0.19, y: 0.23, z: 0.53, width: 0.64, depth: 0.53, height: 0.65 } as const;
+/** The torso's front face, toward +y, the way the figure faces. */
+export const TORSO_FRONT = TORSO.y + TORSO.depth;
+/** Where the head begins over the shoulders, standing: what is held stays below it. */
+export const HEAD_BOTTOM = 1.28;
+/** The head's height, and where it ends, standing: its crown, under any hair or hat. */
+const HEAD_HEIGHT = 0.6;
+export const HEAD_TOP = HEAD_BOTTOM + HEAD_HEIGHT;
+export function personMesh(
+  phase: number,
+  tone: Tone,
+  heading: number,
+  pose?: import('../pose-slots').PoseSlot | null,
+  appearance?: AvatarAppearance,
+  interaction?: PersonInteraction,
+  /** The hand a character of the quarter holds its umbrella in, out in the rain. */
+  umbrella?: 'right' | 'left'
+): { mesh: ActorMesh; bob: number } {
   const mesh = new ActorMesh(heading, pose?.kind === 'lie' ? pose.elevation : undefined);
   const stride = pose ? 0 : Math.sin((phase * Math.PI) / 4) * 0.11;
   const bob = pose?.kind === 'sit' ? pose.elevation - 0.53 : (stride / 0.11) ** 2 * 0.012;
@@ -62,12 +88,12 @@ export function paintPerson(
   const box = mesh.box.bind(mesh);
   const front = mesh.front.bind(mesh);
   personLegs(mesh, stride, pose);
-  box(0.19, 0.23, 0.53 + bob, 0.64, 0.53, 0.65, cloth);
+  box(TORSO.x, TORSO.y, TORSO.z + bob, TORSO.width, TORSO.depth, TORSO.height, cloth);
   front(0.22, 0.765, 0.55 + bob, 0.58, 0.035, shade(cloth, -20));
-  personArms(mesh, stride * 0.72, bob, cloth, skin, interaction);
+  personArms(mesh, stride * 0.72, bob, cloth, skin, interaction, umbrella);
   personOutfit(mesh, chosen.outfit, cloth, bob, pose?.kind === 'sit');
   box(0.4, 0.38, 1.17 + bob, 0.23, 0.28, 0.12, skin);
-  box(0.18, 0.17, 1.28 + bob, 0.7, 0.68, 0.6, skin);
+  box(0.18, 0.17, HEAD_BOTTOM + bob, 0.7, 0.68, HEAD_HEIGHT, skin);
   personHair(mesh, visibleHair(chosen), hair, bob);
   for (const x of [0.32, 0.63]) {
     front(x, 0.855, 1.54 + bob, 0.09, 0.085, '#f4f3e9');
@@ -77,5 +103,5 @@ export function paintPerson(
   front(0.27, 0.856, 1.45 + bob, 0.1, 0.035, shade(skin, -12));
   if (chosen.glasses) personGlasses(mesh, bob);
   personHeadwear(mesh, chosen.headwear, AVATAR_COLORS[chosen.headwear_color], bob);
-  return mesh.sprite(ratio);
+  return { mesh, bob };
 }

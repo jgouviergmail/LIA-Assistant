@@ -18,6 +18,10 @@ from src.domains.sms.read_schemas import SmsQuery
 class SmsEraseRequest(SmsQuery):
     all_messages: StrictBool = False
     message_ids: tuple[UUID, ...] = Field(default=(), max_length=100)
+    #: Filled by the preparation, never by a caller: the digests of the thread ``sender_id``
+    #: named when the person saw it (a person's spellings, 2026-11-18). The confirmation
+    #: erases exactly these, with no identity resolution under the owner lock.
+    thread_digests: tuple[str, ...] = Field(default=(), max_length=10_000)
 
     @model_validator(mode="after")
     def explicit_scope(self) -> SmsEraseRequest:

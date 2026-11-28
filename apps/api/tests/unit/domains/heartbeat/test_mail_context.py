@@ -341,3 +341,21 @@ class TestAMailsTimeOnItsLine:
     @pytest.mark.parametrize("unreadable", [None, "not-a-number"])
     def test_an_instant_nobody_can_read_is_said_unknown(self, unreadable: str | None) -> None:
         assert format_email_date(unreadable, ZoneInfo("Europe/Paris")) == "?"
+
+
+async def test_lia_s_own_sms_command_email_is_never_announced() -> None:
+    """Spec 2026-11-18, § 5.5: its subject is the sending code; the decision is a model."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    command = {
+        **_message("command", unread=True),
+        "from": "Me <me@example.org>",
+        "to": "me@example.org",
+        "subject": mint_code(),
+    }
+    waiting = _message("waiting", unread=True)
+    mailbox = _mailbox({"command": command, "waiting": waiting})
+
+    listed = await _summaries(mailbox, wake=_wake(command, waiting))
+
+    assert _subjects(listed) == ["subject waiting"]

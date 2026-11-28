@@ -12,19 +12,17 @@
  * (`GET /email-share/recipients`): accents and punctuation are ignored there,
  * by the same fold that decides who is who elsewhere.
  *
- * A WAI-ARIA combobox with a list: arrows move, Enter picks, Escape closes
- * the list (the dialog stays — `DialogContent` lets an expanded combobox have
- * its Escape first), Tab leaves. A pick is made on `mousedown`, whose default
- * is prevented, so the field never loses the focus a phone keyboard needs.
+ * The list's keys, its semantics and its pick on `mousedown` are the shared
+ * suggestion list's (`ui/suggestion-list`), the SMS recipient field's too.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
+import { SuggestionList, useSuggestionNavigation } from '@/components/ui/suggestion-list';
 import { useRecipientSuggestions } from '@/hooks/useRecipientSuggestions';
 import { activeRecipient, insertRecipient, parseRecipients } from '@/lib/email-share/share';
-import { cn } from '@/lib/utils';
 
 export interface RecipientComboboxProps {
   value: string;
@@ -42,6 +40,8 @@ export interface RecipientComboboxProps {
    * leaves: a name being typed to search is not yet a wrong address.
    */
   onTypingChange?: (query: string | null) => void;
+  /** The form is leaving: the field keeps its words, focusable, and offers nothing. */
+  readOnly?: boolean;
 }
 
 export function RecipientCombobox({
@@ -53,17 +53,12 @@ export function RecipientCombobox({
   minChars,
   suggestionsPath,
   onTypingChange,
+  readOnly = false,
 }: RecipientComboboxProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const [caret, setCaret] = useState(value.length);
-  const [open, setOpen] = useState(false);
-  // The highlighted line, and the list it belongs to: a new list starts with
-  // nothing highlighted, so Enter never picks a line the person did not move to.
-  const [cursor, setCursor] = useState({ list: '', index: -1 });
-  const listboxId = useId();
 
   const active = activeRecipient(value, caret);
   const { suggestions, truncated } = useRecipientSuggestions(
@@ -79,12 +74,18 @@ export function RecipientCombobox({
     )
   );
   const offered = suggestions.filter(item => !chosen.has(item.email.toLowerCase()));
-  const expanded = open && offered.length > 0;
-  // An unquoted address holds no space: joined by one, the list is its identity.
-  const list = offered.map(item => item.email).join(' ');
-  const highlighted = expanded && cursor.list === list ? cursor.index : -1;
-  const highlight = (index: number) => setCursor({ list, index });
-  const optionId = (index: number) => `${listboxId}-option-${index}`;
+
+  const pick = (index: number) => {
+    const next = insertRecipient(value, active, offered[index].email);
+    pendingCaret.current = next.caret;
+    setCaret(next.caret);
+    onTypingChange?.('');
+    onChange(next.value);
+  };
+  const navigation = useSuggestionNavigation(
+    offered.map(item => item.email),
+    pick
+  );
 
   // After a pick, the caret goes after the inserted « , » — once React has
   // written the new value into the input.
@@ -95,45 +96,6 @@ export function RecipientCombobox({
     pendingCaret.current = null;
   }, [value]);
 
-  // The list opens below the field: where the field sits low in a scrolled frame (an
-  // event's guests, the last field of its form), the frame scrolls just enough to show
-  // it — once, when it opens, never while the person types on (measured 2026-10-31).
-  useEffect(() => {
-    if (expanded) listRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [expanded]);
-
-  const pick = (email: string) => {
-    const next = insertRecipient(value, active, email);
-    pendingCaret.current = next.caret;
-    setCaret(next.caret);
-    highlight(-1);
-    onTypingChange?.('');
-    onChange(next.value);
-  };
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    const count = offered.length;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (count === 0) return;
-      event.preventDefault();
-      setOpen(true);
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      highlight(highlighted < 0 && step < 0 ? count - 1 : (highlighted + step + count) % count);
-      return;
-    }
-    if (event.key === 'Enter' && highlighted >= 0) {
-      event.preventDefault();
-      pick(offered[highlighted].email);
-      return;
-    }
-    if (event.key === 'Escape' && expanded) {
-      event.preventDefault();
-      setOpen(false);
-      return;
-    }
-    if (event.key === 'Tab') setOpen(false);
-  };
-
   return (
     <div className="relative">
       <Input
@@ -142,19 +104,16 @@ export function RecipientCombobox({
         placeholder={placeholder}
         value={value}
         error={error}
-        role="combobox"
-        aria-expanded={expanded}
-        aria-controls={listboxId}
-        aria-autocomplete="list"
-        aria-activedescendant={highlighted >= 0 ? optionId(highlighted) : undefined}
+        {...navigation.inputProps}
         inputMode="email"
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
+        readOnly={readOnly}
         onChange={event => {
           const at = event.target.selectionStart ?? event.target.value.length;
           setCaret(at);
-          setOpen(true);
+          navigation.setOpen(true);
           onTypingChange?.(activeRecipient(event.target.value, at).query);
           onChange(event.target.value);
         }}
@@ -167,58 +126,29 @@ export function RecipientCombobox({
           onTypingChange?.(activeRecipient(field.value, at).query);
         }}
         onFocus={() => {
-          setOpen(true);
+          navigation.setOpen(true);
           onTypingChange?.(active.query);
         }}
         onBlur={() => {
-          setOpen(false);
+          navigation.setOpen(false);
           onTypingChange?.(null);
         }}
-        onKeyDown={onKeyDown}
+        onKeyDown={event => {
+          // Read-only, a key picks nothing: the list is not offered.
+          if (!readOnly) navigation.onKeyDown(event);
+        }}
       />
-      {expanded && (
-        <div
-          ref={listRef}
-          className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-lg"
-        >
-          <ul
-            id={listboxId}
-            role="listbox"
-            aria-label={t('email_share.suggestions_label')}
-            className="max-h-60 overflow-auto py-1"
-          >
-            {offered.map((item, index) => (
-              <li
-                key={item.email}
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === highlighted}
-                // mousedown, not click: the pick happens before the field
-                // would blur, and the prevented default keeps the focus.
-                onMouseDown={event => {
-                  event.preventDefault();
-                  pick(item.email);
-                }}
-                onMouseEnter={() => highlight(index)}
-                className={cn(
-                  'flex min-h-11 cursor-pointer flex-col justify-center px-3 py-1.5',
-                  index === highlighted ? 'bg-muted' : 'hover:bg-muted'
-                )}
-              >
-                <span className="truncate text-sm text-foreground">{item.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{item.email}</span>
-              </li>
-            ))}
-          </ul>
-          {truncated && (
-            <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-              {t('email_share.suggestions_truncated')}
-            </p>
-          )}
-        </div>
-      )}
+      <SuggestionList
+        navigation={navigation}
+        items={readOnly ? [] : offered}
+        keyOf={item => item.email}
+        label={t('email_share.suggestions_label')}
+        render={item => ({ primary: item.name, secondary: item.email })}
+        onPick={pick}
+        footer={truncated ? t('email_share.suggestions_truncated') : undefined}
+      />
       <p role="status" className="sr-only">
-        {expanded ? t('email_share.suggestions_count', { count: offered.length }) : ''}
+        {navigation.expanded ? t('email_share.suggestions_count', { count: offered.length }) : ''}
       </p>
     </div>
   );

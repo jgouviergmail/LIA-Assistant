@@ -73,7 +73,10 @@ export function LiveExtendDialog({ session }: LiveExtendDialogProps) {
           <AlertDialogCancel onClick={session.declineExtension} className="min-h-11">
             {t('live.extend.decline')}
           </AlertDialogCancel>
-          <AlertDialogAction onClick={() => void extend()} disabled={busy} className="min-h-11">
+          {/* The dialog leaves with this press: the controller withdraws the offer before it
+              asks, so nothing of it stays to say the request is on its way, and `extend`
+              refuses a second one. */}
+          <AlertDialogAction onClick={() => void extend()} className="min-h-11">
             {t('live.extend.confirm', { minutes })}
           </AlertDialogAction>
         </AlertDialogFooter>

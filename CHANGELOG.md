@@ -5,6 +5,222 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-11-28
+
+**Spaces of your own: write, watch, rehearse, learn and focus.**
+Five workspaces open beside the conversation. **Writing** turns every suggestion of LIA into tracked
+changes you accept, modify or dismiss; **Media** gathers your country's TV guide and the cinema in
+your language; the **Theatre** rehearses a difficult conversation; the **Language Quarter** practises
+six languages in conversation, with a notebook that brings words back before you forget them; and
+**Focus** gives one task your full attention. Your inbox is read once per mail, the weather becomes
+alerts you set, an SMS can leave from your own iPhone, Fish Audio joins the voice providers, scanned
+documents are read by OCR, and every screen refreshes in place without losing your place.
+
+### Added
+
+- ✍️ **Writing** (ADR-398): a document workshop for plain text, Markdown and Word (`.docx`, switched
+  on separately). Create or import a document, edit it in the browser with automatic saving, and ask
+  LIA to rephrase, proofread, shorten, simplify, expand, complete, translate, write an introduction or
+  a conclusion, update contents or follow your own request — or to summarise, verify facts and
+  suggest an outline without changing a word. Every proposal opens in the document as tracked
+  changes, with **Initial**, **Revision** and **Final** views, then **Accept**, **Modify** (any change
+  can be removed) or **Dismiss**. The passage follows the selection, the section, the paragraph or the
+  cursor, with word-by-word touch selection on phones. LIA consults the active knowledge spaces and,
+  only when asked, the web, and lists what it used. Protected passages stay yours, and in Word a
+  paragraph holding what only Word can rebuild (a link, a field, a picture) is never rewritten. Every
+  version is kept with its differences and can be restored, the imported original stays intact, a
+  version from an accepted proposal downloads as Word with tracked changes, and a copy can go to a
+  knowledge space or to Drive. Content is encrypted, outside memory and the chat; each request shows
+  its tokens and cost, under ceilings of its own per person and for the instance.
+- 📺 **Media** (ADR-401): your country's TV guide and the films in cinemas, in your language.
+  **Live**, **Evening** (prime time and late evening), **Day** and **Grid** modes; filters by favourite
+  channels, genres (**My genres**) and moment of the day; search; a programme sheet with its
+  director, cast, presenters, guests and producers. The cinema comes from TMDB: **In cinemas** (now
+  showing, out this week, still showing, best rated, hidden gems), **Coming soon** and **My list**,
+  filtered by genre and by country or region of origin. **Remind me**, **Add to my calendar**,
+  **To watch**, an opt-in alert when a film of your list airs (once per TV day, within your own hours),
+  preferred genres, a **Tonight on screen** home card, chat answers drawn as cards, and four AI
+  buttons that run only when clicked: suggest my evening, ask in your own words, why watch it,
+  translate. Guides come from XMLTV sources declared per country and checked on fixed-time anchors;
+  the cinema needs the instance's TMDB key.
+- 🎭 **Theatre** (ADR-396): rehearse a conversation before it happens — asking for help, setting a
+  boundary, giving feedback, answering an objection. LIA plays the other person, in writing or aloud
+  on your own Live connector; a coach reads your words and proposes another wording and a next goal.
+  Retry from a chosen passage, duplicate an exercise, keep the takeaways that matter, turn them into
+  an e-mail you send yourself, and keep notes no one else reads. With an agent-based voice provider
+  (ElevenLabs, Fish Audio), LIA rehearses on an empty « LIA rehearsal » agent that copies only your
+  agent's voice and model, never its tools or knowledge.
+- 🗣️ **Language Quarter** (ADR-396): practise French, English, Spanish, German, Italian or Mandarin in
+  conversation, from A1 to C2, with their regional variants. Twenty-eight everyday situations, your
+  own scene, an encounter in the quarter, review conversations and exercise sets (gaps, multiple
+  choice, word order, translation). A situation card, help while the conversation is paused, and a
+  debrief by error category with phrasings one step further. A **Notebook** brings each entry back
+  just before you would forget it (FSRS, at most 15 new entries a day), a **Progress** tab follows
+  recall and goals, and spoken sessions use a native voice of the language, matched to the
+  character's gender when the provider has one. In LIA World the quarter is a small town whose
+  shopkeepers and residents speak the language you practise.
+- ⏱️ **Focus** (ADR-392): a private timer for one task — prepare, start, pause with the exact time
+  kept, resume, then take stock with an optional recap. History by day or by session, the next step,
+  duplication, optional help from LIA (a first step, another approach, a summary) and **Focus
+  together**: connected people share one end time, each on their own task, seeing only who takes part.
+- 🔒 **Personal growth stays private** (ADR-392, ADR-396): rehearsals, language sessions and focus
+  sessions are not conversations and feed neither memories nor journals. LIA only knows how many,
+  for how long and under which titles over one week, to mention them in a greeting, the radio or a
+  call, each use switched off in its own settings. Sessions are kept until you delete them, one by one
+  or several at once; every paid call shows its cost, and voices run on your own key.
+- 📬 **Inbox analysis** (ADR-399): in **Tools › Mail**, once you turn it on, LIA classes each new mail
+  once — Urgent, Action expected, Important, Information, Billing or Unneeded — with a summary, a
+  deadline and what it brings, then briefs it with what is known of the sender and of your calendar,
+  tasks and reminders. Its proposals arrive filled in (reply, event, task, reminder, a moved
+  appointment) and act only on your click. Your correction of a category wins, for one mail or a whole
+  sender; a mail you already answered is never sent to a model; analysing a whole inbox shows its
+  price first. The chat reads the same analysis, and an event, task or reminder made from a mail keeps
+  a **Source** badge that reopens it.
+- ⛈️ **Weather alerts** (ADR-397): rules you set for your places — frost, heatwave, rain likely,
+  strong wind, thunderstorm, clear sky, or your own measure and threshold, now or within 24 hours —
+  and official warnings from the level you choose, within your notification hours (a critical rule
+  and an extreme warning pass at any hour). They are evaluated without any model, notified once per
+  event and day, with **Test now** and a history, and manageable from the chat, where a rule change is
+  confirmed first. The **Weather** page gains tiles, the next 24 hours, the coming days, official
+  alerts and ephemerides; interactive maps zoom with the wheel, and the Tools calendar shows each
+  place's forecast.
+- 📱 **SMS from your own iPhone** (ADR-394): turn on **Settings › SMS › Sending SMS**, install the
+  Shortcut with the values shown, and LIA hands each message to your iPhone through a command e-mail
+  from your own mailbox, so it leaves from your number. Reply from a notification or the chat, after a
+  confirmation card; the received archive reads as conversations (ADR-357 amendment).
+- 🐟 **Fish Audio** (ADR-393): a second voice vendor behind the Live and telephony seams. Live and
+  Live direct run on your Fish Audio agent, LIA publishes its tools in one call pinned to the version
+  it read, and the Theatre and the Language Quarter rehearse on any Live connector.
+- 🔎 **Scanned documents read by OCR** (ADR-400): a PDF or TIFF whose words are pictures is transcribed
+  page by page by its own model slot, in knowledge spaces, chat attachments and mail attachments
+  (ADR-296 amendment), and a document is read whole through stated windows, never at a silent cut.
+- 🗂️ **Chained tickets** (ADR-276 amendment): a Workboard ticket can wait for its predecessors and
+  carry a « Done when… » contract, judged on the ticket's own record.
+- 👥 **Contact groups in the contact form**, by hand and through the assistant (ADR-369 amendment);
+  the Position card accepts the place links Google Maps writes (ADR-332 amendment).
+- 🌳 **A livelier LIA World** (ADR-365 amendment): a living garden, LIA's own day (seated, lying, an
+  articulated body and a word about what she does), a mini theatre, small gags, three remade arcade
+  games, new sounds, the Language Quarter town, and a « LIA World » entry in the menu and shortcuts.
+- 🧭 **A dock-like header**: the destinations magnify under the pointer on wide screens, and a
+  **Personal growth** group gathers Focus, Theatre, Language Quarter, Health data and Habits.
+- 🤖 **New models**: GPT-6.2, Gemini 4 and Gemini Nano Banana 2.1 for images (ADR-305 amendment),
+  priced in the seeds.
+
+### Changed
+
+- 🔄 **Every screen refreshes in place** (ADR-206 amendment): a re-read keeps what is shown until its
+  answer lands, never a visible reload; the keyboard focus survives regrouping, a retried read and a
+  control that leaves, and every « Retry » is one button.
+- 🃏 **Chat cards wear one shell** (ADR-332 amendments): one frame, one title size, the person's own
+  font, a phone reading every card from its edge, an animated weather scene, a place's photo beside
+  its sheet, a Drive file's own thumbnail, and no Google caption lines.
+- 📐 **The chat follows the window** (ADR-177 amendments): one text size at every width, gutters that
+  grow fluidly and a thread without a width ceiling; a model-written HTML answer is held to a
+  declared vocabulary and normalised once for the stream and the archive.
+- 🗺️ **Google maps load once their card is looked at** (ADR-352 amendment), without a click.
+- 🎭 **The personality is the base, the psyche colours it** (ADR-105 amendment): no emotional state asks
+  for a neutral tone.
+- 🎚️ **One shape for every control**: buttons, fields, lists and chips share one radius, seventeen
+  adjustments run through Tools, SMS, Relations, Meetings, Workboard, Weather and the Language
+  Quarter, and Tools › Mail shows the first message on large screens with pinned row actions.
+- 💾 **Storage declared and mounted** (ADR-395): every directory a setting names for files declares
+  whether it is durable; a durable one is a volume in every compose file, the boot refuses one on the
+  container's own filesystem, and account deletion purges every per-account root. Knowledge-space
+  originals now survive a redeployment.
+- 🧠 **Structured output in each family's own form** (ADR-306, ADR-184 amendments): every schema is sent
+  in the form its provider compiles, a refused shape is sent once without it, an extraction requires
+  an explicit result, and every bound of a model's answer is stated in its prompt.
+- 🔐 **Platform capabilities carry revisions** (ADR-280 amendment): a switch turned off and on again is
+  told apart from an uninterrupted permission.
+- ⛅ **One weather source**: Google Weather, provided by the instance, with nothing to connect.
+- ⏳ **Operations**: cache lifetimes are settings their caches read (ADR-029 amendment), collectors are
+  recreated last on deploy (ADR-211 amendment), and cloudflared runs 2026.11.2.
+- 🌐 **Public pages**: two landing chapters present Writing and Media, then the Theatre, the Language
+  Quarter and Focus, each opening on a real capture; the README and the landing gallery gain the five
+  views; « How LIA works » gains one card for these spaces; /more adds the quiet refresh and the
+  header that answers the mouse; the public counts are re-measured (39 agents, 356 native tools).
+
+### Removed
+
+- ☁️ The OpenWeatherMap connector and its settings (`OPENWEATHERMAP_API_KEY`,
+  `CLIENT_RATE_LIMIT_OPENWEATHERMAP_PER_SECOND`); its migration deletes the rows before the code
+  that no longer knows them starts.
+
+### Fixed
+
+- 🛰️ **Production tunnel and alerts** (ADR-119, ADR-304 amendments): Gmail pushes relayed during a
+  deployment no longer read as server errors, a database connection leak is closed, an MCP
+  transport's database read ends before its cancellation, a Dropbox 401 asks for reconnection, and the
+  tunnel's traffic reaches the alert rules with their series exported from boot.
+- 🔁 **Routines that ran without an answer** (ADR-310 amendment): the loop's reasoning no longer leaves
+  the loop, so the provider stops refusing the history.
+- 📰 **An unreadable HTML briefing** (ADR-177 amendment): one normaliser writes the stream and the
+  archive alike.
+- 📚 **Knowledge spaces** (ADR-129, ADR-150, ADR-261, ADR-262, ADR-272 amendments): every source run
+  owns its claim, the embedding wait survives cancellation and is accounted, a partial indexing keeps
+  its history cursor, and handing over a window no longer counts as indexed.
+- 🗣️ **Language sessions refused in production**: the rehearsal agent speaks the session's language,
+  and a long pasted text no longer refuses a paid card: every bound is stated and every cut said.
+- ✉️ **Mail text read as Gmail serves it** (UTF-8, ADR-369 amendment), and a weather card drawn even
+  when the answer declared no selection.
+- 📨 **An SMS reply field that stayed open** after sending, now with a Cancel button.
+- 💬 **The floating chat button no longer hides a page's last row**: a page keeps room for it under
+  its content, so the end of a table stays readable once the page is scrolled to its end.
+- 🧩 **A skill's page keeps its own margins** in the chat: the frame's reset clears the browser's
+  default margins only, so a page's padding (every built-in skill sets one) no longer collapses
+  against the frame's edges.
+- 🧾 **Registers of the new features** (ADR-263 amendments): eight defects corrected in what Writing,
+  Focus, the Theatre, the Language Quarter and the inbox analysis record; a two-way act says which way
+  it went, and the boot's guards are proven with every capability open.
+- 🧯 **Production events of 26 November**: a memory alert, skipped routine runs, a burst of rate limits
+  at boot and OAuth refusals, each traced to its cause; a worker that survives an embedding failure
+  recovers and says so (ADR-163 amendment).
+- 🚦 **Failures said, never guessed** (ADR-303, ADR-326, ADR-302 amendments): a failed producer is a
+  dependency failure, an answer nobody wrote is said instead of an empty success, a cookie no header
+  can carry no longer stops the next hop, and an OAuth exchange keeps its declared deadline.
+
+### Security
+
+- 🛡️ **Dependencies**: asyncssh 2.24.2 (GHSA-fc6g-2vwf-pcv6, critical, and 22 others), lxml 6.2.0
+  (GHSA-27mw-m39x-fm32 and two others), lxml-html-clean 0.4.7 (two sanitiser bypasses), Capacitor
+  8.6.3 for the mobile shells (GHSA-jjx3-p5hf-mvvc), @babel/generator 7.29.16, websocket-driver 0.8.1
+  and tar 7.5.24. The tar advisories fixed only in the 8.x line, published on release day, are
+  accepted with a dated review: only the shells' command line reads archives with it, and only
+  Capacitor's own templates.
+
+### Tests and operations
+
+- 🧪 Behavioral coverage of every new domain on real PostgreSQL — Writing proposals and versions, Focus
+  clocks and sharing, Theatre and language sessions, the notebook's scheduling, inbox-analysis claims,
+  weather-alert firings, the TV guide's generations and airing alerts, SMS command mail and OCR — and
+  hermetic browser journeys for each new page, phone widths and six languages included.
+- 🏗️ 52 migrations, applied by the entrypoint before the server starts. The installer offers the new
+  spaces and the optional TMDB key; six-language parity, FAQ and guide budgets, map freshness and the
+  public browser journeys remain release gates.
+- 📸 The public capture campaigns cover the five new spaces with typed fictional data. They wait for
+  a cold isolated server, answer the waiting-message door with a typed JSON `null`, name an image that
+  never loads, and read the application's error wording exactly, so a situation titled « Something
+  went wrong » is no error. The interactive skill frame is served through the production builder, so
+  it sizes itself as it does for a person, and the debug panel reads the history of its discussion.
+- 🎬 The motion tool compiles again without the companion retired in v4.6.0, and its chapter-film
+  tests read the landing as text and hold the frozen film to features that are still public.
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides, FAQ, docs and the film): 99,139 inventoried tests (73,749 backend and
+  25,390 frontend), 1,409,638 source lines across 72 backend domain packages, 39 agents, 356 tools,
+  20+ document formats, 27 routable domains, and 1,000+ documentation files.
+- 🔁 The integration suite reads its disposable Redis on the IPv4 loopback: a `localhost` endpoint
+  cost every connection a doomed IPv6 attempt on Windows (about five seconds per test).
+- 🧷 Three PostgreSQL tests read what they expect from its declaration instead of a frozen value:
+  the keyless connectors declared after a migration (TMDB, ADR-401), the cards a new account
+  starts without (Media included) and the override columns a later revision added (Writing).
+- 🪝 The commit hook reads a dated qualification harness as evidence, not configuration, as it
+  already reads migrations, tests, probes and audit tools.
+- 🎭 Nine browser journeys follow the contracts this release changed: the route card's ends with
+  their own clocks, the header's row from the dock width, the mail card's delete, the World's
+  commands menu, the readings moved to the health page, a quick conversation's history drawn
+  with its first message. The documented recipe runs on a Windows host again: the specs that
+  import application modules read the dev container's Linux packages, and wait for the server.
+
 ## [5.1.0] - 2026-11-16
 
 **The right engine, wherever you talk.**

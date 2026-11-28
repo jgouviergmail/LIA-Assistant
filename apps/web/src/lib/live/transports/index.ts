@@ -7,6 +7,7 @@ import type { LiveTransport } from '../transport';
 
 import { ElevenLabsLiveTransport } from './elevenlabs-ws';
 import { ElevenLabsWebRtcTransport } from './elevenlabs-webrtc';
+import { FishAudioWebRtcTransport } from './fishaudio-webrtc';
 import { GeminiLiveTransport } from './gemini-ws';
 import { OpenAiLiveTransport } from './openai-webrtc';
 
@@ -14,6 +15,8 @@ const FACTORIES: Readonly<Record<string, () => LiveTransport>> = {
   gemini: () => new GeminiLiveTransport(),
   openai: () => new OpenAiLiveTransport(),
   elevenlabs: () => new ElevenLabsLiveTransport(),
+  // One wire, whatever the browser asked for: the vendor speaks WebRTC alone.
+  fishaudio: () => new FishAudioWebRtcTransport(),
 };
 
 export function createLiveTransport(

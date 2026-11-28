@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { queryResult } from '@/__tests__/api-mocks';
 import type { RAGSpace, RAGSpaceListResponse } from '@/types/rag-spaces';
 
 // ---------------------------------------------------------------------------
@@ -82,15 +83,13 @@ const LIST_RESPONSE: RAGSpaceListResponse = {
 // ---------------------------------------------------------------------------
 
 function setupQueryMock(data: RAGSpaceListResponse = LIST_RESPONSE) {
-  mockedUseApiQuery.mockReturnValue({
-    data,
-    loading: false,
-    error: null,
-    refetch: mockRefetch,
-    refetchVerified: vi.fn().mockResolvedValue(true),
-    acceptData: vi.fn().mockReturnValue(true),
-    setData: mockSetData,
-  });
+  mockedUseApiQuery.mockReturnValue(
+    queryResult<unknown>({
+      data,
+      refetch: mockRefetch,
+      setData: mockSetData,
+    })
+  );
 }
 
 function acceptQuery(data: unknown = LIST_RESPONSE) {
@@ -217,15 +216,13 @@ describe('useSpaceDetail', () => {
 
   it('returns space detail when spaceId is provided', () => {
     const detail = { ...SPACE_A, documents: [] };
-    mockedUseApiQuery.mockReturnValue({
-      data: detail,
-      loading: false,
-      error: null,
-      refetch: mockRefetch,
-      refetchVerified: vi.fn().mockResolvedValue(true),
-      acceptData: vi.fn().mockReturnValue(true),
-      setData: mockSetData,
-    });
+    mockedUseApiQuery.mockReturnValue(
+      queryResult<unknown>({
+        data: detail,
+        refetch: mockRefetch,
+        setData: mockSetData,
+      })
+    );
 
     const { result } = renderHook(() => useSpaceDetail('space-1'));
     acceptQuery(detail);
@@ -239,15 +236,12 @@ describe('useSpaceDetail', () => {
   });
 
   it('disables query when spaceId is null', () => {
-    mockedUseApiQuery.mockReturnValue({
-      data: undefined,
-      loading: false,
-      error: null,
-      refetch: mockRefetch,
-      refetchVerified: vi.fn().mockResolvedValue(true),
-      acceptData: vi.fn().mockReturnValue(true),
-      setData: mockSetData,
-    });
+    mockedUseApiQuery.mockReturnValue(
+      queryResult<unknown>({
+        refetch: mockRefetch,
+        setData: mockSetData,
+      })
+    );
 
     const { result } = renderHook(() => useSpaceDetail(null));
 

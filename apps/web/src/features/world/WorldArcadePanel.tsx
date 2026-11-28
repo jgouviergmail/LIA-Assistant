@@ -1,6 +1,7 @@
 'use client';
+import './arcade.css';
 import { useCallback, useMemo, useState } from 'react';
-import { BookOpen, LogOut } from '@/lib/icons';
+import { ChevronDown, LogOut } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useTranslation } from '@/i18n/client';
@@ -87,7 +88,7 @@ export function WorldArcadePanel({
   return (
     <section
       aria-label={t(`world.arcade.games.${CABINET_GAMES[cabinet]}.title`)}
-      className="h-full space-y-4 overflow-y-auto overscroll-contain pb-2 pr-1"
+      className="world-arcade h-full space-y-4 overflow-y-auto overscroll-contain pb-2 pr-1"
     >
       <ArcadeToolbar context={context} />
       <ArcadeFeedback
@@ -113,7 +114,7 @@ function ArcadeToolbar({ context }: { context: ArcadeContext }) {
   if (!context.state.game) return null;
   return (
     <div className="flex justify-end">
-      <Button variant="outline" className="min-h-11" onClick={context.leave}>
+      <Button variant="ghost" className="min-h-11 text-muted-foreground" onClick={context.leave}>
         <LogOut className="size-4" aria-hidden="true" />
         {t('world.arcade.leave')}
       </Button>
@@ -164,10 +165,10 @@ function ArcadeFeedback({
 function ArcadeRules({ lng, cabinet }: { lng: Language; cabinet: CabinetId }) {
   const { t } = useTranslation(lng);
   return (
-    <details className="rounded-lg border p-3">
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-        <BookOpen className="size-4 text-primary" aria-hidden="true" />
+    <details className="arcade-rules">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium">
         {t('world.arcade.rules')}
+        <ChevronDown className="arcade-rules-chevron size-4" aria-hidden="true" />
       </summary>
       <p className="mt-2 text-sm text-muted-foreground">
         {t(`world.arcade.games.${CABINET_GAMES[cabinet]}.rules`)}

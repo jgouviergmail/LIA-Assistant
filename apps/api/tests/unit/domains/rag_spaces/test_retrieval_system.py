@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -39,6 +41,21 @@ def mock_space():
 class TestRetrieveSystemContext:
     """Tests for retrieve_rag_context with system_only=True."""
 
+    @pytest.fixture(autouse=True)
+    def owned_sql_sessions(self, mock_db: AsyncMock, monkeypatch: pytest.MonkeyPatch) -> None:
+        @asynccontextmanager
+        async def scope() -> AsyncIterator[AsyncMock]:
+            yield mock_db
+
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.get_db_context", scope)
+        monkeypatch.setattr("src.domains.rag_spaces.lexical.get_db_context", scope)
+
+        async def revisions(db: object, identities: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+            return dict.fromkeys(identities, 1)
+
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.read_corpus_revisions", revisions)
+        monkeypatch.setattr("src.domains.rag_spaces.lexical.read_corpus_revisions", revisions)
+
     @pytest.mark.asyncio
     async def test_returns_none_when_no_system_spaces(self, mock_db) -> None:
         """Should return None when no active system spaces exist."""
@@ -53,7 +70,6 @@ class TestRetrieveSystemContext:
             result = await retrieve_rag_context(
                 user_id=None,
                 query="What can you do?",
-                db=mock_db,
                 system_only=True,
             )
 
@@ -73,7 +89,6 @@ class TestRetrieveSystemContext:
                 await retrieve_rag_context(
                     user_id=None,
                     query="test",
-                    db=mock_db,
                     system_only=False,
                 )
 

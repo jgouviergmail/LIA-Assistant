@@ -273,7 +273,7 @@ export function priorityInk(priority: string): string {
  * card's normal surface.
  */
 export function priorityGround(priority: string): string {
-  return priority === 'urgent' ? 'bg-rose-50 dark:bg-rose-950/40' : '';
+  return priority === 'urgent' ? 'bg-destructive/10' : '';
 }
 
 /**
@@ -509,4 +509,219 @@ export function incidentTone(status: string, severity: string): BadgeTone {
     return 'success';
   }
   return severity === 'critical' ? 'alert' : 'warning';
+}
+
+/** A personal Focus assessment describes the experience, never a task completion status. */
+export function focusAssessmentTone(value: string): BadgeTone {
+  if (value === 'finished') return 'success';
+  if (value === 'progress') return 'info';
+  return value === 'difficult' ? 'warning' : NEUTRAL;
+}
+
+/**
+ * Where a Focus interval stands. Only a clock that still owes time is live: a
+ * closed interval is neutral whether it ran to its end or was stopped early,
+ * because the spent and planned durations printed beside it already say which.
+ */
+const FOCUS_PHASE: Readonly<Record<string, BadgeTone>> = {
+  prepared: 'default',
+  active: 'info',
+  paused: 'warning',
+  ended: NEUTRAL,
+  stopped: NEUTRAL,
+  discarded: NEUTRAL,
+};
+
+/**
+ * Tone for the phase of a Focus interval.
+ *
+ * Args:
+ *   phase: `prepared`, `active`, `paused`, `ended`, `stopped` or `discarded`.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function focusPhaseTone(phase: string): BadgeTone {
+  return FOCUS_PHASE[phase] ?? NEUTRAL;
+}
+
+/**
+ * Where a rehearsal stands. A repetition still asking something of the person
+ * (prepare it, play it, read it) is live; a closed one is neutral; a retained
+ * selection is the one outcome the person explicitly kept.
+ */
+const TRAINING_PHASE: Readonly<Record<string, BadgeTone>> = {
+  preparing: 'default',
+  practising: 'info',
+  paused: 'warning',
+  review: 'info',
+  closed: NEUTRAL,
+  saved: 'success',
+};
+
+/**
+ * Tone for a rehearsal's phase, or `saved` for a retained selection.
+ *
+ * Args:
+ *   phase: `preparing`, `practising`, `paused`, `review`, `closed` or `saved`.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function trainingPhaseTone(phase: string): BadgeTone {
+  return TRAINING_PHASE[phase] ?? NEUTRAL;
+}
+
+/**
+ * Where a situation's entry level stands against the learner's: their own level and the one
+ * step above (the stretch a session is built for) are live, an easier one is outlined, a
+ * level two steps above warns. Grey stays for what is inactive.
+ */
+const LEVEL_FIT: Readonly<Record<string, BadgeTone>> = {
+  below: 'outline',
+  match: 'default',
+  stretch: 'info',
+  above: 'warning',
+};
+
+/**
+ * Tone for how a situation's level fits the learner (ADR-396).
+ *
+ * Args:
+ *   fit: `below`, `match`, `stretch` or `above`.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function levelFitTone(fit: string): BadgeTone {
+  return LEVEL_FIT[fit] ?? NEUTRAL;
+}
+
+/**
+ * Where a notebook entry's memory stands (ADR-396): every state still reviewed is live, the
+ * ripest the success tone; an entry set aside as already known leaves the reviews, the one
+ * inactive state, and only it is grey.
+ */
+const MEMORY_STATE: Readonly<Record<string, BadgeTone>> = {
+  new: 'outline',
+  learning: 'info',
+  review: 'default',
+  mature: 'success',
+  known: 'secondary',
+};
+
+/**
+ * Tone for a notebook entry's memory state.
+ *
+ * Args:
+ *   state: `new`, `learning`, `review`, `mature` or `known`.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function memoryStateTone(state: string): BadgeTone {
+  return MEMORY_STATE[state] ?? NEUTRAL;
+}
+
+/**
+ * How one exercise answer was graded (ADR-396): locally (`exact`, `close`, `typo`, `wrong`), or
+ * by the coach for a translation (`correct`, `partial`, `incorrect`); one waiting for the coach
+ * is outlined, still live, and one a closed set will never have graded is grey, inactive. A
+ * set's summary counts them by outcome (`right`, `nearly`, `wrong`, `awaiting`, `ungraded`), in
+ * the tone of the answers it counts.
+ */
+const ANSWER_GRADE: Readonly<Record<string, BadgeTone>> = {
+  exact: 'success',
+  correct: 'success',
+  right: 'success',
+  close: 'info',
+  typo: 'info',
+  partial: 'info',
+  nearly: 'info',
+  wrong: 'warning',
+  incorrect: 'warning',
+  pending: 'outline',
+  awaiting: 'outline',
+  ungraded: 'secondary',
+};
+
+/**
+ * Tone for an exercise answer's grade, verdict or outcome.
+ *
+ * Args:
+ *   grade: A local grade, a coach's verdict, `pending`, or a summary's outcome.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function answerGradeTone(grade: string): BadgeTone {
+  return ANSWER_GRADE[grade] ?? NEUTRAL;
+}
+
+/** The answer a review rating stands for: Easy and Good are right, Hard near, Again missed. */
+const RATING_GRADE: Readonly<Record<number, string>> = {
+  4: 'exact',
+  3: 'exact',
+  2: 'close',
+  1: 'wrong',
+};
+
+/**
+ * Tone for a reviewed card's rating (ADR-396), in the tone of the answer it stands for.
+ *
+ * Args:
+ *   rating: Again (1), Hard (2), Good (3) or Easy (4).
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function reviewRatingTone(rating: number): BadgeTone {
+  const grade = RATING_GRADE[rating];
+  return grade ? answerGradeTone(grade) : NEUTRAL;
+}
+
+/** Fewer corrections of a kind is progress; more is worth a look; the same is steady. */
+const CORRECTION_TREND: Readonly<Record<string, BadgeTone>> = {
+  fewer: 'success',
+  more: 'warning',
+  same: 'outline',
+};
+
+/**
+ * Tone for how often a kind of correction came back lately (ADR-396).
+ *
+ * Args:
+ *   direction: `fewer`, `more` or `same` than in the sessions before.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function correctionTrendTone(direction: string): BadgeTone {
+  return CORRECTION_TREND[direction] ?? NEUTRAL;
+}
+
+/** A debrief's verdict on an objective, or on a reviewed word's use in the conversation. */
+const DEBRIEF_VERDICT: Readonly<Record<string, BadgeTone>> = {
+  met: 'success',
+  correct: 'success',
+  partial: 'info',
+  attempted: 'info',
+  unresolved: 'warning',
+  no_evidence: 'outline',
+  not_used: 'outline',
+};
+
+/**
+ * Tone for a language debrief's verdict (ADR-396). What the learner's words did not show is
+ * outlined, never red: no evidence is not a failure.
+ *
+ * Args:
+ *   verdict: an objective's (`met`, `partial`, `unresolved`, `no_evidence`) or a reuse's
+ *     (`correct`, `attempted`, `not_used`).
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function debriefVerdictTone(verdict: string): BadgeTone {
+  return DEBRIEF_VERDICT[verdict] ?? NEUTRAL;
 }

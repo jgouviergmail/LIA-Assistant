@@ -2,7 +2,10 @@
 -- Generated: 2026-11-06
 -- Source: Production database extraction (read again on 2026-11-11: the two
 -- tables held what this file held, row for row; that day claude-fable-5-2 was
--- added and applying the bundle retired four models it prices only in the past)
+-- added and applying the bundle retired four models it prices only in the past;
+-- on 2026-11-18 GPT-6.2 Astra and Sol, Gemini 4 Carbon and Hydrogen and the
+-- Gemini Nano Banana 2.1 image model joined, read on their vendors' pages, and the
+-- tariff an administrator had saved again that night was carried)
 -- Prices in USD per the unit each row declares (per_1m_tokens for text
 -- models, per_audio_hour for speech models — the unit travels with the row
 -- since 2026-08-15; the previous generation hardcoded per_1m_tokens and
@@ -105,6 +108,16 @@ INSERT INTO llm_models (
     -- output, none to max with medium by default, and « Tool calling requires
     -- the Responses API ». Text and image in, text out.
     ('openai', 'gpt-6.1-terra', 922000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["none", "low", "medium", "high", "xhigh", "max"]'::jsonb, NULL, true),
+    -- GPT-6.2 Astra and Sol (released 2026-11-17), from
+    -- developers.openai.com/api/docs/models/gpt-6.2-astra and /gpt-6.2-sol
+    -- (2026-11-18): a 1 050 000-token window, 922 000 of input and 128 000 of
+    -- output; text and image in, text out; streaming, function calling and
+    -- structured outputs, tools through the Responses API (« Use it with the
+    -- Responses API to call tools »), which every GPT-6 call of LIA takes.
+    -- « The API rejects requests that set reasoning effort to none » on both,
+    -- and neither page lists `minimal`, so the ladder is Astra's: low to max.
+    ('openai', 'gpt-6.2-astra', 922000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, NULL, true),
+    ('openai', 'gpt-6.2-sol', 922000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, NULL, true),
     ('openai', 'gpt-5-chat-latest', 128000, 16384, false, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
     ('openai', 'gpt-5-codex', 272000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_gpt5_codex', false),
     ('openai', 'gpt-5-mini', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', true),
@@ -261,6 +274,18 @@ INSERT INTO llm_models (
     -- ai.google.dev/gemini-api/docs/models/gemini-4-argon and /latest-model.
     -- Shared 1M context, 64K synchronous output; sampling is ignored.
     ('gemini', 'gemini-4-argon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
+    -- Gemini 4 Carbon (released 2026-11-10) and Hydrogen (2026-11-12), read
+    -- 2026-11-18 on their model pages, « What's new » pages and the thinking
+    -- guide: Argon's shape -- one 1 048 576-token window shared by input,
+    -- thinking and output (the API caps the output when they overflow it), 64K
+    -- synchronous output, text, image, video, audio and PDF in, function calling,
+    -- structured outputs, implicit caching only, temperature/top_p/top_k ignored
+    -- (out of range, a 400 on Hydrogen), no off switch and no `minimal`. Carbon
+    -- thinks low/medium/high, medium unasked. Hydrogen adds `xhigh`, high
+    -- unasked, but the pinned Gemini SDK types thinking_level as minimal..high
+    -- and refuses `xhigh` at construction: the row offers what LIA can send.
+    ('gemini', 'gemini-4-carbon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
+    ('gemini', 'gemini-4-hydrogen', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
     -- Four Gemini models added 2026-09-26, each read on its page under
     -- ai.google.dev/gemini-api/docs/models/<name>. gemini-3.1-flash-lite (the
     -- stable release of the preview above): input 1 048 576 / output 65 536,
@@ -274,6 +299,14 @@ INSERT INTO llm_models (
     ('gemini', 'gemini-3.1-flash-tts-preview', 8192, 16384, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, false),
     ('gemini', 'gemini-3-flash-preview', 1048576, 65536, true, true, false, true, true, true, true, true, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'gemini_3_x_flash', true),
     ('gemini', 'gemini-3-pro-image-preview', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'image', NULL, NULL, false),
+    -- Gemini Nano Banana 2.1 (ADR-305), so the image slot can name it (ADR-244).
+    -- kind 'image': the window and sampling columns are the placeholders no reader
+    -- consults for an image model -- what it accepts is its family's
+    -- (image_generation/families.py). Google bills it in two parts: each image at
+    -- its per-image price (image_generation_pricing_seed.sql), and TOKENS beside it
+    -- at the tariff below -- the prompt and a reference image in, the thinking and
+    -- any text out. Mirrored by migration f2b8d4e6a1c9.
+    ('gemini', 'gemini-nano-banana-2.1', 8192, 4096, false, false, false, false, true, false, false, false, false, false, 'image', NULL, NULL, true),
     ('gemini', 'gemini-3-pro-preview', 1048576, 65535, true, true, false, true, true, true, true, true, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'gemini_3_x_pro', false),
     -- Google's first embedding models, once filed under openai; shut down, and
     -- absent from the Gemini API's own model list (2026-09-26).
@@ -362,6 +395,13 @@ WHERE model_name = 'claude-fable-5-2'
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
+-- Read on their vendors' pages on 2026-11-18 (migration c4e19a7b2d60 carries them).
+UPDATE llm_models
+SET capability_provenance = 'verified'
+WHERE model_name IN ('gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-carbon', 'gemini-4-hydrogen')
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
 -- The bundle is materialised once: the model set below is read TWICE (to retire
 -- the tariffs this bundle supersedes, then to insert its own), and duplicating
 -- its rows to read them twice is how the two copies drift apart.
@@ -396,6 +436,19 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-25).
     -- Implicit cache only; output includes thinking, with no context tiers.
     ('gemini-4-argon', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-10-25T00:00:00+00:00', true),
+    -- Gemini 4 Carbon: its regular Standard rates, 4 / 0.20 / 20 « starting
+    -- December 1, 2026 », applied now like Argon's rather than the introductory
+    -- 2 / 0.10 / 10 « through November 30, 2026 ». Gemini 4 Hydrogen publishes
+    -- no introductory rate. Read 2026-11-18 on ai.google.dev/gemini-api/docs/pricing:
+    -- output includes thinking, implicit cache only, no context tier.
+    ('gemini-4-carbon', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
+    ('gemini-4-hydrogen', 1.500000, 0.075000, 7.500000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
+    -- Gemini Nano Banana 2.1, the TOKEN part of its bill (the images are priced per
+    -- image in image_generation_pricing_seed.sql): input, text and image, 1.50, and
+    -- output text and thinking, 7.50 -- the Standard tier of
+    -- ai.google.dev/gemini-api/docs/pricing, read 2026-11-18, no introductory rate.
+    -- No context caching on this model: no cached price.
+    ('gemini-nano-banana-2.1', 1.500000, NULL, 7.500000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
     ('chatgpt-image-latest', 5.000000, 1.250000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('claude-haiku-4-5', 1.000000, 0.100000, 5.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('claude-opus-4-5', 5.000000, 0.500000, 25.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
@@ -523,7 +576,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('gemini-3-flash-preview', 0.500000, 0.050000, 3.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
     ('gemini-3-pro-image-preview', 2.000000, 0.200000, 12.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gemini-3-pro-preview', 2.000000, 0.200000, 12.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
-    ('gemini-embedding-001', 0.150000, NULL, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gemini-embedding-001', 0.150000, NULL, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    -- Saved again through the administration screen on 2026-11-18 at 00:48 UTC, at
+    -- the same price: the bundle carries production's active row, so applying it
+    -- never undoes the operator's write.
+    ('gemini-embedding-001', 0.150000, NULL, 0.000000, 'per_1m_tokens', '2026-11-18T00:48:57.482225+00:00', true),
     ('gpt-4.1', 2.000000, 0.500000, 8.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
     ('gpt-4.1-mini', 0.400000, 0.100000, 1.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
     ('gpt-4.1-nano', 0.100000, 0.025000, 0.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
@@ -572,6 +629,14 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- short context (2026-11-06). The cache write (1.25) is the family's 1.25x and
     -- beyond 272K input tokens the whole request costs 2x in, 1.5x out: not expressed.
     ('gpt-6.1-terra', 1.000000, 0.050000, 5.000000, 'per_1m_tokens', '2026-11-06T00:00:00+00:00', true),
+    -- GPT-6.2 Astra and Sol: developers.openai.com/api/docs/pricing, Standard
+    -- tier and short context, read 2026-11-18 -- list prices, nothing there is
+    -- introductory for these two. The cache read is 0.05x the input (the
+    -- prompt-caching guide), the cache write the family's 1.25x (2.50 / 10.00);
+    -- beyond 272K input tokens the whole request costs 2x in and cache, 1.5x
+    -- out: not expressed.
+    ('gpt-6.2-astra', 8.000000, 0.400000, 40.000000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
+    ('gpt-6.2-sol', 2.000000, 0.100000, 10.000000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
     ('gpt-5-chat-latest', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5-codex', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5-mini', 0.250000, 0.025000, 2.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),

@@ -68,7 +68,7 @@ export function RoomCard({
       data-lit={on}
       className={cn(
         UNLIT_CARD,
-        'space-y-3 rounded-lg border bg-card p-4',
+        'space-y-3 rounded-surface border bg-card p-4',
         open && 'border-primary'
       )}
       aria-current={open ? 'true' : undefined}
@@ -107,6 +107,7 @@ export function RoomCard({
         <CommitSlider
           label={t('workbench.lights.brightness')}
           name={t('workbench.lights.room_brightness', { room: room.name })}
+          labelHidden
           value={brightness ?? 0}
           min={0}
           max={100}
@@ -114,6 +115,8 @@ export function RoomCard({
           onCommit={value => onChange({ brightness: value })}
         />
       )}
+      {/* The scenes, one touch each, before the tone set by hand (owner request 2026-11-25). */}
+      <ScenePicker lng={lng} scenes={scenes} onRecall={onRecall} />
       <ToneSection
         lng={lng}
         offer={room}
@@ -122,7 +125,6 @@ export function RoomCard({
         onTemperature={mirek => onChange({ mirek })}
         onColour={hex => void onChange({ color_hex: hex }).catch(() => undefined)}
       />
-      <ScenePicker lng={lng} scenes={scenes} onRecall={onRecall} />
     </div>
   );
 }

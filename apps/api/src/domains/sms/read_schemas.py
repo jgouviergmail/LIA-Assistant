@@ -7,6 +7,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from src.core.config import settings
+from src.domains.sms.constants import SmsDirection
+from src.domains.sms.sending_schemas import OutgoingState, SmsAuthor
 
 
 class SmsQuery(BaseModel):
@@ -39,6 +41,10 @@ class SmsQuery(BaseModel):
 
 class SmsView(BaseModel):
     id: UUID
+    direction: SmsDirection = Field(
+        default="in",
+        description="in: received by the person; out: sent from LIA, sender is the recipient.",
+    )
     sender: str
     display_name: str
     identity_source: Literal["contact", "relation", "raw"] = "raw"
@@ -48,6 +54,19 @@ class SmsView(BaseModel):
     received_at: datetime
     date_kind: str
     origin: str
+    state: OutgoingState | None = Field(
+        default=None,
+        description="A sent SMS's hand-off to the iPhone, as it reads now; None when received.",
+    )
+    author: SmsAuthor | None = Field(
+        default=None, description="Who sent it: the person, or the assistant's confirmed card."
+    )
+    in_reply_to_id: UUID | None = Field(
+        default=None, description="The received SMS this one answers, when it answers one."
+    )
+    error_code: str | None = Field(
+        default=None, description="Why its hand-off failed, when it did."
+    )
 
 
 class SmsPage(BaseModel):
@@ -67,6 +86,17 @@ class SmsSenderView(BaseModel):
     relation_key: str | None = None
     total: int
     latest_at: datetime
+    senders: list[str] = Field(
+        default_factory=list,
+        description="The spellings this thread was received under, for blocking one by one.",
+    )
+    latest_direction: SmsDirection = Field(
+        default="in", description="Whether the thread's latest message was received or sent."
+    )
+    grouped: bool = Field(
+        default=True,
+        description="False when the archive holds too many senders to group them by person.",
+    )
 
 
 class SmsSenderPage(BaseModel):

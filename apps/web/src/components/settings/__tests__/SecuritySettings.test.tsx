@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import userEvent from '@testing-library/user-event';
 import type { PasskeyCredential } from '@/hooks/useWebAuthn';
 import apiClient from '@/lib/api-client';
@@ -168,6 +169,36 @@ describe('SecuritySettings — enrollment', () => {
     );
   });
 
+  it('keeps the pressed button able to take the focus back while the enrollment runs', async () => {
+    let release: (value: PasskeyCredential) => void = () => {};
+    const registerPasskey = vi.fn(
+      () =>
+        new Promise<PasskeyCredential>(resolve => {
+          release = resolve;
+        })
+    );
+    useWebAuthn.mockReturnValue({ registerPasskey, authenticateWithPasskey: vi.fn() });
+    const user = userEvent.setup();
+    await renderSettings();
+    await user.click(screen.getByRole('button', { name: /settings\.security\.passkeys\.add$/ }));
+    const field = screen.getByLabelText('settings.security.passkeys.label_input');
+    const confirm = screen.getByRole('button', { name: 'settings.security.passkeys.add_confirm' });
+
+    await user.click(confirm);
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
+    expect(field).toHaveAttribute('readonly');
+    // A step-up dialog opened on the way takes the focus, then hands it back to the button.
+    act(() => field.focus());
+    act(() => confirm.focus());
+
+    expect(confirm).toHaveFocus();
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(registerPasskey).toHaveBeenCalledTimes(1);
+    await act(async () => release(passkey()));
+    expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.added');
+  });
+
   it('toasts an error when the ceremony fails and keeps the dialog open', async () => {
     const registerPasskey = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
     useWebAuthn.mockReturnValue({ registerPasskey, authenticateWithPasskey: vi.fn() });
@@ -207,6 +238,106 @@ describe('SecuritySettings — revocation', () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.revoked')
     );
+  });
+
+  it('keeps a confirmation opened while a revocation runs focusable, refusing, then acting on its own passkey', async () => {
+    let release: () => void = () => {};
+    const deletePasskey = vi.fn(
+      (id: string) =>
+        new Promise<void>(resolve => {
+          if (id === 'pk-1') release = resolve;
+          else resolve();
+        })
+    );
+    usePasskeys.mockReturnValue(
+      passkeysHook({
+        passkeys: [passkey(), passkey({ id: 'pk-2', label: 'Laptop' })],
+        deletePasskey,
+      })
+    );
+    const user = userEvent.setup();
+    await renderSettings();
+    const [first, second] = screen.getAllByRole('button', {
+      name: 'settings.security.passkeys.revoke_aria',
+    });
+    await user.click(first);
+    await user.click(
+      screen.getByRole('button', { name: 'settings.security.passkeys.revoke_confirm' })
+    );
+    expect(deletePasskey).toHaveBeenCalledWith('pk-1');
+
+    // The other passkey is asked about while the first revocation is on its way.
+    await user.click(second);
+    const dialog = await screen.findByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', {
+      name: 'settings.security.passkeys.revoke_confirm',
+    });
+    const cancel = within(dialog).getByRole('button', { name: 'common.cancel' });
+    for (const button of [confirm, cancel]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+    }
+    await user.click(confirm);
+    await user.click(cancel);
+    expect(deletePasskey).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // The first revocation lands: the question about the other passkey stays and acts on it.
+    await act(async () => release());
+    expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.revoked');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.click(confirm);
+    expect(deletePasskey).toHaveBeenLastCalledWith('pk-2');
+  });
+
+  /** Revokes the first passkey listed, then re-reads the list without it. */
+  async function revokeFirstAndReread(passkeys: PasskeyCredential[]) {
+    const deletePasskey = vi.fn().mockResolvedValue(undefined);
+    usePasskeys.mockReturnValue(passkeysHook({ passkeys, deletePasskey }));
+    const user = userEvent.setup();
+    const { rerender } = await renderSettings();
+    const [revoked] = screen.getAllByRole('button', {
+      name: 'settings.security.passkeys.revoke_aria',
+    });
+    await user.click(revoked);
+    await user.click(
+      screen.getByRole('button', { name: 'settings.security.passkeys.revoke_confirm' })
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.revoked')
+    );
+    // The closing confirmation gave the focus back to the revoked row's button.
+    await waitFor(() => expect(revoked).toHaveFocus());
+    usePasskeys.mockReturnValue(passkeysHook({ passkeys: passkeys.slice(1), deletePasskey }));
+    rerender(<SecuritySettings />);
+    await act(async () => {});
+    expect(revoked).not.toBeInTheDocument();
+  }
+
+  it('hands the focus to the next passkey when the revoked one leaves', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      await revokeFirstAndReread([passkey(), passkey({ id: 'pk-2', label: 'Laptop' })]);
+
+      expect(
+        screen.getByRole('button', { name: 'settings.security.passkeys.revoke_aria' })
+      ).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
+  it('hands the focus to « Add a passkey » when the last one is revoked', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      await revokeFirstAndReread([passkey()]);
+
+      expect(
+        screen.getByRole('button', { name: /settings\.security\.passkeys\.add$/ })
+      ).toHaveFocus();
+    } finally {
+      restore();
+    }
   });
 
   it('toasts an error when revocation fails', async () => {
@@ -250,5 +381,38 @@ describe('SecuritySettings — rename', () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.renamed')
     );
+  });
+
+  it('keeps the pressed Save able to take the focus back while the rename runs', async () => {
+    let release: (value: undefined) => void = () => {};
+    const renamePasskey = vi.fn(
+      () =>
+        new Promise<undefined>(resolve => {
+          release = resolve;
+        })
+    );
+    usePasskeys.mockReturnValue(passkeysHook({ passkeys: [passkey()], renamePasskey }));
+    const user = userEvent.setup();
+    await renderSettings();
+    await user.click(
+      screen.getByRole('button', { name: 'settings.security.passkeys.rename_aria' })
+    );
+    const field = screen.getByLabelText('settings.security.passkeys.label_input');
+    const save = screen.getByRole('button', { name: 'common.save' });
+
+    await user.click(save);
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(field).toHaveAttribute('readonly');
+    // A step-up dialog opened on the way takes the focus, then hands it back to the button.
+    act(() => field.focus());
+    act(() => save.focus());
+
+    expect(save).toHaveFocus();
+    expect(save).not.toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(renamePasskey).toHaveBeenCalledTimes(1);
+    await act(async () => release(undefined));
+    expect(toast.success).toHaveBeenCalledWith('settings.security.passkeys.renamed');
   });
 });

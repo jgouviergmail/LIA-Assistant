@@ -1,0 +1,3 @@
+# key|One-line scaffolds a training call reads when its earliest turns are left out, rendered by training/history_window.py.
+omitted|The {count} earliest turns of the conversation are left out of what you read: go on from the turns that follow, without guessing what the earlier ones said.
+omitted_debrief|The {count} earliest turns of the conversation are left out of what you read: debrief only the turns you read, and say nothing of the others.

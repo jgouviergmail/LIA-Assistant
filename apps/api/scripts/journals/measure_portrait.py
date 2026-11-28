@@ -56,7 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 from scripts.proof_account import PROOF_ID_PREFIX, proof_user  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.core.llm_config_helper import get_llm_config_for_agent  # noqa: E402
-from src.domains.bookmarks.indexing import discard_index, unlink_quietly  # noqa: E402
+from src.domains.bookmarks.indexing import discard_index  # noqa: E402
 from src.domains.bookmarks.models import MessageBookmark  # noqa: E402
 from src.domains.habits.models import UserHabit, UserHabitProfile  # noqa: E402
 from src.domains.habits.needs import Need, need_payload  # noqa: E402
@@ -72,6 +72,7 @@ from src.domains.journals.consolidation_service import (  # noqa: E402
 from src.domains.journals.models import JournalEntry  # noqa: E402
 from src.domains.memories.models import Memory  # noqa: E402
 from src.domains.open_loops.models import OpenLoop  # noqa: E402
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files  # noqa: E402
 from src.domains.relations.debrief.models import RelationDebrief  # noqa: E402
 from src.domains.relations.debrief.schemas import RELATION_DEBRIEF_BODY_VERSION  # noqa: E402
 from src.domains.reminders.models import Reminder  # noqa: E402
@@ -406,7 +407,8 @@ async def seed(state_path: Path) -> None:
             .execution_options(synchronize_session=False)
         )
         await db.commit()
-    state_path.write_text(
+    await asyncio.to_thread(
+        state_path.write_text,
         json.dumps(
             {
                 "user_id": str(uid),
@@ -428,11 +430,11 @@ def _owner_of(model: type[Any]) -> Any:
 
 async def teardown(state_path: Path) -> None:
     """Remove exactly what the seed wrote, and the portrait it produced."""
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = json.loads(await asyncio.to_thread(state_path.read_text, encoding="utf-8"))
     uid = UUID(state["user_id"])
     if not str(uid).startswith(PROOF_ID_PREFIX):
         raise SystemExit("The state file names an account that is not the proof account")
-    files: list[Path | None] = []
+    retired: list[UUID] = []
     async with get_db_context() as db:
         for key, ids in state["created"].items():
             model = MODELS[key]
@@ -445,7 +447,10 @@ async def teardown(state_path: Path) -> None:
                         MessageBookmark.id.in_(plain), MessageBookmark.user_id == uid
                     )
                 )
-                files.extend([await discard_index(db, row) for row in kept.scalars()])
+                for row in kept.scalars():
+                    retirement = await discard_index(db, row)
+                    if retirement is not None:
+                        retired.append(retirement)
             if plain:
                 # The owner predicate makes a tampered state file harmless to other accounts.
                 await db.execute(delete(model).where(model.id.in_(plain), _owner_of(model) == uid))
@@ -500,8 +505,8 @@ async def teardown(state_path: Path) -> None:
             .execution_options(synchronize_session=False)
         )
         await db.commit()
-    for path in files:  # the projection's files, after the commit
-        await asyncio.to_thread(unlink_quietly, path)
+    if retired:
+        await cleanup_retired_files(only_ids=retired)
     print("teardown done")
 
 
@@ -695,7 +700,7 @@ async def measure(state_path: Path, runs: int, report_path: Path) -> None:
     # (ADR-270): without it the consolidation reads an EMPTY seam.
     _install_portrait_sources()
     _refuse_anthropic()
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = json.loads(await asyncio.to_thread(state_path.read_text, encoding="utf-8"))
     uid = UUID(state["user_id"])
     if not str(uid).startswith(PROOF_ID_PREFIX):
         raise SystemExit("The state file names an account that is not the proof account")
@@ -714,7 +719,8 @@ async def measure(state_path: Path, runs: int, report_path: Path) -> None:
         )
         await _reset_for_next_run(uid)
     cfg = get_llm_config_for_agent(settings, "journal_consolidation")
-    report_path.write_text(
+    await asyncio.to_thread(
+        report_path.write_text,
         json.dumps(
             {"slot": {"provider": cfg.provider, "model": cfg.model}, "runs": results},
             ensure_ascii=False,

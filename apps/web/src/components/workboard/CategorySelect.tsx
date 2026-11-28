@@ -40,6 +40,8 @@ export interface CategorySelectProps {
   /** The family's glyph, drawn in the visible label. */
   labelGlyph?: React.ReactNode;
   id?: string;
+  /** The keyboard's mark on a list a re-read moves (`GlyphSelect`). */
+  focusKey?: string;
 }
 
 export function CategorySelect({
@@ -52,6 +54,7 @@ export function CategorySelect({
   hideLabel = true,
   labelGlyph,
   id,
+  focusKey,
 }: CategorySelectProps) {
   const { t } = useTranslation();
   // A category that is not among the reader's own — deleted a moment ago —
@@ -68,6 +71,7 @@ export function CategorySelect({
   return (
     <GlyphSelect
       id={id}
+      focusKey={focusKey}
       label={label}
       labelGlyph={labelGlyph}
       hideLabel={hideLabel}

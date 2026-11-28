@@ -30,7 +30,11 @@ describe('exact context purge review', () => {
       />
     );
     const confirm = screen.getByRole('button', { name: 'discussions.confirm_purge' });
-    expect(confirm).toBeDisabled();
+    // Refused while the scope is read, focusable: never `disabled`.
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await userEvent.click(confirm);
+    expect(contextAction).not.toHaveBeenCalled();
     rerender(
       <DiscussionPurgeDialog
         lng="fr"
@@ -46,6 +50,27 @@ describe('exact context purge review', () => {
       expected_epoch: 3,
       expected_generation: 7,
     });
+  });
+
+  it('says the purge is on its way on the pressed confirmation, which keeps the keyboard', async () => {
+    const contextAction = vi.fn(() => new Promise<boolean>(() => {}));
+    const props = { lng: 'fr' as const, review, onClose: vi.fn(), restoreFocus: () => {} };
+    const { rerender } = render(
+      <DiscussionPurgeDialog {...props} controls={{ saving: false, error: false, contextAction }} />
+    );
+    const confirm = screen.getByRole('button', { name: 'discussions.confirm_purge' });
+
+    await userEvent.click(confirm);
+    // The controls say the purge is on its way.
+    rerender(
+      <DiscussionPurgeDialog {...props} controls={{ saving: true, error: false, contextAction }} />
+    );
+
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
+    expect(confirm).toHaveFocus();
+    expect(confirm).not.toBeDisabled();
+    await userEvent.click(confirm);
+    expect(contextAction).toHaveBeenCalledOnce();
   });
 
   it('keeps the review open after an unacknowledged mutation', async () => {

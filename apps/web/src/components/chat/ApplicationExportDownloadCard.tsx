@@ -88,7 +88,7 @@ export function ApplicationExportDownloadCard({ status, checkResult, readError }
   return (
     <section
       data-application-action-priority={waiting}
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.${title}`)}
     >
       <h3 className="flex items-start gap-2 text-sm font-medium">

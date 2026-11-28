@@ -36,9 +36,6 @@ from src.core.constants import (
     BRAVE_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     BRAVE_SEARCH_CACHE_TTL,
     BRAVE_SEARCH_ENRICHMENT_TIMEOUT,
-    CALENDAR_CACHE_DETAILS_TTL,
-    CALENDAR_CACHE_LIST_TTL,
-    CALENDAR_CACHE_SEARCH_TTL,
     CALENDAR_TOOL_DEFAULT_DAYS_AHEAD_DEFAULT,
     CALENDAR_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
     CIRCUIT_BREAKER_FAILURE_THRESHOLD_DEFAULT,
@@ -49,16 +46,12 @@ from src.core.constants import (
     CLIENT_RATE_LIMIT_BRAVE_SEARCH_PER_SECOND_DEFAULT,
     CLIENT_RATE_LIMIT_GOOGLE_PER_SECOND_DEFAULT,
     CLIENT_RATE_LIMIT_MICROSOFT_PER_SECOND_DEFAULT,
-    CLIENT_RATE_LIMIT_OPENWEATHERMAP_PER_SECOND_DEFAULT,
     CLIENT_RATE_LIMIT_PERPLEXITY_PER_SECOND_DEFAULT,
     CLIENT_RATE_LIMIT_SEARXNG_PER_SECOND_DEFAULT,
     CLIENT_RATE_LIMIT_WIKIPEDIA_PER_SECOND_DEFAULT,
     CONNECTOR_API_KEY_VERIFY_TIMEOUT_SECONDS_DEFAULT,
     CONTACTS_TOOL_DEFAULT_LIMIT_DEFAULT,
     CONTACTS_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
-    DRIVE_CACHE_DETAILS_TTL,
-    DRIVE_CACHE_LIST_TTL,
-    DRIVE_CACHE_SEARCH_TTL,
     DRIVE_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
     EMAIL_ATTACHMENT_IMAGE_MAX_EDGE_DEFAULT,
     EMAIL_ATTACHMENT_MAX_MB_DEFAULT,
@@ -69,7 +62,6 @@ from src.core.constants import (
     EMAIL_DRAFTS_BULK_MAX_DEFAULT,
     EMAILS_BODY_MAX_LENGTH_DEFAULT,
     EMAILS_CACHE_DETAILS_TTL_SECONDS,
-    EMAILS_CACHE_LIST_TTL_SECONDS,
     EMAILS_CACHE_SEARCH_TTL_SECONDS,
     EMAILS_DIGEST_CACHE_TTL_SECONDS_DEFAULT,
     EMAILS_DIGEST_CONCURRENCY_DEFAULT,
@@ -84,6 +76,7 @@ from src.core.constants import (
     GOOGLE_CONTACTS_DETAILS_CACHE_TTL,
     GOOGLE_CONTACTS_LIST_CACHE_TTL,
     GOOGLE_CONTACTS_SEARCH_CACHE_TTL,
+    GOOGLE_WEATHER_MAX_FORECAST_DAYS,
     HTTP_TIMEOUT_BRAVE_SEARCH,
     HTTP_TIMEOUT_CONNECTOR_LONG,
     HTTP_TIMEOUT_CONNECTOR_STANDARD,
@@ -117,6 +110,7 @@ from src.core.constants import (
     OUTLOOK_MAIL_FOLDERS_WALK_MAX_DEFAULT,
     PERPLEXITY_SEARCH_MODEL_DEFAULT,
     PLACE_CAROUSEL_ENABLED_DEFAULT,
+    PLACES_CACHE_TTL_SECONDS_DEFAULT,
     PLACES_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
     PLACES_TOOL_DEFAULT_RADIUS_METERS_DEFAULT,
     RATE_LIMIT_DEFAULT_EXPENSIVE_CALLS_DEFAULT,
@@ -136,15 +130,12 @@ from src.core.constants import (
     ROUTES_WALK_THRESHOLD_KM,
     SSE_CONNECTION_TTL_SECONDS_DEFAULT,
     SSE_MAX_STREAMS_PER_USER_DEFAULT,
-    TASKS_CACHE_DETAILS_TTL,
-    TASKS_CACHE_LIST_TTL,
     TASKS_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
-    WEATHER_CACHE_CURRENT_TTL,
+    WEATHER_CACHE_ALERTS_TTL,
+    WEATHER_CACHE_ALERTS_TTL_MAX,
     WEATHER_CACHE_FORECAST_TTL,
     WEATHER_ENVIRONMENT_ENRICHMENT_TTL_SECONDS_DEFAULT,
     WEATHER_FORECAST_MAX_DAYS,
-    WIKIPEDIA_CACHE_ARTICLE_TTL,
-    WIKIPEDIA_CACHE_SEARCH_TTL,
     WIKIPEDIA_SUMMARY_MAX_CHARS,
     WRITING_STYLE_MIN_SENT_MAILS,
     WRITING_STYLE_SENT_MAILS_DEFAULT,
@@ -165,75 +156,43 @@ class ConnectorsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # Cache TTL Configuration - Calendar (granular)
+    # Cache TTL Configuration - Places (Calendar, Drive and Tasks are live reads:
+    # no cache, so no lifetime to configure)
     # ========================================================================
-    calendar_cache_list_ttl_seconds: int = Field(
-        default=CALENDAR_CACHE_LIST_TTL,
+    places_cache_ttl_seconds: int = Field(
+        default=PLACES_CACHE_TTL_SECONDS_DEFAULT,
         gt=0,
-        description="Cache TTL for calendar event lists (seconds, default: 1 minute - volatile)",
-    )
-    calendar_cache_search_ttl_seconds: int = Field(
-        default=CALENDAR_CACHE_SEARCH_TTL,
-        gt=0,
-        description="Cache TTL for calendar search results (seconds, default: 1 minute - volatile)",
-    )
-    calendar_cache_details_ttl_seconds: int = Field(
-        default=CALENDAR_CACHE_DETAILS_TTL,
-        gt=0,
-        description="Cache TTL for calendar event details (seconds, default: 2 minutes - moderate)",
-    )
-
-    # ========================================================================
-    # Cache TTL Configuration - Drive (granular)
-    # ========================================================================
-    drive_cache_list_ttl_seconds: int = Field(
-        default=DRIVE_CACHE_LIST_TTL,
-        gt=0,
-        description="Cache TTL for Drive file lists (seconds, default: 1 minute - volatile)",
-    )
-    drive_cache_search_ttl_seconds: int = Field(
-        default=DRIVE_CACHE_SEARCH_TTL,
-        gt=0,
-        description="Cache TTL for Drive search results (seconds, default: 1 minute - volatile)",
-    )
-    drive_cache_details_ttl_seconds: int = Field(
-        default=DRIVE_CACHE_DETAILS_TTL,
-        gt=0,
-        description="Cache TTL for Drive file details (seconds, default: 5 minutes - stable metadata)",
-    )
-
-    # ========================================================================
-    # Cache TTL Configuration - Tasks (granular)
-    # ========================================================================
-    tasks_cache_list_ttl_seconds: int = Field(
-        default=TASKS_CACHE_LIST_TTL,
-        gt=0,
-        description="Cache TTL for task lists (seconds, default: 1 minute - volatile)",
-    )
-    tasks_cache_details_ttl_seconds: int = Field(
-        default=TASKS_CACHE_DETAILS_TTL,
-        gt=0,
-        description="Cache TTL for task details (seconds, default: 2 minutes - moderate)",
+        description="Lifetime of a cached Google Places search, nearby or details answer (seconds)",
     )
 
     # ========================================================================
     # Cache TTL Configuration - Weather (granular)
     # ========================================================================
-    weather_cache_current_ttl_seconds: int = Field(
-        default=WEATHER_CACHE_CURRENT_TTL,
-        gt=0,
-        description="Cache TTL for current weather data (seconds, default: 10 minutes)",
-    )
     weather_cache_forecast_ttl_seconds: int = Field(
         default=WEATHER_CACHE_FORECAST_TTL,
         gt=0,
-        description="Cache TTL for weather forecast data (seconds, default: 30 minutes)",
+        description=(
+            "Cache TTL of Google Weather's daily summaries per point and language "
+            "(seconds, default: 30 minutes), shared by every account"
+        ),
+    )
+    weather_cache_alerts_ttl_seconds: int = Field(
+        default=WEATHER_CACHE_ALERTS_TTL,
+        gt=0,
+        le=WEATHER_CACHE_ALERTS_TTL_MAX,
+        description=(
+            "Cache TTL of the official weather alerts per point and language "
+            "(seconds, default: 10 minutes): how late a new warning may reach LIA"
+        ),
     )
     weather_forecast_max_days: int = Field(
         default=WEATHER_FORECAST_MAX_DAYS,
         ge=1,
-        le=16,
-        description="Maximum days for weather forecast (OpenWeatherMap free tier: 5, paid: up to 16)",
+        le=GOOGLE_WEATHER_MAX_FORECAST_DAYS,
+        description=(
+            "Days the weather forecast tools serve, counted from today "
+            "(bounded by Google Weather's own ten-day horizon)"
+        ),
     )
     weather_environment_enrichment_ttl_seconds: int = Field(
         default=WEATHER_ENVIRONMENT_ENRICHMENT_TTL_SECONDS_DEFAULT,
@@ -245,18 +204,8 @@ class ConnectorsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # Cache TTL Configuration - Wikipedia (granular)
+    # Wikipedia (its answers are live reads: no cache, so no lifetime to configure)
     # ========================================================================
-    wikipedia_cache_search_ttl_seconds: int = Field(
-        default=WIKIPEDIA_CACHE_SEARCH_TTL,
-        gt=0,
-        description="Cache TTL for Wikipedia search results (seconds, default: 1 hour - static)",
-    )
-    wikipedia_cache_article_ttl_seconds: int = Field(
-        default=WIKIPEDIA_CACHE_ARTICLE_TTL,
-        gt=0,
-        description="Cache TTL for Wikipedia articles (seconds, default: 24 hours - very stable)",
-    )
     wikipedia_summary_max_chars: int = Field(
         default=WIKIPEDIA_SUMMARY_MAX_CHARS,
         gt=0,
@@ -350,13 +299,8 @@ class ConnectorsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # Cache TTL Configuration - Emails
+    # Cache TTL Configuration - Emails (a mail LIST is a live read: not cached)
     # ========================================================================
-    emails_cache_list_ttl_seconds: int = Field(
-        default=EMAILS_CACHE_LIST_TTL_SECONDS,
-        gt=0,
-        description="Cache TTL for email list operations (seconds, default: 1 minute)",
-    )
     emails_cache_search_ttl_seconds: int = Field(
         default=EMAILS_CACHE_SEARCH_TTL_SECONDS,
         gt=0,
@@ -443,7 +387,7 @@ class ConnectorsSettings(BaseSettings):
         ge=1.0,
         le=60.0,
         description=(
-            "Timeout for OpenWeatherMap API calls (seconds, default 10s). "
+            "Timeout for Google Weather API calls (seconds, default 10s). "
             "Increase if the provider sits behind a slow CDN."
         ),
     )
@@ -606,11 +550,6 @@ class ConnectorsSettings(BaseSettings):
         default=CLIENT_RATE_LIMIT_MICROSOFT_PER_SECOND_DEFAULT,
         gt=0,
         description="Microsoft Graph API: max requests per second per user (default: 4)",
-    )
-    client_rate_limit_openweathermap_per_second: int = Field(
-        default=CLIENT_RATE_LIMIT_OPENWEATHERMAP_PER_SECOND_DEFAULT,
-        gt=0,
-        description="OpenWeatherMap API: max requests per second per user (default: 1, free tier)",
     )
     client_rate_limit_wikipedia_per_second: float = Field(
         default=CLIENT_RATE_LIMIT_WIKIPEDIA_PER_SECOND_DEFAULT,
@@ -1154,82 +1093,3 @@ class ConnectorsSettings(BaseSettings):
         default="",
         description="Hue Remote API application ID",
     )
-
-    # ========================================================================
-    # Connector Cache TTL Method
-    # ========================================================================
-    def get_connector_cache_ttl(self, connector_type: str) -> int:
-        """
-        Get cache TTL for a specific connector type.
-
-        Args:
-            connector_type: Connector identifier (e.g., "google_contacts", "google_gmail").
-
-        Returns:
-            Cache TTL in seconds for the specified connector.
-            Falls back to 300 seconds (5 minutes) if connector not configured.
-
-        Example:
-            >>> settings.get_connector_cache_ttl("google_contacts")
-            300
-            >>> settings.get_connector_cache_ttl("google_contacts_search")
-            180
-            >>> settings.get_connector_cache_ttl("google_gmail")
-            60
-        """
-        # Comprehensive cache TTL mapping for all connectors
-        cache_mapping = {
-            # Contacts
-            "google_contacts": self.contacts_cache_list_ttl_seconds,
-            "google_contacts_list": self.contacts_cache_list_ttl_seconds,
-            "google_contacts_search": self.contacts_cache_search_ttl_seconds,
-            "google_contacts_details": self.contacts_cache_details_ttl_seconds,
-            # Emails
-            "google_gmail": self.emails_cache_list_ttl_seconds,
-            "google_gmail_list": self.emails_cache_list_ttl_seconds,
-            "google_gmail_search": self.emails_cache_search_ttl_seconds,
-            "google_gmail_details": self.emails_cache_details_ttl_seconds,
-            # Calendar
-            "google_calendar": self.calendar_cache_list_ttl_seconds,
-            "google_calendar_list": self.calendar_cache_list_ttl_seconds,
-            "google_calendar_search": self.calendar_cache_search_ttl_seconds,
-            "google_calendar_details": self.calendar_cache_details_ttl_seconds,
-            # Drive
-            "google_drive": self.drive_cache_list_ttl_seconds,
-            "google_drive_list": self.drive_cache_list_ttl_seconds,
-            "google_drive_search": self.drive_cache_search_ttl_seconds,
-            "google_drive_details": self.drive_cache_details_ttl_seconds,
-            # Tasks
-            "google_tasks": self.tasks_cache_list_ttl_seconds,
-            "google_tasks_list": self.tasks_cache_list_ttl_seconds,
-            "google_tasks_details": self.tasks_cache_details_ttl_seconds,
-            # Weather
-            "openweathermap": self.weather_cache_current_ttl_seconds,
-            "weather_current": self.weather_cache_current_ttl_seconds,
-            "weather_forecast": self.weather_cache_forecast_ttl_seconds,
-            # Wikipedia
-            "wikipedia": self.wikipedia_cache_search_ttl_seconds,
-            "wikipedia_search": self.wikipedia_cache_search_ttl_seconds,
-            "wikipedia_article": self.wikipedia_cache_article_ttl_seconds,
-            # Routes (Google Routes API)
-            "google_routes": self.routes_cache_traffic_ttl_seconds,
-            "google_routes_traffic": self.routes_cache_traffic_ttl_seconds,
-            "google_routes_static": self.routes_cache_static_ttl_seconds,
-            "google_routes_matrix": self.routes_cache_matrix_ttl_seconds,
-            # Apple iCloud (reuse same TTLs as Google equivalents)
-            "apple_email": self.emails_cache_list_ttl_seconds,
-            "apple_calendar": self.calendar_cache_list_ttl_seconds,
-            "apple_contacts": self.apple_contacts_cache_ttl,
-            # Microsoft 365 (reuse same TTLs as Google equivalents)
-            "microsoft_outlook": self.emails_cache_list_ttl_seconds,
-            "microsoft_calendar": self.calendar_cache_list_ttl_seconds,
-            "microsoft_contacts": self.contacts_cache_list_ttl_seconds,
-            "microsoft_tasks": self.tasks_cache_list_ttl_seconds,
-            "microsoft_onedrive": self.drive_cache_list_ttl_seconds,
-        }
-
-        if connector_type in cache_mapping:
-            return cache_mapping[connector_type]
-
-        # Fallback: 5 minutes
-        return 300

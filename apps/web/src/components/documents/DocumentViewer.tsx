@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { parseCsv } from '@/lib/csv-parse';
 import { fetchAttachmentBlob } from '@/lib/utils/attachment-blob';
-import { formatFileSize } from '@/lib/utils/image-compress';
+import { formatFileSize } from '@/lib/format';
 import { documentTypeIcon } from '@/components/chat/document-card-icon';
 
 interface DocumentViewerProps {
@@ -58,7 +58,7 @@ function DocumentIcon({ docType }: { docType: string }) {
 }
 
 export function DocumentViewer({ attachmentId, filename, docType }: DocumentViewerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [state, setState] = useState<ViewerState>({ kind: 'loading' });
 
   useEffect(() => {
@@ -155,7 +155,7 @@ export function DocumentViewer({ attachmentId, filename, docType }: DocumentView
       {state.kind === 'file' && (
         <div className="rounded-lg border bg-card p-6 space-y-4 max-w-md">
           <p className="text-sm text-muted-foreground">{t('documents.viewer.not_renderable')}</p>
-          <p className="text-sm">{formatFileSize(state.blob.size)}</p>
+          <p className="text-sm">{formatFileSize(state.blob.size, i18n.language)}</p>
           <Button onClick={() => downloadBlob(state.blob)}>
             <Download className="w-4 h-4 mr-2" aria-hidden="true" />
             {t('documents.viewer.download')}

@@ -16,12 +16,23 @@ export interface SoundBackend {
   destroy(): void;
 }
 export const WORLD_AUDIO_CACHE_BYTES = 8 * 1024 * 1024;
+/** The longest sound kept: an ambience's thirty seconds, a whole piece of the musician's. */
+export const WORLD_AUDIO_MAX_SECONDS = 37;
 const FADE = 0.9;
-/** Owner-local sound state. Two ambience voices, one cue, a bounded cache, no frame-loop work. */
+/** How loud the street musician plays at his feet, against the beds and the cues. */
+const BUSK_GAIN = 0.5;
+/** Seconds he breathes between two pieces; a piece fades out over this when nobody listens. */
+const BUSK_PAUSE = 1.5;
+const BUSK_FADE = 0.8;
+/**
+ * Owner-local sound state. Two ambience voices, one cue, the street musician's piece, a bounded
+ * cache, no frame-loop work.
+ */
 export class Soundscape {
   private enabled = false;
   private paused = false;
   private ready = false;
+  private activation = 0;
   private disposed = false;
   private scene: Ambience | null = null;
   private playing: Ambience | null = null;
@@ -39,6 +50,12 @@ export class Soundscape {
   private phoneTimer: ReturnType<typeof setTimeout> | null = null;
   private lastCue = -Infinity;
   private lastNotice = -Infinity;
+  /** How loud the street musician is heard where the person stands: 0 out of earshot. */
+  private busking = 0;
+  private busker: (() => SoundId) | null = null;
+  private piece: SoundVoice | null = null;
+  private piecePending: AbortController | null = null;
+  private pieceTimer: ReturnType<typeof setTimeout> | null = null;
   constructor(
     private backend: SoundBackend,
     private clock = { random: Math.random, now: () => performance.now() }
@@ -53,15 +70,18 @@ export class Soundscape {
   async enable(): Promise<boolean> {
     if (this.disposed) return false;
     this.enabled = true;
+    const activation = ++this.activation;
+    let ready = false;
     try {
-      this.ready = await this.backend.activate();
+      ready = await this.backend.activate();
     } catch {
-      this.ready = false;
+      /* A browser refusal belongs only to this activation. */
     }
-    if (!this.enabled || this.disposed) {
-      this.backend.suspend();
+    if (activation !== this.activation || !this.enabled || this.disposed) {
+      if (!this.enabled || this.disposed || this.paused) this.backend.suspend();
       return false;
     }
+    this.ready = ready;
     if (!this.ready) {
       this.enabled = false;
       return false;
@@ -71,11 +91,13 @@ export class Soundscape {
     return this.enabled;
   }
   disable(): void {
+    this.activation++;
     this.enabled = false;
     this.ready = false;
     this.cancel();
     this.stopBeds(0);
     this.stopCue();
+    this.stopPiece(0);
     this.cache.clear();
     this.backend.suspend();
   }
@@ -83,9 +105,11 @@ export class Soundscape {
     if (this.disposed || this.paused === value) return;
     this.paused = value;
     if (value) {
+      this.activation++;
       this.cancel();
       this.stopBeds(0);
       this.stopCue();
+      this.stopPiece(0);
       this.ready = false;
       this.backend.suspend();
     } else if (this.enabled) void this.enable();
@@ -133,6 +157,8 @@ export class Soundscape {
   }
   private async reconcile(): Promise<void> {
     if (!this.allowed()) return;
+    if (this.busking > 0 && !this.piece && !this.piecePending && this.pieceTimer === null)
+      void this.playPiece();
     if (this.scene === null) {
       this.stopBeds(FADE);
       return;
@@ -170,7 +196,7 @@ export class Soundscape {
       clip.bytes <= 0 ||
       clip.bytes > WORLD_AUDIO_CACHE_BYTES ||
       clip.duration <= 0 ||
-      clip.duration > 33
+      clip.duration > WORLD_AUDIO_MAX_SECONDS
     )
       throw new Error('World sound outside bounds');
     while (
@@ -251,6 +277,60 @@ export class Soundscape {
         this.pendingKind = null;
       }
     }
+  }
+  /**
+   * The street musician within earshot: `level` how loud he is heard where the person stands, 1
+   * at his feet, 0 out of earshot; `next` the piece he plays once the last has ended. While
+   * someone listens he plays whole pieces one after another, a breath between them, louder
+   * nearer; out of earshot his piece fades away and he plays nothing more until someone comes.
+   */
+  async busk(level: number, next: () => SoundId): Promise<void> {
+    if (this.disposed) return;
+    this.busker = next;
+    this.busking = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+    if (!this.allowed() || this.busking === 0) {
+      this.stopPiece(BUSK_FADE);
+      return;
+    }
+    if (this.piece || this.piecePending || this.pieceTimer !== null) {
+      this.piece?.fade(this.busking * BUSK_GAIN, 0.3);
+      return;
+    }
+    await this.playPiece();
+  }
+  private async playPiece(): Promise<void> {
+    const next = this.busker;
+    if (!next || !this.allowed() || this.busking === 0) return;
+    const controller = new AbortController();
+    this.piecePending = controller;
+    try {
+      const clip = await this.read(next(), controller.signal);
+      if (!this.allowed() || controller.signal.aborted || this.busking === 0) return;
+      this.piece = clip.start(false, 0);
+      this.piece.fade(this.busking * BUSK_GAIN, 0.4);
+      this.pieceTimer = setTimeout(() => this.pieceEnded(), (clip.duration + BUSK_PAUSE) * 1000);
+    } catch {
+      /* A piece that cannot be played leaves the square to its market. */
+    } finally {
+      if (this.piecePending === controller) this.piecePending = null;
+    }
+  }
+  private pieceEnded(): void {
+    this.pieceTimer = null;
+    this.piece?.stop();
+    this.piece = null;
+    void this.playPiece();
+  }
+  private stopPiece(seconds: number): void {
+    this.piecePending?.abort();
+    this.piecePending = null;
+    if (this.pieceTimer !== null) clearTimeout(this.pieceTimer);
+    this.pieceTimer = null;
+    if (this.piece) {
+      this.piece.fade(0, seconds);
+      this.piece.stop(seconds);
+    }
+    this.piece = null;
   }
   destroy(): void {
     if (this.disposed) return;

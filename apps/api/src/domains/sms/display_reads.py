@@ -19,12 +19,14 @@ from src.domains.sms.facade import resolved_view
 from src.domains.sms.identity_resolution import resolve_senders
 from src.domains.sms.identity_store import validate_resolutions
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.read_schemas import SmsPage, SmsView
-from src.domains.sms.reads import require_read
+from src.domains.sms.outgoing_views import with_hand_offs
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.read_schemas import SmsPage, SmsQuery, SmsView
 from src.domains.sms.repository import message_query, project
 from src.domains.sms.search import blind_digest
 from src.domains.sms.search_limits import VerificationBudget, bounded_candidates, search_sql_budget
 from src.domains.sms.sender_policy import normalize_sender
+from src.domains.sms.threads import thread_digests_of, thread_map
 
 
 async def _filtered(
@@ -111,15 +113,26 @@ class SmsDisplayReader:
         window = SmsCursor(
             owner=owner, filters="native-display", revision=cursor.revision, as_of=cursor.as_of
         )
-        statement = await message_query(self.db, owner, query, window, sender_digest=sender_digest)
+        thread_digests, grouping = await self._thread(owner, query, window)
+        statement = await message_query(
+            self.db,
+            owner,
+            query,
+            window,
+            direction="conversation",
+            sender_digest=sender_digest,
+            thread_digests=thread_digests,
+        )
         needle = normalize_search_text((query.query or "").strip())
         identities = None
         if needle or query.sort == "name":
             identities = await display_identities(self.db, owner, statement, cursor.revision)
             if identities is None:
                 return await self._page(cursor, [], 0, None)
-            if query.cursor and cursor.identities != identities.fingerprint:
-                raise ResourceConflictError("sms_cursor", detail={"error_code": "STALE_CURSOR"})
+        bound = _bound(grouping, identities)
+        if query.cursor and cursor.identities != bound:
+            raise ResourceConflictError("sms_cursor", detail={"error_code": "STALE_CURSOR"})
+        if identities is not None:
             statement = await _filtered(self.db, statement, needle, identities)
         async with search_sql_budget(self.db):
             items, total = await read_display_page(
@@ -131,7 +144,18 @@ class SmsDisplayReader:
                 limit=query.limit,
                 offset=cursor.offset,
             )
-        return await self._page(cursor, items, total, identities)
+        return await self._page(cursor, items, total, identities, bound)
+
+    async def _thread(
+        self, owner: UUID, query: SmsDisplayQuery, window: SmsCursor
+    ) -> tuple[tuple[str, ...] | None, str | None]:
+        """The digests of the thread ``query.sender_id`` names (a person), and its grouping."""
+        if query.sender_id is None:
+            return None, None
+        archive = await message_query(self.db, owner, SmsQuery(), window, direction="conversation")
+        threads = await thread_map(self.db, owner, archive, window.revision, assistant=False)
+        digests = await thread_digests_of(self.db, owner, query.sender_id, threads)
+        return digests, threads.fingerprint if threads is not None else None
 
     async def _page(
         self,
@@ -139,6 +163,7 @@ class SmsDisplayReader:
         items: builtins.list[SmsView],
         total: int,
         identities: DisplayIdentities | None,
+        bound: str | None = None,
     ) -> SmsPage:
         """Resolve only visible rows on a chronological unfiltered page, then recheck."""
         if items:
@@ -157,17 +182,13 @@ class SmsDisplayReader:
                 )
                 await validate_resolutions(self.db, resolved.scope, assistant=False)
                 items = [resolved_view(item, resolved.identities[item.sender]) for item in items]
+            items = await with_hand_offs(self.db, cursor.owner, items)
         actor = await require_read(self.db, cursor.owner)
         if (actor.extraction_revision or 0) != cursor.revision:
             raise ResourceConflictError("sms", detail={"error_code": "STALE_STATE"})
         position = cursor.offset + len(items)
         following = (
-            cursor.model_copy(
-                update={
-                    "offset": position,
-                    "identities": identities.fingerprint if identities is not None else None,
-                }
-            ).encode()
+            cursor.model_copy(update={"offset": position, "identities": bound}).encode()
             if position < total
             else None
         )
@@ -178,3 +199,9 @@ class SmsDisplayReader:
             revision=cursor.revision,
             next_cursor=following,
         )
+
+
+def _bound(grouping: str | None, identities: DisplayIdentities | None) -> str | None:
+    """What a continuation is bound to: the thread grouping and the identities it read under."""
+    parts = [part for part in (grouping, identities.fingerprint if identities else None) if part]
+    return ":".join(parts) or None

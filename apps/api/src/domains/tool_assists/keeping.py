@@ -45,7 +45,6 @@ async def _keep(user_id: UUID, space_id: UUID, data: bytes, name: str, mime_type
             filename=stored,
             original_filename=original,
             content_type=content_type,
-            durable_upload=True,
         ),
         name=f"rag_process_{document_id}",
     )

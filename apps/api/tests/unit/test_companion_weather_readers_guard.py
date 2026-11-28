@@ -48,7 +48,7 @@ def test_the_guard_sees_the_readers_it_guards() -> None:
 
     # A guard that matches nothing guards nothing: the known readers are found.
     for module in (
-        "src/domains/briefing/fetchers.py",
+        "src/domains/briefing/weather_fetchers.py",
         "src/domains/heartbeat/context_aggregator.py",
         "src/domains/connectors/discussion_weather.py",
         "src/domains/agents/tools/weather_tools.py",

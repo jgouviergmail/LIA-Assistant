@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, unquote
 import httpx
 
 from src.domains.skill_library.github import blob_sha
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 
 def _tree_sha(files: dict[str, bytes], folder: str) -> str:
@@ -167,7 +168,7 @@ class FakeHub:
 
     def client(self) -> httpx.AsyncClient:
         """A client whose every request this fake answers."""
-        return httpx.AsyncClient(transport=httpx.MockTransport(self.handler))
+        return PinnedAsyncClient(transport=httpx.MockTransport(self.handler))
 
     def hosts(self) -> list[str]:
         """The hosts asked, in order."""

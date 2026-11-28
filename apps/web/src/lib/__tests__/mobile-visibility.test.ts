@@ -37,6 +37,7 @@ const VARIANT_FOR_WIDTH: Record<number, string> = {
   768: 'md:',
   880: 'mobile:',
   1024: 'lg:',
+  1064: 'dock:',
   1280: 'xl:',
   1536: '2xl:',
 };
@@ -74,8 +75,9 @@ describe('MOBILE_SURFACES — table integrity', () => {
 
   it('uses only the project breakpoints', () => {
     // 380 is the measured band where the header controls stop fitting (S10);
-    // the rest are Tailwind's, plus the project's own `mobile` = 880.
-    const allowed = new Set([380, 640, 768, 880, 1024, 1280, 1536]);
+    // the rest are Tailwind's, plus the project's own `mobile` = 880 and
+    // `dock` = 1064, where the header's row of destinations fits (2026-11-26).
+    const allowed = new Set([380, 640, 768, 880, 1024, 1064, 1280, 1536]);
     for (const surface of MOBILE_SURFACES) {
       if (surface.minWidth === null) continue;
       expect(
@@ -280,7 +282,10 @@ describe('surfacesHiddenBelow — what a given width loses', () => {
 
   it.each([
     { width: 1023, hidden: ['dashboard-nav', 'header-token-toggle', 'meeting-recorder-control'] },
-    { width: 1024, hidden: ['header-token-toggle'] },
+    // The row of destinations and the recorder wait for `dock` (owner, 2026-11-26).
+    { width: 1024, hidden: ['dashboard-nav', 'header-token-toggle', 'meeting-recorder-control'] },
+    { width: 1063, hidden: ['dashboard-nav', 'header-token-toggle', 'meeting-recorder-control'] },
+    { width: 1064, hidden: ['header-token-toggle'] },
     { width: 1279, hidden: ['header-token-toggle'] },
     { width: 1280, hidden: ['header-token-toggle'] },
     { width: 1535, hidden: ['header-token-toggle'] },
@@ -299,7 +304,7 @@ describe('surfacesHiddenBelow — what a given width loses', () => {
   });
 
   it('is monotonic — a narrower viewport never loses less', () => {
-    const widths = [380, 640, 768, 880, 1024, 1280, 1536];
+    const widths = [380, 640, 768, 880, 1024, 1064, 1280, 1536];
     for (let i = 1; i < widths.length; i++) {
       const narrower = surfacesHiddenBelow(widths[i - 1]).length;
       const wider = surfacesHiddenBelow(widths[i]).length;

@@ -12,6 +12,7 @@ import type { WorkbenchMailWriting } from '@/hooks/useWorkbenchMailWriting';
 import { ApiError } from '@/lib/api-client';
 import type { ComposerTarget } from '@/lib/workbench/mail-compose';
 import type { AttachableFile, MailDraft, MailMessage } from '@/lib/workbench/types';
+import type { TrainingMailImportAuthority } from '@/types/training';
 
 import { useComposer } from '../useComposer';
 
@@ -43,6 +44,250 @@ function composer(
     })
   );
 }
+
+describe('useComposer — explicit Theatre adoption', () => {
+  const imported: ComposerTarget = {
+    kind: 'new',
+    body: 'Selected words',
+    training: {
+      id: 'selection-id',
+      owner_id: 'owner',
+      expires_at: '2026-11-18T10:00:00Z',
+      server_now: '2026-11-17T10:00:00Z',
+      poll_seconds: 3,
+    },
+  };
+  const authority = (): TrainingMailImportAuthority => ({
+    status: 'ready',
+    canSave: true,
+    withdrawn: false,
+    refresh: vi.fn().mockResolvedValue(undefined),
+  });
+
+  it('keeps imported words temporary until a click and uses their identity for an explicit Save', async () => {
+    vi.useFakeTimers();
+    try {
+      const write = writing({ saveDraft: vi.fn().mockResolvedValue(stored()) });
+      const onDraftSaved = vi.fn();
+      const hook = composer(imported, write, {
+        trainingImport: authority(),
+        autosaveMs: 100,
+        holdMs: 100,
+        onDraftSaved,
+      });
+      expect(hook.result.current.fields.to).toBe('');
+      expect(hook.result.current.fields.subject).toBe('');
+      act(() => hook.result.current.set({ body: 'Edited selection' }));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      await act(() => hook.result.current.send());
+      expect(write.saveDraft).not.toHaveBeenCalled();
+      expect(write.send).not.toHaveBeenCalled();
+      expect(write.sendDraft).not.toHaveBeenCalled();
+      expect(hook.result.current.problem?.field).toBe('to');
+      await act(() => hook.result.current.saveDraft());
+      expect(write.saveDraft).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          body: 'Edited selection',
+          idempotency_key: 'selection-id',
+          training_handoff_id: 'selection-id',
+        })
+      );
+      expect(onDraftSaved).toHaveBeenCalledOnce();
+      hook.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('saves the reviewed import once before sending the acknowledged draft revision', async () => {
+    const saved = Promise.withResolvers<MailDraft>();
+    const write = writing({ saveDraft: vi.fn(() => saved.promise) });
+    const onSent = vi.fn();
+    const onDraftSaved = vi.fn();
+    const hook = composer(imported, write, { trainingImport: authority(), onSent, onDraftSaved });
+    act(() =>
+      hook.result.current.set({ to: 'reader@example.org', body: 'Reviewed report', files: [FILE] })
+    );
+    let submitted = Promise.resolve();
+    await act(async () => {
+      submitted = hook.result.current.send();
+      await hook.result.current.send();
+    });
+    expect(write.saveDraft).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        to: ['reader@example.org'],
+        body: 'Reviewed report',
+        training_handoff_id: 'selection-id',
+        idempotency_key: 'selection-id',
+        attachment_ids: [FILE.id],
+      })
+    );
+    expect(write.sendDraft).not.toHaveBeenCalled();
+    await act(async () => {
+      saved.resolve(stored({ revision: 'reviewed-revision' }));
+      await submitted;
+    });
+    expect(write.saveDraft).toHaveBeenCalledTimes(1);
+    expect(write.send).not.toHaveBeenCalled();
+    expect(write.sendDraft).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        draft_id: 'd1',
+        expected_revision: 'reviewed-revision',
+      })
+    );
+    expect(onDraftSaved).not.toHaveBeenCalled();
+    expect(onSent).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('Undo prevents both the draft write and the send of an import during the native hold', async () => {
+    vi.useFakeTimers();
+    try {
+      const write = writing();
+      const hook = composer(imported, write, { trainingImport: authority(), holdMs: 100 });
+      act(() => hook.result.current.set({ to: 'reader@example.org' }));
+      await act(() => hook.result.current.send());
+      expect(hook.result.current.status).toBe('holding');
+      act(() => hook.result.current.undoSend());
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(hook.result.current.status).toBe('editing');
+      expect(write.saveDraft).not.toHaveBeenCalled();
+      expect(write.sendDraft).not.toHaveBeenCalled();
+      hook.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not claim an imported draft was sent without an acknowledgement', async () => {
+    const write = writing({
+      saveDraft: vi.fn().mockResolvedValue(stored()),
+      sendDraft: vi.fn().mockResolvedValue(undefined),
+    });
+    const onSent = vi.fn();
+    const hook = composer(imported, write, { trainingImport: authority(), onSent });
+    act(() => hook.result.current.set({ to: 'reader@example.org' }));
+    await act(() => hook.result.current.send());
+    expect(hook.result.current.status).toBe('unknown');
+    expect(onSent).not.toHaveBeenCalled();
+    await act(() => hook.result.current.send());
+    expect(write.sendDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start a second mailbox request if the composer leaves before the draft reply', async () => {
+    const saved = Promise.withResolvers<MailDraft>();
+    const write = writing({ saveDraft: vi.fn(() => saved.promise) });
+    const hook = composer(imported, write, { trainingImport: authority() });
+    act(() => hook.result.current.set({ to: 'reader@example.org' }));
+    let submitted = Promise.resolve();
+    await act(async () => {
+      submitted = hook.result.current.send();
+    });
+    expect(write.saveDraft).toHaveBeenCalledTimes(1);
+    hook.unmount();
+    saved.resolve(stored());
+    await submitted;
+    expect(write.sendDraft).not.toHaveBeenCalled();
+  });
+
+  it('keeps an adopted draft for retry after a send refusal, even if the import was withdrawn during the save', async () => {
+    const saved = Promise.withResolvers<MailDraft>();
+    const sendDraft = vi
+      .fn<WorkbenchMailWriting['sendDraft']>()
+      .mockRejectedValueOnce(new Error('Send refused'))
+      .mockResolvedValue({ id: 'sent', thread_id: null });
+    const write = writing({ saveDraft: vi.fn(() => saved.promise), sendDraft });
+    const ready = authority();
+    const onSent = vi.fn();
+    const hook = renderHook(
+      ({ access }) =>
+        useComposer({
+          target: imported,
+          writing: write,
+          recipientsMax: 100,
+          onSent,
+          onDraftSaved: vi.fn(),
+          trainingImport: access,
+        }),
+      { initialProps: { access: ready } }
+    );
+    act(() => hook.result.current.set({ to: 'reader@example.org', body: 'Reviewed report' }));
+    let submitted = Promise.resolve();
+    await act(async () => {
+      submitted = hook.result.current.send();
+    });
+    hook.rerender({ access: { ...ready, status: 'saved', canSave: false, withdrawn: true } });
+    await act(async () => {
+      saved.resolve(stored({ revision: 'reviewed-revision' }));
+      await submitted;
+    });
+    expect(hook.result.current.fields.body).toBe('Reviewed report');
+    expect(hook.result.current.importStatus).toBeUndefined();
+    expect(hook.result.current.autosave).toBe('saved');
+    expect(onSent).not.toHaveBeenCalled();
+    await act(() => hook.result.current.send());
+    expect(write.saveDraft).toHaveBeenCalledTimes(1);
+    expect(sendDraft.mock.calls).toHaveLength(2);
+    expect(sendDraft.mock.calls[1]).toEqual(sendDraft.mock.calls[0]);
+    expect(onSent).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('withdraws body and formatting, keeps independent fields, and refuses late assistant edits', async () => {
+    const write = writing();
+    const ready = authority();
+    const hook = renderHook(
+      ({ access }) =>
+        useComposer({
+          target: imported,
+          writing: write,
+          recipientsMax: 100,
+          onSent: vi.fn(),
+          onDraftSaved: vi.fn(),
+          trainingImport: access,
+        }),
+      { initialProps: { access: ready } }
+    );
+    const lateEdit = hook.result.current.set;
+    act(() =>
+      hook.result.current.set({
+        to: 'person@example.org',
+        subject: 'My subject',
+        html: '<p>Imported</p>',
+        files: [FILE],
+      })
+    );
+    hook.rerender({ access: { ...ready, status: 'withdrawn', canSave: false, withdrawn: true } });
+    act(() => lateEdit({ body: 'Late reply', html: '<p>Late</p>' }));
+    expect(hook.result.current.fields).toMatchObject({
+      body: '',
+      html: null,
+      to: 'person@example.org',
+      subject: 'My subject',
+      files: [FILE],
+    });
+    await act(() => hook.result.current.saveDraft());
+    await act(() => hook.result.current.send());
+    expect(write.saveDraft).not.toHaveBeenCalled();
+    expect(write.sendDraft).not.toHaveBeenCalled();
+  });
+
+  it.each(['saveDraft', 'send'] as const)(
+    '%s stops on an unacknowledged save and rechecks the selection',
+    async action => {
+      const access = authority();
+      const onDraftSaved = vi.fn();
+      const onSent = vi.fn();
+      const write = writing({ saveDraft: vi.fn().mockResolvedValue(undefined) });
+      const hook = composer(imported, write, { trainingImport: access, onDraftSaved, onSent });
+      act(() => hook.result.current.set({ to: 'reader@example.org' }));
+      await act(() => hook.result.current[action]());
+      expect(onDraftSaved).not.toHaveBeenCalled();
+      expect(onSent).not.toHaveBeenCalled();
+      expect(write.sendDraft).not.toHaveBeenCalled();
+      expect(access.refresh).toHaveBeenCalledOnce();
+      expect(hook.result.current.problem?.key).toBe('workbench.mail.compose.save_failed');
+    }
+  );
+});
 
 const HOLD_MS = 5000;
 
@@ -510,6 +755,20 @@ describe('useComposer — a draft’s files', () => {
 
 describe('useComposer — formatted words', () => {
   const MARKED = { html: '<b>Hi</b>', body: 'Hi' };
+
+  it('keeps the stored body when only draft headers change', async () => {
+    const saveDraft = vi.fn().mockResolvedValue(stored({ revision: 'r2' }));
+    const { result } = composer({ kind: 'draft', draft: stored(MARKED) }, writing({ saveDraft }));
+    expect(result.current.fields.html).toBe(MARKED.html);
+    act(() => result.current.set({ subject: 'Updated subject' }));
+
+    await act(() => result.current.saveDraft());
+
+    const [request] = saveDraft.mock.calls[0];
+    expect(request.subject).toBe('Updated subject');
+    expect(request).not.toHaveProperty('body');
+    expect(request).not.toHaveProperty('html');
+  });
 
   it('sends them with a new message, the words beside them', async () => {
     const write = writing();

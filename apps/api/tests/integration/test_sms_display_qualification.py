@@ -54,6 +54,9 @@ FROM messages CROSS JOIN sms_search_terms seed WHERE seed.message_id = :message
 async def test_exact_name_pages_and_honest_body_bounds_at_archive_ceiling(
     db_session: AsyncSession, test_user: User, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    # A refused SQL budget can roll back and expire ORM instances. The next
+    # independent read retains the authenticated identity, not a lazy ORM read.
+    owner_id = test_user.id
     monkeypatch.setattr(
         "src.domains.sms.identity_resolution.load_identity_book",
         AsyncMock(return_value=IdentityBook(complete=True)),
@@ -89,7 +92,7 @@ async def test_exact_name_pages_and_honest_body_bounds_at_archive_ceiling(
     await db_session.commit()
     fill_seconds = perf_counter() - started
     occupied = await db_session.scalar(
-        select(func.sum(SmsMessage.logical_bytes)).where(SmsMessage.user_id == test_user.id)
+        select(func.sum(SmsMessage.logical_bytes)).where(SmsMessage.user_id == owner_id)
     )
     assert occupied == count * row.logical_bytes
     assert (
@@ -102,7 +105,7 @@ async def test_exact_name_pages_and_honest_body_bounds_at_archive_ceiling(
     started = perf_counter()
     try:
         page = await reader.list(
-            test_user.id, SmsDisplayQuery(query="archive sender", sort="name", limit=10)
+            owner_id, SmsDisplayQuery(query="archive sender", sort="name", limit=10)
         )
         _, python_peak = tracemalloc.get_traced_memory()
     finally:
@@ -110,13 +113,13 @@ async def test_exact_name_pages_and_honest_body_bounds_at_archive_ceiling(
     name_seconds = perf_counter() - started
     assert page.total == count and len(page.items) == 10 and page.next_cursor
     later = await reader.list(
-        test_user.id,
+        owner_id,
         SmsDisplayQuery(query="archive sender", sort="name", limit=10, cursor=page.next_cursor),
     )
     assert not ({item.id for item in page.items} & {item.id for item in later.items})
     with pytest.raises(ResourceConflictError, match="QUERY_TOO_BROAD"):
-        await reader.list(test_user.id, SmsDisplayQuery(query="fact"))
-    narrowed = await reader.list(test_user.id, SmsDisplayQuery(query="fact", from_ts=original))
+        await reader.list(owner_id, SmsDisplayQuery(query="fact"))
+    narrowed = await reader.list(owner_id, SmsDisplayQuery(query="fact", from_ts=original))
     assert narrowed.total == 1 and narrowed.items[0].body == body
     physical = await db_session.scalar(text("SELECT pg_total_relation_size('sms_search_terms')"))
     incomplete = await db_session.scalar(
@@ -129,7 +132,7 @@ async def test_exact_name_pages_and_honest_body_bounds_at_archive_ceiling(
             text(
                 "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT count(*) FROM sms_messages WHERE user_id = :owner"
             ),
-            {"owner": test_user.id},
+            {"owner": owner_id},
         )
     ).scalar_one()
     report = {

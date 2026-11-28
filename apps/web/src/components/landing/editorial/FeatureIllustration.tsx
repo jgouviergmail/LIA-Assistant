@@ -620,6 +620,60 @@ function Health() {
   );
 }
 
+/** Media: a screen beside tonight's slots. */
+function Screen() {
+  return (
+    <>
+      <Sheet x={30} y={22} width={150} height={98}>
+        <rect x="42" y="34" width="126" height="74" rx="6" fill="currentColor" opacity="0.08" />
+        <Play x="93" y="59" width="24" height="24" />
+      </Sheet>
+      <path
+        d="M88 133h34"
+        stroke="currentColor"
+        strokeOpacity="0.25"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      {[0, 1, 2].map(i => (
+        <Sheet key={i} x={196} y={22 + i * 40} width={94} height={30}>
+          <rect
+            x={206}
+            y={32 + i * 40}
+            width="22"
+            height="10"
+            rx="5"
+            fill="currentColor"
+            opacity="0.35"
+          />
+          <Lines x={236} y={35 + i * 40} width={44} rows={1} />
+        </Sheet>
+      ))}
+    </>
+  );
+}
+
+/** Theatre and Language Quarter: an exchange, then the coach's note. */
+function Rehearsal() {
+  return (
+    <>
+      <Sheet x={30} y={16} width={170} height={40}>
+        <UserRound x="42" y="27" width="18" height="18" />
+        <Lines x={70} y={28} width={116} rows={2} />
+      </Sheet>
+      <Sheet x={120} y={64} width={170} height={40}>
+        <Sparkles x="132" y="75" width="18" height="18" />
+        <Lines x={160} y={76} width={116} rows={2} />
+      </Sheet>
+      <Sheet x={30} y={114} width={260} height={32}>
+        <Lightbulb x="42" y="121" width="17" height="17" />
+        <Lines x={70} y={128} width={180} rows={1} />
+        <Check x="262" y="121" width="17" height="17" />
+      </Sheet>
+    </>
+  );
+}
+
 const SCENES: Record<FeatureScene, () => ReactNode> = {
   plan: Plan,
   call: Call,
@@ -643,6 +697,8 @@ const SCENES: Record<FeatureScene, () => ReactNode> = {
   devices: Devices,
   weather: Weather,
   health: Health,
+  screen: Screen,
+  rehearsal: Rehearsal,
 };
 
 /** Static editorial drawing: no fake user data, controls, or runtime status. */

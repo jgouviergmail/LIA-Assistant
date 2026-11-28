@@ -37,6 +37,8 @@ export interface TestUser {
   settings_shortcuts: string[];
   /** Interface text size in px; the account's copy is applied on every page. */
   font_size: number;
+  /** The account's font (`FONT_FAMILY_NAMES`), when a scenario exercises one; as `User` has it. */
+  font_family?: string;
 }
 
 export function makeTestUser(overrides: Partial<TestUser> = {}): TestUser {

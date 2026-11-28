@@ -31,7 +31,8 @@ export const LIBRARY_QUERY_MIN_CHARS = 2;
 
 /**
  * The portal's answer to a search text — read only once the text is long enough,
- * and read again when `revision` moves (an install changes what is marked installed).
+ * and re-read IN PLACE when `revision` moves (an install changes what is marked
+ * installed): the results stay on screen, `refreshing` says the re-read.
  */
 export function useLibrarySearch(searchText: string, revision = 0) {
   const text = searchText.trim();
@@ -40,7 +41,7 @@ export function useLibrarySearch(searchText: string, revision = 0) {
     'SkillLibrarySearch',
     text.length >= LIBRARY_QUERY_MIN_CHARS,
     undefined,
-    { params: { q: text }, deps: [revision] }
+    { params: { q: text }, refreshOn: [revision] }
   );
   useApplicationResourceSync(query.ownerId, 'skills', query.refetch);
   return query;

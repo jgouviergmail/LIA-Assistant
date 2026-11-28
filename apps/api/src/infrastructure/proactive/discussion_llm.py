@@ -14,7 +14,21 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, TypeAdapter
 
 from src.core.config import settings
-from src.core.constants import DISCUSSION_OPENING_MAX_CHARS
+from src.core.constants import (
+    DISCUSSION_CONTEXT_CLASSIFICATIONS_MAX,
+    DISCUSSION_CONTEXT_PROPOSALS_MAX,
+    DISCUSSION_DEFER_MAX_SECONDS,
+    DISCUSSION_OPENING_MAX_CHARS,
+    DISCUSSION_OPENING_PROOFS_MAX,
+    DISCUSSION_PROPOSAL_REFERENCES_MAX,
+    DISCUSSION_PROPOSAL_SUMMARY_MAX_CHARS,
+    DISCUSSION_QUOTE_MAX_CHARS,
+    DISCUSSION_READY_REFERENCES_MAX,
+    DISCUSSION_RESEARCH_QUERY_MAX_CHARS,
+    DISCUSSION_RESEARCH_REQUESTS_MAX,
+    DISCUSSION_SHORT_TEXT_MAX_CHARS,
+    DISCUSSION_TOPIC_MAX_CHARS,
+)
 from src.core.llm_agent_config import LLMAgentConfig
 from src.core.llm_config_helper import (
     get_effective_context_window_for_slot,
@@ -141,7 +155,7 @@ def prepare_call(
         "decision": settings.discussion_decision_prompt_version,
         "message": settings.discussion_message_prompt_version,
     }[phase]
-    prompt = load_prompt(prompt_name or _PHASE_PROMPTS[phase], version)
+    prompt = _system_prompt(prompt_name or _PHASE_PROMPTS[phase], version)
     tokens = bounded_prompt_tokens(
         prompt,
         content,
@@ -159,6 +173,44 @@ def prepare_call(
         messages=[SystemMessage(content=prompt), HumanMessage(content=content)],
         input_tokens=tokens,
     )
+
+
+def _system_prompt(name: PromptName, version: str) -> str:
+    """A call's instructions, stating the bounds its answer is held to (ADR-184).
+
+    Each value is the constant the answer's schema reads, so the bound a model reads is the
+    bound it is held to; the wording prompt asks for free text and states none.
+
+    Args:
+        name: The prompt.
+        version: Its configured version.
+
+    Returns:
+        The rendered instructions.
+    """
+    prompt = load_prompt(name, version)
+    if name == "discussion_context_prompt":
+        return prompt.format(
+            classifications_max=DISCUSSION_CONTEXT_CLASSIFICATIONS_MAX,
+            proposals_max=DISCUSSION_CONTEXT_PROPOSALS_MAX,
+            proposal_summary_max_chars=DISCUSSION_PROPOSAL_SUMMARY_MAX_CHARS,
+            proposal_references_max=DISCUSSION_PROPOSAL_REFERENCES_MAX,
+            declaration_quote_max_chars=DISCUSSION_QUOTE_MAX_CHARS,
+            ready_references_max=DISCUSSION_READY_REFERENCES_MAX,
+            research_requests_max=DISCUSSION_RESEARCH_REQUESTS_MAX,
+            research_query_max_chars=DISCUSSION_RESEARCH_QUERY_MAX_CHARS,
+            insufficient_reason_max_chars=DISCUSSION_SHORT_TEXT_MAX_CHARS,
+        )
+    if name == "discussion_decision_prompt":
+        return prompt.format(
+            decision_references_max=DISCUSSION_OPENING_PROOFS_MAX,
+            decision_topic_max_chars=DISCUSSION_TOPIC_MAX_CHARS,
+            decision_reason_max_chars=DISCUSSION_SHORT_TEXT_MAX_CHARS,
+            defer_max_seconds=DISCUSSION_DEFER_MAX_SECONDS,
+        )
+    if name == "discussion_rules_prompt":
+        return prompt.format(denied_quote_max_chars=DISCUSSION_QUOTE_MAX_CHARS)
+    return prompt
 
 
 class DiscussionLLM:

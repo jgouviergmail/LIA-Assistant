@@ -104,6 +104,58 @@ describe('AdminInstanceBudgetCard', () => {
     expect(apiPut.mock.calls[0][1]).toMatchObject({ ceiling_eur: '0.50' });
   });
 
+  it('keeps the save button focused and sends once while a save is on its way', async () => {
+    let release: (value: unknown) => void = () => {};
+    apiPut.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    render(<AdminInstanceBudgetCard />);
+
+    const field = await screen.findByLabelText('usage_limits.instance_budget.field_label');
+    await user.clear(field);
+    await user.type(field, '0.50');
+    const save = screen.getByRole('button', { name: 'common.save' });
+    await user.click(save);
+
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'));
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).not.toBeDisabled();
+    expect(save).toHaveFocus();
+    await user.click(save);
+    expect(apiPut).toHaveBeenCalledTimes(1);
+
+    release({ ...RESPONSE, ceiling_eur: '0.50', effective_ceiling_eur: '0.50' });
+    await waitFor(() => expect(save).not.toHaveAttribute('aria-busy'));
+  });
+
+  it('holds the ceiling read-only while it is saved: nothing typed then is lost', async () => {
+    let release: (value: unknown) => void = () => {};
+    apiPut.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    render(<AdminInstanceBudgetCard />);
+    const field = await screen.findByLabelText('usage_limits.instance_budget.field_label');
+    await user.clear(field);
+    await user.type(field, '0.50');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    await waitFor(() => expect(field).toHaveAttribute('readonly'));
+    expect(field).not.toBeDisabled();
+    await user.type(field, '9');
+    expect(field).toHaveValue('0.50');
+
+    release({ ...RESPONSE, ceiling_eur: '0.50', effective_ceiling_eur: '0.50' });
+    await waitFor(() => expect(field).not.toHaveAttribute('readonly'));
+    expect(field).toHaveValue('0.50');
+  });
+
   it('treats an emptied field as clearing the operator ceiling', async () => {
     const user = userEvent.setup();
     render(<AdminInstanceBudgetCard />);

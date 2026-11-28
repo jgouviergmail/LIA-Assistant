@@ -85,6 +85,6 @@ export function keepOffered(keep: GeneratedAssetKeepUsage | null): boolean {
 export function expiryTone(expiresAt: string, now: number = Date.now()): string {
   const left = new Date(expiresAt).getTime() - now;
   if (!Number.isFinite(left) || left <= 0) return 'text-destructive';
-  if (left <= EXPIRY_WARNING_HOURS * 3600 * 1000) return 'text-amber-600 dark:text-amber-500';
+  if (left <= EXPIRY_WARNING_HOURS * 3600 * 1000) return 'text-warning';
   return 'text-muted-foreground';
 }

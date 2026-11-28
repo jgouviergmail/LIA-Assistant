@@ -1,12 +1,19 @@
 'use client';
 import { useId, type ReactNode } from 'react';
-import { MessageSquareText } from '@/lib/icons';
+import { useTranslation } from 'react-i18next';
+import { MessageSquareText, Send } from '@/lib/icons';
 import { TimelineDayGroup } from '@/components/ui/timeline-group';
 import { projectSmsDays } from '@/lib/sms/timeline';
 import { cn } from '@/lib/utils';
+import { smsStateKey } from '@/lib/sms/sending';
 import { SmsEraseButton, smsDayEraseScope } from './SmsErasure';
-import type { SmsMessage } from '@/types/sms';
+import { SmsReplyAction } from './SmsReplyAction';
+import { SmsSentActions } from './SmsSentActions';
+import type { SmsLine } from '@/types/sms';
 import type { Language } from '@/i18n/settings';
+
+/** A sent SMS is handed over while it is `queued` or `sending`: no erasure takes it then. */
+const IN_FLIGHT = new Set(['queued', 'sending']);
 
 export function SmsMessageCard({
   message,
@@ -14,8 +21,10 @@ export function SmsMessageCard({
   timezone,
   className,
   title,
+  replyDoor = true,
 }: {
-  message: SmsMessage;
+  /** Received or sent; a sent one says where its hand-off stands and what it offers. */
+  message: SmsLine;
   lng: Language;
   timezone: string;
   /** Padding override, for a host that already frames the message as a row. */
@@ -26,8 +35,14 @@ export function SmsMessageCard({
    * by WHEN, like every other row of that card (owner request 2026-10-21).
    */
   title?: ReactNode;
+  /** False where the host carries the answer itself (the message a notification opens). */
+  replyDoor?: boolean;
 }) {
+  const { t } = useTranslation();
   const headingId = useId();
+  const sent = message.direction === 'out';
+  const stateKey = smsStateKey(message);
+  const erasable = !(message.state && IN_FLIGHT.has(message.state));
   return (
     <article className={cn('min-w-0 space-y-2 p-4 sm:p-5', className)} aria-labelledby={headingId}>
       {title ? (
@@ -38,8 +53,14 @@ export function SmsMessageCard({
         <>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h3 id={headingId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-              <MessageSquareText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="break-words">{message.display_name}</span>
+              {sent ? (
+                <Send className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              ) : (
+                <MessageSquareText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              )}
+              <span className="break-words">
+                {sent ? t('sms.sent_to', { name: message.display_name }) : message.display_name}
+              </span>
             </h3>
             <time dateTime={message.received_at} className="text-xs text-muted-foreground">
               {new Intl.DateTimeFormat(lng, {
@@ -54,7 +75,13 @@ export function SmsMessageCard({
           )}
         </>
       )}
-      {/* The delete control sits in the bottom-right corner, on the body's last
+      {stateKey && (
+        <p className="text-xs text-muted-foreground">
+          {t(stateKey)}
+          {message.author === 'assistant' && ` · ${t('sms.sent_by_assistant')}`}
+        </p>
+      )}
+      {/* The controls sit in the bottom-right corner, on the body's last
           line: stacked under the date it made the header three times taller
           than its title and pushed the message away from its sender. */}
       <div className="flex min-w-0 items-end gap-2">
@@ -64,13 +91,24 @@ export function SmsMessageCard({
         >
           {message.body}
         </p>
-        <SmsEraseButton
-          kind="message"
-          target={message.display_name}
-          scope={() => ({ message_ids: [message.id] })}
-          className="-my-1.5 shrink-0"
-        />
+        {/* A received SMS is answered from here, at the left of its deletion (owner request
+            2026-11-25); a host that titles its rows wraps the card in a link: no door inside,
+            and a host that carries the answer under the text keeps that one door. */}
+        {!sent && !title && replyDoor && (
+          <SmsReplyAction message={message} lng={lng} className="-my-1.5 shrink-0" />
+        )}
+        {erasable && (
+          <SmsEraseButton
+            kind="message"
+            target={message.display_name}
+            scope={() => ({ message_ids: [message.id] })}
+            className="-my-1.5 shrink-0"
+          />
+        )}
       </div>
+      {/* A host that titles its rows (a relationship's section) wraps the card in a link:
+          no control inside it. */}
+      {sent && !title && <SmsSentActions message={message} />}
     </article>
   );
 }
@@ -81,7 +119,8 @@ export function SmsMessageList({
   eraseDays = false,
   surface,
 }: {
-  messages: readonly SmsMessage[];
+  /** Shown newest first, everywhere (owner, 2026-11-19). */
+  messages: readonly SmsLine[];
   lng: Language;
   timezone: string;
   eraseDays?: boolean;
@@ -95,17 +134,15 @@ export function SmsMessageList({
         <TimelineDayGroup
           key={group.key}
           headingId={`${id}-${group.key}`}
-          heading={
-            <span className="flex min-w-0 flex-wrap items-center gap-3">
-              <span>{group.title}</span>
-              {eraseDays && (
-                <SmsEraseButton
-                  kind="day"
-                  target={group.title}
-                  scope={() => smsDayEraseScope(group.key, timezone)}
-                />
-              )}
-            </span>
+          heading={group.title}
+          aside={
+            eraseDays && (
+              <SmsEraseButton
+                kind="day"
+                target={group.title}
+                scope={() => smsDayEraseScope(group.key, timezone)}
+              />
+            )
           }
           level={2}
           dayNumber={group.day}

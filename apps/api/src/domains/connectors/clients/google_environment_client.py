@@ -1,8 +1,7 @@
 """Google Environment client — Air Quality + Pollen (lot E, 2026-08).
 
-Platform-key client behind the GOOGLE_ENVIRONMENT toggle, independent of the
-weather provider choice (deliberately outside the "weather" category — an
-OpenWeatherMap user keeps AQ/pollen).
+Platform-key client behind the GOOGLE_ENVIRONMENT toggle, deliberately outside
+the "weather" category: the administrator switches it on or off on its own.
 
 Billing (tracked per call): Air Quality $5/1000 (10,000 free/month),
 Pollen $10/1000 (5,000 free/month).

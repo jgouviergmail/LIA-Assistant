@@ -12,11 +12,13 @@
  * box left holding the previous ticket's draft would have needed. « State that
  * depends on a prop » is a key, not an effect.
  *
- * **Seven panels, one frame.** Details, settings, last run, cost, steps,
- * comments, history — each a `Panel` with its theme icon, each on its own
- * line at the full width (owner feedback, 2026-09-09: parts of the detail
- * were not aligned and read as a column of headings; and the cost is ONE
- * line by contract, which half a dialog could not hold).
+ * **One frame for every panel.** Details, « done when », settings, order, last
+ * run, cost, steps, comments, history — each a `Panel` with its theme icon,
+ * each on its own line at the full width (owner feedback, 2026-09-09: parts of
+ * the detail were not aligned and read as a column of headings; and the cost
+ * is ONE line by contract, which half a dialog could not hold). The contract
+ * sits right under the words it completes, and the order under the settings
+ * that say who holds the ticket and in which column (lot 29).
  *
  * Two rules the rights impose, enforced here as well as by the service:
  *
@@ -50,6 +52,8 @@ import { CategorySelect } from '@/components/workboard/CategorySelect';
 import { HolderSelect } from '@/components/workboard/HolderSelect';
 import { PrioritySelect } from '@/components/workboard/PrioritySelect';
 import { StatusSelect } from '@/components/workboard/StatusSelect';
+import { TicketContract } from '@/components/workboard/TicketContract';
+import { TicketOrder } from '@/components/workboard/TicketOrder';
 import {
   CommentsBlock,
   HistoryBlock,
@@ -66,6 +70,7 @@ import { columnIcon } from '@/lib/workboard/icons';
 import { lanePatch } from '@/lib/workboard/lanes';
 import {
   type CategoryOption,
+  type ContractLimits,
   type ExecutionMode,
   type TicketDetail,
   type TicketUpdateBody,
@@ -77,6 +82,8 @@ interface PanelActions {
   onPatch: (id: string, body: TicketUpdateBody) => Promise<{ ok: boolean }>;
   onComment: (id: string, body: string) => Promise<{ ok: boolean }>;
   onRunNow: (id: string) => Promise<{ ok: boolean }>;
+  /** Replace the WHOLE list of tickets one ticket comes after (owner only). */
+  onSetAfter: (id: string, after: readonly string[]) => Promise<{ ok: boolean }>;
   onDelete: (id: string, title: string) => void;
 }
 
@@ -86,6 +93,8 @@ interface PanelCategories {
   categories?: readonly CategoryOption[];
   /** The name of any category on the reader's board, theirs or not. */
   categoryName?: (categoryId: string) => string | undefined;
+  /** The bounds a contract is held to, as the board published them. */
+  contractLimits?: ContractLimits | null;
 }
 
 export interface TicketDetailPanelProps extends PanelActions, PanelCategories {
@@ -353,10 +362,12 @@ function TicketDetailBody({
   revision,
   categories,
   categoryName,
+  contractLimits = null,
   onClose,
   onPatch,
   onComment,
   onRunNow,
+  onSetAfter,
   onDelete,
 }: BodyProps) {
   const { t } = useTranslation();
@@ -423,7 +434,7 @@ function TicketDetailBody({
         {ticket.status === 'confirming' && (
           <p
             role="note"
-            className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+            className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
           >
             {columnIcon('confirming', 'mt-0.5 h-4 w-4 shrink-0 text-warning')}
             <span>{t('workboard.detail.confirming_hint')}</span>
@@ -440,6 +451,13 @@ function TicketDetailBody({
           )}
         </Panel>
 
+        <TicketContract
+          ticket={ticket}
+          iAmOwner={iAmOwner}
+          limits={contractLimits}
+          onPatch={onPatch}
+        />
+
         <Panel icon={SlidersHorizontal} title={t('workboard.detail.settings')}>
           <TicketFields
             ticket={ticket}
@@ -450,6 +468,14 @@ function TicketDetailBody({
             onPatch={onPatch}
           />
         </Panel>
+
+        <TicketOrder
+          ticketId={ticket.id}
+          links={detail.links}
+          iAmOwner={iAmOwner}
+          meId={meId}
+          onSetAfter={onSetAfter}
+        />
 
         {/* Each on its own line, at the full width: the cost is ONE line by
             contract, and half a dialog cannot hold it. Both render nothing

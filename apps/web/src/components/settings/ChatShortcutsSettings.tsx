@@ -20,7 +20,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Textarea } from '@/components/ui/textarea';
+import { useArrivalFocus } from '@/hooks/useArrivalFocus';
 import { useChatShortcuts } from '@/hooks/useChatShortcuts';
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { validateShortcutId, type ShortcutIdError } from '@/lib/slash-commands';
 import { CHAT_SHORTCUT_ID_MAX_LENGTH, CHAT_SHORTCUT_TEXT_MAX_LENGTH } from '@/lib/constants';
 import { useTranslation } from '@/i18n/client';
@@ -31,16 +33,24 @@ import type { TextTranslator } from '@/i18n/types';
 function ShortcutRow({
   shortcut,
   saving,
+  replacesEditor,
   t,
   onEdit,
   onRemove,
 }: {
   shortcut: { id: string; text: string };
   saving: boolean;
+  /** Drawn in place of its editor, closed by a save or a cancel: its Edit takes the keyboard. */
+  replacesEditor: boolean;
   t: TextTranslator;
   onEdit: () => void;
-  onRemove: () => void;
+  /** Settles once the removal is saved or refused. */
+  onRemove: () => Promise<void>;
 }) {
+  // The save on its way says so on the button pressed; the others refuse, focusable.
+  const act = usePressedButton<'edit' | 'remove'>(saving);
+  const editRef = useRef<HTMLButtonElement>(null);
+  useArrivalFocus(editRef, replacesEditor);
   return (
     <li className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2">
       <code className="shrink-0 text-sm font-semibold text-primary">/{shortcut.id}</code>
@@ -50,11 +60,15 @@ function ShortcutRow({
           hand-written pills here were grey until hovered, so the two actions
           had no colour code at all before the pointer reached them. */}
       <Button
+        ref={editRef}
         type="button"
         variant="ghost"
         size="icon"
-        onClick={onEdit}
-        disabled={saving}
+        {...act('edit', () => {
+          onEdit();
+          // It only opens the editor: no save is on its way.
+          return false;
+        })}
         aria-label={t('settings.chat_shortcuts.edit', { id: shortcut.id })}
       >
         <Pencil className="h-4 w-4" aria-hidden />
@@ -64,8 +78,7 @@ function ShortcutRow({
         variant="ghost"
         size="icon"
         className="text-destructive hover:text-destructive"
-        onClick={onRemove}
-        disabled={saving}
+        {...act('remove', onRemove)}
         aria-label={t('settings.chat_shortcuts.remove', { id: shortcut.id })}
       >
         <Trash2 className="h-4 w-4" aria-hidden />
@@ -81,6 +94,9 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
   // (same pattern as the routines list — see ScheduledActionsSettings).
   const listRegionRef = useRef<HTMLDivElement>(null);
   const { shortcuts, maxCount, loading, save, saving } = useChatShortcuts();
+  // The editor's Save and Add share the list's one save with the rows' removals: only the
+  // button pressed says it is on its way.
+  const press = usePressedButton<'save-edit' | 'add'>(saving);
   const [draftId, setDraftId] = useState('');
   const [draftText, setDraftText] = useState('');
   const [formError, setFormError] = useState<ShortcutIdError>(null);
@@ -90,6 +106,8 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
   const [editId, setEditId] = useState('');
   const [editText, setEditText] = useState('');
   const [editError, setEditError] = useState<ShortcutIdError>(null);
+  // The shortcut whose editor just closed: its row, drawn back in place, takes the keyboard.
+  const [closedEditorId, setClosedEditorId] = useState<string | null>(null);
 
   const atCapacity = maxCount > 0 && shortcuts.length >= maxCount;
 
@@ -101,6 +119,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
   };
 
   const cancelEdit = () => {
+    setClosedEditorId(editingId);
     setEditingId(null);
     setEditError(null);
   };
@@ -123,6 +142,8 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
     }
     const ok = await save(shortcuts.map(s => (s.id === editingId ? { id, text } : s)));
     if (ok) {
+      // The row comes back under its new id, perhaps renamed.
+      setClosedEditorId(id);
       setEditingId(null);
       setEditError(null);
       toast.success(t('settings.chat_shortcuts.updated', { id }));
@@ -161,6 +182,9 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
     else listRegionRef.current?.focus();
   };
 
+  const savingEdit = press('save-edit', handleSaveEdit);
+  const adding = press('add', handleAdd);
+
   const content = loading ? null : (
     // `tabIndex={-1}` adds no tab stop — it only makes this container a legal
     // destination for the deliberate post-deletion `.focus()`, and it outlives
@@ -186,6 +210,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
                   {/* The width belongs to the wrapper: its sibling below is
                       `flex-1`, so this one must stop claiming the row. */}
                   <div className="sm:w-44">
+                    {/* Read-only while its own save runs: what is typed then would be lost. */}
                     <Input
                       aria-label={t('settings.chat_shortcuts.edit_id_label', { id: shortcut.id })}
                       value={editId}
@@ -194,6 +219,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
                         setEditId(event.target.value);
                         setEditError(null);
                       }}
+                      readOnly={savingEdit.isLoading}
                       className="w-full"
                     />
                   </div>
@@ -202,14 +228,15 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
                     value={editText}
                     maxLength={CHAT_SHORTCUT_TEXT_MAX_LENGTH}
                     onChange={event => setEditText(event.target.value)}
+                    readOnly={savingEdit.isLoading}
                     className="min-w-0 flex-1"
                   />
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => void handleSaveEdit()}
-                      disabled={saving || !editId.trim() || !editText.trim()}
+                      disabled={!editId.trim() || !editText.trim()}
+                      {...savingEdit}
                       className="gap-1.5"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden />
@@ -234,9 +261,10 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
                 key={shortcut.id}
                 shortcut={shortcut}
                 saving={saving}
+                replacesEditor={shortcut.id === closedEditorId}
                 t={t}
                 onEdit={() => startEdit(shortcut)}
-                onRemove={() => void handleRemove(shortcut.id)}
+                onRemove={() => handleRemove(shortcut.id)}
               />
             )
           )}
@@ -258,6 +286,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
         <div className="space-y-3 rounded-lg border border-border p-3">
           <div className="space-y-3">
             <Label htmlFor="chat-shortcut-id">{t('settings.chat_shortcuts.id_label')}</Label>
+            {/* Read-only while the addition runs: it empties the drafts once saved. */}
             <Input
               id="chat-shortcut-id"
               value={draftId}
@@ -267,6 +296,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
                 setDraftId(event.target.value);
                 setFormError(null);
               }}
+              readOnly={adding.isLoading}
             />
           </div>
           <div className="space-y-3">
@@ -278,6 +308,7 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
               rows={2}
               placeholder={t('settings.chat_shortcuts.text_placeholder')}
               onChange={event => setDraftText(event.target.value)}
+              readOnly={adding.isLoading}
             />
           </div>
           {formError && (
@@ -288,8 +319,8 @@ export function ChatShortcutsSettings({ lng }: BaseSettingsProps) {
           <Button
             type="button"
             size="sm"
-            onClick={() => void handleAdd()}
-            disabled={saving || !draftId.trim() || !draftText.trim()}
+            disabled={!draftId.trim() || !draftText.trim()}
+            {...adding}
           >
             {t('settings.chat_shortcuts.add')}
           </Button>

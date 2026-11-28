@@ -87,12 +87,3 @@ export async function compressImage(file: File): Promise<{
 export function isImageFile(file: File): boolean {
   return file.type.startsWith('image/');
 }
-
-/**
- * Format file size for display (e.g., "2.4 MB", "350 KB").
- */
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}

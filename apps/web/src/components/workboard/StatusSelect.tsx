@@ -36,6 +36,8 @@ export interface StatusSelectProps {
   /** Visually hide the label; it stays in the accessibility tree. */
   hideLabel?: boolean;
   id?: string;
+  /** The keyboard's mark on a list a re-read moves (`GlyphSelect`). */
+  focusKey?: string;
   /** The columns offered — every column by default. */
   statuses?: readonly string[];
   /** When given, each item carries its column's EXACT count (ADR-185). */
@@ -53,6 +55,7 @@ export function StatusSelect({
   className,
   hideLabel = true,
   id,
+  focusKey,
   statuses = TICKET_STATUSES,
   counts,
 }: StatusSelectProps) {
@@ -68,6 +71,7 @@ export function StatusSelect({
   return (
     <GlyphSelect
       id={id}
+      focusKey={focusKey}
       label={label}
       hideLabel={hideLabel}
       value={value}

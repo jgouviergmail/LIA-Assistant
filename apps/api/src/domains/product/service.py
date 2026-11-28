@@ -122,7 +122,11 @@ async def record_outcome_produced(
         from src.core.client_metadata import parse_user_agent
         from src.domains.product.repository import ProductRepository
         from src.infrastructure.database import get_db_context
-        from src.infrastructure.observability.metrics_product import track_outcome_event
+        from src.infrastructure.observability.metrics_product import (
+            PRODUCED_OUTCOME_DOMAIN,
+            PRODUCED_OUTCOME_EVIDENCE,
+            track_outcome_event,
+        )
 
         channel = derive_channel(session_id)
         result_type = derive_result_type(intention, channel)
@@ -155,7 +159,7 @@ async def record_outcome_produced(
             )
             await db.commit()
 
-        track_outcome_event(result_type, "unknown", "E3")
+        track_outcome_event(result_type, PRODUCED_OUTCOME_DOMAIN, PRODUCED_OUTCOME_EVIDENCE)
         logger.debug(
             "product_outcome_recorded",
             run_id=run_id,

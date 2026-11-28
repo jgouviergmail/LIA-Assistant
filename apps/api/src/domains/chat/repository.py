@@ -35,6 +35,7 @@ from src.domains.chat.models import (
     TokenUsageLog,
     UserStatistics,
 )
+from src.domains.chat.statistics_write import add_statistics
 from src.infrastructure.database.export_stream import stream_all
 from src.infrastructure.observability.logging import get_logger
 
@@ -670,172 +671,38 @@ class UserStatisticsRepository(BaseRepository[UserStatistics]):
         summary_data: dict,
         is_new_cycle: bool = False,
     ) -> UserStatistics:
-        """
-        Create or update user statistics (UPSERT).
+        """Atomically add native model/Google/image/speech counters.
 
         Args:
-            user_id: User UUID
-            current_cycle_start: Current billing cycle start datetime (timezone-aware)
-            summary_data: Dictionary with token counts:
-                - tokens_in: int
-                - tokens_out: int
-                - tokens_cache: int
-                - cost_eur: Decimal
-                - message_count: int (use FIELD_MESSAGE_COUNT constant)
-            is_new_cycle: If True, reset cycle counters
+            user_id: Native billing account.
+            current_cycle_start: Cycle of the received usage.
+            summary_data: Native summary, with separate modality cost columns.
+            is_new_cycle: Legacy caller hint; SQL compares the stored cycle itself.
 
         Returns:
-            Created or updated UserStatistics
-
-        Example:
-            >>> from datetime import UTC, datetime
-            >>> stats = await repo.create_or_update(
-            ...     user_id=user_id,
-            ...     current_cycle_start=datetime.now(UTC),
-            ...     summary_data={FIELD_TOKENS_IN: 100, ...},
-            ...     is_new_cycle=False
-            ... )
+            The database's current statistics after the increment.
         """
-        try:
-            stats = await self.get_by_user_id(user_id)
-
-            # TTS deltas (silo, mirror Google API / image gen). Aggregated by
-            # the tracker via record_tts_call(); paid providers only — Edge
-            # never contributes here.
-            tts_chars_delta = int(summary_data.get(FIELD_TTS_CHARACTERS, 0) or 0)
-            tts_cost_delta = Decimal(str(summary_data.get(FIELD_TTS_COST_EUR, 0) or 0))
-            # Total cost MUST include TTS so the dashboard "Cost" tile and
-            # usage-limit checks naturally pick it up (mirror STT semantics).
-            llm_cost_delta = Decimal(str(summary_data[FIELD_COST_EUR]))
-            grand_cost_delta = llm_cost_delta + tts_cost_delta
-
-            if stats:
-                # Update existing
-                stats.total_prompt_tokens += summary_data[FIELD_TOKENS_IN]
-                stats.total_completion_tokens += summary_data[FIELD_TOKENS_OUT]
-                stats.total_cached_tokens += summary_data[FIELD_TOKENS_CACHE]
-                stats.total_cost_eur += grand_cost_delta
-                stats.total_messages += summary_data[FIELD_MESSAGE_COUNT]
-                # Google API totals
-                stats.total_google_api_requests += summary_data.get(FIELD_GOOGLE_API_REQUESTS, 0)
-                stats.total_google_api_cost_eur += Decimal(
-                    str(summary_data.get(FIELD_GOOGLE_API_COST_EUR, 0))
-                )
-                # Image Generation totals
-                stats.total_image_generation_requests += summary_data.get(
-                    FIELD_IMAGE_GENERATION_REQUESTS, 0
-                )
-                stats.total_image_generation_cost_eur += Decimal(
+        tts_cost = Decimal(str(summary_data.get(FIELD_TTS_COST_EUR, 0) or 0))
+        return await add_statistics(
+            self.db,
+            user_id,
+            current_cycle_start,
+            {
+                "prompt_tokens": summary_data[FIELD_TOKENS_IN],
+                "completion_tokens": summary_data[FIELD_TOKENS_OUT],
+                "cached_tokens": summary_data[FIELD_TOKENS_CACHE],
+                "cost_eur": Decimal(str(summary_data[FIELD_COST_EUR])) + tts_cost,
+                "messages": summary_data[FIELD_MESSAGE_COUNT],
+                "google_api_requests": summary_data.get(FIELD_GOOGLE_API_REQUESTS, 0),
+                "google_api_cost_eur": Decimal(str(summary_data.get(FIELD_GOOGLE_API_COST_EUR, 0))),
+                "image_generation_requests": summary_data.get(FIELD_IMAGE_GENERATION_REQUESTS, 0),
+                "image_generation_cost_eur": Decimal(
                     str(summary_data.get(FIELD_IMAGE_GENERATION_COST_EUR, 0))
-                )
-                # TTS totals
-                stats.total_tts_characters += Decimal(tts_chars_delta)
-                stats.total_tts_cost_eur += tts_cost_delta
-
-                if is_new_cycle:
-                    # New cycle: zero EVERY cycle_* silo (tokens, cost,
-                    # messages, Google, image, STT, TTS) before applying this
-                    # message's contribution — hand-resetting a subset leaks
-                    # the other silos into the new cycle (audit wave 2, C2)
-                    stats.reset_cycle(current_cycle_start)
-
-                # Increment cycle counters (from zero on a new cycle)
-                stats.cycle_prompt_tokens += summary_data[FIELD_TOKENS_IN]
-                stats.cycle_completion_tokens += summary_data[FIELD_TOKENS_OUT]
-                stats.cycle_cached_tokens += summary_data[FIELD_TOKENS_CACHE]
-                stats.cycle_cost_eur += grand_cost_delta
-                stats.cycle_messages += summary_data[FIELD_MESSAGE_COUNT]
-                # Google API cycle (increment)
-                stats.cycle_google_api_requests += summary_data.get(FIELD_GOOGLE_API_REQUESTS, 0)
-                stats.cycle_google_api_cost_eur += Decimal(
-                    str(summary_data.get(FIELD_GOOGLE_API_COST_EUR, 0))
-                )
-                # Image Generation cycle (increment)
-                stats.cycle_image_generation_requests += summary_data.get(
-                    FIELD_IMAGE_GENERATION_REQUESTS, 0
-                )
-                stats.cycle_image_generation_cost_eur += Decimal(
-                    str(summary_data.get(FIELD_IMAGE_GENERATION_COST_EUR, 0))
-                )
-                # TTS cycle (increment)
-                stats.cycle_tts_characters += Decimal(tts_chars_delta)
-                stats.cycle_tts_cost_eur += tts_cost_delta
-
-                await self.db.flush()
-                await self.db.refresh(stats)
-
-                logger.info(
-                    "user_statistics_updated",
-                    user_id=str(user_id),
-                    new_cycle=is_new_cycle,
-                )
-
-                return stats
-            else:
-                # Create new
-                stats = UserStatistics(
-                    user_id=user_id,
-                    current_cycle_start=current_cycle_start,
-                    total_prompt_tokens=summary_data[FIELD_TOKENS_IN],
-                    total_completion_tokens=summary_data[FIELD_TOKENS_OUT],
-                    total_cached_tokens=summary_data[FIELD_TOKENS_CACHE],
-                    total_cost_eur=grand_cost_delta,
-                    total_messages=summary_data[FIELD_MESSAGE_COUNT],
-                    # Google API totals
-                    total_google_api_requests=summary_data.get(FIELD_GOOGLE_API_REQUESTS, 0),
-                    total_google_api_cost_eur=Decimal(
-                        str(summary_data.get(FIELD_GOOGLE_API_COST_EUR, 0))
-                    ),
-                    # (Image Generation totals and cycle are set below)
-                    cycle_prompt_tokens=summary_data[FIELD_TOKENS_IN],
-                    cycle_completion_tokens=summary_data[FIELD_TOKENS_OUT],
-                    cycle_cached_tokens=summary_data[FIELD_TOKENS_CACHE],
-                    cycle_cost_eur=grand_cost_delta,
-                    cycle_messages=summary_data[FIELD_MESSAGE_COUNT],
-                    # Google API cycle
-                    cycle_google_api_requests=summary_data.get(FIELD_GOOGLE_API_REQUESTS, 0),
-                    cycle_google_api_cost_eur=Decimal(
-                        str(summary_data.get(FIELD_GOOGLE_API_COST_EUR, 0))
-                    ),
-                    # Image Generation totals
-                    total_image_generation_requests=summary_data.get(
-                        FIELD_IMAGE_GENERATION_REQUESTS, 0
-                    ),
-                    total_image_generation_cost_eur=Decimal(
-                        str(summary_data.get(FIELD_IMAGE_GENERATION_COST_EUR, 0))
-                    ),
-                    # Image Generation cycle
-                    cycle_image_generation_requests=summary_data.get(
-                        FIELD_IMAGE_GENERATION_REQUESTS, 0
-                    ),
-                    cycle_image_generation_cost_eur=Decimal(
-                        str(summary_data.get(FIELD_IMAGE_GENERATION_COST_EUR, 0))
-                    ),
-                    # TTS totals + cycle
-                    total_tts_characters=Decimal(tts_chars_delta),
-                    total_tts_cost_eur=tts_cost_delta,
-                    cycle_tts_characters=Decimal(tts_chars_delta),
-                    cycle_tts_cost_eur=tts_cost_delta,
-                )
-                self.db.add(stats)
-                await self.db.flush()
-                await self.db.refresh(stats)
-
-                logger.info(
-                    "user_statistics_created",
-                    user_id=str(user_id),
-                )
-
-                return stats
-
-        except (SQLAlchemyError, IntegrityError, OperationalError) as e:
-            logger.error(
-                "create_or_update_user_statistics_failed",
-                user_id=str(user_id),
-                error_type=type(e).__name__,
-                error=str(e),
-            )
-            raise
+                ),
+                "tts_characters": int(summary_data.get(FIELD_TTS_CHARACTERS, 0) or 0),
+                "tts_cost_eur": tts_cost,
+            },
+        )
 
     async def add_stt_usage(
         self,
@@ -845,84 +712,25 @@ class UserStatisticsRepository(BaseRepository[UserStatistics]):
         current_cycle_start: datetime,
         is_new_cycle: bool = False,
     ) -> UserStatistics:
-        """Increment user_statistics with one STT (remote provider) call.
-
-        Mirrors the read-modify-write pattern of :meth:`create_or_update`.
-        STT cost is added to **both** the dedicated stt_* columns AND
-        the global cost columns (cycle_cost_eur / total_cost_eur), so the
-        existing dashboard tile and the usage_limits check naturally
-        include the STT spend without any further wiring.
+        """Atomically add paid dictation beside concurrent model accounting.
 
         Args:
-            user_id: User UUID
-            audio_duration_seconds: Audio duration billed by the provider
-            cost_eur: STT cost in EUR (Decimal for precision)
-            current_cycle_start: Start of the current billing cycle (timezone-aware)
-            is_new_cycle: When True, reset the cycle_* counters before
-                applying the increment.
+            user_id: Native billing account.
+            audio_duration_seconds: Received billed audio duration.
+            cost_eur: Received native tariff cost.
+            current_cycle_start: Cycle of the received usage.
+            is_new_cycle: Legacy hint; the database owns the cycle comparison.
 
         Returns:
-            The updated (or newly created) UserStatistics row.
+            The current statistics row after this increment.
         """
-        try:
-            duration_dec = Decimal(str(audio_duration_seconds))
-            cost_dec = Decimal(str(cost_eur))
-
-            stats = await self.get_by_user_id(user_id)
-
-            if stats:
-                # Lifetime — always accumulates.
-                stats.total_stt_audio_seconds += duration_dec
-                stats.total_stt_cost_eur += cost_dec
-                stats.total_cost_eur += cost_dec
-
-                if is_new_cycle:
-                    # New cycle: zero EVERY cycle_* silo, not just STT —
-                    # hand-resetting a subset leaks tokens/messages/Google/
-                    # image/TTS into the new cycle (audit wave 2, C2)
-                    stats.reset_cycle(current_cycle_start)
-
-                stats.cycle_stt_audio_seconds += duration_dec
-                stats.cycle_stt_cost_eur += cost_dec
-                stats.cycle_cost_eur += cost_dec
-
-                await self.db.flush()
-                await self.db.refresh(stats)
-                logger.info(
-                    "user_statistics_stt_added",
-                    user_id=str(user_id),
-                    audio_duration_seconds=audio_duration_seconds,
-                    cost_eur=float(cost_dec),
-                    new_cycle=is_new_cycle,
-                )
-                return stats
-
-            stats = UserStatistics(
-                user_id=user_id,
-                current_cycle_start=current_cycle_start,
-                total_stt_audio_seconds=duration_dec,
-                total_stt_cost_eur=cost_dec,
-                total_cost_eur=cost_dec,
-                cycle_stt_audio_seconds=duration_dec,
-                cycle_stt_cost_eur=cost_dec,
-                cycle_cost_eur=cost_dec,
-            )
-            self.db.add(stats)
-            await self.db.flush()
-            await self.db.refresh(stats)
-            logger.info(
-                "user_statistics_created_for_stt",
-                user_id=str(user_id),
-                audio_duration_seconds=audio_duration_seconds,
-                cost_eur=float(cost_dec),
-            )
-            return stats
-
-        except (SQLAlchemyError, IntegrityError, OperationalError) as e:
-            logger.error(
-                "add_stt_usage_failed",
-                user_id=str(user_id),
-                error_type=type(e).__name__,
-                error=str(e),
-            )
-            raise
+        return await add_statistics(
+            self.db,
+            user_id,
+            current_cycle_start,
+            {
+                "stt_audio_seconds": Decimal(str(audio_duration_seconds)),
+                "stt_cost_eur": cost_eur,
+                "cost_eur": cost_eur,
+            },
+        )

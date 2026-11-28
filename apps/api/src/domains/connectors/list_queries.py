@@ -3,6 +3,7 @@
 from uuid import UUID
 
 import structlog
+from pydantic import ValidationError
 
 from src.domains.connectors.repository import ConnectorRepository
 from src.domains.connectors.schemas import ConnectorListResponse, ConnectorResponse
@@ -32,8 +33,16 @@ async def read_user_connector_list(
     redis = await get_redis_cache()
     cached = await redis.get(cache_key)
     if cached:
-        logger.debug("user_connectors_cache_hit", user_id=str(actor_id))
-        return ConnectorListResponse.model_validate_json(cached)
+        try:
+            listed = ConnectorListResponse.model_validate_json(cached)
+        except ValidationError:
+            # Written by a release that knew another vocabulary (a connector
+            # type since retired): the cache is never the authority, so it is
+            # read as a miss and the database answers.
+            logger.info("user_connectors_cache_unreadable", user_id=str(actor_id))
+        else:
+            logger.debug("user_connectors_cache_hit", user_id=str(actor_id))
+            return listed
     response = await _database_list(repository, actor_id)
     await redis.set(cache_key, response.model_dump_json(), ex=300)
     return response

@@ -54,7 +54,12 @@ DOCKERIGNORE = API_ROOT / ".dockerignore"
 # supposed to describe.
 #
 # Add an entry only for a TRACKED directory the image must not carry.
-EXEMPT: dict[str, str] = {}
+EXEMPT: dict[str, str] = {
+    "typings": (
+        "Type stubs (py3langid) read by MyPy alone: the checker runs on the host and in "
+        "CI, never inside the API image, and nothing imports a .pyi at runtime."
+    ),
+}
 
 
 def _dockerignored_dirs() -> set[str]:

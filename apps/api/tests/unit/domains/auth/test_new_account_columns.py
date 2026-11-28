@@ -36,6 +36,7 @@ _HIDDEN_ON_A_NEW_ACCOUNT = {
     "tasks",
     "documents",
     "workboard",
+    "media",
 }
 
 

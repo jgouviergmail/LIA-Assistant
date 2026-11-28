@@ -14,12 +14,13 @@
  * every edit is a new default. One stored value serves both purposes.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Sparkles, Target } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 import { useTranslation } from 'react-i18next';
 
 import { CollapsibleSection } from '@/components/relations/CollapsibleSection';
+import { Input } from '@/components/ui/input';
 import {
   OVERVIEW_DIRECTIONS,
   OVERVIEW_ROLES,
@@ -95,7 +96,7 @@ function ScopeCheckbox({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/40"
+      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted/40"
     >
       <input
         id={id}
@@ -140,6 +141,7 @@ export function RelationScopeSection({
   onPrepare: () => void;
 }) {
   const { t } = useTranslation();
+  const maxItemsId = useId();
   const nothingSelected = scope.sections.length === 0;
 
   const setSections = (section: OverviewSection) =>
@@ -188,38 +190,34 @@ export function RelationScopeSection({
         ))}
       </ScopeGroup>
 
-      <label
-        htmlFor="scope-max-items"
-        className="flex min-h-11 flex-wrap items-center gap-2 text-sm"
-      >
-        <span>{t('relations.scope_max_items')}</span>
-        <input
-          id="scope-max-items"
-          type="number"
-          min={1}
-          max={MAX_ITEMS_CEILING}
-          aria-label={t('relations.scope_max_items')}
-          value={scope.max_items}
-          onChange={event =>
-            onChange({
-              ...scope,
-              // An empty or non-numeric field must not become 0 — the server
-              // would reject the whole write and the reader would lose every
-              // box they just ticked.
-              max_items: Number.isFinite(event.target.valueAsNumber)
-                ? Math.min(Math.max(Math.round(event.target.valueAsNumber), 1), MAX_ITEMS_CEILING)
-                : scope.max_items,
-            })
-          }
-          // 16px on mobile: anything smaller makes iOS Safari zoom the page in
-          // on focus and never zoom back out.
-          className="w-20 rounded-md border border-border bg-background px-2 py-1.5 text-base sm:text-sm"
-        />
-      </label>
+      <div className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
+        <label htmlFor={maxItemsId}>{t('relations.scope_max_items')}</label>
+        {/* The field's frame is `w-full`: bound the WRAPPER, or it claims the row. */}
+        <div className="w-24 shrink-0">
+          <Input
+            id={maxItemsId}
+            type="number"
+            min={1}
+            max={MAX_ITEMS_CEILING}
+            // The sheet's phone targets are 44 px (N-09).
+            className="max-sm:h-11"
+            value={scope.max_items}
+            onChange={event =>
+              onChange({
+                ...scope,
+                // An empty or non-numeric field must not become 0 — the server
+                // would reject the whole write and the reader would lose every
+                // box they just ticked.
+                max_items: Number.isFinite(event.target.valueAsNumber)
+                  ? Math.min(Math.max(Math.round(event.target.valueAsNumber), 1), MAX_ITEMS_CEILING)
+                  : scope.max_items,
+              })
+            }
+          />
+        </div>
+      </div>
 
-      {nothingSelected && (
-        <p className="text-xs text-amber-600 dark:text-amber-500">{t('relations.scope_empty')}</p>
-      )}
+      {nothingSelected && <p className="text-xs text-warning">{t('relations.scope_empty')}</p>}
 
       <button
         type="button"

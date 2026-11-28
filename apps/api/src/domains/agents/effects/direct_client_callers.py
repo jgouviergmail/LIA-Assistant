@@ -38,6 +38,7 @@ from typing import Final
 #: :data:`CONSULTATION_SURFACES`, or ``"in-turn"`` for an explicitly recorded
 #: capability within a turn. Tool-layer implementations meet the gate directly.
 CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
+    "domains/training/research.py": "training",
     # In a TURN, through ``record_treatment``: the authorship is whatever set
     # the turn in motion, so these declare a capability rather than a surface
     # (``IN_TURN_CAPABILITIES``).
@@ -48,6 +49,25 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     # filed by the assists' door that runs it (``tool_assists/style_learning``).
     "domains/agents/emails/writing_style.py": "in-turn",
     "domains/briefing/fetchers.py": "briefing",
+    # The weather alerts (2026-11-20): a place's weather, read through the client
+    # their runner opened and recorded by it — under ``weather_alerts`` for the
+    # sweep, ``weather_alert_preview`` for a preview the person asked for.
+    "domains/weather_alerts/place_weather.py": "weather_alerts",
+    "domains/weather_alerts/evaluation.py": "weather_alerts",
+    "infrastructure/scheduler/weather_alerts_runs.py": "weather_alerts",
+    # The inbox analysis (2026-11-24): the mailbox read through the door (ADR-304) by
+    # ``sync``, its ids, new headers and reply states by ``inbox``, each mail due read whole by
+    # ``executor``, a mail's first document by ``attachment``, what a brief reads around it —
+    # the address book, the calendar's days, the tasks (``context``), the sender's overview
+    # (``sender``), the conversation (``thread``) — all inside the run the runner opened and
+    # recorded under ``mail_analysis``.
+    "domains/mail_analysis/attachment.py": "mail_analysis",
+    "domains/mail_analysis/context.py": "mail_analysis",
+    "domains/mail_analysis/executor.py": "mail_analysis",
+    "domains/mail_analysis/inbox.py": "mail_analysis",
+    "domains/mail_analysis/sender.py": "mail_analysis",
+    "domains/mail_analysis/sync.py": "mail_analysis",
+    "domains/mail_analysis/thread.py": "mail_analysis",
     # What a click on a tool asked LIA to read (ADR-372): through the Tools' own door,
     # filed by the assists' door, which the hand-made reads of the Tools never are.
     "domains/tool_assists/actions.py": "tool_assist",
@@ -115,7 +135,64 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
 
 #: Touches a client without reading anyone's data. Each entry is an argument,
 #: never a convenience: it must say what the module does with the client.
+#: The Media section's AI (lot H) names TMDB's error type and nothing else of its client.
+_MEDIA_AI_TMDB_ERROR_ONLY: Final = (
+    "Imports only TMDB's error type, to refuse a click of the Media section's AI in the page's "
+    "own words when TMDB did not answer; it opens no client and reads nothing (the reads are "
+    "the cinema service's, of a public catalogue)."
+)
+
 NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
+    # The Media section (2026-11-26): TMDB and the guides' image hosts serve PUBLIC
+    # catalogues — films, broadcasts, posters — nobody's data. The assistant's reads of
+    # them pass through its tools, recorded by the tool gate like any capability.
+    "domains/media/cinema_service.py": (
+        "Reads TMDB's public film catalogue (lists, details, genres, a title search) for the "
+        "page and the assistant's tools; it reads nobody's data, and the assistant's use is "
+        "recorded by the tool gate."
+    ),
+    "domains/media/images.py": (
+        "Fetches a public poster or a guide's still for the page through the image proxy; "
+        "no person's data is read."
+    ),
+    "domains/media/router.py": (
+        "The person's own Media page, read BY HAND: TMDB's public catalogue through the "
+        "cinema service, no capability of LIA runs here."
+    ),
+    "domains/media/title_match_pass.py": (
+        "Matches the guides' public film titles to TMDB's public catalogue between refreshes; "
+        "it reads nobody's data."
+    ),
+    # The Media section's AI (lot H): its reads are the section's own doors.
+    "domains/media/ai/works.py": _MEDIA_AI_TMDB_ERROR_ONLY,
+    "domains/media/ai/search.py": _MEDIA_AI_TMDB_ERROR_ONLY,
+    # Tonight's picks (lot I), read by the AI's click and by the home card.
+    "domains/media/tonight.py": (
+        "Imports only TMDB's error type, to say the cinema's best-rated pick « could not be "
+        "looked at » when TMDB did not answer; it opens no client and reads nothing (the read is "
+        "the cinema service's, of a public catalogue)."
+    ),
+    "domains/agents/media/tool_support.py": (
+        "Imports only TMDB's error type and its reason names, to say a failed read of the "
+        "Media tools by its kind; it opens no client and reads nothing (the tools' reads are "
+        "the cinema service's, recorded by the tool gate)."
+    ),
+    "domains/mail_analysis/panel.py": (
+        "The person's own analysis panel above the Tools' mailbox, read BY HAND (ADR-369): "
+        "its rows are the analysis' own record, and the door it opens only asks whether the "
+        "page's mails were answered, for the person's view — no capability of LIA runs here."
+    ),
+    "domains/mail_analysis/source.py": (
+        "Imports only the type of an opened client to name the mailbox it reads (its provider "
+        "and the binding of its account); it opens and reads nothing."
+    ),
+    "domains/writing/export_runner.py": (
+        "An explicit document copy uploads the person's saved bytes to the chosen drive. "
+        "It reads no drive contents into the assistant."
+    ),
+    "domains/writing/export_router.py": (
+        "The export picker checks the connected provider identity, without reading drive files or folders."
+    ),
     "domains/sms/identity_resolution.py": (
         "Imports only the contacts cache invalidator for an explicit SMS name refresh; "
         "it opens no provider. Actual contact reads remain in sms/identity_directory.py, "
@@ -132,6 +209,26 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
     "domains/relations/providers/client.py": (
         "The 360° assembly's own client factory. What it fetches is recorded "
         "by the relation_debrief surface, at the assembly that asked for it."
+    ),
+    "domains/briefing/daily_strip.py": (
+        "Imports only the weather normalization's condition ranking "
+        "(``dominant_condition``) to pick each day's glyph from summaries the "
+        "briefing fetcher already read; it opens no connector."
+    ),
+    "domains/briefing/schemas.py": (
+        "Imports only the official alerts' severity vocabulary "
+        "(``PublicAlertSeverity``) for the card's payload model; it calls nothing."
+    ),
+    "domains/briefing/weather_page.py": (
+        "Imports only the weather projection's pure ``today_summary`` and the "
+        "condition ranking to state readings the page's fetcher already made; it "
+        "opens no connector. The read is recorded by the briefing surface, "
+        "``briefing/weather_page_service``."
+    ),
+    "domains/briefing/weather_section.py": (
+        "Imports only the weather projection's pure ``today_summary`` to pick "
+        "the place's today among summaries the briefing fetcher already read; "
+        "it opens no connector. The fetcher's read is recorded by the briefing surface."
     ),
     "domains/briefing/companion.py": (
         "Imports only the weather client's pure condition-code normalizer. "
@@ -184,6 +281,14 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "mailbox (ADR-321). It opens the mailbox through the door only to call "
         "``send_email``, and reads the client CLASS for its published file ceiling; "
         "no message, folder or contact of the provider is fetched."
+    ),
+    "domains/sms/sending_transport.py": (
+        "SENDS, and reads nothing of anyone's data: at the person's explicit click, or "
+        "the assistant's confirmed card (recorded at the tool gate), it hands a command "
+        "e-mail to the person's own mailbox for their iPhone (spec 2026-11-18). It opens "
+        "the mailbox through the door to read the address the mailbox states for itself "
+        "(where the e-mail goes) and to call ``send_email`` once; no message, folder or "
+        "contact of the provider is fetched."
     ),
     "infrastructure/security/web_risk.py": (
         "Imports the Google API COUNTER, not a client: it accounts for calls " "someone else made."
@@ -274,10 +379,6 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "fingerprint before a source-bound Tools request. It opens no client and fetches no "
         "content; the guarded reads and acts are the person's own hand (ADR-369, D5)."
     ),
-    "domains/workbench/errors.py": (
-        "Imports the clients' exception TYPES to classify a failure into a refusal "
-        "code: it opens no connection and reads nothing."
-    ),
     "domains/workbench/lights_service.py": (
         "The person's own lights, read and changed BY HAND in the Tools section (ADR-369, D5): "
         "an act of the person, not of LIA. It imports the pure reading of who the bridge "
@@ -297,6 +398,12 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "The person's own messages written and sent BY HAND in the Tools section "
         "(ADR-369, D5): an act of the person, not of LIA — « Send » is their "
         "confirmation. It imports the mail client PROTOCOL to type the client its door opened."
+    ),
+    "domains/workbench/record_sources.py": (
+        "The mail a record of the Tools came from, found again BY HAND when the person "
+        "follows its « Source » badge (ADR-369, D5; owner, 2026-11-25): an act of the "
+        "person, not of LIA. It imports the mail client PROTOCOL to type the client its "
+        "door opened, and the pure reading of a Message-ID header."
     ),
     "domains/workbench/mail_drafts.py": (
         "The person's own drafts saved, sent and trashed BY HAND in the Tools section "

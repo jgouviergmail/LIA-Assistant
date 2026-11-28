@@ -219,6 +219,28 @@ A subset runs by naming its files after `npx playwright test`, as the showroom
 recipe below does. To keep the host's own install (Windows `.cmd` shims and
 all) out of the container's `npm ci`, mount a named volume over the package's
 `node_modules`, for example `-v lia-e2e-nm:/repo/apps/web/e2e/node_modules`.
+On a Windows host the application's packages need a Linux copy too: a spec
+that imports an application module resolves its packages from
+`apps/web/node_modules` (the world specs reach `zod` and `clsx` through
+`src/lib`), and the host's pnpm junctions do not resolve inside a Linux
+container, so the whole run stops at collection. Give the run the packages the
+build used, the dev container's own: its `lia_web_node_modules` volume, and a
+copy of its root virtual store (refresh the copy after a dependency change):
+
+```bash
+docker volume create lia-e2e-root-nm
+docker exec lia-web-dev tar -C /monorepo -cf - node_modules \
+  | docker run -i --rm -v lia-e2e-root-nm:/dst alpine:3.22 tar -C /dst --strip-components=1 -xf -
+# then, on the docker run above:
+#   -v lia_web_node_modules:/repo/apps/web/node_modules:ro -v lia-e2e-root-nm:/repo/node_modules:ro
+```
+
+Under Git Bash, prefix both commands with `MSYS_NO_PATHCONV=1`, or `/monorepo`
+becomes a Windows path. `npx playwright test --list` proves the collection in a
+minute before the long run. Wait for the server to answer before the specs start:
+once the volume is warm, `npm ci` takes a second and the first specs would meet
+`ECONNREFUSED`. The same refusal on every spec mid-run means the dev container
+was recreated under the run: start the server again in the new container.
 
 `127.0.0.1`, not `localhost`: the standalone server binds IPv4-only
 (`HOSTNAME=0.0.0.0`), and `localhost` may resolve to `::1` first (connection
@@ -338,15 +360,18 @@ API requests are
 fulfilled locally; unknown API and external requests fail the campaign. Public
 font requests use the canonical self-hosted assets. Voice WebSockets
 are simulated locally and service-worker registration is disabled.
-The Weekend Budget Studio is a fictional custom skill example produced by
-executing `capture/render_trip_budget.py` and displayed in the native sandboxed
-`SkillAppWidget` iframe. Its controls calculate locally; example prices are not
-booking quotes.
+The Weekend Budget Studio is a fictional custom skill example: the output of
+`capture/render_trip_budget.py`, served the way the API serves a user skill's
+frame and displayed in the native sandboxed `SkillAppWidget` iframe. Its controls
+calculate locally; example prices are not booking quotes.
 
 `capture/render_native_cards.py` generates `fixtures/native-cards.json` through
 the backend's production `HtmlRenderer.render("events")` and `render_multi` for
 documents, emails and appointments, plus the native weather and geographic card renderers. The capture fixtures reuse the emitted HTML
 unchanged, so appointment and source cards show the exact backend rendering.
+The studio's stdout goes through `parse_skill_stdout` and `build_skill_app_output`
+there too, so its frame carries the content policy and the auto-resize bridge and
+fits its content as it does for a person.
 
 From PowerShell at the repository root, with Docker dev running:
 
@@ -358,7 +383,8 @@ From PowerShell at the repository root, with Docker dev running:
 
 The script builds a separate production bundle (`.next-public-screenshots`) in Docker, uses a disposable
 official Playwright container, and leaves the dev server running. The CLI is pinned in this package and invoked offline after `npm ci`. `-WebContainer`
-and `-Port` select the local runtime; `-SkipBuild` reuses an already current bundle.
+and `-Port` select the local runtime; `-SkipBuild` reuses an already current bundle; `-ReadySeconds`
+(180 by default) bounds the wait for the isolated server's first page, which a cold start answers after about 30 s.
 Browser requests use a fake session cookie, a fixed demonstration clock, English
 labels and the light theme. No account configuration is changed.
 The floating BIP uses the maximum `xl` preset. Motion is enabled so real pointer

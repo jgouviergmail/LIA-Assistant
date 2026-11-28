@@ -11,6 +11,7 @@ from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.context.manager import ContextSaveMode
 from src.domains.agents.tools import calendar_tools
 from src.domains.agents.tools.calendar_tools import SearchEventsTool
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.connectors.clients.google_calendar_client import GoogleCalendarClient
 from src.domains.connectors.models import ConnectorType
@@ -53,7 +54,10 @@ async def test_upstream_404_is_not_replaced_by_a_context_save_attribute_error(
     assert isinstance(output, UnifiedToolOutput)
     assert not output.success
     assert output.metadata["error_type"] == "ConnectorAPIError"
-    assert output.metadata["error_message"] == APIMessages.internal_error("ConnectorAPIError")
+    # The provider's refusal is said by its status (ADR-303), never as a defect of ours.
+    assert output.error_code == ToolErrorCode.NOT_FOUND
+    assert "HTTP 404" in output.message
+    assert APIMessages.internal_error("ConnectorAPIError") not in output.message
     assert output.context_save_mode == save_mode
     assert not output.registry_updates
 

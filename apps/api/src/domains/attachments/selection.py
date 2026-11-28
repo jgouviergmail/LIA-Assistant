@@ -10,9 +10,12 @@ from pydantic import Field, TypeAdapter, ValidationError
 from src.core.constants import ATTACHMENTS_FILENAME_MAX_CHARS, CONVERSATION_REVISION_MAX
 from src.core.conversation_selection import ConversationSelection
 
-_FILENAME: TypeAdapter[str] = TypeAdapter(
-    Annotated[str, Field(max_length=ATTACHMENTS_FILENAME_MAX_CHARS, pattern=r"^[^\x00]*$")]
-)
+# Named before it is adapted: pydantic 2.14 types the adapter's argument as a
+# TypeForm, and MyPy cannot read an inline form that holds a string (the pattern).
+_StorableFilename = Annotated[
+    str, Field(max_length=ATTACHMENTS_FILENAME_MAX_CHARS, pattern=r"^[^\x00]*$")
+]
+_FILENAME: TypeAdapter[str] = TypeAdapter(_StorableFilename)
 
 
 def validate_upload_filename(filename: str) -> str:

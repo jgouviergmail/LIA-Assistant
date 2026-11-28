@@ -314,8 +314,11 @@ def test_explicit_email_folder_and_star_states_are_distinct_from_importance(lang
         {"subject": "Source states", "labelIds": ["SENT", "TRASH", "SPAM", "STARRED"]},
         RenderContext(language=language),
     )
-    for label in ("email_sent", "email_trash", "email_spam", "email_starred"):
+    for label in ("email_trash", "email_spam", "email_starred"):
         assert card_label(label, language) in html
+    # A sent mail is said by its sender line: the « Sent » mark said it twice
+    # and was withdrawn (owner decision 2026-11-24).
+    assert 'class="material-symbols-outlined">send<' not in html
     assert "lia-email--important" not in html
 
 

@@ -272,6 +272,13 @@ class MCPDiscoveredToolResponse(BaseModel):
     )
 
 
+class MCPOAuthRedirectionResponse(BaseModel):
+    """One redirection an OAuth authorization crossed, for the card to state."""
+
+    asked_host: str = Field(description="The host the server's metadata named")
+    contacted_host: str = Field(description="The host that redirect sent LIA's request to")
+
+
 class UserMCPServerResponse(BaseModel):
     """Schema for a single user MCP server response."""
 
@@ -322,6 +329,14 @@ class UserMCPServerResponse(BaseModel):
     oauth_scopes: str | None = Field(
         default=None,
         description="OAuth scopes configured for this server (space-separated)",
+    )
+    oauth_redirections: list[MCPOAuthRedirectionResponse] = Field(
+        default_factory=list,
+        description=(
+            "The other hosts this server's OAuth authorization goes through: its "
+            "authorization server answered on another host than the one it names, "
+            "recorded when the authorization started"
+        ),
     )
     tool_count: int = 0
     tools: list[MCPDiscoveredToolResponse] = Field(default_factory=list)

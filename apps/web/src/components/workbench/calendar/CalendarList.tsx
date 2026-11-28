@@ -62,7 +62,7 @@ export function CalendarList({ lng, calendars, hidden, onToggle, onManage }: Cal
       <ul className="space-y-1">
         {calendars.map(calendar => (
           <li key={calendar.id}>
-            <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted">
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-muted">
               <Checkbox checked={!hidden.has(calendar.id)} onChange={() => onToggle(calendar.id)} />
               <CalendarSwatch color={calendar.color} className="h-3 w-3" />
               <span className="min-w-0 truncate">{calendar.name}</span>

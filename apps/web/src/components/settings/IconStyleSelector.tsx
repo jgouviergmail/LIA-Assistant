@@ -1,6 +1,8 @@
 'use client';
 
 import { useId } from 'react';
+import { ChoiceMark } from '@/components/ui/option-card';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Calendar, Home, MessageSquare } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -20,8 +22,10 @@ export function IconStyleSelector({ lng }: { lng: Language }) {
         {ICON_STYLES.map(option => (
           <label
             key={option}
-            className={`flex cursor-pointer items-center gap-3 rounded-lg border-2 p-3 sm:flex-col has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${style === option ? 'border-primary bg-primary/5' : 'border-border bg-background'}`}
+            // The option card's edge, ground and check (`OptionCard`), on a native radio.
+            className={`relative flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors sm:flex-col has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${style === option ? 'border-primary bg-primary/10' : 'border-border bg-background hover:border-primary/40 hover:bg-accent/40'}`}
           >
+            {style === option && <ChoiceMark className="absolute right-1.5 top-1.5 mt-0 size-4" />}
             <input
               type="radio"
               name={`${id}-icon-style`}
@@ -50,9 +54,16 @@ export function IconStyleSelector({ lng }: { lng: Language }) {
       {failed && (
         <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
           <span>{t('settings.theme.icons.save_failed')}</span>
-          <button type="button" onClick={retry} className="underline underline-offset-2">
+          {/* The failure stays said until the retry's answer lands: the Retry stays, busy. */}
+          <RetryButton
+            type="button"
+            variant="link"
+            className="h-auto p-0 pr-3 text-destructive underline underline-offset-2"
+            busy={saving}
+            onRetry={retry}
+          >
             {t('common.retry')}
-          </button>
+          </RetryButton>
         </div>
       )}
       <p className="text-xs text-muted-foreground">

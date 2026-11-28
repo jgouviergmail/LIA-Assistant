@@ -17,14 +17,23 @@ export interface SpeechBubble {
   speaker: string;
   label: string;
   text: string;
-  kind: 'private' | 'public' | 'lia';
+  kind: 'private' | 'public' | 'lia' | 'folk';
+  /** A passing remark, LIA's own or a greeting of the quarter: decorative, never announced. */
+  ambient?: boolean;
   created: number;
   until: number;
 }
 const EMPTY: readonly SpeechBubble[] = Object.freeze([]);
 const DISPLAY_MS = 5000;
+const MUSING_CHARACTERS = 160;
 const PENDING_MS = 60000;
 const LIMIT = 128;
+/** A character of the language quarter speaks under its cast id, after this prefix. */
+export const FOLK_SPEAKER = 'folk:';
+/** How long a passing line stays: long enough to read at leisure, short enough to stay passing. */
+function passingMs(line: string): number {
+  return 3200 + Math.min(3600, Array.from(line).length * 55);
+}
 export function privateSpeechDeliveries(mailbox: WorldMailbox): SpeechDelivery[] {
   return mailbox.messages.map(message => ({
     id: message.id,
@@ -85,6 +94,8 @@ export class WorldSpeech {
   private latest = new Map<string, number>();
   private lines = new Map<string, SpeechBubble>();
   private pending: { id: string; text: string; until: number } | null = null;
+  private musings = 0;
+  private greetings = 0;
   private nextApproach = 0;
   private snapshot: readonly SpeechBubble[] = EMPTY;
   private listeners = new Set<() => void>();
@@ -106,6 +117,10 @@ export class WorldSpeech {
   }
   setProactivePaused(value: boolean): void {
     this.proactivePaused = value;
+  }
+  /** Whether a remark of LIA's own could be shown at all: bubbles on, LIA not silenced. */
+  get musingOpen(): boolean {
+    return this.active && !this.proactivePaused;
   }
   receive(
     deliveries: readonly SpeechDelivery[],
@@ -159,13 +174,56 @@ export class WorldSpeech {
     this.pending = { id: key.id, text, until: now + PENDING_MS };
     this.nextApproach = 0;
   }
+  /**
+   * A short remark LIA makes for itself. It yields to every real notice: refused while one
+   * waits or shows, and replaced by the next one that arrives.
+   */
+  muse(text: string, now: number): boolean {
+    if (!this.active || this.proactivePaused || this.pending || this.lines.has('lia')) return false;
+    const line = Array.from(text.trim()).slice(0, MUSING_CHARACTERS).join('');
+    if (!line || !Number.isFinite(now)) return false;
+    this.show({
+      id: 'musing:' + ++this.musings,
+      speaker: 'lia',
+      label: 'LIA',
+      text: line,
+      created: now,
+      kind: 'lia',
+      ambient: true,
+      until: now + passingMs(line),
+    });
+    return true;
+  }
+  /**
+   * A character of the language quarter greets the person in the language the quarter speaks:
+   * a passing line like LIA's own remarks, decorative and never announced. Refused while bubbles
+   * are off or a private panel holds attention.
+   */
+  greet(id: string, label: string, text: string, now: number): boolean {
+    if (!this.active || this.proactivePaused) return false;
+    const line = Array.from(text.trim()).slice(0, MUSING_CHARACTERS).join('');
+    if (!line || !Number.isFinite(now)) return false;
+    this.show({
+      id: 'greeting:' + ++this.greetings,
+      speaker: FOLK_SPEAKER + id,
+      label,
+      text: line,
+      created: now,
+      kind: 'folk',
+      ambient: true,
+      until: now + passingMs(line),
+    });
+    return true;
+  }
   bubbles(now: number): readonly SpeechBubble[] {
     return this.active ? [...this.lines.values()].filter(line => line.until > now) : EMPTY;
   }
   advance(sim: Simulation, now: number, paused: boolean): void {
     this.expire(now);
     this.presentLia(sim, now, paused);
-    const follow = this.active && (this.pending !== null || this.lines.has('lia'));
+    // Only a real notice brings LIA to its person; a passing remark never does.
+    const notice = this.lines.get('lia');
+    const follow = this.active && (this.pending !== null || (!!notice && !notice.ambient));
     if (sim.noticeFollowing !== follow) {
       sim.bip.path = [];
       sim.wait = 0;
@@ -182,7 +240,13 @@ export class WorldSpeech {
     const speakers = new Set(sim.visitors.map(person => person.id));
     if (sim.player.publicId) speakers.add(sim.player.publicId);
     speakers.add('lia');
-    this.publish(this.bubbles(now).filter(line => speakers.has(line.speaker)));
+    // The quarter's people never leave the scene: their lines stay while the quarter is there.
+    const quarter = sim.folk.length > 0;
+    this.publish(
+      this.bubbles(now).filter(
+        line => speakers.has(line.speaker) || (quarter && line.kind === 'folk')
+      )
+    );
   }
   private expire(now: number): void {
     for (const [key, line] of this.lines) if (line.until <= now) this.lines.delete(key);

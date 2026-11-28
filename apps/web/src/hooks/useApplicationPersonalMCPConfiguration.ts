@@ -128,20 +128,25 @@ export function useApplicationPersonalMCPConfiguration(
     setServer(null);
     setReady(false);
     setLoading(false);
+    setLoadFailed(false);
     if (started.current && mode === 'busy') setMode('uncertain');
-  }, [waiting, mode, setMode, setOpen, setForm, setServer, setReady, setLoading]);
+  }, [waiting, mode, setMode, setOpen, setForm, setServer, setReady, setLoading, setLoadFailed]);
 
   function canEdit() {
     return isCurrent() && waiting && mode === 'idle' && !started.current && !loading;
   }
 
+  /**
+   * Opens the form and reads what it starts from. A failed read stays said while its retry
+   * reads, so the Retry keeps the keyboard; it leaves once a read lands, or the form closes.
+   */
   async function showForm() {
     if (!canEdit()) return;
     setOpen(true);
-    setLoadFailed(false);
     if (ready) return;
     const readStart = startReader(selected);
     if (!readStart) {
+      setLoadFailed(false);
       setReady(true);
       return;
     }
@@ -154,6 +159,7 @@ export function useApplicationPersonalMCPConfiguration(
       if (!isCurrent() || request.signal.aborted) return;
       setServer(start.server);
       setForm(start.form);
+      setLoadFailed(false);
       setReady(true);
     } catch {
       if (isCurrent() && !request.signal.aborted) setLoadFailed(true);
@@ -173,6 +179,7 @@ export function useApplicationPersonalMCPConfiguration(
     setServer(null);
     setReady(false);
     setLoading(false);
+    setLoadFailed(false);
     if (started.current && mode === 'busy') setMode('uncertain');
   }
 

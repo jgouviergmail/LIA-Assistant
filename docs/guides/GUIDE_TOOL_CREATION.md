@@ -261,21 +261,21 @@ class ConnectorTool(ABC):
 
 ### Exemple Complet - Weather Tool
 
-**Scénario** : Créer un tool qui récupère la météo via OpenWeatherMap API (OAuth API key).
+**Scénario** : Créer un tool qui récupère la météo auprès d'un fournisseur à clé d'API (fournisseur **fictif** « ExampleWeather », pour l'illustration). Le client météo réel de LIA est Google Weather, connecteur sans clé propre à la personne (`google_weather_client.py`, ADR-307).
 
 #### 1. Créer API Client
 
 ```python
-# apps/api/src/domains/connectors/clients/openweathermap_client.py
+# apps/api/src/domains/connectors/clients/example_weather_client.py (illustratif)
 import httpx
 from src.core.config import get_settings
 
-class OpenWeatherMapClient:
-    """Client pour OpenWeatherMap API."""
+class ExampleWeatherClient:
+    """Client pour l'API (fictive) ExampleWeather."""
 
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.base_url = "https://api.openweathermap.org/data/2.5"
+        self.base_url = "https://api.example-weather.test/v1"
 
     async def get_current_weather(
         self,
@@ -530,6 +530,21 @@ Un **Tool Manifest** déclare les **métadonnées** d'un tool : paramètres, per
   `artefact` ou `sandboxed`, les trois dernières avec une raison écrite. Sans
   elle, l'application refuse de démarrer : voir
   [AGENT_MANIFEST.md](../technical/AGENT_MANIFEST.md)
+- **Le registre des actions** (ADR-263) : un outil qui AGIT sans brouillon
+  (`confirm`, `direct`, `reversible`, `artefact`, `sandboxed`) déclare comment
+  sa ligne se lit — une entrée dans `EFFECT_LABEL_BUILDERS`
+  (`agents/effects/labels.py`) et sa formulation dans les six langues, côté API
+  (`core/i18n_effects.py`) ET côté web (`effects.labels.*` des six
+  `translation.json`). Pour un outil `draft`, c'est son exécuteur qui la
+  déclare (`draft:<type>`). Un appel qui désigne son objet par un identifiant
+  le nomme par une variante `_named` ; un acte à deux sens dont l'appel dit le
+  sens (`keep`, `read`) le dit par une variante `_<sens>` (`_WAY_VARIANTS`).
+  Sans l'entrée, le démarrage est refusé — et **seulement là où l'outil est
+  monté** : une famille derrière un drapeau éteint par défaut n'est lue par
+  aucun test bâti sur le catalogue par défaut (constaté le 27/11/2026 : API de
+  dev refusée, suite verte). `test_boot_step_every_gate_open.py` rejoue l'étape
+  de démarrage toutes portes ouvertes ; il ne dispense pas de prouver le
+  démarrage réel, drapeau allumé
 - **Le téléphone** ([ADR-290](../architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md)) :
   un outil de catégorie `search` ou à politique `read` explicite, d'un domaine
   offert par le téléphone (`shared/phone_domains.PHONE_DOMAINS`), dont les

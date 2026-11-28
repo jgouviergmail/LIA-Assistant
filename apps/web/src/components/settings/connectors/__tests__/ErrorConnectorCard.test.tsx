@@ -31,10 +31,27 @@ describe('ErrorConnectorCard', () => {
     expect(onReconnect).toHaveBeenCalledWith('gmail');
   });
 
-  it('disables the reconnect button while reconnecting', () => {
-    renderWithProviders(
-      <ErrorConnectorCard connector={connector()} t={t} reconnecting onReconnect={vi.fn()} />
+  it('says the reconnection is on its way on the pressed button, which keeps the keyboard', async () => {
+    const onReconnect = vi.fn();
+    const { user, rerender } = renderWithProviders(
+      <ErrorConnectorCard
+        connector={connector()}
+        t={t}
+        reconnecting={false}
+        onReconnect={onReconnect}
+      />
     );
-    expect(screen.getByRole('button', { name: /reconnect/i })).toBeDisabled();
+    const reconnect = screen.getByRole('button', { name: /reconnect/i });
+    await user.click(reconnect);
+
+    rerender(
+      <ErrorConnectorCard connector={connector()} t={t} reconnecting onReconnect={onReconnect} />
+    );
+
+    expect(reconnect).toHaveAttribute('aria-busy', 'true');
+    expect(reconnect).not.toBeDisabled();
+    expect(reconnect).toHaveFocus();
+    await user.click(reconnect);
+    expect(onReconnect).toHaveBeenCalledOnce();
   });
 });

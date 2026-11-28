@@ -14,6 +14,7 @@ import {
 } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { RetryButton } from '@/components/ui/retry-button';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import {
   Dialog,
@@ -33,6 +34,7 @@ import type {
 import { discussionExportUrl } from '@/lib/discussion-export';
 import { ConversationCreateDialog, ConversationTitleDialog } from './ConversationCreateDialog';
 import { ConversationRetirementConfirm } from './ConversationRetirementConfirm';
+import { HEADER_CONTROL_SHAPE } from './header-chrome';
 
 export interface ConversationSwitcherProps {
   current: ConversationSummary | null;
@@ -314,9 +316,9 @@ function CatalogueFeedback({
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-destructive">{t('chat.discussions.list_error')}</span>
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
+          <RetryButton type="button" size="sm" busy={loading} onRetry={retry}>
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
     </>
@@ -365,7 +367,8 @@ export function ConversationSwitcher({
           type="button"
           variant="softPrimary"
           size="sm"
-          className="min-h-10 max-w-full min-w-0 gap-1.5 rounded-full px-2.5"
+          // The shape every control of the header reads (`header-chrome.ts`).
+          className={`${HEADER_CONTROL_SHAPE} max-w-full min-w-0 gap-1.5 px-2.5`}
           aria-label={t('chat.discussions.open', { title })}
         >
           <MessageSquare aria-hidden="true" />

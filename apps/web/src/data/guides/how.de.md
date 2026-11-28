@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Datum**: 2026-11-14
-**Application**: LIA v5.1.0
+**Application**: LIA v6.0.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -63,13 +63,13 @@ Ein lokales Modell läuft ohne API-Kosten, vollständig bei dir. Die API läuft 
 
 Ein geführtes Installationsprogramm stellt ein paar Fragen, legt das Administratorkonto an, ohne ein Geheimnis im Klartext zu schreiben, prüft, dass die Installation wirklich funktioniert, und kann sie später neu konfigurieren, ohne die Schlüssel erneut abzufragen ([LIA installieren](/de/faq#faq-self_hosting)).
 
-In Größenordnungen: mehr als 350 ADR, Hunderte Prometheus-Metriken, Zehntausende automatisierte Tests, eine Oberfläche in sechs Sprachen (Französisch, Englisch, Deutsch, Spanisch, Italienisch, Chinesisch).
+In Größenordnungen: fast 400 ADR, Hunderte Prometheus-Metriken, Zehntausende automatisierte Tests, eine Oberfläche in sechs Sprachen (Französisch, Englisch, Deutsch, Spanisch, Italienisch, Chinesisch).
 
 *Weiterlesen: [allgemeine Architektur](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/ARCHITECTURE.md) · [Selbst-Hosting](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/guides/GUIDE_SELF_HOSTING.md) · [Modellanbieter](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/technical/LLM_PROVIDERS.md) · [administrierbare Fähigkeiten](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/architecture/ADR-217-Capacites-Administrables.md)*
 
 ## 2. Ein nach Domänen gegliedertes Backend
 
-Das Backend folgt dem Domain-Driven Design. Jede fachliche Domäne (Agenten, Konnektoren, Stimme, Gedächtnis, Erinnerungen, Gespräche…) ist ein isolierter Kontext in `src/domains/`, nach demselben Muster gegliedert: Router, Service, Repository, Modell, Schema. Daneben trägt ein übergreifender Kern (`core`) die Konfiguration und die gemeinsamen Regeln, und eine gemeinsame Infrastrukturschicht bündelt, was alle brauchen: die Modell-Factory, den Cache, den MCP-Client, den Browser, die Ratenbegrenzung, den Aufgabenplaner, die Observability.
+Das Backend folgt dem Domain-Driven Design. Jede fachliche Domäne (Agenten, Konnektoren, Stimme, Gedächtnis, Schreiben, Medien…) ist ein isolierter Kontext in `src/domains/`, nach demselben Muster gegliedert: Router, Service, Repository, Modell, Schema. Daneben trägt ein übergreifender Kern (`core`) die Konfiguration und die gemeinsamen Regeln, und eine gemeinsame Infrastrukturschicht bündelt, was alle brauchen: die Modell-Factory, den Cache, den MCP-Client, den Browser, die Ratenbegrenzung, den Aufgabenplaner, die Observability.
 
 Für die externen Dienste habe ich eine hexagonale Architektur gewählt. Die Werkzeuge kennen nur Python-Protokolle (Ports), und die Clients für Google, Microsoft, Apple oder Philips Hue setzen sie um (Adapter). Einen Anbieter hinzuzufügen berührt also nicht den Code, der ihn aufruft.
 
@@ -167,7 +167,7 @@ Die Werkzeuge beruhen auf fünf kombinierbaren Schichten: einer gemeinsamen Konn
 
 Wenn ein Schritt eine echte Berechnung braucht, kann der ReAct-Modus ein kurzes Python-Skript schreiben und es in einem Wegwerf-Container ausführen. Dieses Skript erreicht das Web nur über einen einzigen Proxy, sieht den Schlüssel der Person nicht (der Proxy setzt ihn nur auf dem erlaubten Host ein), und bei einem unbekannten Host wird nachgefragt, mit drei möglichen Antworten. In beiden Modi laufen Berechnungen, Zeitspannen und Währungsumrechnungen über exakte Werkzeuge statt über das Modell. Ein Agent kann auch einen Browser steuern (Playwright) oder eine Seite in Text umwandeln.
 
-Die Dokumente der **Wissensräume** werden zerlegt, vektorisiert und in PostgreSQL abgelegt statt in einer externen Vektordatenbank, dann über eine hybride, semantische und lexikalische Suche wiedergefunden. Ein Raum kann einem Ordner aus Google Drive oder OneDrive samt Unterordnern oder einem Gmail-Label folgen, ohne das ganze Postfach zu indexieren. Es gibt keine Zeichenerkennung: Ein gescanntes PDF wird in dieser Form nicht indexiert. Von außen gesendete Daten (SMS, Schrittzahl, Herzfrequenz, von einem iPhone, einem Android-Gerät oder jedem System, das JSON senden kann) kommen über Endpunkte herein, die mit einem eingeschränkten, widerrufbaren Token authentifiziert werden, getrennt von der Sitzung.
+Die Dokumente der **Wissensräume** werden zerlegt, vektorisiert und in PostgreSQL abgelegt statt in einer externen Vektordatenbank, dann über eine hybride, semantische und lexikalische Suche wiedergefunden. Ein Raum kann einem Ordner aus Google Drive oder OneDrive samt Unterordnern oder einem Gmail-Label folgen, ohne das ganze Postfach zu indexieren. Scans und Fotos von Seiten werden von einem KI-Modell transkribiert, dessen Kosten mitgezählt werden. Von außen gesendete Daten (SMS, Schrittzahl, Herzfrequenz, von einem iPhone, einem Android-Gerät oder jedem System, das JSON senden kann) kommen über Endpunkte herein, die mit einem eingeschränkten, widerrufbaren Token authentifiziert werden, getrennt von der Sitzung.
 
 Für eine komplexe Aufgabe delegiert LIA an kurzlebige, rein lesende Sub-Agenten. Sie erzeugt auch Dateien: Dokumente, Bilder, Screenshots, die in einer Galerie abgelegt, behalten, per E-Mail verschickt oder, bei einem Bild, mit einer Person geteilt werden, die mit der Instanz verbunden ist.
 
@@ -257,7 +257,7 @@ Zwei Personen derselben Instanz können ihre Assistenten verbinden, damit diese 
 
 Jede Änderung durchläuft lokale Prüfungen (vor dem Commit, vor dem Push) und dann die Continuous Integration auf GitHub Actions, die genau dieselben Befehle aufruft wie ein Entwickler. Die Python-Abhängigkeiten sind Absichtsmanifeste, kompiliert zu universellen Lockfiles, die den Hash jedes Pakets tragen: Derselbe Commit installiert immer dieselben geprüften Versionen, auf jeder Architektur.
 
-Die Regeln des Projekts hängen nicht vom Gedächtnis derer ab, die gegenlesen: Automatische Wächter halten sie. Mehrere von ihnen berechnen den Schutz aus der Quelle der Wahrheit neu (den Code selbst, die tatsächlich eingebundenen Routen, die Konnektor-Registry), statt eine von Hand geschriebene Liste festzuschreiben, und wurden absichtlich ausgehebelt, um zu prüfen, dass sie wirklich fehlschlagen. Anderswo können Referenzlisten nur schrumpfen, damit keine technische Schuld unbemerkt wächst. Die Prompts sind versionierte Textdateien, eine pro Prompt, gelesen von einem einzigen Loader. Mehr als 350 ADR halten die Entscheidungen, die verworfenen Alternativen und die akzeptierten Kompromisse fest, und Zehntausende Tests, die Continuous Integration und die strikte Typisierung erlauben es, das System ohne Regressionen weiterzuentwickeln.
+Die Regeln des Projekts hängen nicht vom Gedächtnis derer ab, die gegenlesen: Automatische Wächter halten sie. Mehrere von ihnen berechnen den Schutz aus der Quelle der Wahrheit neu (den Code selbst, die tatsächlich eingebundenen Routen, die Konnektor-Registry), statt eine von Hand geschriebene Liste festzuschreiben, und wurden absichtlich ausgehebelt, um zu prüfen, dass sie wirklich fehlschlagen. Anderswo können Referenzlisten nur schrumpfen, damit keine technische Schuld unbemerkt wächst. Die Prompts sind versionierte Textdateien, eine pro Prompt, gelesen von einem einzigen Loader. Fast 400 ADR halten die Entscheidungen, die verworfenen Alternativen und die akzeptierten Kompromisse fest, und Zehntausende Tests, die Continuous Integration und die strikte Typisierung erlauben es, das System ohne Regressionen weiterzuentwickeln.
 
 Ein vollständiges technisches 360-Grad-Audit ist samt Protokoll im Repository veröffentlicht, damit jeder es wiederholen kann. Wie dieser Code geschrieben wurde, fast vollständig von einer gelenkten und kontrollierten KI, erzählt der [Erfahrungsbericht](/de/story).
 

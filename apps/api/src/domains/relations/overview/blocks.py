@@ -34,6 +34,7 @@ from src.domains.relations.providers.schemas import (
     RelationContext,
 )
 from src.domains.relations.schemas import RelationDetail
+from src.domains.shared.relation_sms import PersonalSms
 
 #: The three sections that come from a connector, in payload order.
 PROVIDER_SECTIONS = (
@@ -57,7 +58,7 @@ _NO_PAYLOAD = UNREADABLE | {ContextStatus.NOT_REQUESTED}
 
 
 def directions_of(scope: RelationOverviewScope) -> set[str]:
-    """Directions the reader kept — mail and relayed messages share them."""
+    """Directions the reader kept — mail, relayed messages and SMS share them."""
     return {direction.value for direction in scope.directions}
 
 
@@ -129,26 +130,54 @@ def local_blocks(detail: RelationDetail, scope: RelationOverviewScope) -> dict[s
         if len(wanted) == len(OverviewDirection):
             # Unfiltered: the stored total describes exactly these rows.
             blocks["relayed_messages_total"] = detail.peer_messages_total
-    if (
-        scope.includes(OverviewSection.SMS)
-        and detail.sms_available
-        and "received" in directions_of(scope)
-    ):
-        blocks["sms"] = [
-            {
-                "id": str(item.id),
-                "sender": item.sender,
-                "display_name": item.display_name,
-                "received_at": item.received_at.isoformat(),
-                "date_kind": item.date_kind,
-                "body": item.body[:256],
-                "body_truncated": len(item.body) > 256,
-                "trust": "external",
-            }
-            for item in detail.sms[: min(scope.max_items, 3)]
-        ]
-        blocks["sms_total"] = detail.sms_total
+    blocks.update(_sms_blocks(detail, scope))
     return blocks
+
+
+def _sms_blocks(detail: RelationDetail, scope: RelationOverviewScope) -> dict[str, Any]:
+    """The SMS of the relationship, both ways, filtered like every exchange.
+
+    Unfiltered, the page ships its exact total; filtered by direction, the stored total no
+    longer describes the rows shown, so it is not published (ADR-185).
+    """
+    if not (scope.includes(OverviewSection.SMS) and detail.sms_available):
+        return {}
+    wanted = directions_of(scope)
+    shown = [
+        _sms_evidence(item) for item in detail.sms if _SMS_DIRECTIONS[item.direction] in wanted
+    ][: min(scope.max_items, 3)]
+    whole = len(wanted) == len(OverviewDirection)
+    found: dict[str, Any] = {"sms": shown} if shown or whole else {}
+    if whole:
+        found["sms_total"] = detail.sms_total
+    return found
+
+
+#: The overview's vocabulary for an SMS's way: what arrived, what the person sent.
+_SMS_DIRECTIONS: dict[str, str] = {
+    "in": OverviewDirection.RECEIVED.value,
+    "out": OverviewDirection.SENT.value,
+}
+
+
+def _sms_evidence(item: PersonalSms) -> dict[str, Any]:
+    """One SMS as evidence: received from someone, or written by the person to someone."""
+    common = {
+        "id": str(item.id),
+        "direction": _SMS_DIRECTIONS[item.direction],
+        "display_name": item.display_name,
+        "body": item.body[:256],
+        "body_truncated": len(item.body) > 256,
+        "trust": "external",
+    }
+    if item.direction == "out":
+        return {**common, "recipient": item.sender, "sent_at": item.received_at.isoformat()}
+    return {
+        **common,
+        "sender": item.sender,
+        "received_at": item.received_at.isoformat(),
+        "date_kind": item.date_kind,
+    }
 
 
 def _labelled(values: Sequence[ContactValue]) -> list[str]:

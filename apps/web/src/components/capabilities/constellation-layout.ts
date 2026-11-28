@@ -46,6 +46,11 @@ export const CAPABILITY_ORDER: readonly { key: string; ring: 'inner' | 'outer' }
   { key: 'interests', ring: 'outer' },
   { key: 'routines', ring: 'outer' },
   { key: 'reminders', ring: 'outer' },
+  { key: 'weather_alerts', ring: 'outer' },
+  // The inbox analysis (2026-11-24): a switch node, turned on above the Tools' mailbox.
+  { key: 'mail_analysis', ring: 'outer' },
+  // The Media section (2026-11-27): a counted node, the films the person keeps to watch.
+  { key: 'media', ring: 'outer' },
   { key: 'relations', ring: 'outer' },
   // Measured 2026-09-10: the star labelled « Relationships » counted OPEN
   // LOOPS. Two nodes now, each counting what it names — and « relations » is a

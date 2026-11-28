@@ -15,6 +15,8 @@ output/
 # (`^\.next-[a-zA-Z0-9-]+$`) already use. A bare `.next-e2e` once let ~22k files into the
 # context (2026-08-23); `.next-e2e*` still let in every dist named otherwise (audit A03).
 **/.next-*
+# Derived native Word assets are rebuilt from pinned packages and their integrity manifest.
+apps/web/public/word/
 **/dist
 **/out
 

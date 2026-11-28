@@ -13,6 +13,7 @@ from src.domains.workboard.schemas import (
     CommentRow,
     EventRow,
     LaneRow,
+    TicketLinks,
     TicketRow,
 )
 
@@ -83,5 +84,10 @@ class WorkboardUIProjection(BaseModel):
     # The board's lanes — one per category in sight, named, with exact counts
     # over the page's own filter. A ticket row only holds a category id.
     lanes: list[LaneRow] = Field(default_factory=list)
+    # The board's order (lot 29): how many OPEN tickets each ticket of the page
+    # comes after — exact, absent meaning none — and, for one ticket read, the
+    # tickets around it with the bound the write enforces.
+    waiting_on: dict[UUID, int] = Field(default_factory=dict)
+    links: TicketLinks | None = None
     next_offset: int | None = None
     observed_at: datetime

@@ -36,8 +36,7 @@ export function HealthCard({ section, isRefreshing, onRefresh, staggerIndex }: H
 function HealthContent({ data }: { data: HealthData }) {
   // Two measures stand side by side, the same shape on each side, so neither outweighs the other;
   // a card too narrow for that stacks them, and a measure alone keeps the middle. The container
-  // query follows the card's width. Each measure spans three rows of the list's grid, so the
-  // dials stay level whichever title takes two lines.
+  // query follows the card's width. The metric name stays available to screen readers.
   return (
     <div className="@container w-full">
       <ul
@@ -73,18 +72,16 @@ function HealthMetric({ item }: { item: HealthSummaryItem }) {
   const beat = heartBeatPeriod(item.kind, todayValue);
 
   return (
-    <li className="row-span-3 grid w-full min-w-0 grid-rows-subgrid justify-items-center gap-y-2">
-      <span className="text-sm font-medium leading-tight text-foreground/90">
-        {t(`dashboard.briefing.cards.health.kind_${item.kind}`)}
-      </span>
+    <li className="row-span-2 grid w-full min-w-0 grid-rows-subgrid justify-items-center gap-y-3">
+      <span className="sr-only">{t(`dashboard.briefing.cards.health.kind_${item.kind}`)}</span>
 
       {/* Today: its figure in the dial, the figure's unit and day just under it. */}
       <div className="flex w-full min-w-0 flex-col items-center gap-1 leading-tight">
         <HealthDial kind={item.kind} today={todayValue} average={averageValue}>
-          <Icon className="h-5 w-5 shrink-0 text-red-600 dark:text-red-300" aria-hidden="true" />
+          <Icon className="size-8 shrink-0 text-red-600 dark:text-red-300" aria-hidden="true" />
           <span
             className={cn(
-              'whitespace-nowrap text-[clamp(1.125rem,20cqw,2.25rem)] font-semibold leading-none tracking-tight',
+              'whitespace-nowrap text-[clamp(1.125rem,20cqw,2.5rem)] font-semibold leading-none tracking-tight',
               dailyInk(item.kind, todayValue),
               beat !== null && 'motion-safe:animate-heart-beat'
             )}

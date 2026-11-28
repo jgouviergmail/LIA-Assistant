@@ -80,9 +80,12 @@ async def execute_source_deletion(
     await check()
     if await source_deletion_selection(db, actor_id, request, lock=True) != selected:
         raise CommandRejected("STALE_STATE")
+    retirements: list[tuple[UUID, ...]] = []
     for batch in selected.batches:
-        await service.delete_selected_document_rows(
-            request.space_id, batch.request.document_ids, actor_id
+        retirements.append(
+            await service.delete_selected_document_rows(
+                request.space_id, batch.request.document_ids, actor_id
+            )
         )
     if request.kind == "drive":
         await RAGDriveSyncService(db).unlink_folder(
@@ -101,7 +104,7 @@ async def execute_source_deletion(
     receipt.committed = True
     public = {**selected.public_scope(after=True), "file_cleanup_pending": True}
     receipt.values = {"source_to_delete": public}
-    public["file_cleanup_pending"] = not await _publish_cleanup(actor_id, selected)
+    public["file_cleanup_pending"] = not await _publish_cleanup(selected, retirements)
 
 
 async def _verify_source_deletion(db: AsyncSession, selected: SourceDeleteSelection) -> None:
@@ -126,10 +129,12 @@ async def _verify_source_deletion(db: AsyncSession, selected: SourceDeleteSelect
             raise CommandRejected("STALE_STATE")
 
 
-async def _publish_cleanup(actor_id: UUID, selected: SourceDeleteSelection) -> bool:
+async def _publish_cleanup(
+    selected: SourceDeleteSelection, retirements: list[tuple[UUID, ...]]
+) -> bool:
     complete = True
-    for batch in selected.batches:
-        complete = await _cleanup(actor_id, batch) and complete
+    for batch, identities in zip(selected.batches, retirements, strict=True):
+        complete = await _cleanup(batch, identities) and complete
     try:
         (
             rag_drive_sources_total_count

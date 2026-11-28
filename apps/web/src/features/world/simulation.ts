@@ -8,6 +8,14 @@ import {
   nearbyWalkable,
   type Navigation,
 } from './navigation';
+import {
+  createLiaLife,
+  interruptLiaLife,
+  stepLiaLife,
+  type Ambience,
+  type LiaLife,
+} from './lia-life';
+import { createFolk, stepFolk, type Folk, type FolkId } from './quarter-folk';
 export interface Simulation {
   world: WorldDefinition;
   navigation: Navigation;
@@ -18,25 +26,48 @@ export interface Simulation {
   /** An explicit approach holds only the local companion; peers remain authoritative. */
   bipInteractionHeld: boolean;
   noticeFollowing?: boolean;
-  patrolIndex: number;
+  /** LIA's own day when nobody calls it; never shared, never authoritative. */
+  life: LiaLife;
+  /** The hour and the sky as the presentation knows them. */
+  ambience?: Ambience;
+  /** True while LIA really works for its person: it stops strolling. */
+  bipBusy?: boolean;
+  /** The people of the language quarter: presentation only, nobody else sees them. */
+  folk: Folk[];
+  /** Who of the quarter greeted the person on this step; the runtime shows it, then clears it. */
+  folkGreeting: FolkId | null;
+  /** When anybody of the quarter last greeted the person, in scene time. */
+  folkGreetedAt: number;
+  /** True while a private panel holds the scene: nobody of the quarter greets the person. */
+  greetingsHeld?: boolean;
+  /** How loud the street musician is heard where the person stands: 0 out of earshot. */
+  audience: number;
   wait: number;
   time: number;
 }
 const SPEED = MOVEMENT.walk;
+/** A called companion runs while more than this much of its way is left: its own day
+ * takes it across the map, and nobody waits half a minute for a friend. */
+const HURRY_TILES = 4;
 const idle: Point = { x: 0, y: 0 };
 function actor(position: Point): Actor {
   return { position: { ...position }, path: [], walking: false, phase: 0, facing: 0 };
 }
-export function createSimulation(world: WorldDefinition): Simulation {
+export function createSimulation(world: WorldDefinition, seed = 1): Simulation {
+  const navigation = compileNavigation(world);
   return {
     world,
-    navigation: compileNavigation(world),
+    navigation,
     player: actor(world.spawn),
     visitors: [],
     bip: actor(world.bipSpawn),
     bipFollowing: false,
     bipInteractionHeld: false,
-    patrolIndex: 0,
+    life: createLiaLife(seed),
+    folk: createFolk(world, navigation, seed),
+    folkGreeting: null,
+    folkGreetedAt: -Infinity,
+    audience: 0,
     wait: 1.5,
     time: 0,
   };
@@ -103,17 +134,14 @@ export function callBip(sim: Simulation): void {
   sim.wait = 0;
   sim.bip.path = [];
 }
-function directBip(sim: Simulation, dt: number): void {
+function followPlayer(sim: Simulation, dt: number): void {
   if (sim.bip.path.length) return;
   sim.wait -= dt;
   if (sim.wait > 0) return;
-  const following = sim.bipFollowing || sim.noticeFollowing;
-  sim.wait = following ? 0.8 : 3.5;
+  sim.wait = 0.8;
   // A screen-side offset keeps both silhouettes and name tags readable in isometry.
   const near = { x: sim.player.position.x + 1.2, y: sim.player.position.y - 1.2 };
-  const target = following
-    ? nearbyWalkable(sim.navigation, near)
-    : sim.world.patrol[sim.patrolIndex++ % sim.world.patrol.length];
+  const target = nearbyWalkable(sim.navigation, near);
   if (target) sim.bip.path = findRoute(sim.navigation, sim.bip.position, target);
 }
 export function stepSimulation(sim: Simulation, elapsed: number, input: Point): void {
@@ -124,16 +152,33 @@ export function stepSimulation(sim: Simulation, elapsed: number, input: Point): 
   move(sim, sim.player, dt, input, sim.player.running ? MOVEMENT.run : SPEED);
   if (!sim.player.path.length) sim.player.running = false;
   stepBip(sim, dt);
+  stepFolk(sim, dt);
 }
 function stepBip(sim: Simulation, dt: number): void {
   if (sim.bipInteractionHeld) {
+    interruptLiaLife(sim);
     sim.bip.walking = false;
     facePlayer(sim);
     return;
   }
-  directBip(sim, dt);
-  move(sim, sim.bip, dt, idle, SPEED * 0.8);
-  if ((sim.bipFollowing || sim.noticeFollowing) && !sim.bip.walking) facePlayer(sim);
+  const following = sim.bipFollowing || sim.noticeFollowing === true;
+  if (following) {
+    interruptLiaLife(sim);
+    followPlayer(sim, dt);
+  } else stepLiaLife(sim);
+  move(sim, sim.bip, dt, idle, bipSpeed(sim, following));
+  if (following && !sim.bip.walking) facePlayer(sim);
+}
+/** On its own errands LIA strolls; called, it runs and slows down for the last steps. */
+function bipSpeed(sim: Simulation, following: boolean): number {
+  if (!following) return SPEED * 0.6;
+  let from = sim.bip.position,
+    left = 0;
+  for (const point of sim.bip.path) {
+    left += Math.hypot(point.x - from.x, point.y - from.y);
+    from = point;
+  }
+  return left > HURRY_TILES ? MOVEMENT.run : SPEED * 0.85;
 }
 function facePlayer(sim: Simulation): void {
   const direction = {
@@ -146,11 +191,12 @@ function facePlayer(sim: Simulation): void {
 export function currentZone(sim: Simulation): ZoneId {
   return zoneAt(sim.world, sim.player.position);
 }
+/** The named place a point stands in; outside every one of them, the open grounds. */
 export function zoneAt(world: WorldDefinition, p: Point): ZoneId {
   return (
     world.zones.find(
       zone =>
         p.x >= zone.x && p.y >= zone.y && p.x < zone.x + zone.width && p.y < zone.y + zone.height
-    )?.id ?? 'arrival'
+    )?.id ?? 'grounds'
   );
 }

@@ -19,7 +19,7 @@ from src.domains.ingestion.authority import lock_active_owner
 from src.domains.ingestion.key_material import key_for_owner
 from src.domains.sms.identity import SenderIdentity
 from src.domains.sms.identity_models import SmsIdentityState, SmsSenderIdentity
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.search import blind_digest
 from src.domains.sms.sender_policy import normalize_sender
 from src.infrastructure.database.session import get_db_context

@@ -38,7 +38,7 @@ from typing import Final, Literal
 
 import structlog
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings
 from src.core.exceptions_domains import UsageLimitExceededError
@@ -47,6 +47,7 @@ from src.core.prompt_layout import single_call_messages
 from src.domains.agents.prompts import load_prompt
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.observability.metrics_extractions import image_prompt_enhancement_total
 
@@ -66,7 +67,7 @@ RejectionReason = Literal["empty", "too_long", "lost_text"]
 _QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”|«([^»]+)»|„([^“”]+)[“”]|「([^」]+)」|『([^』]+)』')
 
 
-class EnhancedImagePrompt(BaseModel):
+class EnhancedImagePrompt(OutputSchema):
     """What the model returns: the improved description, and nothing else."""
 
     prompt: str = Field(description="The improved description of the same image.")

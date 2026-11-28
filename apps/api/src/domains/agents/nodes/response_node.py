@@ -99,6 +99,7 @@ from src.domains.agents.display.config import config_for_viewport
 # ResponseFormatter removed - pure HTML mode only
 from src.domains.agents.display.html_renderer import NestedData, get_html_renderer
 from src.domains.agents.display.model_history import with_model_view
+from src.domains.agents.display.response_structure import settle_response_structure
 from src.domains.agents.display.sentinel_filter import strip_widget_sentinels
 from src.domains.agents.drafts.models import DraftAction
 from src.domains.agents.emails.answered_mail import answered_mail_lines
@@ -134,7 +135,6 @@ from src.domains.agents.orchestration.tool_data_projection import (
 )
 from src.domains.agents.prompts import (
     escape_braces,
-    get_error_fallback_message,
     get_response_prompt,
 )
 from src.domains.agents.prompts.prompt_loader import (
@@ -154,6 +154,7 @@ from src.domains.agents.services.plan_blockers import (
     summarize_plan_blockers,
 )
 from src.domains.agents.services.rejection_indicators import RESULT_CONTENT_INDICATORS
+from src.domains.agents.services.unanswered import failed_answer, settled_answer
 from src.domains.agents.sms.state_policy import guard_sms_state
 from src.domains.agents.utils.message_filters import (
     drop_current_turn_responses,
@@ -165,6 +166,7 @@ from src.domains.agents.utils.registry_filtering import (
 from src.domains.agents.utils.registry_filtering import (
     filter_registry_by_relevant_ids,
     parse_relevant_ids_from_response,
+    readings_of_undeclared_answer,
 )
 from src.domains.agents.utils.state_tracking import track_state_updates
 from src.domains.agents.utils.turn_type import (
@@ -358,7 +360,6 @@ ALLOWED_PHOTO_DOMAINS: frozenset[str] = frozenset(
 # Internal API proxy path prefixes (relative URLs)
 ALLOWED_PHOTO_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/connectors/google-places/photo/",
-    "/api/v1/connectors/google-drive/thumbnail/",
     "/api/v1/connectors/",
     ATTACHMENT_PATH_PREFIX,  # Generated images (AI Image Generation)
 )
@@ -1404,13 +1405,17 @@ def _render_response_html(
     Ordinary data cards remain restricted to cards / html_cards.
     Read-only on the registry; only the (possibly appended) content is returned.
 
+    The model's own markup is settled first: an HTML answer is held to its
+    declared vocabulary (``display/response_structure``), so every element it
+    left open is closed before the host appends anything after it.
+
     Widget sentinels are host-owned: any the model authored itself is stripped
     first, so the injection below is the single source of them. Without this the
     answer carried the same ``data-registry-id`` twice (two iframes really
     mounted), and sometimes a lone sentinel pointing at a STALE id the backend
     never injected — see ``display/sentinel_filter``.
     """
-    final_content = strip_card_bindings(final_content)
+    final_content = settle_response_structure(strip_card_bindings(final_content), run_id=run_id)
     stripped_content, llm_sentinels = strip_widget_sentinels(final_content)
     if llm_sentinels:
         final_content = stripped_content
@@ -1546,7 +1551,8 @@ def _apply_relevant_ids_filtering(
 
     Returns the stripped content and selected registry. Interactive widgets
     and drafts always survive; initiative candidates also require selection
-    in modes with cards. An absent selection there never means "show all".
+    in modes with cards. An absent selection there never means "show all": it
+    keeps the turn's readings (the weather) and no search result.
     """
     # =====================================================================
     # INTELLIGENT FILTERING: Parse relevant_ids and filter registry
@@ -1615,13 +1621,18 @@ def _apply_relevant_ids_filtering(
             )
         elif require_selection or "<relevant_ids>" in original_content.lower():
             # No selected records: a weather/search domain must not exempt the
-            # entire mixed registry, including discarded emails and events.
-            current_turn_registry = protected_items
+            # entire mixed registry, including discarded emails and events. An
+            # answer that declared NOTHING keeps the weather it was asked alone.
+            readings = readings_of_undeclared_answer(
+                current_turn_registry, original_content, proactive=initiative_protected_ids
+            )
+            current_turn_registry = readings | protected_items
             logger.info(
                 "intelligent_filtering_no_selection",
                 run_id=run_id,
                 domains=sorted(result_domains),
                 protected_preserved=len(protected_items),
+                readings_kept=len(readings),
                 selection_required=require_selection,
             )
     except (ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:
@@ -2910,9 +2921,7 @@ def _response_error_fallback(state: MessagesState, run_id: str, exc: Exception) 
     # Re-read the language from state: user_language is assigned inside the
     # try block, so it may be unbound if the exception occurred before it.
     fallback_language = resolve_language(state.get("user_language"))
-    error_message = AIMessage(
-        content=get_error_fallback_message(type(exc).__name__, language=fallback_language)
-    )
+    error_message = failed_answer(run_id, type(exc).__name__, fallback_language)
 
     error_state = {STATE_KEY_MESSAGES: [error_message]}
     track_state_updates(state, error_state, "response", run_id)
@@ -3336,10 +3345,8 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
                     run_id=run_id,
                     timeout_seconds=llm_call_timeout_seconds(response_slot),
                 )
-                # Return graceful timeout error
-                error_message = AIMessage(
-                    content=get_error_fallback_message("TimeoutError", language=user_language)
-                )
+                # Return graceful timeout error, declared for the run (ADR-303)
+                error_message = failed_answer(run_id, "TimeoutError", user_language)
                 error_state = {STATE_KEY_MESSAGES: [error_message]}
                 track_state_updates(state, error_state, "response", run_id)
                 return error_state
@@ -3372,7 +3379,11 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
 
         # Post-processing: Inject place photo if LLM didn't include it.
         # LLMs sometimes omit images despite fewshot instructions.
-        final_content = original_content
+        # A refusal or an empty reply is no answer: the person reads why, and the
+        # changed text replaces whatever the stream showed (ADR-303).
+        final_content = settled_answer(
+            result, original_content, run_id=run_id, language=user_language
+        )
 
         # =====================================================================
         # PSYCHE ENGINE: Parse self-report tag and strip from output

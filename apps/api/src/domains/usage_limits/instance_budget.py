@@ -161,13 +161,16 @@ class InstanceBudgetService:
         )
 
     @staticmethod
-    async def record_spend(session: Any, *, cost_eur: Decimal, now: datetime | None = None) -> None:
+    async def record_spend(
+        session: Any, *, cost_eur: Decimal, now: datetime | None = None, strict: bool = False
+    ) -> None:
         """Add one run's cost to today's ledger (atomic, best effort).
 
         Args:
             session: Async SQLAlchemy session (the caller owns the commit).
             cost_eur: Positive amount; zero or negative is ignored.
             now: Injected UTC instant (tests).
+            strict: Roll back a recoverable usage batch when this ledger cannot be written.
         """
         if cost_eur <= 0:
             return
@@ -195,9 +198,13 @@ class InstanceBudgetService:
             # measurement gap, not a reason to fail the visitor's request.
             # The type is logged so a systematic loss is diagnosable.
             logger.error("instance_budget_record_failed", error_type=type(exc).__name__)
+            if strict:
+                raise
 
     @staticmethod
-    async def record_run_summary(session: Any, summary: dict[str, Any]) -> None:
+    async def record_run_summary(
+        session: Any, summary: dict[str, Any], *, strict: bool = False, now: datetime | None = None
+    ) -> None:
         """Add one run's total cost to today's ledger, from its usage summary.
 
         Unconditional by design: arming this only when a ceiling is configured
@@ -207,19 +214,29 @@ class InstanceBudgetService:
         alongside it, and the ledger doubles as "what does this instance spend
         per day".
 
-        Never raises: the answer is already served when this runs.
+        Best effort by default; a recoverable native batch passes ``strict=True``
+        so its receipt cannot settle while this ledger has failed.
 
         Args:
             session: The caller's session; the increment joins its transaction.
             summary: Aggregated per-run summary (see ``TrackingContext``).
+            strict: Propagate a failure to roll back the caller's whole usage batch.
+            now: Frozen batch receipt instant; recovery never moves the billing day.
         """
         try:
             cost = InstanceBudgetService.total_cost_eur(summary)
             if cost <= 0:
                 return
-            await InstanceBudgetService.record_spend(session, cost_eur=cost)
+            if strict or now is not None:
+                await InstanceBudgetService.record_spend(
+                    session, cost_eur=cost, strict=strict, now=now
+                )
+            else:
+                await InstanceBudgetService.record_spend(session, cost_eur=cost)
         except Exception as exc:  # noqa: BLE001 — accounting never breaks a run
             # Same doctrine as ``record_spend``: the TYPE, never the message.
             # A malformed summary value would otherwise reach the logs through
             # the exception text.
             logger.error("instance_spend_record_failed", error_type=type(exc).__name__)
+            if strict:
+                raise

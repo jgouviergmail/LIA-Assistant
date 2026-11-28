@@ -34,7 +34,7 @@ from uuid import UUID
 
 import structlog
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -56,6 +56,7 @@ from src.infrastructure.cache.pricing_cache import (
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output_with_retry
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import UsageTokens, model_name_of
@@ -79,7 +80,7 @@ _ALERTNAME_RE = re.compile(r"^[A-Za-z0-9]{1,64}$")
 _BUDGET_KEY_TTL_SECONDS = 3 * 24 * 3600
 
 
-class DiagnosisOutput(BaseModel):
+class DiagnosisOutput(OutputSchema):
     """Structured diagnosis the LLM must produce."""
 
     diagnosis: str = Field(description="What is happening, grounded in the evidence.")

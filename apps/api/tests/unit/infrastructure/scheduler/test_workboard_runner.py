@@ -19,6 +19,7 @@ for.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -29,12 +30,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.core.config import settings
 from src.core.constants import WORKBOARD_RUN_ERROR_MAX_CHARS
 from src.domains.workboard.constants import RunError, RunOutcome, TicketEventKind, TicketStatus
+from src.domains.workboard.contract import (
+    ContractOutcome,
+    ContractVerdict,
+    CriterionStatus,
+    CriterionVerdict,
+    UnverifiedReason,
+    unverified,
+)
 from src.domains.workboard.notifications import WorkboardEvent
 from src.infrastructure.scheduler import workboard_runner
 from src.infrastructure.scheduler.out_of_turn_run import RunOutcome as StreamOutcome
 from src.infrastructure.scheduler.out_of_turn_run import RunResult, StreamRequest, TurnInterrupt
+from src.infrastructure.scheduler.workboard_contract import ContractRun
 from src.infrastructure.scheduler.workboard_runner import plan_settle, sweep_workboard_runs
 
 pytestmark = pytest.mark.unit
@@ -609,10 +620,24 @@ class TestTheReaperNeverFreesALiveRun:
         from src.infrastructure.scheduler.out_of_turn_run import worst_case_run_seconds
         from src.infrastructure.scheduler.workboard_runner import _worst_case_seconds
 
-        with patch(f"{MODULE}._attempt_bound_seconds", return_value=5000):
+        with (
+            patch(f"{MODULE}._attempt_bound_seconds", return_value=5000),
+            patch(f"{MODULE}.contract_check_bound_seconds", return_value=0.0),
+        ):
             assert _worst_case_seconds() == worst_case_run_seconds(
                 5000, settings.workboard_run_max_attempts, WORKBOARD_RUN_RETRY_DELAY_SECONDS
             )
+
+    def test_the_reaper_waits_for_the_contract_check_too(self) -> None:
+        """The check runs inside the claim, after the turn (lot 29b): a reaper that
+        did not wait for it would free a live run in the middle of its check, and
+        the settle would land on nothing."""
+        from src.infrastructure.scheduler.workboard_runner import _worst_case_seconds
+
+        with patch(f"{MODULE}.contract_check_bound_seconds", return_value=0.0):
+            without = _worst_case_seconds()
+        with patch(f"{MODULE}.contract_check_bound_seconds", return_value=776.2):
+            assert _worst_case_seconds() == without + 777
 
     async def test_a_ticket_s_attempt_lasts_what_its_model_calls_may_take(self) -> None:
         """An administrator's timeout reaches the run, not only the client (ADR-221)."""
@@ -1310,3 +1335,238 @@ class TestAnInvocationRevokedMidRun:
         env.repository.release_claim.assert_not_awaited()
         env.repository.settle_run.assert_awaited_once()
         assert env.repository.settle_run.await_args.kwargs["outcome"] == RunOutcome.FAILED.value
+
+
+class TestAContractIsCheckedBeforeTheSettle:
+    """A run that ran to its end on a ticket whose owner wrote « Terminé quand… »
+    (lot 29b): what the check decides moves the settle, and an automatic pass is
+    announced to nobody — the cycle's end is."""
+
+    @staticmethod
+    def _contract_ticket() -> Any:
+        ticket = _ticket()
+        ticket.done_when = "- The venue is booked"
+        ticket.close_when_met = False
+        ticket.contract_verdict = None
+        ticket.run_count = 1
+        return ticket
+
+    @staticmethod
+    def _env(ticket: Any, *, words_now: str | None = None) -> _Env:
+        """A tick on ``ticket``, whose row reads ``words_now`` when the settle locks it."""
+        repository = _repository(ticket)
+        repository.lock_contract_terms = AsyncMock(
+            return_value=(words_now or ticket.done_when, ticket.close_when_met)
+        )
+        return _Env(repository)
+
+    @staticmethod
+    def _verdict(outcome: ContractOutcome, **extra: Any) -> ContractVerdict:
+        return ContractVerdict(
+            outcome=outcome,
+            criteria=(CriterionVerdict("The venue is booked", CriterionStatus.MET, ""),),
+            run_id="run-1",
+            **extra,
+        )
+
+    async def test_a_kept_contract_settles_with_its_verdict(self) -> None:
+        env = self._env(self._contract_ticket())
+        verdict = self._verdict(ContractOutcome.MET)
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)) as check:
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        contract, result = check.await_args.args[:2]
+        assert contract == ContractRun(
+            criteria=("The venue is booked",),
+            close_when_met=False,
+            passes=0,
+            runs_left=settings.workboard_max_runs_per_ticket - 1,
+        )
+        assert result.text == "Done."
+        settle = env.repository.settle_run.await_args.kwargs
+        assert settle["status"] == TicketStatus.VALIDATING.value
+        assert settle["contract_verdict"] == verdict.to_payload()
+        assert "1/1" in env.repository.add_comment.await_args.kwargs["body"]
+        assert [call.args[2].value for call in env.notify.await_args_list] == [
+            "run_started",
+            "run_finished",
+        ]
+
+    async def test_an_automatic_pass_goes_back_to_work_and_tells_nobody(self) -> None:
+        env = self._env(self._contract_ticket())
+        verdict = self._verdict(ContractOutcome.RETRY, passes=1)
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        settle = env.repository.settle_run.await_args.kwargs
+        assert settle["status"] == TicketStatus.TODO.value
+        assert settle["hand_back"] is False
+        assert settle["contract_verdict"]["passes"] == 1
+        assert [call.args[2].value for call in env.notify.await_args_list] == ["run_started"]
+
+    @staticmethod
+    def _finished(env: _Env) -> dict[str, Any]:
+        """The payload of the history entry the settle wrote for the run."""
+        payloads: list[dict[str, Any]] = [
+            call.kwargs["payload"]
+            for call in env.repository.add_event.await_args_list
+            if call.kwargs["kind"] == TicketEventKind.RUN_FINISHED.value
+        ]
+        assert len(payloads) == 1
+        return payloads[0]
+
+    async def test_the_history_says_what_the_check_decided(self) -> None:
+        """« LIA a terminé » alone would hide why the ticket went back to work, or
+        who closed it: the entry carries the decision, as a bounded fact."""
+        env = self._env(self._contract_ticket())
+        verdict = self._verdict(ContractOutcome.RETRY, passes=1)
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        payload = self._finished(env)
+        assert payload["outcome"] == RunOutcome.SUCCESS.value
+        assert payload["contract"] == "retry"
+        assert "closed" not in payload
+
+    async def test_the_history_says_the_contract_closed_the_ticket(self) -> None:
+        ticket = self._contract_ticket()
+        ticket.close_when_met = True
+        env = self._env(ticket)
+        with patch(
+            f"{MODULE}.check_contract", AsyncMock(return_value=self._verdict(ContractOutcome.MET))
+        ):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        payload = self._finished(env)
+        assert payload["contract"] == "met"
+        assert payload["closed"] is True
+
+    async def test_an_automatic_pass_starts_without_telling_anyone_again(self) -> None:
+        """One « LIA a commencé » for the whole cycle: the person was told when the
+        work started and is told when the cycle ends; the history keeps every run."""
+        ticket = self._contract_ticket()
+        ticket.run_count = 2
+        ticket.contract_verdict = ContractVerdict(
+            outcome=ContractOutcome.RETRY,
+            criteria=(CriterionVerdict("The venue is booked", CriterionStatus.MISSING, ""),),
+            passes=1,
+            run_id="run-0",
+        ).to_payload()
+        env = self._env(ticket)
+        verdict = self._verdict(ContractOutcome.MET)
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)) as check:
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        assert check.await_args.args[0].passes == 1
+        assert [call.args[2].value for call in env.notify.await_args_list] == ["run_finished"]
+        kinds = [call.kwargs["kind"] for call in env.repository.add_event.await_args_list]
+        assert kinds[0] == "run_started"
+
+    async def test_a_check_cut_by_a_cancellation_still_files_the_finished_run(self) -> None:
+        """The turn is over and what it produced is known: a shutdown during the
+        check files the run as it ran, its contract said « not verified ». Left to
+        the abandon path it would read as a failed run with no answer — one a
+        person runs again, acts included."""
+        env = self._env(self._contract_ticket())
+        with patch(f"{MODULE}.check_contract", AsyncMock(side_effect=asyncio.CancelledError())):
+            async with _running(env):
+                with pytest.raises(asyncio.CancelledError):
+                    await sweep_workboard_runs()
+
+        settle = env.repository.settle_run.await_args_list[0].kwargs
+        assert settle["status"] == TicketStatus.VALIDATING.value
+        assert settle["outcome"] == RunOutcome.SUCCESS.value
+        assert settle["contract_verdict"]["outcome"] == "unverified"
+        assert env.repository.add_comment.await_args.kwargs["body"].startswith("Done.")
+
+    async def test_a_cancellation_on_a_run_that_was_not_to_be_checked_changes_nothing(
+        self,
+    ) -> None:
+        """A failed run keeps its own settle: no verdict is invented for it."""
+        env = self._env(self._contract_ticket())
+        env.stream.return_value = RunResult(outcome=StreamOutcome.FAILED, error="boom")
+        with patch(f"{MODULE}.check_contract", AsyncMock(side_effect=asyncio.CancelledError())):
+            async with _running(env):
+                with pytest.raises(asyncio.CancelledError):
+                    await sweep_workboard_runs()
+
+        settle = env.repository.settle_run.await_args_list[0].kwargs
+        assert settle["outcome"] == RunOutcome.FAILED.value
+        assert settle["contract_verdict"] is None
+
+    async def test_a_check_that_cannot_judge_still_settles_the_run(self) -> None:
+        env = self._env(self._contract_ticket())
+        verdict = unverified(UnverifiedReason.JUDGE_FAILED, run_id="run-1")
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        settle = env.repository.settle_run.await_args.kwargs
+        assert settle["status"] == TicketStatus.VALIDATING.value
+        assert settle["outcome"] == RunOutcome.SUCCESS.value
+
+    async def test_a_contract_rewritten_mid_run_is_not_judged_on_the_old_words(self) -> None:
+        """The owner may rewrite « Terminé quand… » while LIA works: closing the
+        ticket on what they no longer ask would be acting on nobody's decision."""
+        ticket = self._contract_ticket()
+        ticket.close_when_met = True
+        env = self._env(ticket, words_now="- The venue is paid")
+        verdict = self._verdict(ContractOutcome.MET)
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        settle = env.repository.settle_run.await_args.kwargs
+        assert settle["status"] == TicketStatus.VALIDATING.value, "never closed on the old words"
+        assert settle["contract_verdict"]["outcome"] == "unverified"
+        assert settle["contract_verdict"]["reason"] == "changed"
+
+    async def test_the_terms_are_read_once_the_run_is_not_a_question(self) -> None:
+        """The lock on the ticket's row is taken after the Redis call that drops the
+        run's own question, never before it (ADR-304)."""
+        ticket = self._contract_ticket()
+        env = self._env(ticket)
+        verdict = self._verdict(ContractOutcome.MET)
+        order: list[str] = []
+        env.repository.lock_contract_terms.side_effect = lambda _id: order.append("lock") or (
+            ticket.done_when,
+            False,
+        )
+        with (
+            patch(f"{MODULE}.check_contract", AsyncMock(return_value=verdict)),
+            patch(
+                f"{MODULE}.clear_question_of_run",
+                AsyncMock(side_effect=lambda _a: order.append("redis")),
+            ),
+        ):
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        assert order == ["lock"], "a finished run left no question to drop"
+
+    async def test_a_ticket_with_no_contract_settles_as_ever(self) -> None:
+        env = _Env(_repository(_ticket()))
+        with patch(f"{MODULE}.check_contract", AsyncMock(return_value=None)) as check:
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        assert check.await_args.args[0] is None
+        settle = env.repository.settle_run.await_args.kwargs
+        assert settle["contract_verdict"] is None
+        assert env.repository.add_comment.await_args.kwargs["body"] == "Done."
+        assert set(self._finished(env)) == {"run_id", "outcome"}
+
+    async def test_a_busy_thread_is_never_checked(self) -> None:
+        """The claim was released and nothing ran: there is nothing to check."""
+        env = self._env(self._contract_ticket())
+        env.admission_available = False
+        with patch(f"{MODULE}.check_contract", AsyncMock()) as check:
+            async with _running(env):
+                await sweep_workboard_runs()
+
+        check.assert_not_awaited()

@@ -40,7 +40,7 @@ export function ChapterSection({
       )}
     >
       {ghost}
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page">
         {/* The title runs the full width above both columns (owner,
             2026-11-15). Then one reading and keyboard order: introduction,
             proof, explanation. The desktop proof spans both text rows to

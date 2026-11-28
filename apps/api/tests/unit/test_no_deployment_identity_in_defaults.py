@@ -78,10 +78,17 @@ _ALLOWED = re.compile(
     r"|(?:[a-z0-9-]+\.)*pydantic\.dev"
     r"|noreply@"
     r"|frankfurter\.dev"  # public exchange-rate API
+    # TMDB's public API and image CDN (the Media section's cinema, 2026-11-26).
+    r"|api\.themoviedb\.org"
+    r"|image\.tmdb\.org"
     r"|excalidraw\.com"  # public MCP server in the sample config
     r"|agentskills\.io"  # the skills standard this implements
     r"|openweathermap\.org"  # public weather API
     r"|challenges\.cloudflare\.com"  # Cloudflare Turnstile's siteverify (ADR-364)
+    # Fish Audio Agents' media host, the vendor's own and the same for every
+    # account: the page's policy pins it. THAT host, never the whole domain —
+    # another name under it would be somebody's own project.
+    r"|fish-agent-dn1z7qaf\.livekit\.cloud"
     r"|lia-assistant\.com"  # the project's generic sender, not a host
     r")",
     re.IGNORECASE,

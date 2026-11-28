@@ -144,12 +144,30 @@ class RAGDocumentResponse(BaseModel):
     embedding_model: str | None
     embedding_tokens: int = 0
     embedding_cost_eur: float = 0.0
+    ocr_pages: int = Field(
+        default=0,
+        description="Pages (or embedded pictures) read by OCR (owner request 2026-11-26).",
+    )
+    ocr_unread_pages: int = Field(
+        default=0,
+        description="Pages of pictures left unread: a call failed, an answer was cut, OCR off.",
+    )
+    ocr_tokens: int = Field(default=0, description="Tokens billed to read the pictures by OCR.")
+    ocr_cost_eur: float = Field(default=0.0, description="Cost in EUR of reading the pictures.")
     source_type: str = "upload"
     drive_file_id: str | None = None
     mail_thread_id: str | None = Field(
         default=None, description="Gmail thread this document renders (ADR-262)."
     )
     created_at: datetime
+    original_available: bool | None = Field(
+        default=None,
+        description=(
+            "Whether the stored original is still there (ADR-395): false, the document "
+            "is still searched but can no longer be downloaded, attached or moved with "
+            "its file; None, this answer did not look."
+        ),
+    )
 
 
 class RAGDocumentStatusResponse(BaseModel):
@@ -220,10 +238,16 @@ class RAGSpaceToggleResponse(BaseModel):
 class RAGReindexResponse(BaseModel):
     """Response after triggering reindexation."""
 
-    message: str
-    total_documents: int
-    model_from: str | None
-    model_to: str
+    message: str = Field(description="Technical summary of the accepted rebuild request")
+    total_documents: int = Field(description="Exact number of documents selected at request time")
+    model_from: str | None = Field(
+        description="The previous model, or None for a heterogeneous set"
+    )
+    model_to: str = Field(description="The requested embedding model")
+    completed: bool | None = Field(
+        default=None,
+        description="Explicit completion observed by an inline runner; background requests leave this unset",
+    )
 
 
 class RAGReindexStatusResponse(BaseModel):
@@ -236,6 +260,38 @@ class RAGReindexStatusResponse(BaseModel):
     total_documents: int = 0
     processed_documents: int = 0
     failed_documents: int = 0
+
+
+# ============================================================================
+# Lost originals (ADR-395 §7)
+# ============================================================================
+
+
+class LostOriginalsSurveyResponse(BaseModel):
+    """The personal documents whose stored original is gone, and how they come back."""
+
+    checked: int = Field(description="Personal documents examined")
+    lost_by_source: dict[str, int] = Field(
+        description="Lost originals per source type (upload, drive, mail, meeting, bookmark)"
+    )
+    accounts: int = Field(description="Accounts owning at least one lost original")
+    restorable: int = Field(description="Lost originals a source or a record can bring back")
+    left_to_person: int = Field(
+        description="Lost originals only their owner can add again (uploads, unlinked copies)"
+    )
+    running: bool = Field(description="Whether a restoration is running")
+
+
+class LostOriginalsRestorationResponse(BaseModel):
+    """What a started restoration will attempt; the next survey says what came back."""
+
+    from_sources: int = Field(
+        description="Lost originals asked again, by id, of the Drive or Gmail source holding them"
+    )
+    from_records: int = Field(
+        description="Renderings (minutes, kept answers) written again from their record"
+    )
+    left_to_person: int = Field(description="Lost originals only their owner can add again")
 
 
 # ============================================================================

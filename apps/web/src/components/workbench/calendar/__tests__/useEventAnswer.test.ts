@@ -40,6 +40,7 @@ function opened() {
   const detail: WorkbenchItemState<CalendarEventDetail> = {
     item,
     loading: false,
+    refreshing: false,
     error: null,
     refresh: vi.fn(),
     setItem: change => {
@@ -51,7 +52,14 @@ function opened() {
 
 function calendarState(answer: WorkbenchCalendarState['answer']): WorkbenchCalendarState {
   return {
-    window: { item: undefined, loading: false, error: null, refresh: vi.fn(), setItem: vi.fn() },
+    window: {
+      item: undefined,
+      loading: false,
+      refreshing: false,
+      error: null,
+      refresh: vi.fn(),
+      setItem: vi.fn(),
+    },
     read: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),

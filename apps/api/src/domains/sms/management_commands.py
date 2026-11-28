@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Select, delete, update
+from sqlalchemy import Select, delete, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,9 +23,11 @@ from src.domains.sms.identity_models import SmsSenderIdentity
 from src.domains.sms.management_schemas import SmsEraseRequest, SmsEraseSelection
 from src.domains.sms.models import SmsMessage
 from src.domains.sms.preferences import SmsPreferences, SmsPreferenceUpdate
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.read_schemas import SmsQuery
-from src.domains.sms.reads import require_read
 from src.domains.sms.repository import message_query
+from src.domains.sms.sending_models import IN_FLIGHT_STATES, SmsOutgoing
+from src.domains.sms.threads import thread_digests_of, thread_map
 from src.domains.users.extraction_consent import invalidate_extractions
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -39,13 +41,48 @@ class SmsCompletionUnknown(RuntimeError):
 async def _erase_query(
     db: AsyncSession, owner: UUID, request: SmsEraseRequest, as_of: datetime
 ) -> Select[tuple[SmsMessage]]:
-    query = SmsQuery(**request.model_dump(exclude={"all_messages", "message_ids"}))
-    statement = await message_query(
-        db, owner, query, SmsCursor(owner=owner, filters="erasure", revision=0, as_of=as_of)
+    # The thread is the digests the preparation resolved (and checked the owner of): the
+    # confirmation reads them, never the handle message, which may be gone since.
+    query = SmsQuery(
+        **request.model_dump(exclude={"all_messages", "message_ids", "thread_digests", "sender_id"})
     )
+    statement = await message_query(
+        db,
+        owner,
+        query,
+        SmsCursor(owner=owner, filters="erasure", revision=0, as_of=as_of),
+        direction="conversation",
+    )
+    if request.sender_id is not None:
+        statement = statement.where(SmsMessage.sender_hash.in_(request.thread_digests))
     if request.message_ids:
         statement = statement.where(SmsMessage.id.in_(request.message_ids))
-    return statement
+    # A message being handed over settles first: erasing it could not stop the e-mail.
+    in_flight = (
+        select(SmsOutgoing.id)
+        .where(SmsOutgoing.message_id == SmsMessage.id, SmsOutgoing.state.in_(IN_FLIGHT_STATES))
+        .exists()
+    )
+    return statement.where(~in_flight)
+
+
+async def _with_thread(
+    db: AsyncSession, owner: UUID, request: SmsEraseRequest, as_of: datetime
+) -> SmsEraseRequest:
+    """The request with the exact digests of the thread it names, resolved now, never later."""
+    if request.sender_id is None:
+        return request.model_copy(update={"thread_digests": ()})
+    actor = await require_read(db, owner)
+    archive = await message_query(
+        db,
+        owner,
+        SmsQuery(),
+        SmsCursor(owner=owner, filters="erasure", revision=0, as_of=as_of),
+        direction="conversation",
+    )
+    threads = await thread_map(db, owner, archive, actor.extraction_revision or 0, assistant=False)
+    digests = await thread_digests_of(db, owner, request.sender_id, threads)
+    return request.model_copy(update={"thread_digests": digests})
 
 
 async def _fingerprint(db: AsyncSession, statement: Select[tuple[SmsMessage]]) -> tuple[int, str]:
@@ -74,13 +111,16 @@ async def prepare_sms_erasure(
     selected = SmsEraseRequest.model_validate(request.model_dump())
     await require_read(db, owner)
     as_of = datetime.now(UTC)
+    selected = await _with_thread(db, owner, selected, as_of)
+    await require_read(db, owner)
     count, digest = await _fingerprint(db, await _erase_query(db, owner, selected, as_of))
     return SmsEraseSelection(request=selected, as_of=as_of, count=count, digest=digest)
 
 
 async def cancel_sms_deliveries(
-    db: AsyncSession, owner: UUID, receipt_ids: Select[tuple[UUID]] | None = None
+    db: AsyncSession, owner: UUID, receipt_ids: Select[tuple[UUID | None]] | None = None
 ) -> None:
+    """Cancel the queued reception pushes of the selected receipts (a sent SMS has none)."""
     statement = update(IngestionDelivery).where(
         IngestionDelivery.user_id == owner,
         IngestionDelivery.state.in_(("pending", "sending", "unknown", "failed")),

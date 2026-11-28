@@ -5,6 +5,13 @@ export const SEASONAL_KINDS: ReadonlySet<WorldProp['kind']> = new Set([
   'plant',
   'planter',
   'flowers',
+  'shrub',
+  'tallgrass',
+  'rock',
+  'log',
+  'mushrooms',
+  'wheelbarrow',
+  'flamingo',
 ]);
 const PALETTES = {
   neutral: { leaf: '#438953', blossom: '#df87aa', petal: '#e8756c', flowers: 0 },

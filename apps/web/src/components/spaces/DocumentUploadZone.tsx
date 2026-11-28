@@ -15,8 +15,36 @@ interface DocumentUploadZoneProps {
   maxFileSizeMB?: number;
 }
 
-const ALLOWED_EXTENSIONS =
-  '.pdf,.txt,.md,.docx,.pptx,.xlsx,.csv,.rtf,.html,.htm,.odt,.ods,.odp,.epub,.json,.xml';
+/** What a space indexes: the formats LIA extracts, and the pictures OCR reads (2026-11-26). */
+const ALLOWED_EXTENSION_LIST = [
+  '.pdf',
+  '.txt',
+  '.md',
+  '.docx',
+  '.pptx',
+  '.xlsx',
+  '.csv',
+  '.rtf',
+  '.html',
+  '.htm',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.epub',
+  '.json',
+  '.xml',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.heic',
+  '.heif',
+  '.tif',
+  '.tiff',
+  '.bmp',
+] as const;
+const ALLOWED_EXTENSIONS = ALLOWED_EXTENSION_LIST.join(',');
 const ALLOWED_MIMES = [
   'text/plain',
   'text/markdown',
@@ -34,6 +62,14 @@ const ALLOWED_MIMES = [
   'application/json',
   'application/xml',
   'text/xml',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+  'image/tiff',
+  'image/bmp',
 ];
 
 export function DocumentUploadZone({
@@ -54,9 +90,7 @@ export function DocumentUploadZone({
       Array.from(files).forEach(file => {
         if (
           !ALLOWED_MIMES.includes(file.type) &&
-          !file.name.match(
-            /\.(pdf|txt|md|docx|pptx|xlsx|csv|rtf|html?|odt|ods|odp|epub|json|xml)$/i
-          )
+          !ALLOWED_EXTENSION_LIST.some(extension => file.name.toLowerCase().endsWith(extension))
         ) {
           return;
         }
@@ -184,7 +218,7 @@ export function DocumentUploadZone({
                 <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
               )}
               {upload.status === 'done' && (
-                <CheckCircle className="h-4 w-4 text-green-600 shrink-0" />
+                <CheckCircle className="h-4 w-4 text-success shrink-0" />
               )}
               {upload.status === 'error' && (
                 <div className="flex items-center gap-1 shrink-0">

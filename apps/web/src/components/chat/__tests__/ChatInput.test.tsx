@@ -632,10 +632,27 @@ describe('ChatInput — attachments', () => {
     expect(photoInput()).toHaveAttribute('accept', 'image/*');
   });
 
-  it('locks the attach button while an upload is in flight', () => {
+  it('locks the attach button while an upload is in flight, keeping its focus', async () => {
     upload.isUploading = true;
-    renderWithProviders(<ChatInput onSendMessage={vi.fn()} attachmentsEnabled />);
-    expect(screen.getByRole('button', { name: 'chat.attachments.add' })).toBeDisabled();
+    const { user } = renderWithProviders(
+      <ChatInput onSendMessage={vi.fn()} attachmentsEnabled knowledgeDocumentsEnabled />
+    );
+    const attach = screen.getByRole('button', { name: 'chat.attachments.add' });
+    const pickFile = vi.spyOn(fileInput(), 'click');
+    // Busy, never disabled: the menu and the file picker hand the focus back to it.
+    expect(attach).toHaveAttribute('aria-disabled', 'true');
+    expect(attach).toHaveAttribute('aria-busy', 'true');
+    expect(attach).not.toBeDisabled();
+    // Neither a press nor a key that opens a menu opens it while a file uploads.
+    await user.click(attach);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    act(() => attach.focus());
+    for (const key of ['{Enter}', ' ', '{ArrowDown}']) {
+      await user.keyboard(key);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    }
+    expect(attach).toHaveFocus();
+    expect(pickFile).not.toHaveBeenCalled();
   });
 
   const REJECTIONS: Array<{ label: string; result: UploadResult; key: string }> = [

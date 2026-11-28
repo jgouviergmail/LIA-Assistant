@@ -10,11 +10,17 @@ the installed adapter), and it runs BEFORE any rescue can shorten the answer.
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import httpx
+import openai
 import pytest
 from langchain_core.messages import AIMessage
-from pydantic import BaseModel
+from openai.types.chat import ChatCompletion
+from pydantic import BaseModel, ValidationError
 
-from src.infrastructure.llm.output_truncation import is_output_truncated
+from src.infrastructure.llm.output_truncation import (
+    is_failed_parse_truncated,
+    is_output_truncated,
+)
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
     StructuredOutputRefusedError,
@@ -89,6 +95,51 @@ class TestThePredicateReadsTheProvidersVerdict:
             response_metadata = "length"
 
         assert not is_output_truncated(_WrongType())
+
+
+def _failed_parse(response: object | None = None) -> ValidationError:
+    """The error the OpenAI SDK's own parse raises, as langchain-openai hands it on."""
+    try:
+        _Report.model_validate_json('{"title": "Quar')
+    except ValidationError as error:
+        if response is not None:
+            # What langchain-openai does to the SDK's exception (``e.response = ...``).
+            error.__dict__["response"] = response
+        return error
+    raise AssertionError("a cut JSON must not validate")
+
+
+class TestAParseThatFailedInsideTheCallReadsTheProvidersBody:
+    """The SDK parsed the answer before any message existed (LS-2 proof, 2026-11-25)."""
+
+    def test_the_responses_api_verdict_is_read_from_the_attached_body(self) -> None:
+        body = {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}
+        assert is_failed_parse_truncated(_failed_parse(httpx.Response(200, json=body)))
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"status": "completed", "incomplete_details": None},
+            {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}},
+            {"status": "incomplete"},
+            ["not", "a", "response"],
+        ],
+    )
+    def test_any_other_body_is_not_a_budget_stop(self, body: object) -> None:
+        assert not is_failed_parse_truncated(_failed_parse(httpx.Response(200, json=body)))
+
+    def test_no_response_or_an_unreadable_one_says_nothing(self) -> None:
+        """Doubt never invents a refusal."""
+        assert not is_failed_parse_truncated(_failed_parse())
+        assert not is_failed_parse_truncated(_failed_parse(httpx.Response(200, text="<html>")))
+        assert not is_failed_parse_truncated(_failed_parse("not an http response"))
+        assert not is_failed_parse_truncated(RuntimeError("anything"))
+
+    def test_the_chat_completions_parse_says_it_by_its_own_type(self) -> None:
+        completion = ChatCompletion.model_construct(
+            id="chatcmpl-1", choices=[], created=1, model="m", object="chat.completion"
+        )
+        assert is_failed_parse_truncated(openai.LengthFinishReasonError(completion=completion))
 
 
 class _FakeStructured:

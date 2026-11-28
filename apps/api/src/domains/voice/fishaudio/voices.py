@@ -153,7 +153,7 @@ async def fish_request(
     path: str,
     *,
     bound_s: float | None = None,
-    params: Mapping[str, str | int | bool] | None = None,
+    params: Mapping[str, str | int | bool | Sequence[str]] | None = None,
     json: object = None,
     data: Mapping[str, str | list[str]] | None = None,
     files: Sequence[tuple[str, tuple[str, bytes | BinaryIO, str]]] | None = None,
@@ -170,7 +170,7 @@ async def fish_request(
         method: The HTTP method.
         path: The vendor path.
         bound_s: The whole call's bound; the listing's when omitted.
-        params: The query.
+        params: The query (a list repeats its key).
         json: A JSON body.
         data: Multipart form fields (a list repeats its field).
         files: Multipart files, as ``(field, (name, content, type))``.

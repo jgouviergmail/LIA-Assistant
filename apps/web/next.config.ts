@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { configureNativeEngine } from './src/lib/writing/native-build';
 import screenshotManifest from './public/screenshots/manifest.json';
 import applicationProof from './public/screenshots/proof/manifest.json';
 import monitoringProof from './public/screenshots/proof/grafana-manifest.json';
@@ -77,6 +78,21 @@ const nextConfig: NextConfig = {
 
   // Production build configuration for Docker
   output: 'standalone',
+  // The engine's own distribution is self-hosted intact, including its notices.
+  // The AGPL facade is a lazy client chunk; the separately licensed engine stays intact.
+  serverExternalPackages: ['superdoc', '@superdoc/docx-engine'],
+  webpack: (config, context) => {
+    if (!context.isServer) {
+      config.plugins.push(
+        new context.webpack.DefinePlugin({
+          __VUE_OPTIONS_API__: true,
+          __VUE_PROD_DEVTOOLS__: false,
+          __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
+        })
+      );
+    }
+    return configureNativeEngine(config, context.isServer);
+  },
 
   // Allow development access from local network (configured via NEXT_PUBLIC_ALLOWED_DEV_ORIGINS)
   ...(allowedDevOrigins && { allowedDevOrigins }),

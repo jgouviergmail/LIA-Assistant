@@ -17,7 +17,9 @@ import { usePlaceRoute } from '@/hooks/usePlaceRoute';
 import { AuthContext } from '@/lib/auth';
 import { parsePlacePosition, type PlacePositionData } from '@/lib/place-position-data';
 import { placeMapOffer } from '@/lib/place-map-offer';
+import { MapReportFailure } from './markdown-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
+import { PaidMapOffer } from './paid-map-offer';
 import { PlaceMapPopup, type PlacePopup } from './place-map-popup';
 
 type Props = ComponentPropsWithoutRef<'div'> & ExtraProps & { 'data-place-position'?: string };
@@ -59,8 +61,25 @@ function PositionMap({
   const [popup, setPopup] = useState<PlacePopup | null>(null);
   const popupRef = useRef<PlacePopup | null>(null);
   const choices = useRef(new Map<string, HTMLButtonElement>());
-  const { state, reportFailed, element, controller, activate, retryReport } = usePaidMap({
+  const cost = placeMapOffer(
+    config,
+    owner,
+    data.places.some(place => place.position),
+    i18n.language
+  );
+  const {
+    state,
+    reportFailed,
+    element,
+    sentinel,
+    controller,
+    coming,
+    explicit,
+    activate,
+    retryReport,
+  } = usePaidMap({
     purpose: 'places',
+    offered: cost !== null,
     prepare: async grant => {
       const native = await import('@/lib/google-place-map');
       return { native, ...(await native.loadPlaceMaps(grant.api_key)) };
@@ -105,18 +124,17 @@ function PositionMap({
       if (result) controller.current?.setRoute(result.route);
     });
   }
-  const cost = placeMapOffer(
-    config,
-    owner,
-    data.places.some(place => place.position),
-    i18n.language
-  );
   // Drives the list's layout (lia-cards.css): beside the map on a wide card
   // while there IS a map, a centred line that wraps while there is none —
-  // behind its offer, a side column would face nothing.
-  const mapShown = state === 'loading' || state === 'ready';
+  // behind its offer, a side column would face nothing. A map about to come by
+  // itself already holds its place: the card does not grow under the reader.
+  const mapShown = coming || state === 'loading' || state === 'ready';
   return (
-    <div className="lia-route-map__content lia-place-position__content" data-map-shown={mapShown}>
+    <div
+      ref={sentinel}
+      className="lia-route-map__content lia-place-position__content"
+      data-map-shown={mapShown}
+    >
       {popup && state === 'ready' && (
         <PlaceMapPopup
           popup={popup}
@@ -126,18 +144,21 @@ function PositionMap({
           onDismiss={dismissPopup}
         />
       )}
-      <PlaceMapStage state={state} cost={cost} element={element} detailsActive={popup !== null} />
+      <PlaceMapStage
+        state={state}
+        cost={cost}
+        shown={mapShown}
+        element={element}
+        detailsActive={popup !== null}
+      />
       {cost && (
         <div className="lia-route-map__toolbar">
-          <button
-            type="button"
-            className="lia-route-map__activate"
-            aria-disabled={state === 'loading' || state === 'ready'}
-            onClick={() => void activate()}
-          >
-            <MapPinned aria-hidden="true" size={18} />
-            {state === 'loading' ? t('common.loading') : t('chat.position_map.activate')}
-          </button>
+          <PaidMapOffer
+            state={state}
+            explicit={explicit}
+            label={t('chat.position_map.activate')}
+            onActivate={activate}
+          />
           <span className="lia-route-map__cost">{t('chat.route_map.cost', { cost })}</span>
           {state === 'ready' && (
             <button
@@ -210,14 +231,7 @@ function PositionMap({
           </details>
         </>
       )}
-      {reportFailed && (
-        <p role="alert" className="lia-route-map__notice">
-          {t('chat.route_map.report_error')}{' '}
-          <button type="button" onClick={retryReport}>
-            {t('common.retry')}
-          </button>
-        </p>
-      )}
+      {reportFailed && <MapReportFailure onRetry={retryReport} />}
     </div>
   );
 }
@@ -225,11 +239,14 @@ function PositionMap({
 function PlaceMapStage({
   state,
   cost,
+  shown,
   element,
   detailsActive,
 }: {
   state: ReturnType<typeof usePaidMap>['state'];
   cost: string | null;
+  /** A map is here, loading, or about to come by itself. */
+  shown: boolean;
   element: React.Ref<HTMLDivElement>;
   detailsActive: boolean;
 }) {
@@ -239,7 +256,7 @@ function PlaceMapStage({
       className="lia-route-map__stage lia-place-position__stage"
       data-available={Boolean(cost) || state === 'ready'}
       data-details-active={detailsActive}
-      hidden={Boolean(cost) && state !== 'loading' && state !== 'ready'}
+      hidden={Boolean(cost) && !shown}
     >
       <div
         ref={element}
@@ -252,7 +269,7 @@ function PlaceMapStage({
       {state !== 'ready' && (
         <div className="lia-place-position__preview">
           <MapPinned aria-hidden="true" size={32} />
-          <p>{t(cost ? 'chat.position_map.preview' : 'chat.position_map.unavailable')}</p>
+          <p>{t(cost ? 'common.loading' : 'chat.position_map.unavailable')}</p>
         </div>
       )}
     </div>

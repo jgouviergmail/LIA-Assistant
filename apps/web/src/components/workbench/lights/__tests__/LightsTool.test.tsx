@@ -8,7 +8,7 @@
 import { fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -87,7 +87,6 @@ const PLAIN_ROOM = {
   mirek_min: null,
   mirek_max: null,
 } as const;
-const STILL = { dynamic: false, playing: false };
 
 const BRIDGE: WorkbenchLights = {
   rooms: [
@@ -134,7 +133,7 @@ const BRIDGE: WorkbenchLights = {
       reachable: null,
     },
   ],
-  scenes: [{ id: 's1', name: 'Relax', room_id: 'r1', active: false, ...STILL }],
+  scenes: [{ id: 's1', name: 'Relax', room_id: 'r1', active: false }],
 };
 
 beforeEach(() => {
@@ -446,11 +445,15 @@ describe('LightsTool — a lamp that does not answer', () => {
 
   it('says so and offers nothing it could not do', async () => {
     bridgeIs(silent(false));
-    screenOf();
+    const { user } = screenOf();
 
     const card = await screen.findByRole('group', { name: 'Sofa' });
     expect(within(card).getByText('workbench.lights.light_unreachable')).toBeVisible();
-    expect(within(card).getByRole('switch')).toBeDisabled();
+    // Said, never `disabled`: the lamp may stop answering under the switch just pressed.
+    const lampSwitch = within(card).getByRole('switch');
+    expect(lampSwitch).toHaveAttribute('aria-disabled', 'true');
+    await user.click(lampSwitch);
+    expect(api.post).not.toHaveBeenCalled();
     expect(within(card).queryByRole('slider')).toBeNull();
   });
 
@@ -477,6 +480,7 @@ describe('LightsTool — a lamp that does not answer', () => {
     const card = await screen.findByRole('group', { name: 'Sofa' });
     expect(within(card).queryByText('workbench.lights.light_unreachable')).toBeNull();
     expect(within(card).getByRole('switch')).toBeEnabled();
+    expect(within(card).getByRole('switch')).not.toHaveAttribute('aria-disabled');
   });
 });
 
@@ -509,6 +513,52 @@ describe('LightsTool — lamps set apart by whether they answer', () => {
     await screen.findByRole('group', { name: 'Sofa' });
     expect(screen.queryByRole('region', { name: 'workbench.lights.silent_group' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'workbench.lights.answering_group' })).toBeNull();
+  });
+
+  it('keeps the keyboard on a lamp that stops answering under its switch', async () => {
+    bridgeIs(lamps());
+    const { user } = screenOf();
+    const hall = await screen.findByRole('group', { name: 'Hall' });
+    // The re-read after the change says the sofa no longer answers.
+    bridgeIs(lamps('sofa'));
+    await user.click(within(lampCard('Sofa')).getByRole('switch'));
+
+    const silent = await screen.findByRole('region', { name: 'workbench.lights.silent_group' });
+    const moved = within(within(silent).getByRole('group', { name: 'Sofa' })).getByRole('switch');
+    await waitFor(() => expect(moved).toHaveFocus());
+    // The lamps that still answer keep their cards: nothing else was rebuilt.
+    expect(screen.getByRole('group', { name: 'Hall' })).toBe(hall);
+  });
+
+  it('never lets the lamp a card named take the keyboard back when it changes group', async () => {
+    nav.search = 'light=sofa';
+    bridgeIs(lamps());
+    const { user } = screenOf();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Sofa' })).toHaveFocus());
+
+    // The re-read after the Hall change says the sofa stopped answering: its card remounts.
+    bridgeIs(lamps('sofa'));
+    const hallSwitch = within(lampCard('Hall')).getByRole('switch');
+    await user.click(hallSwitch);
+    const silent = await screen.findByRole('region', { name: 'workbench.lights.silent_group' });
+    await within(silent).findByRole('group', { name: 'Sofa' });
+    await act(async () => {});
+
+    expect(hallSwitch).toHaveFocus();
+  });
+
+  it('gives the named lamp’s own switch the keyboard back when it changes group', async () => {
+    nav.search = 'light=sofa';
+    bridgeIs(lamps());
+    const { user } = screenOf();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Sofa' })).toHaveFocus());
+
+    bridgeIs(lamps('sofa'));
+    await user.click(within(lampCard('Sofa')).getByRole('switch'));
+
+    const silent = await screen.findByRole('region', { name: 'workbench.lights.silent_group' });
+    const moved = within(within(silent).getByRole('group', { name: 'Sofa' })).getByRole('switch');
+    await waitFor(() => expect(moved).toHaveFocus());
   });
 });
 
@@ -629,63 +679,67 @@ describe("LightsTool — a room's tone", () => {
   });
 });
 
-describe('LightsTool — a scene in motion', () => {
-  const moving = (playing: boolean): WorkbenchLights => ({
-    ...BRIDGE,
-    scenes: [
-      { id: 's1', name: 'Relax', room_id: 'r1', active: playing, dynamic: true, playing },
-      { id: 's2', name: 'Read', room_id: 'r1', active: false, dynamic: false, playing: false },
-    ],
-  });
+describe('LightsTool — a scene', () => {
   const bridgeIs = (bridge: WorkbenchLights) =>
     api.get.mockImplementation((path: string) =>
       Promise.resolve(path === '/workbench' ? rail() : bridge)
     );
-  const motion = () => screen.findByRole('button', { name: 'workbench.lights.scene_motion' });
 
-  it('is offered where the palette can play, and only there', async () => {
-    bridgeIs(moving(false));
-    screenOf();
-
-    await screen.findByRole('button', { name: 'Read' });
-    expect(
-      await screen.findAllByRole('button', { name: 'workbench.lights.scene_motion' })
-    ).toHaveLength(1);
-  });
-
-  it('starts it, and the scene alone is shown as it stands', async () => {
-    bridgeIs(moving(false));
+  it('is shown as it stands, with no motion control beside it', async () => {
+    bridgeIs({
+      ...BRIDGE,
+      scenes: [
+        { id: 's1', name: 'Relax', room_id: 'r1', active: true },
+        { id: 's2', name: 'Read', room_id: 'r1', active: false },
+      ],
+    });
     const { user } = screenOf();
 
-    await user.click(await motion());
-    await user.click(screen.getByRole('button', { name: 'Read' }));
-
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
-    expect(api.post.mock.calls.map(([, body]) => body)).toEqual([
-      { scene_id: 's1', play: true },
-      { scene_id: 's2' },
-    ]);
-  });
-
-  it('holds it still once it plays, and says it plays', async () => {
-    bridgeIs(moving(true));
-    const { user } = screenOf();
-
-    const button = await motion();
-    expect(button).toHaveAttribute('aria-pressed', 'true');
-    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
         '/workbench/lights/scene',
-        { scene_id: 's1', play: false },
+        { scene_id: 's2' },
         undefined
       )
     );
+    const group = screen.getByRole('region', { name: 'workbench.lights.scenes' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map(button => button.textContent)
+    ).toEqual(['Relax', 'Read']);
   });
 });
 
 describe('LightsTool — a room’s scenes on its card', () => {
+  it('stand above the tone set by hand', async () => {
+    media.desktop = false;
+    api.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/workbench'
+          ? rail()
+          : {
+              ...BRIDGE,
+              rooms: [
+                { ...BRIDGE.rooms[0]!, supports_color: true, mirek_min: 200, mirek_max: 454 },
+              ],
+            }
+      )
+    );
+    screenOf();
+    const card = (await screen.findByRole('link', { name: /Living room/ })).closest(
+      'div.space-y-3'
+    );
+    if (!(card instanceof HTMLElement)) throw new Error('no card');
+
+    const scene = within(card).getByRole('button', { name: 'Relax' });
+    const tone = within(card).getByText('workbench.lights.customize');
+    // Owner request 2026-11-25: one touch on a scene before the sliders of a tone.
+    expect(scene.compareDocumentPosition(tone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('are in reach below lg, without opening the room', async () => {
     media.desktop = false;
     const { user } = screenOf();
@@ -905,8 +959,8 @@ describe('LightsTool', () => {
       ...BRIDGE,
       scenes: [
         ...BRIDGE.scenes,
-        { id: 'z1', name: 'Downstairs', room_id: 'zone-1', active: false, ...STILL },
-        { id: 'z2', name: 'Whole home', room_id: null, active: true, ...STILL },
+        { id: 'z1', name: 'Downstairs', room_id: 'zone-1', active: false },
+        { id: 'z2', name: 'Whole home', room_id: null, active: true },
       ],
     };
     api.get.mockImplementation((path: string) =>

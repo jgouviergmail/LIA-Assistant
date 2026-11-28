@@ -6,24 +6,32 @@ import { apiImageProps } from '@/lib/utils/api-resource-url';
 import { documentPreviewUrl, fetchDocumentPreview } from '@/lib/document-preview';
 import { parseCsv } from '@/lib/csv-parse';
 import { ImageLightbox } from '@/components/ui/image-lightbox';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 
 type PreviewState =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  /** `retrying`: a retry's read is on its way while the failure stays said. */
+  | { kind: 'error'; retrying: boolean }
   | { kind: 'text'; text: string; truncated: boolean };
 const TEXT_FORMATS = new Set(['csv', 'txt', 'md', 'docx', 'pptx', 'xlsx']);
+const FAILED: PreviewState = { kind: 'error', retrying: false };
 
-function PreviewFailure({ onRetry }: { onRetry: () => void }) {
+function PreviewFailure({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2 p-3">
       <p className="m-0 flex-1 text-xs text-muted-foreground">
         {t('chat.document_card.preview_unavailable')}
       </p>
-      <Button type="button" variant="ghost" className="min-h-11 shrink-0" onClick={onRetry}>
+      <RetryButton
+        type="button"
+        variant="ghost"
+        className="min-h-11 shrink-0"
+        busy={busy}
+        onRetry={onRetry}
+      >
         {t('common.retry')}
-      </Button>
+      </RetryButton>
     </div>
   );
 }
@@ -44,14 +52,14 @@ function TextPreview({ url, docType }: { url: string; docType: string }) {
       started = true;
       timer = setTimeout(() => {
         controller.abort();
-        if (active) setState({ kind: 'error' });
+        if (active) setState(FAILED);
       }, 10000);
       fetchDocumentPreview(url, controller.signal)
         .then(value => {
           if (active && !controller.signal.aborted) setState({ kind: 'text', ...value });
         })
         .catch(() => {
-          if (active) setState({ kind: 'error' });
+          if (active) setState(FAILED);
         })
         .finally(() => clearTimeout(timer));
     };
@@ -84,8 +92,10 @@ function TextPreview({ url, docType }: { url: string; docType: string }) {
       {state.kind === 'loading' && <div className="min-h-20 bg-muted/30" aria-hidden="true" />}
       {state.kind === 'error' && (
         <PreviewFailure
+          busy={state.retrying}
           onRetry={() => {
-            setState({ kind: 'loading' });
+            // The failure stays said while the excerpt is read again: its Retry says so.
+            setState({ kind: 'error', retrying: true });
             setAttempt(value => value + 1);
           }}
         />

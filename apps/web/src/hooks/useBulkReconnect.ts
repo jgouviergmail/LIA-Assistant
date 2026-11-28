@@ -69,18 +69,27 @@ export function useBulkReconnect(
     }
   };
 
-  const start = (provider: BulkProvider, candidates: BulkReconnectCandidate[]) => {
-    if (candidates.length === 0) return;
+  /**
+   * What a press of a grouped button starts (`usePressedButton`'s contract).
+   *
+   * @returns The consent's request, or `false` when nothing started: no candidate, or only the
+   *   account-choice dialog opened, whose own submit is then the act.
+   */
+  const start = (
+    provider: BulkProvider,
+    candidates: BulkReconnectCandidate[]
+  ): false | Promise<void> => {
+    if (candidates.length === 0) return false;
     const grantIds = new Set(candidates.map(candidate => candidate.oauth_grant_id));
     const oneKnownAccount = grantIds.size === 1 && !grantIds.has(null);
     if (oneKnownAccount) {
-      void submit(
+      return submit(
         provider,
         candidates.map(candidate => candidate.connector_type)
       );
-    } else {
-      setDialog({ provider, candidates });
     }
+    setDialog({ provider, candidates });
+    return false;
   };
 
   return { dialog, closeDialog: () => setDialog(null), busy, start, submit };

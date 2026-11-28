@@ -1,0 +1,64 @@
+[
+  {
+    "id": "place_photos",
+    "kind": "place",
+    "data": {
+      "name": "Le Comptoir du Marché",
+      "address": "12 rue de la Paix, 75002 Paris",
+      "rating": 4.6,
+      "user_ratings_total": 1284,
+      "open_now": true,
+      "primary_type": "Restaurant",
+      "price_level": "PRICE_LEVEL_MODERATE",
+      "phone": "+33 1 23 45 67 89",
+      "photo_gallery": [
+        {
+          "url": "/api/v1/connectors/google-places/photo/places/reference/photos/landscape",
+          "authors": [
+            {
+              "name": "Camille",
+              "url": ""
+            }
+          ]
+        },
+        {
+          "url": "/api/v1/connectors/google-places/photo/places/reference/photos/portrait",
+          "authors": []
+        }
+      ]
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-place--open \"><div class=\"lia-place__photo lia-card-hero\" data-place-photos=\"[{&quot;url&quot;: &quot;/api/v1/connectors/google-places/photo/places/reference/photos/landscape&quot;, &quot;authors&quot;: [{&quot;name&quot;: &quot;Camille&quot;, &quot;url&quot;: &quot;&quot;}], &quot;source_url&quot;: &quot;&quot;}, {&quot;url&quot;: &quot;/api/v1/connectors/google-places/photo/places/reference/photos/portrait&quot;, &quot;authors&quot;: [], &quot;source_url&quot;: &quot;&quot;}]\" data-place-name=\"Le Comptoir du Marché\"><img src=\"/api/v1/connectors/google-places/photo/places/reference/photos/landscape\" alt=\"Le Comptoir du Marché\" loading=\"lazy\"></div><div class=\"lia-place__sheet\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">location_on</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"https://www.google.com/maps/search/?api=1&amp;query=Le%20Comptoir%20du%20March%C3%A9%2C%2012%20rue%20de%20la%20Paix%2C%2075002%20Paris\" target=\"_blank\">Le Comptoir du Marché</a></div></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--indigo\">Restaurant</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">payments</span>€€</span><span class=\"lia-chip lia-chip--stars\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined lia-chip__star-empty\" aria-hidden=\"true\">star</span> 4.6/5</span></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--green\"><span class=\"material-symbols-outlined\">check_circle</span>Ouvert</span></div><div class=\"lia-place__address\"><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">location_on</span><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=12%20rue%20de%20la%20Paix%2C%2075002%20Paris\" target=\"_blank\">12 rue de la Paix, 75002 Paris</a></div></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><a href=\"tel:+33123456789\">01.23.45.67.89</a></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=12%20rue%20de%20la%20Paix%2C%2075002%20Paris\" class=\"lia-action-btn lia-action-btn--places\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions</span></span>Itinéraire</a><a href=\"tel:+33123456789\" class=\"lia-action-btn lia-action-btn--places\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">phone</span></span>Appeler</a></div></div><hr class=\"lia-response-separator\">"
+  },
+  {
+    "id": "weather_rain",
+    "kind": "weather",
+    "data": {
+      "type": "current",
+      "location": "Brest",
+      "temperature": 9,
+      "feels_like": 6,
+      "description": "pluie modérée",
+      "humidity": "88%",
+      "wind_speed": "24 km/h",
+      "wind_direction": 250,
+      "date": "2026-11-18T14:00:00+01:00"
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--rainy \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather__temp\">9°C</span><div class=\"lia-weather__desc\">pluie modérée</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">mercredi 18 novembre 2026</div><div class=\"lia-weather__city\">Brest</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Ressenti</span><span class=\"lia-weather__stat-value\">6°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">88%</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">24 km/h O</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=m%C3%A9t%C3%A9o+Brest\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Prévisions</a></div></div><hr class=\"lia-response-separator\">"
+  },
+  {
+    "id": "weather_night",
+    "kind": "weather",
+    "data": {
+      "type": "current",
+      "location": "Annecy",
+      "temperature": 4,
+      "feels_like": 2,
+      "description": "ciel dégagé",
+      "icon": "01n",
+      "humidity": "70%",
+      "wind_speed": "6 km/h",
+      "date": "2026-11-18T22:00:00+01:00"
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--clear-night \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">dark_mode</span></span></span><span class=\"lia-weather__temp\">4°C</span><div class=\"lia-weather__desc\">ciel dégagé</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">mercredi 18 novembre 2026</div><div class=\"lia-weather__city\">Annecy</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Ressenti</span><span class=\"lia-weather__stat-value\">2°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">70%</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">6 km/h</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=m%C3%A9t%C3%A9o+Annecy\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Prévisions</a></div></div><hr class=\"lia-response-separator\">"
+  }
+]

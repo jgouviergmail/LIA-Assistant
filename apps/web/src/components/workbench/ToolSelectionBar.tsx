@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SelectionBar, type SelectionBarProps } from '@/components/ui/selection-bar';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 
@@ -217,12 +218,15 @@ export function ToolSelectionBar({
 }: ToolSelectionBarProps) {
   const { t } = useTranslation(lng);
   const { barRef, folded } = useFold([frame.countLabel, ...acts.map(act => act.id)].join('\n'));
+  // The bar leaves with the selection its own act settled: the keyboard it held stays on the tool.
+  const root = useRef<HTMLDivElement>(null);
+  useHandOnLeave(root);
   const waiting = acts.filter(act => !act.danger && (folded || !act.quick));
   // A « … » of one is never opened: its act stands in the bar.
   const listed = waiting.length > 1 ? waiting : [];
   const standing = acts.filter(act => !act.danger && !listed.includes(act));
   return (
-    <div className="border-b px-3 py-2">
+    <div ref={root} className="border-b px-3 py-2">
       {/* Whole, the bar keeps its line so that it can be measured; folded, it may take another. */}
       <SelectionBar
         compact

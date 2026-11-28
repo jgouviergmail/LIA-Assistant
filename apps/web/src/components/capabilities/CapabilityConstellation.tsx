@@ -208,7 +208,7 @@ export function CapabilityConstellation({
 
       <div
         className={cn(
-          'relative mx-auto aspect-square w-full max-w-3xl overflow-hidden rounded-[2rem]',
+          'relative mx-auto aspect-square w-full max-w-3xl overflow-hidden rounded-surface',
           'border border-border/50 capability-scene'
         )}
       >
@@ -246,17 +246,11 @@ export function CapabilityConstellation({
           three conventions the drawing actually uses, and no more. */}
       <ul className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-5 gap-y-2 text-px-11 text-muted-foreground">
         <li className="flex items-center gap-2">
-          <span
-            className="h-2 w-2 rounded-full bg-[var(--capability-star)]"
-            aria-hidden="true"
-          />
+          <span className="h-2 w-2 rounded-full bg-[var(--capability-star)]" aria-hidden="true" />
           {t('capabilities.legend_active')}
         </li>
         <li className="flex items-center gap-2">
-          <span
-            className="h-2 w-2 rounded-full border border-current"
-            aria-hidden="true"
-          />
+          <span className="h-2 w-2 rounded-full border border-current" aria-hidden="true" />
           {t('capabilities.legend_dormant')}
         </li>
         <li className="flex items-center gap-2">

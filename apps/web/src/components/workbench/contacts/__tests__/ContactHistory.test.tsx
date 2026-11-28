@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import type { WorkbenchContactHistory } from '@/lib/workbench/types';
 
 const { api, i18n } = vi.hoisted(() => ({
@@ -407,5 +407,31 @@ describe('ContactHistory', () => {
     await user.click(await screen.findByRole('button', { name: 'workbench.states.retry' }));
 
     expect(await screen.findByRole('link', { name: /The agenda/ })).toBeInTheDocument();
+  });
+
+  it('keeps the pressed Retry busy while it reads, reads once, then hands the keyboard on', async () => {
+    let land: (answer: WorkbenchContactHistory) => void = () => {};
+    api.get.mockRejectedValueOnce(new Error('down'));
+    api.get.mockImplementationOnce(
+      () =>
+        new Promise<WorkbenchContactHistory>(resolve => {
+          land = resolve;
+        })
+    );
+    const { user } = panel();
+    const retry = await screen.findByRole('button', { name: 'workbench.states.retry' });
+
+    await user.click(retry);
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    await user.click(retry);
+
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(retry).toHaveFocus();
+
+    await act(async () => land(history({ received: [MAIL] })));
+
+    expect(await screen.findByRole('link', { name: /The agenda/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'workbench.states.retry' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
   });
 });

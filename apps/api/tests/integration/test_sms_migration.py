@@ -44,6 +44,20 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
     assert display_spec and display_spec.loader
     display_index = importlib.util.module_from_spec(display_spec)
     display_spec.loader.exec_module(display_index)
+    # SMS sending (2026-11-18): both directions and the hand-off tables, undone first.
+    sending_path = path.parent / "2026_11_18_2300-2e1c95ce6744_sms_sending.py"
+    sending_spec = importlib.util.spec_from_file_location("sms_sending", sending_path)
+    assert sending_spec and sending_spec.loader
+    sending = importlib.util.module_from_spec(sending_spec)
+    sending_spec.loader.exec_module(sending)
+    # The address the iPhone watches, proven by a code (2026-11-19): undone first of all.
+    destination_path = path.parent / "2026_11_19_0300-b8f2d6c41e73_sms_sending_destination.py"
+    destination_spec = importlib.util.spec_from_file_location(
+        "sms_sending_destination", destination_path
+    )
+    assert destination_spec and destination_spec.loader
+    destination = importlib.util.module_from_spec(destination_spec)
+    destination_spec.loader.exec_module(destination)
     names = {
         "ingestion_sources",
         "ingestion_tokens",
@@ -52,10 +66,14 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
         "sms_messages",
         "sms_search_terms",
         "sms_sender_blocks",
+        "sms_outgoing",
+        "sms_sending_settings",
     }
 
     def cycle(connection: Connection) -> None:
         with Operations.context(MigrationContext.configure(connection)):
+            destination.downgrade()
+            sending.downgrade()
             display_index.downgrade()
             marker_drop.downgrade()
             proactive.downgrade()
@@ -65,6 +83,8 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
             proactive.upgrade()
             marker_drop.upgrade()
             display_index.upgrade()
+            sending.upgrade()
+            destination.upgrade()
         reflection = inspect(connection)
         assert {
             column["name"] for column in reflection.get_columns("heartbeat_notifications")

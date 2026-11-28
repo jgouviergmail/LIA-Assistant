@@ -4,7 +4,7 @@
 
 ## What is LIA World, and how do I enter?
 
-LIA World is a shared isometric house and garden where places lead to LIA’s functions. Open **3D** in the menu when your instance offers it. Choose your character, review the displayed LIA account name and accept sharing your name, appearance and coarse presence. Change your name in your LIA profile settings. The operator sets capacity; when full, a queue offers a place for you to confirm. Leaving releases your place and keeps you signed in to LIA.
+LIA World is a shared isometric house and garden where places lead to LIA’s functions. Open **LIA World** in the menu when your instance offers it. Choose your character, review the displayed LIA account name and accept sharing your name, appearance and coarse presence. Change your name in your LIA profile settings. The operator sets capacity; when full, a queue offers a place for you to confirm. Leaving releases your place and keeps you signed in to LIA.
 
 ## How do I move, look around and sit down?
 
@@ -65,3 +65,11 @@ Open **Gestures** with the widgets, or use the buttons beside the joystick on a 
 ## What happens when I sit at a table?
 
 When you sit at an ordinary table, LIA asks whether you want to open your full dashboard: briefing, radio, results and consumption. Choose **Stay seated** to decline; nothing is loaded or billed. Accept, and the dashboard opens privately with its usual costs and confirmations; you can offer it to yourself again without standing up. Familiar objects also show your own signals — a reminder that fired, a new message, a ticket waiting for you — visible only to you.
+
+## What does LIA do when I ask for nothing?
+
+LIA lives a life of its own in the world: it strolls from place to place — the fountain, the library, the boardwalk on the pond, the kitchen garden, the telescope after dark — stops, sits on a bench or lies down in the grass, looks around and sometimes plays with what is there. When it rains, LIA opens a small umbrella outdoors and folds it away once under cover. Now and then a short line appears above LIA about the place, the hour or the weather; it fades by itself. As soon as you give LIA real work, the stroll stops on the spot and resumes when the work is done. **Follow me** calls LIA to your side. The strolls are set by the scene and call no AI model. The lines can be written by a dedicated AI model when your instance offers it: LIA then says them with the personality you chose, a few at a time, for its next stops only. The model receives that personality, your language, the places, and the hour, weather and season the world already shows — none of your data. Those few tokens count in your usage, under your usual limits; beyond them, or when the model is off or unavailable, LIA says lines written in advance, which cost nothing. None of this is stored or shared. Around it the garden is alive too: ducks, a frog, fireflies at dusk… and a garden gnome that never stays put.
+
+## Do things in the world react when I touch them?
+
+Yes, almost everything answers. Click or tap an object: your avatar walks up to it, then the object does its turn. The pink flamingo spins on its leg, the mole comes out of another molehill to stick its tongue out at you, the bees chase you for a few seconds, the garden gnome plays dead, a jack-in-the-box springs out of the theatre trunk, a spotlight follows you… and at night, something comes for the flamingo. Trees can be shaken, bushes have eyes, and the grass bends as you and LIA walk through it. LIA sets these turns off too on its walks, and its face reacts: it blinks, its eyes follow you, its visor shows hearts, stars, spirals or chevrons depending on its mood, and its mouth moves while one of its remarks is on screen. Play a prank in front of LIA and it may have something to say about it. With the World's sound on, each turn makes its own noise too: the flamingo squeaks, the mole blows a raspberry, the bees buzz, the crow caws… All of this is purely decorative: it plays on your screen only, calls no AI model, costs nothing and records nothing. If your device asks for reduced motion, objects stay still.

@@ -602,12 +602,12 @@ chat/page.tsx: handleProactiveNotification()
     ▼
 ChatMessage.tsx → isInterestNotificationMetadata()
     │
-    └── InterestNotificationCard (avec boutons feedback)
+    └── message proactif standard + ProactiveFeedbackButtons (boutons feedback)
 ```
 
 ### 2.5.8 Boutons de feedback (dans le chat uniquement)
 
-Les boutons de feedback **apparaissent uniquement dans le message du chat** (InterestNotificationCard), **jamais dans l'admin des interets**.
+Les boutons de feedback **apparaissent uniquement dans le message du chat** (`ProactiveFeedbackButtons`), **jamais dans l'admin des interets**.
 
 | Action | Icone | Effet Backend | Quand utiliser |
 |--------|-------|---------------|----------------|
@@ -1079,19 +1079,17 @@ Composant de gestion des interets dans la page Settings :
 
 > **Note** : Les boutons thumbs up/down n'apparaissent pas ici car ils n'ont de sens que dans le contexte d'une notification recue.
 
-### 7.2 InterestNotificationCard (Chat)
+### 7.2 Message d'interet proactif (Chat)
 
-**Fichier** : `apps/web/src/components/chat/InterestNotificationCard.tsx`
+**Fichiers** : `apps/web/src/components/chat/interest-notification.ts` (type et garde de type), `ChatMessage.tsx`, `ProactiveFeedbackButtons.tsx`
 
-Carte speciale pour afficher les notifications proactives dans le chat :
+Un interet proactif s'affiche comme tout message que LIA engage d'elle-meme, avec la teinte des messages proactifs :
 
-- **Style distinct** : Gradient ambre/orange, icone Sparkles
-- **Badge source** : Wikipedia, Perplexity, ou Reflexion LLM
-- **Contenu Markdown** : Rendu riche du message
-- **Boutons feedback** : 👍 J'aime, 👎 Moins interesse, 🚫 Ne plus suggerer
-- **Timestamp** : Date et heure de reception
+- **Contenu Markdown** : rendu riche du message
+- **Boutons feedback** (`ProactiveFeedbackButtons`, espace `interests.feedback`) : 👍 J'aime, 👎 Moins interesse, 🚫 Ne plus suggerer, aux couleurs de statut du theme
+- **Badges de tokens** : comme tout message LIA
 
-**Detection automatique** : Le composant ChatMessage detecte les messages proactifs via `isInterestNotificationMetadata(message.metadata)` et rend InterestNotificationCard au lieu du message standard.
+**Detection automatique** : `ChatMessage` reconnait les messages d'interet via `isInterestNotificationMetadata(message.metadata)`. La carte dediee `InterestNotificationCard` (degrade ambre/orange) n'a jamais ete rendue ; elle a ete supprimee le 2026-11-24, seule sa garde de type est conservee.
 
 ### 7.3 useNotifications Hook
 
@@ -1110,7 +1108,7 @@ Handler dans la page chat qui :
 1. Affiche un toast avec le topic
 2. Extrait les donnees de tokens depuis `metadata` (`tokens_in`, `tokens_out`, `tokens_cache`, `cost_eur`)
 3. Appelle `appendMessage()` pour ajouter instantanement au chat avec les champs token remplis
-4. Le message apparait avec InterestNotificationCard et les badges de tokens
+4. Le message apparait comme message proactif, avec ses boutons de feedback et les badges de tokens
 
 ### 7.5 Debug Panel - InterestProfileSection
 
@@ -1239,7 +1237,7 @@ pytest tests/integration/test_interests_api.py -v
 
 **Notifications proactives**:
 4. Attendre une notification (ou forcer via scheduler) → verifier apparition dans chat
-5. Verifier que le message utilise InterestNotificationCard (style ambre/orange)
+5. Verifier que le message s'affiche comme message proactif (teinte des messages engages par LIA)
 6. Verifier les boutons feedback visibles (thumbs up, thumbs down, block)
 
 **Injection contexte LangGraph**:
@@ -1276,7 +1274,7 @@ pytest tests/integration/test_interests_api.py -v
 | **Phase 3** | Sources de contenu (Wikipedia, Perplexity, LLM) | ✅ Complete |
 | **Phase 4** | Notifications proactives (FCM + SSE + Archive) | ✅ Complete |
 | **Phase 5** | API Backend & Frontend Settings | ✅ Complete |
-| **Phase 6** | InterestNotificationCard & Feedback | ✅ Complete |
+| **Phase 6** | Message proactif & Feedback (carte dediee retiree 2026-11-24) | ✅ Complete |
 | **Phase 7** | Real-time SSE → Chat integration | ✅ Complete |
 | **Phase 8** | Token tracking & Observabilite | ✅ Complete |
 

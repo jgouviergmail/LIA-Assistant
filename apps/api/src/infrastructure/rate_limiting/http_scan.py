@@ -2,16 +2,21 @@
 
 import asyncio
 from ipaddress import ip_address
-from typing import Literal
+from typing import Literal, get_args
 
 import structlog
 
 from src.core.config import settings
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.observability.metrics_http_scan import http_scan_degraded_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 ScanReason = Literal["not_found", "credentials"]
+ScanOperation = Literal["check", "record"]
+
+# GlobalRateLimitDegraded reads every operation from its first fail-open (ADR-119).
+export_at_zero(http_scan_degraded_total, operation=get_args(ScanOperation))
 
 # Redis time keeps workers on one clock. Path digests make stale-URL retries
 # one member. At most `limit` members exist. An existing ban never slides.
@@ -77,6 +82,6 @@ class RedisHTTPScanGuard:
             return False
 
     @staticmethod
-    def _degraded(operation: str, exc: Exception) -> None:
+    def _degraded(operation: ScanOperation, exc: Exception) -> None:
         http_scan_degraded_total.labels(operation=operation).inc()
         logger.warning("http_scan_check_failed", operation=operation, error_type=type(exc).__name__)

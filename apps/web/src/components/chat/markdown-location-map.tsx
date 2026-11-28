@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, LocateFixed, MapPinned } from '@/lib/icons';
+import { ExternalLink, LocateFixed } from '@/lib/icons';
 import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { usePaidMap } from '@/hooks/usePaidMap';
 import { AuthContext } from '@/lib/auth';
@@ -20,8 +20,10 @@ import {
   type LocationMapData,
 } from '@/lib/location-map-data';
 import { placeMapOffer } from '@/lib/place-map-offer';
+import { MapReportFailure } from './markdown-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
 import { MapDetailsPopup, type MapPopupTarget } from './map-details-popup';
+import { PaidMapOffer } from './paid-map-offer';
 
 type Props = ComponentPropsWithoutRef<'div'> & ExtraProps & { 'data-location-map'?: string };
 
@@ -62,24 +64,27 @@ function LocationMap({
   const point = projection.places[0];
   const choice = useRef<HTMLButtonElement>(null);
   const [popup, setPopup] = useState<MapPopupTarget | null>(null);
-  const { state, reportFailed, element, controller, activate, retryReport } = usePaidMap({
-    purpose: 'places',
-    prepare: async grant => {
-      const native = await import('@/lib/google-place-map');
-      return { native, ...(await native.loadPlaceMaps(grant.api_key)) };
-    },
-    mount: (prepared, element, grant, failure, construct) =>
-      prepared.native.mountPlaceMap(
-        prepared.maps,
-        prepared.marker,
-        element,
-        projection,
-        grant.map_id ?? '',
-        select,
-        failure,
-        construct
-      ),
-  });
+  const cost = placeMapOffer(config, owner, true, i18n.language);
+  const { state, reportFailed, element, sentinel, controller, explicit, activate, retryReport } =
+    usePaidMap({
+      purpose: 'places',
+      offered: cost !== null,
+      prepare: async grant => {
+        const native = await import('@/lib/google-place-map');
+        return { native, ...(await native.loadPlaceMaps(grant.api_key)) };
+      },
+      mount: (prepared, element, grant, failure, construct) =>
+        prepared.native.mountPlaceMap(
+          prepared.maps,
+          prepared.marker,
+          element,
+          projection,
+          grant.map_id ?? '',
+          select,
+          failure,
+          construct
+        ),
+    });
   function select(ref: string) {
     if (ref !== point.ref || !controller.current) return;
     controller.current.select(ref);
@@ -96,9 +101,8 @@ function LocationMap({
   const dismiss = useCallback(() => {
     setPopup(null);
   }, []);
-  const cost = placeMapOffer(config, owner, true, i18n.language);
   return (
-    <div className="lia-route-map__content lia-location-map__content">
+    <div ref={sentinel} className="lia-route-map__content lia-location-map__content">
       {popup && state === 'ready' && (
         <MapDetailsPopup popup={popup} controller={controller} onDismiss={dismiss}>
           <section className="lia-place-details" aria-label={data.label}>
@@ -131,15 +135,12 @@ function LocationMap({
       </div>
       {cost && (
         <div className="lia-route-map__toolbar">
-          <button
-            type="button"
-            className="lia-route-map__activate"
-            aria-disabled={state === 'loading' || state === 'ready'}
-            onClick={() => void activate()}
-          >
-            <MapPinned aria-hidden="true" size={18} />
-            {state === 'loading' ? t('common.loading') : t('chat.location_map.activate')}
-          </button>
+          <PaidMapOffer
+            state={state}
+            explicit={explicit}
+            label={t('chat.location_map.activate')}
+            onActivate={activate}
+          />
           <span className="lia-route-map__cost">{t('chat.route_map.cost', { cost })}</span>
         </div>
       )}
@@ -166,14 +167,7 @@ function LocationMap({
           {t('chat.route_map.error')}
         </p>
       )}
-      {reportFailed && (
-        <p role="alert" className="lia-route-map__notice">
-          {t('chat.route_map.report_error')}{' '}
-          <button type="button" onClick={retryReport}>
-            {t('common.retry')}
-          </button>
-        </p>
-      )}
+      {reportFailed && <MapReportFailure onRetry={retryReport} />}
     </div>
   );
 }

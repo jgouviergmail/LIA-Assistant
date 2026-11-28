@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { AlertTriangle, Info, ScanSearch } from '@/lib/icons';
 
 import { Badge } from '@/components/ui/badge';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   MCP_EXECUTION_MODES,
@@ -88,7 +89,7 @@ function ModeBlock({
 }) {
   const labelId = useId();
   return (
-    <div role="group" aria-labelledby={labelId} className="min-w-0 space-y-1 rounded-md border p-3">
+    <div role="group" aria-labelledby={labelId} className="min-w-0 space-y-1 rounded-lg border p-3">
       <p id={labelId} className="text-sm font-medium">
         {t(`${PREFIX}.modes.${mode}`)}
         {t('common.label_separator')}
@@ -121,12 +122,13 @@ function ToolChoiceSelect({
 }) {
   const value = selectValue(tool, pending);
   return (
-    <select
+    <NativeSelect
       aria-label={t(`${PREFIX}.tool_choice.label`, { name: tool.title ?? tool.tool_name })}
       value={value}
       onChange={event => onChoice(tool, CHOICE_OF[event.target.value] ?? null)}
+      // The row's compact control, at the small button's height (32 px): a list per tool.
       className={cn(
-        'h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs',
+        'h-8 w-auto max-w-full px-2 text-xs md:text-xs',
         value === 'never' && 'border-destructive text-destructive'
       )}
     >
@@ -140,7 +142,7 @@ function ToolChoiceSelect({
           {t(`${PREFIX}.tool_choice.never_suspended`)}
         </option>
       )}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -158,7 +160,7 @@ function ToolRow({
   t: TFunction;
 }) {
   return (
-    <li className="space-y-1 rounded bg-muted/50 p-2 text-xs break-words">
+    <li className="space-y-1 rounded-lg bg-muted/50 p-2 text-xs break-words">
       <p>
         <ToolDisplayName title={tool.title} name={tool.tool_name} />
       </p>

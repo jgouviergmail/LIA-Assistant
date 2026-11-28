@@ -1,6 +1,6 @@
+import { enterWorld, revealWorldActions, revealWorldControls } from '../fixtures/world-admission';
 import { worldProofUrl } from './world-route';
 import { signIn } from './world-arcade-helpers';
-import { enterWorld } from '../fixtures/world-admission';
 /** Native admission and rendering; no socket/API mocks or provider calls. */
 import { test, expect } from './fixtures';
 import fr from '../../locales/fr/translation.json';
@@ -92,14 +92,14 @@ test('mobile HUD unfolds, joystick releases and private panels retain the same s
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('.world-top')).toBeVisible();
     await expect(stick).toBeHidden();
-    await page.getByRole('button', { name: fr.world.help, exact: true }).click();
+    await revealWorldActions(page);
+    await page.getByRole('button', { name: fr.world.settings.short, exact: true }).click();
     const dialog = page.getByRole('dialog');
     const visibility = dialog.getByLabel(fr.world.joystick.label, { exact: true });
     await visibility.selectOption('hide');
     await dialog.getByRole('button', { name: fr.world.play, exact: true }).click();
-    await toggle.click();
     await expect(stick).toHaveCount(0);
-    await toggle.click();
+    await revealWorldControls(page);
     await page.getByRole('button', { name: fr.world.metrics, exact: true }).click();
     await page.waitForTimeout(6500);
     console.info('before-panel-metrics', await page.locator('.world-metrics').innerText());

@@ -14,11 +14,17 @@
  * is the keyboard's way and 168 slots would only be noise. From `lg` an event
  * living within one day is dragged to another time or day, and stretched by its
  * bottom edge (`CalendarDrag`); its editor stays the keyboard's way. On a phone
- * the grid keeps a readable width and scrolls sideways inside itself.
+ * the grid keeps a readable width and scrolls sideways inside itself. Above a day's
+ * name, the place's weather for that date when one was read (`DayWeather`, one
+ * compact line, owner requests of 2026-11-26): auxiliary, so the band grows by that
+ * line only when the reading has days, and a day without weather keeps the line's
+ * room so every day's name and number stand at the same height.
  */
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
 
+import { DayWeather } from '@/components/weather/DayWeather';
+import type { CalendarWeather } from '@/hooks/useWeatherDays';
 import { useTranslation } from '@/i18n/client';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -59,6 +65,8 @@ export interface WeekViewProps {
   onSlot?: (day: string, time: string | null) => void;
   /** Dragging, where a screen and a calendar allow it. */
   drag?: EventDrag;
+  /** The place's weather by date, when one was read. */
+  weather?: CalendarWeather | null;
 }
 
 /** The grid's columns: the hours, then as many days as the view shows. */
@@ -67,7 +75,7 @@ function columnsOf(days: readonly string[]): CSSProperties {
 }
 
 export function WeekView(props: WeekViewProps) {
-  const { lng, days, today, zone } = props;
+  const { lng, days, today, zone, weather } = props;
   const { t } = useTranslation(lng);
   const scroller = useRef<HTMLDivElement>(null);
   const clock = useWallClock(zone);
@@ -84,12 +92,17 @@ export function WeekView(props: WeekViewProps) {
     // Bounded on a phone too, so the grid scrolls inside itself and opens on the morning.
     <div ref={scroller} className="min-h-0 flex-1 overflow-auto max-lg:max-h-[70dvh]">
       <div className={cn(days.length > 1 && 'min-w-[44rem]')}>
-        {/* The days and the all-day row stay in sight while the hours scroll under them. */}
+        {/* The days and the all-day row stay in sight while the hours scroll under them.
+            A phone's day view names its day once, in the toolbar above (owner request
+            2026-11-24): the band would only repeat it. */}
         <div className="sticky top-0 z-10 bg-card">
-          <div className="grid border-b" style={columnsOf(days)}>
+          <div
+            className={cn('grid border-b', days.length === 1 && 'max-sm:hidden')}
+            style={columnsOf(days)}
+          >
             <span aria-hidden="true" />
             {days.map(day => (
-              <div key={day} className="py-2 text-center">
+              <div key={day} className="@container flex flex-col items-center py-2 text-center">
                 <span className="block text-xs text-muted-foreground">
                   {heading.format(new Date(`${day}T00:00:00Z`))}
                 </span>
@@ -101,6 +114,7 @@ export function WeekView(props: WeekViewProps) {
                 >
                   {Number(day.slice(8))}
                 </span>
+                <BandWeather lng={lng} day={day} weather={weather} />
               </div>
             ))}
           </div>
@@ -110,6 +124,26 @@ export function WeekView(props: WeekViewProps) {
       </div>
     </div>
   );
+}
+
+/**
+ * A day's weather above its name in the band. While the reading has days, a day it has
+ * none for keeps the line's room, so the names and numbers of the week stay aligned.
+ */
+function BandWeather({
+  lng,
+  day,
+  weather,
+}: {
+  lng: Language;
+  day: string;
+  weather: CalendarWeather | null | undefined;
+}) {
+  if (!weather) return null;
+  const forecast = weather.days.get(day);
+  if (!forecast)
+    return <span aria-hidden="true" data-weather-room="" className="order-first h-4" />;
+  return <DayWeather lng={lng} day={forecast} place={weather.place} className="order-first" />;
 }
 
 function AllDayRow({

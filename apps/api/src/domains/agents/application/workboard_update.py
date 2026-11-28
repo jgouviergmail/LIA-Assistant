@@ -16,6 +16,11 @@ from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.application.workboard_comment import _pending_preview
 from src.domains.agents.application.workboard_create import creation_access
+from src.domains.agents.application.workboard_order import (
+    OrderChange,
+    read_order_change,
+    verify_order,
+)
 from src.domains.agents.application.workboard_update_schemas import (
     WorkboardUpdateInput,
     WorkboardUpdatePatch,
@@ -110,7 +115,7 @@ async def _peer_update_context(
 
 async def _update_context(
     db: AsyncSession, actor_id: UUID, request: WorkboardUpdateInput, statuses: tuple[str, ...]
-) -> tuple[WorkboardTicket, dict[str, JsonValue]]:
+) -> tuple[WorkboardTicket, dict[str, JsonValue], OrderChange | None]:
     await creation_access(db, actor_id)
     ticket = await WorkboardService(db).repo.get_visible(request.ticket_id, actor_id)
     if ticket is None:
@@ -140,9 +145,13 @@ async def _update_context(
         ticket.id, ticket.owner_user_id, since=ticket.last_run_at, limit=1
     )
     columns: list[JsonValue] = list(await read_mutation_columns(db, ticket.owner_user_id, statuses))
+    order = await read_order_change(db, ticket, actor_id, request.after)
     state: dict[str, JsonValue] = {
         "ticket": raw,
         "columns": columns,
+        # Pinned only when the update touches the order: the links in place and
+        # every title the card names.
+        **({"order": order.state()} if order is not None else {}),
         **peer_context,
         "note": notes[-1].body if notes else None,
         "max_runs": settings.workboard_max_runs_per_ticket,
@@ -157,7 +166,7 @@ async def _update_context(
     }
     if len(json.dumps(state, ensure_ascii=False).encode("utf-8")) > 65536:
         raise ValueError("Source mutation exceeds the exact native confirmation bound")
-    return ticket, state
+    return ticket, state, order
 
 
 def _answer_update_preview(
@@ -220,7 +229,7 @@ async def prepare_workboard_update(
     if ticket is None:
         raise_not_found_or_unauthorized("ticket", request.ticket_id)
     statuses = _affected_statuses(ticket.status, request)
-    ticket, state = await _update_context(db, actor_id, request, statuses)
+    ticket, state, order = await _update_context(db, actor_id, request, statuses)
     owner_id = ticket.owner_user_id
     pending_before = bool(ticket.pending_action)
     pending, answer_note, answer = _answer_update_preview(
@@ -265,6 +274,8 @@ async def prepare_workboard_update(
         pending_approved=pending_approved,
         holder_name=holder_name,
         category_name=category_name,
+        order_before=order.before if order is not None else None,
+        order_after=order.after if order is not None else None,
         owner_id=owner_id,
         requires_peers=bool(state["requires_peers"]),
         statuses=statuses,
@@ -273,7 +284,7 @@ async def prepare_workboard_update(
         state_digest=payload_digest(state),
         result_digest=_result_digest(predicted.raw, predicted.columns),
     )
-    _, fresh = await _update_context(db, actor_id, request, statuses)
+    _, fresh, _ = await _update_context(db, actor_id, request, statuses)
     if payload_digest(fresh) != selection.state_digest:
         raise ResourceConflictError("workboard_update", detail={"error_code": "STALE_STATE"})
     if (
@@ -309,6 +320,7 @@ async def _verify_update(
     columns = await read_mutation_columns(db, expected.owner_id, expected.statuses)
     if _result_digest(raw, columns) != expected.result_digest:
         raise ValueError("Source persisted a different update")
+    await verify_order(db, expected.request.ticket_id, expected.request.after)
     actual_events: list[dict[str, JsonValue]] = []
     for event in events:
         actual = await db.get(WorkboardTicketEvent, event.id, populate_existing=True)
@@ -351,7 +363,7 @@ async def execute_workboard_update(
     await lock_mutation_ticket(
         db, actor_id, expected.request.ticket_id, expected.request.assignee_user_id
     )
-    _, current = await _update_context(db, actor_id, expected.request, expected.statuses)
+    _, current, _ = await _update_context(db, actor_id, expected.request, expected.statuses)
     if payload_digest(current) != expected.state_digest:
         raise ResourceConflictError("workboard_update", detail={"error_code": "STALE_STATE"})
     actor = await creation_access(db, actor_id)

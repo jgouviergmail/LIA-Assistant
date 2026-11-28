@@ -23,6 +23,7 @@ import src.domains.telephony.service as svc
 from src.core.conversation_source import conversation_source_scope
 from src.core.conversation_target import ConversationKind, ConversationRef
 from src.core.security import decrypt_data
+from src.domains.connectors.models import ConnectorType
 from src.domains.telephony.availability import AvailabilityRead
 from src.domains.telephony.client import ElevenLabsAgentsError
 from src.domains.telephony.mandates import third_party_manner
@@ -32,6 +33,7 @@ from src.domains.telephony.service import TelephonyService
 from src.domains.voice.cue_prompt import live_cues_block, palette
 from src.domains.voice.expressive_cues import ELEVENLABS_AGENT_TAGS, Cue
 from src.domains.voice_sessions.expression import PERSON_CUES, STRANGER_CUES
+from tests.helpers.telephony_vendors import elevenlabs_connector, elevenlabs_vendor_of
 
 
 @pytest.fixture(autouse=True)
@@ -73,20 +75,18 @@ def _install_fakes(
     client_error: bool = False,
     client_auth_error: bool = False,
     sync_error: bool = False,
+    sync_exception: BaseException | None = None,
     vendor_conversation_status: str | object = "in-progress",
     close_zombie_result: bool = True,
     tool_ids_error: bool = False,
     agent: dict[str, Any] | None = None,
     agent_read_error: bool = False,
     expression_error: bool = False,
+    expression_exception: BaseException | None = None,
     dial_error: BaseException | None = None,
 ) -> tuple[dict, object]:
     captured: dict = {}
-    conn = (
-        SimpleNamespace(connector_metadata={"agent_id": "ag_1", "agent_phone_number_id": "pn_1"})
-        if connector == "default"
-        else connector
-    )
+    conn = elevenlabs_connector() if connector == "default" else connector
     captured["connector"] = conn
 
     class _FakeConnSvc:
@@ -101,7 +101,7 @@ def _install_fakes(
             pass
 
         async def get_api_key_credentials(self, _user_id, _ctype):
-            return SimpleNamespace(api_key="sk-xxx")
+            return SimpleNamespace(api_key="sk-xxx", api_secret="whsec")
 
     class _FakeRepo:
         def __init__(self, db) -> None:  # noqa: ANN001
@@ -118,7 +118,7 @@ def _install_fakes(
             captured["create_data"] = data
             return SimpleNamespace(
                 id=uuid4(),
-                elevenlabs_conversation_id=None,
+                vendor_conversation_id=None,
                 status=data["status"],
                 error=None,
             )
@@ -155,6 +155,8 @@ def _install_fakes(
         async def update_agent(self, agent_id, **kwargs) -> None:  # noqa: ANN001
             if sync_error:
                 raise ElevenLabsAgentsError(500, "sync boom")
+            if sync_exception is not None:
+                raise sync_exception
             captured["updated_agent"] = agent_id
             captured["update_kwargs"] = kwargs
 
@@ -173,6 +175,8 @@ def _install_fakes(
         async def patch_agent(self, agent_id: str, body: dict[str, Any]) -> None:
             if expression_error:
                 raise ElevenLabsAgentsError(422, "unsupported")
+            if expression_exception is not None:
+                raise expression_exception
             captured.setdefault("agent_patches", []).append((agent_id, body))
 
         async def get_conversation_status(self, conversation_id: str) -> str:
@@ -229,7 +233,7 @@ async def test_the_dial_reads_the_assistant_s_personality_for_both_mandates(
     monkeypatch.setattr(svc, "PersonalityService", _Personalities)
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     # A stranger hears LIA's cordial manner, never the person's personality
     # (owner rule 2026-11-07).
@@ -239,7 +243,7 @@ async def test_the_dial_reads_the_assistant_s_personality_for_both_mandates(
     assert "Warm and playful." not in json.dumps(captured["call_kwargs"])
 
     captured, factory = _install_fakes(monkeypatch)
-    result = await _owner_call(TelephonyService(db, client_factory=factory))
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     override = captured["call_kwargs"]["conversation_config_override"]
     assert "Warm and playful." in override["agent"]["prompt"]["prompt"]
@@ -259,7 +263,7 @@ async def test_a_personality_that_cannot_be_read_never_blocks_a_call(
     monkeypatch.setattr(svc, "PersonalityService", _Broken)
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     # A stranger hears the cordial manner whatever happened to the personality.
     assert captured["call_kwargs"]["dynamic_variables"]["personality_profile"] == (
@@ -269,7 +273,7 @@ async def test_a_personality_that_cannot_be_read_never_blocks_a_call(
     from src.domains.voice_sessions.mandate import voice_lines
 
     captured, factory = _install_fakes(monkeypatch)
-    result = await _owner_call(TelephonyService(db, client_factory=factory))
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     prompt = captured["call_kwargs"]["conversation_config_override"]["agent"]["prompt"]["prompt"]
     assert voice_lines()["default_personality"] in prompt
@@ -281,7 +285,7 @@ async def test_placed_call_wires_dynamic_variables_and_encrypts_phone(
 ) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "placed"
     kwargs = captured["call_kwargs"]
@@ -312,7 +316,9 @@ async def test_a_call_placed_in_a_discussion_keeps_where_it_was_placed(
     annex = ConversationRef(uuid4(), uuid4(), ConversationKind.SECONDARY, 5, uuid4())
     captured, factory = _install_fakes(monkeypatch)
     with conversation_source_scope(annex):
-        result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+        result = await _call(
+            TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+        )
 
     assert result.status == "placed"
     assert captured["create_data"]["origin_conversation_id"] == annex.id
@@ -325,7 +331,7 @@ async def test_a_call_placed_outside_any_turn_keeps_no_origin(
 ) -> None:
     """A number verification is placed from the settings: its return has no discussion."""
     captured, factory = _install_fakes(monkeypatch)
-    await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    await _call(TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory)))
 
     assert captured["create_data"]["origin_conversation_id"] is None
     assert captured["create_data"]["origin_conversation_revision"] is None
@@ -338,7 +344,7 @@ async def test_already_active_short_circuits_without_dialing(
     existing = _zombie(minutes_old=1)  # young + vendor default "in-progress" = live
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, active_existing=existing)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "already_active"
     assert result.call_id == existing.id
@@ -349,7 +355,7 @@ async def test_already_active_short_circuits_without_dialing(
 async def test_not_configured_when_connector_inactive(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     _captured, factory = _install_fakes(monkeypatch, connector=None)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "not_configured"
 
 
@@ -357,7 +363,7 @@ async def test_not_configured_when_connector_inactive(monkeypatch: pytest.Monkey
 async def test_client_error_marks_failed_and_commits(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, client_error=True)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "failed"
     assert db.committed is True  # the dialing row was committed before the failed dial
     assert "initiate_failed" in captured["dial_failed_error"]  # transitioned to failed
@@ -374,7 +380,7 @@ async def test_vendor_auth_error_maps_to_auth_failed_not_retry(
     behind the generic retry message."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, client_auth_error=True)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "auth_failed"
     assert db.committed is True
     assert "initiate_auth_failed" in captured["dial_failed_error"]
@@ -389,7 +395,7 @@ async def test_drifted_agent_config_is_synced_before_dialing(
     reactivate cycle is no longer needed for prompt/settings changes."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)  # default connector: no hash stored
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["updated_agent"] == "ag_1"
     assert captured["update_kwargs"]["system_prompt"]  # real prompt content sent
@@ -398,22 +404,26 @@ async def test_drifted_agent_config_is_synced_before_dialing(
 @pytest.mark.unit
 async def test_matching_fingerprint_skips_the_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.domains.telephony.agent_prompt import agent_config_fingerprint, build_agent_config
+    from src.domains.telephony.elevenlabs_vendor import ELEVENLABS_TOOLBOX
 
     user = _user()
     from src.core.user_display import resolve_user_display_name
 
-    cfg = build_agent_config("fr", resolve_user_display_name(user.full_name, user.email))
+    cfg = build_agent_config(
+        "fr", resolve_user_display_name(user.full_name, user.email), ELEVENLABS_TOOLBOX
+    )
     current = agent_config_fingerprint(cfg)
     connector = SimpleNamespace(
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
         connector_metadata={
             "agent_id": "ag_1",
             "agent_phone_number_id": "pn_1",
             "agent_config_hash": current,
-        }
+        },
     )
     db = _FakeDB(user)
     captured, factory = _install_fakes(monkeypatch, connector=connector)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert "updated_agent" not in captured  # no vendor sync when nothing drifted
 
@@ -422,9 +432,44 @@ async def test_matching_fingerprint_skips_the_sync(monkeypatch: pytest.MonkeyPat
 async def test_sync_failure_never_blocks_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, sync_error=True)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"  # best-effort: the call went out on the old config
     assert "call_kwargs" in captured
+
+
+@pytest.mark.unit
+async def test_a_sync_that_got_no_answer_never_blocks_a_third_party_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sync is best-effort for the baked mandate whatever the failure: a lost
+    connection used to escape and break the dial, where a refusal let it through."""
+    db = _FakeDB(_user())
+    captured, factory = _install_fakes(
+        monkeypatch,
+        sync_exception=httpx.ConnectError("no route", request=_dial_request()),
+    )
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
+
+    assert result.status == "placed"
+    assert "call_kwargs" in captured
+    # Nothing was recorded as synced: the next call tries again.
+    assert "agent_config_hash" not in captured["connector"].connector_metadata
+
+
+@pytest.mark.unit
+async def test_a_sync_that_got_no_answer_refuses_a_call_that_needs_its_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = _FakeDB(_user())
+    captured, factory = _install_fakes(
+        monkeypatch,
+        sync_exception=httpx.ReadTimeout("slow", request=_dial_request()),
+    )
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
+
+    assert result.status == "agent_sync_failed"
+    assert "call_kwargs" not in captured
+    assert "create_data" not in captured
 
 
 def _zombie(
@@ -434,7 +479,7 @@ def _zombie(
 
     return SimpleNamespace(
         id=uuid4(),
-        elevenlabs_conversation_id=conversation_id,
+        vendor_conversation_id=conversation_id,
         initiated_at=datetime.now(UTC) - timedelta(minutes=minutes_old, seconds=seconds_old),
     )
 
@@ -451,7 +496,7 @@ async def test_guard_self_heals_when_vendor_says_conversation_ended(
     captured, factory = _install_fakes(
         monkeypatch, active_existing=zombie, vendor_conversation_status="done"
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["probed_conversation"] == "conv_old"
     assert captured["zombie_closed"] == (zombie.id, "ended_no_webhook")
@@ -466,7 +511,7 @@ async def test_guard_keeps_refusing_a_genuinely_live_call(
     captured, factory = _install_fakes(
         monkeypatch, active_existing=zombie, vendor_conversation_status="in-progress"
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "already_active"
     assert "zombie_closed" not in captured
     assert "call_kwargs" not in captured  # never dialed
@@ -486,9 +531,50 @@ async def test_guard_falls_back_to_stale_threshold_when_probe_fails(
         active_existing=zombie,
         vendor_conversation_status=ElevenLabsAgentsError(503, "vendor down"),
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["zombie_closed"] == (zombie.id, "stale_no_webhook")
+
+
+@pytest.mark.unit
+async def test_a_probe_that_got_no_answer_decides_nothing_and_never_breaks_the_dial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """« Any vendor failure falls through to the threshold » — a lost connection
+    included: it used to escape the guard and break the dial outright."""
+    young = _zombie(minutes_old=2)
+    db = _FakeDB(_user())
+    captured, factory = _install_fakes(
+        monkeypatch,
+        active_existing=young,
+        vendor_conversation_status=httpx.ConnectError("no route", request=_dial_request()),
+    )
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
+
+    # Nothing is known of the call: it stays the account's one active call.
+    assert result.status == "already_active"
+    assert result.call_id == young.id
+    assert "zombie_closed" not in captured
+    assert "call_kwargs" not in captured
+
+
+@pytest.mark.unit
+async def test_a_probe_that_got_no_answer_still_lets_the_stale_threshold_close_the_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.core.config import settings as app_settings
+
+    stale = _zombie(minutes_old=app_settings.telephony_stale_call_timeout_minutes + 1)
+    db = _FakeDB(_user())
+    captured, factory = _install_fakes(
+        monkeypatch,
+        active_existing=stale,
+        vendor_conversation_status=httpx.ReadTimeout("slow", request=_dial_request()),
+    )
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
+
+    assert result.status == "placed"
+    assert captured["zombie_closed"] == (stale.id, "stale_no_webhook")
 
 
 @pytest.mark.unit
@@ -508,7 +594,7 @@ async def test_guard_closes_gone_conversation_past_grace(
         active_existing=zombie,
         vendor_conversation_status=ElevenLabsAgentsError(404, "document_not_found"),
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["zombie_closed"] == (zombie.id, "conversation_gone")
 
@@ -528,7 +614,7 @@ async def test_guard_keeps_refusing_young_404(monkeypatch: pytest.MonkeyPatch) -
         active_existing=zombie,
         vendor_conversation_status=ElevenLabsAgentsError(404, "document_not_found"),
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "already_active"
     assert "zombie_closed" not in captured
     assert "call_kwargs" not in captured  # never dialed
@@ -546,7 +632,7 @@ async def test_guard_refuses_when_close_is_denied(monkeypatch: pytest.MonkeyPatc
         vendor_conversation_status="done",
         close_zombie_result=False,
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "already_active"
     assert "call_kwargs" not in captured
 
@@ -572,7 +658,9 @@ async def test_vendor_refusal_marks_the_row_failed(monkeypatch: pytest.MonkeyPat
         conversation_id=None,
         vendor_message="number not verified",
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "rejected"
     assert "initiate_rejected" in captured["dial_failed_error"]
@@ -599,7 +687,9 @@ async def test_a_declined_call_never_stores_or_logs_the_vendors_private_words(
         contextmanager(fresh_module_logger)(svc),
         structlog.testing.capture_logs() as logs,
     ):
-        result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+        result = await _call(
+            TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+        )
 
     assert result.status == "rejected"
     assert captured["dial_failed_error"] == "initiate_rejected"
@@ -617,7 +707,9 @@ async def test_accepted_call_without_conversation_id_stays_active(
     simply unprobeable, and the stale threshold remains the way out.
     """
     captured, factory = _install_fakes(monkeypatch, vendor_success=True, conversation_id=None)
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "placed"
     assert "dial_failed_error" not in captured
@@ -627,7 +719,9 @@ async def test_accepted_call_without_conversation_id_stays_active(
 async def test_successful_call_is_unaffected(monkeypatch: pytest.MonkeyPatch) -> None:
     """The nominal path keeps persisting the conversation id."""
     captured, factory = _install_fakes(monkeypatch, vendor_success=True, conversation_id="conv_9")
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "placed"
     assert captured["conversation_id"] == "conv_9"
@@ -648,7 +742,9 @@ async def test_a_request_the_vendor_refuses_is_said_to_be_no_passing_incident(
     captured, factory = _install_fakes(
         monkeypatch, dial_error=ElevenLabsAgentsError(status_code, "Provider request refused")
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "refused"
     assert captured["dial_failed_error"] == f"initiate_refused:{status_code}"
@@ -662,7 +758,9 @@ async def test_a_passing_vendor_failure_keeps_its_retry_advice(
     captured, factory = _install_fakes(
         monkeypatch, dial_error=ElevenLabsAgentsError(status_code, "Provider request refused")
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "failed"
     assert captured["dial_failed_error"] == f"initiate_failed:{status_code}"
@@ -678,7 +776,9 @@ async def test_a_dial_that_never_left_closes_the_call(
         monkeypatch,
         dial_error=error_type("ElevenLabs API transport failed", request=_dial_request()),
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "failed"
     assert captured["dial_failed_error"] == "initiate_unreachable"
@@ -696,7 +796,9 @@ async def test_a_dial_whose_answer_was_lost_stays_open_and_says_so(
         monkeypatch,
         dial_error=error_type("ElevenLabs API transport failed", request=_dial_request()),
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
 
     assert result.status == "unknown"
     assert result.call_id is not None
@@ -765,7 +867,7 @@ async def test_owner_call_sends_the_rendered_override_and_records_its_kind(
 ) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _owner_call(TelephonyService(db, client_factory=factory))
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "placed"
     override = captured["call_kwargs"]["conversation_config_override"]
@@ -785,7 +887,7 @@ async def test_owner_call_refuses_when_the_agent_cannot_be_synced(
     """A failed PATCH must not serve the owner the stranger's mandate."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, sync_error=True)
-    result = await _owner_call(TelephonyService(db, client_factory=factory))
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "agent_sync_failed"
     assert "call_kwargs" not in captured  # never dialled
@@ -796,7 +898,7 @@ async def test_owner_call_refuses_when_the_agent_cannot_be_synced(
 async def test_third_party_call_keeps_no_override(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["call_kwargs"].get("conversation_config_override") is None
     assert captured["create_data"]["call_kind"] is CallKind.THIRD_PARTY
@@ -808,7 +910,7 @@ async def test_verification_call_reads_no_calendar_and_speaks_the_code(
 ) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await TelephonyService(db, client_factory=factory).initiate_call(
+    result = await TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)).initiate_call(
         user_id=uuid4(),
         callee_display="Alex",
         callee_phone="+33612345678",
@@ -834,7 +936,7 @@ async def test_availability_read_is_recorded_on_the_phone_call_surface(
     never sees it, so the service records it itself (ADR-263)."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    await _call(TelephonyService(db, client_factory=factory))
+    await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     (recorded,) = captured["consultations"]
     assert recorded["surface"] == "phone_call"
     assert list(recorded["opened"]) == ["availability"]
@@ -852,7 +954,7 @@ async def test_a_calendar_that_could_not_be_read_records_a_failure(
         return AvailabilityRead(summary="unavailable", opened=True, failed=True)
 
     monkeypatch.setattr(svc, "build_availability", _failed)
-    await _call(TelephonyService(db, client_factory=factory))
+    await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     (recorded,) = captured["consultations"]
     assert list(recorded["failed"]) == ["availability"]
 
@@ -866,7 +968,7 @@ async def test_no_calendar_connected_records_nothing(monkeypatch: pytest.MonkeyP
         return AvailabilityRead(summary="unavailable", opened=False, failed=False)
 
     monkeypatch.setattr(svc, "build_availability", _none)
-    await _call(TelephonyService(db, client_factory=factory))
+    await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert "consultations" not in captured
 
 
@@ -883,7 +985,7 @@ async def test_owner_call_attaches_the_live_tools_to_the_agent_before_dialing(
 
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    service = TelephonyService(db, client_factory=factory)
+    service = TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory))
     result = await _owner_call(
         service, live_tools=(LiveToolBinding("get_events_tool", "tool_a", "event"),)
     )
@@ -917,17 +1019,18 @@ async def test_a_third_party_call_detaches_whatever_the_agent_carries(
     AGENT is read before the dial — a note LIA kept can be wrong (the same agent
     chosen for a Live session, a tool attached by hand on the portal)."""
     connector = SimpleNamespace(
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
         connector_metadata={
             "agent_id": "ag_1",
             "agent_phone_number_id": "pn_1",
             "live_tools_attached": marked,
-        }
+        },
     )
     db = _FakeDB(_user())
     captured, factory = _install_fakes(
         monkeypatch, connector=connector, agent=_carrying("tool_a", "client_tool_of_live")
     )
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "placed"
     assert captured["tool_ids_patches"] == [("ag_1", [])]
@@ -940,15 +1043,16 @@ async def test_a_third_party_call_trusts_the_agent_over_a_stale_note(
 ) -> None:
     """An agent carrying nothing is not written to; the note follows the agent."""
     connector = SimpleNamespace(
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
         connector_metadata={
             "agent_id": "ag_1",
             "agent_phone_number_id": "pn_1",
             "live_tools_attached": True,
-        }
+        },
     )
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, connector=connector, agent=_carrying())
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "placed"
     assert "tool_ids_patches" not in captured
@@ -961,7 +1065,7 @@ async def test_a_stranger_is_not_dialled_by_an_agent_that_keeps_its_tools(
 ) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, agent=_carrying("tool_a"), tool_ids_error=True)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "agent_sync_failed"
     assert "call_kwargs" not in captured  # never dialled
@@ -975,7 +1079,7 @@ async def test_an_agent_that_cannot_be_read_is_cleared_before_a_stranger_is_dial
     """What an unreadable agent carries is unknown: it is cleared, never assumed clean."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, agent_read_error=True)
-    result = await _call(TelephonyService(db, client_factory=factory))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
 
     assert result.status == "placed"
     assert captured["tool_ids_patches"] == [("ag_1", [])]
@@ -993,7 +1097,7 @@ async def test_an_owner_call_whose_tools_the_agent_refuses_is_refused(
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, tool_ids_error=True)
     result = await _owner_call(
-        TelephonyService(db, client_factory=factory),
+        TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)),
         live_tools=(LiveToolBinding("get_events_tool", "tool_a", "event"),),
     )
     assert result.status == "agent_sync_failed"
@@ -1009,7 +1113,7 @@ async def test_an_agent_already_carrying_the_calls_tools_is_not_written_again(
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, agent=_carrying("tool_a"))
     result = await _owner_call(
-        TelephonyService(db, client_factory=factory),
+        TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)),
         live_tools=(LiveToolBinding("get_events_tool", "tool_a", "event"),),
     )
     assert result.status == "placed"
@@ -1023,7 +1127,7 @@ async def test_an_owner_call_without_tools_leaves_a_detached_agent_alone(
 ) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _owner_call(TelephonyService(db, client_factory=factory))
+    result = await _owner_call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert "tool_ids_patches" not in captured
 
@@ -1042,7 +1146,7 @@ async def test_a_live_owner_call_attaches_the_delegation_tool_and_records_its_mo
 
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    service = TelephonyService(db, client_factory=factory)
+    service = TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory))
     result = await _owner_call(service, call_mode="delegated", delegation_tool_id="tool_d")
 
     assert result.status == "placed"
@@ -1066,7 +1170,7 @@ async def test_a_live_owner_call_without_a_delegation_tool_runs_direct_and_says_
 
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    service = TelephonyService(db, client_factory=factory)
+    service = TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory))
     result = await _owner_call(
         service,
         call_mode="delegated",
@@ -1089,7 +1193,7 @@ async def test_a_live_call_whose_tool_attach_is_refused_is_refused(
     refuses the call (owner decision 2026-11-11)."""
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch, tool_ids_error=True)
-    service = TelephonyService(db, client_factory=factory)
+    service = TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory))
     result = await _owner_call(service, call_mode="delegated", delegation_tool_id="tool_d")
     assert result.status == "agent_sync_failed"
     assert "call_kwargs" not in captured and "create_data" not in captured
@@ -1099,7 +1203,9 @@ async def test_a_live_call_whose_tool_attach_is_refused_is_refused(
 async def test_a_third_party_call_ignores_a_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     captured, factory = _install_fakes(monkeypatch)
-    result = await _call(TelephonyService(db, client_factory=factory), call_mode="delegated")
+    result = await _call(
+        TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory)), call_mode="delegated"
+    )
     assert result.status == "placed"
     assert captured["create_data"]["call_mode"] == "direct"
 
@@ -1154,7 +1260,7 @@ async def test_no_vendor_or_calendar_call_runs_inside_the_dial_reads(
         return AvailabilityRead(summary="free", opened=True, failed=False)
 
     monkeypatch.setattr(svc, "build_availability", _availability)
-    result = await _call(TelephonyService(db, client_factory=_watched))
+    result = await _call(TelephonyService(db, vendor_of=elevenlabs_vendor_of(_watched)))
 
     assert result.status == "placed"
     names = [name for name, _ in open_at]
@@ -1216,7 +1322,7 @@ async def test_the_agent_carries_the_palette_of_the_call_it_is_about_to_make(
 ) -> None:
     captured, factory = _install_fakes(monkeypatch, agent=_V4_AGENT)
     written = _palettes("written")
-    result = await dial(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await dial(TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory)))
     assert result.status == "placed"
     assert captured["agent_patches"] == [_palette_patch(offered)]
     assert _palettes("written") - written == 1.0
@@ -1231,7 +1337,9 @@ async def test_the_persons_voice_survives_the_palette_written_before_a_dial(
     captured, factory = _install_fakes(
         monkeypatch, agent={"conversation_config": {"tts": dict(stored)}}
     )
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
     assert result.status == "placed"
     [(_agent, body)] = captured["agent_patches"]
     assert body["conversation_config"]["tts"] == {
@@ -1253,7 +1361,9 @@ async def test_a_palette_already_in_place_is_not_written_again(
         }
     }
     captured, factory = _install_fakes(monkeypatch, agent=settled)
-    result = await _call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
     assert result.status == "placed"
     assert "agent_patches" not in captured
 
@@ -1263,7 +1373,9 @@ async def test_an_engine_that_performs_no_cue_gets_no_palette(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured, factory = _install_fakes(monkeypatch)
-    result = await _owner_call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _owner_call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
     assert result.status == "placed"
     assert "agent_patches" not in captured
     prompt = captured["call_kwargs"]["conversation_config_override"]["agent"]["prompt"]["prompt"]
@@ -1278,10 +1390,37 @@ async def test_an_agent_that_cannot_be_read_or_written_never_blocks_a_call(
     """The palette is colour: a call beats no call, and the voice then speaks in words."""
     captured, factory = _install_fakes(monkeypatch, agent=_V4_AGENT, **{failure: True})
     refused = _palettes("refused")
-    result = await _owner_call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _owner_call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
     assert result.status == "placed"
     # A write the vendor refused is counted; an agent never read wrote nothing.
     assert _palettes("refused") - refused == (1.0 if failure == "expression_error" else 0.0)
+    prompt = captured["call_kwargs"]["conversation_config_override"]["agent"]["prompt"]["prompt"]
+    assert "<voice_cues>" not in prompt
+
+
+@pytest.mark.unit
+async def test_a_palette_write_that_got_no_answer_never_blocks_a_call_either(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """« Costs the cues, never the call » holds for a lost connection too: it
+    used to escape and break the dial. What the agent then holds is unknown,
+    so the voice is told to speak in words — and the count says « unanswered »,
+    never « refused »: nobody refused anything."""
+    captured, factory = _install_fakes(
+        monkeypatch,
+        agent=_V4_AGENT,
+        expression_exception=httpx.ReadTimeout("slow", request=_dial_request()),
+    )
+    refused, unanswered = _palettes("refused"), _palettes("unanswered")
+    result = await _owner_call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
+
+    assert result.status == "placed"
+    assert _palettes("unanswered") - unanswered == 1.0
+    assert _palettes("refused") - refused == 0.0
     prompt = captured["call_kwargs"]["conversation_config_override"]["agent"]["prompt"]["prompt"]
     assert "<voice_cues>" not in prompt
 
@@ -1291,7 +1430,9 @@ async def test_the_owner_override_tells_the_voice_which_cues_its_engine_performs
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured, factory = _install_fakes(monkeypatch, agent=_V4_AGENT)
-    result = await _owner_call(TelephonyService(_FakeDB(_user()), client_factory=factory))
+    result = await _owner_call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
     assert result.status == "placed"
     prompt = captured["call_kwargs"]["conversation_config_override"]["agent"]["prompt"]["prompt"]
     assert live_cues_block(ELEVENLABS_AGENT_TAGS, PERSON_CUES) in prompt

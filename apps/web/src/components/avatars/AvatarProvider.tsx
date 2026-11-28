@@ -30,7 +30,7 @@ function AccountAvatar({ account, voiceEnabled }: { account: string; voiceEnable
   const revision = useResourceRevision('avatar');
   const query = useApiQuery<AvatarConfig>('/avatars/config', {
     componentName: 'AvatarHost',
-    deps: [revision],
+    refreshOn: [revision],
   });
   const current = useRef<{ config: AvatarConfig | null; voiceEnabled: boolean }>({
     config: null,

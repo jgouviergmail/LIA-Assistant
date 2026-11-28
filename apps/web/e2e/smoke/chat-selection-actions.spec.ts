@@ -535,7 +535,7 @@ test.describe('selection actions (C-02)', () => {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     const asking = page.getByRole('dialog', { name: 'Question' });
-    await expect(asking.getByRole('textbox', { name: 'Votre question' })).toBeVisible();
+    await expect(asking.getByRole('textbox', { name: 'Ta question' })).toBeVisible();
     await expect(
       page.locator('textarea:not([data-selection-assist-ui] textarea)').first()
     ).toHaveValue('');
@@ -643,7 +643,7 @@ test.describe('selection actions (C-02)', () => {
     await expect(
       page
         .getByRole('dialog', { name: 'Question' })
-        .getByRole('textbox', { name: 'Votre question' })
+        .getByRole('textbox', { name: 'Ta question' })
     ).toBeVisible();
     await expect(toolbar).toBeHidden();
   });

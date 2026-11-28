@@ -653,6 +653,36 @@ def _render(**kw):
     return _render_response_html(**base)
 
 
+def test_render_html_holds_the_model_markup_to_its_vocabulary():
+    """Production, 2026-11-23: a key-value list opened on a ``div`` and ended as a
+    ``dl`` never closed, and the answer after it was laid out as its grid cells.
+    The archived answer is the one the declared vocabulary describes."""
+    written = (
+        '<div class="lia-response"><div class="lia-kv"><dt>A</dt><dd>B</dd></dl>'
+        "<p>After.</p></div>"
+    )
+    assert _render(final_content=written, user_display_mode="html") == (
+        '<div class="lia-response"><dl class="lia-kv"><dt>A</dt><dd>B</dd></dl>'
+        "<p>After.</p></div>"
+    )
+
+
+def test_render_html_closes_the_answer_before_it_appends_the_cards():
+    """An answer cut short left its root open: the cards the host appends would
+    be read inside it, styled as the model's prose and never folded."""
+    cut = '<div class="lia-response"><div class="lia-callout"><p>Cut he'
+    with (
+        patch(f"{_RESP}.generate_html_for_interactive_widgets", Mock(return_value="")),
+        patch(f"{_RESP}.generate_html_for_registry", Mock(return_value="<CARDS>")),
+    ):
+        out = _render(
+            final_content=cut,
+            current_turn_registry={"a": {"type": "EMAIL"}},
+            user_display_mode="html_cards",
+        )
+    assert out == cut + "</div></div>" + "\n\n" + "<CARDS>"
+
+
 def test_render_html_appends_interactive_widget_regardless_of_mode():
     with patch(f"{_RESP}.generate_html_for_interactive_widgets", Mock(return_value="<W>")):
         out = _render(

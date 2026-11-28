@@ -67,6 +67,7 @@ class ActiveClient:
     client: Any
     connector_type: ConnectorType
     preferred_name: str | None
+    account_binding: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +157,7 @@ async def _built(
             client=client,
             connector_type=opening.connector_type,
             preferred_name=opening.preferred_name,
+            account_binding=getattr(credentials, "account_binding", None),
         )
     finally:
         # Deterministic close on every path, the caller's failure included:

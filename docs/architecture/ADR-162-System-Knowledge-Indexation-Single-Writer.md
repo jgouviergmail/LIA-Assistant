@@ -91,39 +91,49 @@ WARNING avalé par l'étape de démarrage.
 
 ## Décision
 
-### 1. Un seul worker indexe — `FOR UPDATE SKIP LOCKED` sur la ligne du space
+### 1. Un seul propriétaire publie — bail PostgreSQL renouvelable
 
-`RAGSpaceRepository.claim_system_space_for_reindex` prend le droit exclusif de
-réindexer, ou décline immédiatement. `SKIP LOCKED` et non l'attente : sérialiser
-quatre workers derrière un appel d'embedding de ~20 s ajouterait ce délai à
-chaque démarrage. Les perdants retournent `skipped` avec
-`reason="claimed_by_another_worker"`.
+Depuis l'amendement du 2026-11-21, `SystemIndexClaim.take` acquiert la ligne avec
+`FOR UPDATE SKIP LOCKED`, puis **commite** l'identifiant unique
+`embedding_rebuild.id` et l'échéance `system_index_lease_expires_at`.
+Les perdants retournent `skipped`, `reason="claimed_by_another_worker"`.
+Le verrou de ligne ne dure que le temps de cette admission.
 
 `execution_options(populate_existing=True)` n'est pas cosmétique : l'appelant a
 **déjà lu** cette ligne au contrôle de péremption. Sans cela, SQLAlchemy rend
 l'instance de sa *identity map* avec son `content_hash` périmé, et le perdant
 d'une course réindexe par-dessus le travail du gagnant.
 
-Pourquoi pas un verrou Redis (le pattern de `reindex.py`) : il découplerait « qui
-travaille » de la transaction, au prix d'une dépendance supplémentaire au
-démarrage et de deux mécanismes à maintenir. Le verrou de ligne est déjà la
-doctrine du dépôt (`scheduled_actions/repository.py`), il est sûr au crash sans
-TTL à calibrer, et le maintenir pendant l'embedding coûte un verrou sur **une**
-ligne de `rag_spaces` que rien d'autre ne lit en écriture.
+Le renouvellement réutilise les réglages de bail et de heartbeat des jobs RAG,
+sur des transactions courtes et indépendantes. Il exige le même jeton et une
+échéance encore valide, mesurée par l'horloge PostgreSQL. Un renouvellement
+refusé annule l'opération et attend sa terminaison. La publication prend le
+verrou de la même ligne et revérifie le jeton et l'échéance avant toute écriture
+du corpus. Un ancien propriétaire ne peut ni publier ni libérer son successeur.
+
+Ce bail remplace le verrou SQL précédemment conservé pendant les appels réseau,
+en conformité avec ADR-304. Il garde la coordination dans la base qui publie
+le corpus, sans ajouter une dépendance Redis à l'indexeur FAQ.
 
 ### 2. On embarque avant de détruire
 
-Les vecteurs sont calculés **avant la première instruction destructrice**. Un
-refus de quota ne coûte alors rien : aucune ligne supprimée, aucun verrou sur
-`rag_chunks` tenu pendant un appel réseau, le corpus précédent toujours servi.
-L'échange `delete`/`insert` qui suit est une transaction inférieure à la seconde.
+Les vecteurs sont calculés **avant la première instruction destructrice**, sans
+transaction SQL ouverte. Le modèle et la dimension sont capturés au début de
+l'opération ; le nombre de vecteurs et leurs dimensions sont vérifiés avant
+publication. L'échange `delete`/`insert`, le hash et la libération du bail font
+partie d'une seule transaction. Un échec laisse le corpus précédent servi.
+
+Le plafond de l'instance est demandé avant chaque tentative de lot. Un refus
+n'envoie pas le lot concerné ; les lots déjà terminés restent comptabilisés.
+Le démarrage classe ce refus comme `skipped`, et la route administrateur rend
+le refus de quota typé. Ni l'un ni l'autre n'annonce une indexation réussie.
 
 Avant, l'embedding tournait *à l'intérieur* de la transaction destructrice, et
 seul un `rollback` sauvait le corpus.
 
 ### 3. Le hash ne suffit pas — le corpus est compté
 
-`_corpus_is_current` exige un hash concordant **et** `chunks == entrées parsées`
+`_assess_corpus` exige un hash concordant **et** `chunks == entrées parsées`
 **et** `documents == 1`. C'est ce qui transforme le prochain démarrage en
 réparation : la production portait le hash **correct** sur 807 chunks, donc un
 contrôle par hash seul aurait figé le dégât pour de bon, longtemps après que la
@@ -213,8 +223,10 @@ remonter.
   son résultat sur disque. Acceptable — une fois par changement d'outil au lieu
   d'une fois par déploiement. Une revendication étendue au cache pourrait le
   réduire à un worker ; non fait, faute de bénéfice mesurable.
-- Le retry est tenu sous la revendication de la ligne, donc le budget de temps
-  borne aussi la durée de ce verrou. Documenté dans la description du réglage.
+- Le retry conserve un budget de temps ; il ne conserve aucun verrou SQL.
+  Le bail ajoute de petites écritures périodiques. Après expiration, un appel
+  fournisseur déjà envoyé peut encore être facturé, même si sa publication est
+  refusée.
 - Deux `COUNT` par worker et par démarrage. Mesurés à 0,74 ms en production.
 - L'unité de comptage du quota Gemini (contenus ou requêtes HTTP) reste
   **non établie** : la page publique de Google ne documente ni les RPM par palier
@@ -226,11 +238,15 @@ remonter.
 
 | Propriété | Preuve |
 |---|---|
-| Une seule transaction indexe, les autres déclinent sans attendre | `tests/integration/domains/rag_spaces/test_system_index_single_writer.py::TestTheClaimItself` |
+| Une seule transaction admet le propriétaire, les autres déclinent sans attendre | `tests/integration/domains/rag_spaces/test_system_index_single_writer.py::TestTheClaimItself` |
 | La revendication recharge la ligne qu'elle verrouille | idem, `test_the_claim_reloads_the_row_it_locks` |
 | 2 puis 4 workers concurrents ⇒ un seul corpus | idem, `TestConcurrentIndexations` |
-| **Sans la revendication, la duplication revient** | idem, `TestFalsification` |
-| Un corpus dupliqué à hash correct est réparé | idem, `TestRepairOfADivergedCorpus` |
+| Même sans le verrou d'admission, la publication refuse le jeton remplacé | idem, `TestPublicationFence` |
+| Expiration, reprise et refus de renouvellement/publication/libération par l'ancien propriétaire | `tests/integration/domains/rag_spaces/test_system_index_leases.py` |
+| Renouvellement, annulation, perte du bail et rollback de publication gardent l'ancien corpus | idem |
+| Migration peuplée aller-retour ; downgrade refusé tant qu'un bail est enregistré | idem |
+| Aucune transaction pendant le fournisseur, génération immuable, plafond instance | `tests/integration/domains/rag_spaces/test_system_index_boundaries.py` |
+| Un corpus dupliqué à hash correct est réparé | `tests/integration/domains/rag_spaces/test_system_index_single_writer.py::TestRepairOfADivergedCorpus` |
 | On embarque avant de détruire | `tests/unit/domains/rag_spaces/test_system_indexer_single_writer.py::TestEmbedBeforeDestroy` |
 | Retry borné en tentatives et en temps, erreur d'origine préservée | idem, `TestBoundedRetry` |
 | Classification sur le statut, chaîne `__cause__`, chaîne cyclique | idem, `TestRetryReason` |
@@ -240,6 +256,28 @@ remonter.
 | L'échec ne bloque jamais le démarrage, ni ne salit la couche base | `tests/unit/infrastructure/startup/test_integrations_system_rag.py` |
 | Tout volume nommé est créé **et** chowné avant le `USER` | `tests/unit/test_volume_mount_ownership_guard.py` (6 falsifications) |
 | L'alerte tire à deux échecs, pas à un | `infrastructure/observability/prometheus/tests/alerts_core_test.yml` (promtool) |
+
+## Amendement du 2026-11-21 — décision et limites du bail
+
+Le propriétaire a explicitement approuvé le bail PostgreSQL avec échéance dédiée.
+La migration `a14d3e5f9c82` ajoute une colonne nullable, sans réécrire les vecteurs
+ni changer le corpus servi. Le downgrade refuse de supprimer une échéance
+enregistrée, même expirée : arrêter les indexeurs et libérer leurs revendications
+avant de revenir au code précédent.
+
+Une reconstruction sans échéance reste bloquante : son abandon n'est pas déduit
+d'un ancien `updated_at`. Une reconstruction avec une échéance dépassée peut
+être reprise lors d'une nouvelle invocation (démarrage ou demande administrateur) ;
+aucun ordonnanceur FAQ supplémentaire n'est introduit.
+
+L'alternative examinée était de calculer plusieurs candidats sans bail, puis de
+publier une seule fois sous verrou court. Elle évitait la migration, mais pouvait
+multiplier les appels payants lors d'un démarrage concurrent. Le bail conserve
+l'exclusivité pendant son échéance et protège la publication après une reprise ;
+il ne peut annuler chez le fournisseur un appel déjà envoyé. Les coûts, le délai
+de renouvellement et la disponibilité du corpus sont vérifiés dans les tests
+PostgreSQL ci-dessus, avec un fournisseur synthétique. Ces preuves locales ne
+constituent pas une mesure de latence fournisseur ou de démarrage en production.
 
 ## Références
 

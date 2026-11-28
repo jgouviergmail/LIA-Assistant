@@ -47,7 +47,19 @@ def _project_weather(summary: dict[str, object], cards: CardsBundle, _verbose: b
             # Compact "<kind>@<HH:MM>" pivot, e.g. "rain@23:00" — readable by
             # the LLM without leaking pre-translated strings into the prompt.
             "forecast_alert": (f"{alert.kind.value}@{alert.time}" if alert is not None else None),
+            # The most severe official alert of the day as « SEVERITY:EVENT » codes
+            # ("SEVERE:WIND"): the authority's own words never enter the prompt.
+            "official_alert": _official_alert_pivot(getattr(w, "official_alerts", None)),
         }
+
+
+def _official_alert_pivot(alerts: object) -> str | None:
+    """The first (most severe) official alert as provider codes, or None."""
+    listed = getattr(alerts, "alerts", None) or []
+    if not listed:
+        return None
+    first = listed[0]
+    return f"{first.severity.value}:{first.event_type or 'UNSPECIFIED'}"
 
 
 def _project_agenda(summary: dict[str, object], cards: CardsBundle, verbose: bool) -> None:

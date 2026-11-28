@@ -1,23 +1,23 @@
-"""Reading ONE mail attachment: its text when it has one, a vision reading otherwise.
+"""Reading ONE mail attachment: its words, by OCR where they are pictures; a picture by sight.
 
 The bytes a client downloaded (``EmailAttachmentContent``) are classified by
 what they ARE — magic bytes first, the sender's header as a fallback — and
 routed:
 
-- a document the knowledge spaces already know how to read (the 15 formats
-  of ``rag_spaces.processing.extract_text``) is extracted through that very
-  pipeline, in a worker thread, from a temporary file it needs;
-- an image, or a PDF whose pages carry pictures and no text layer (the shape
-  of a scan — ``classify_empty_extraction``'s own reading), is handed to the
-  ``vision_analysis`` slot as a bounded, downscaled set of pages;
+- a document the knowledge spaces know how to read (``rag_spaces.extraction``)
+  is read through the ONE reading door (``rag_spaces.document_reading``,
+  2026-11-26): its text layer, and the pages whose words are pictures (a scan,
+  a Word file of pasted scans) transcribed by the ``document_ocr`` slot, the
+  first ``DOCUMENT_OCR_TURN_MAX_PAGES`` of them in this turn, the rest named;
+- an image is handed to the ``vision_analysis`` slot as a bounded, downscaled
+  page, and so is a scan when reading pictures is switched off (as before);
 - anything else is refused by name.
 
-The vision call is the TURN's spend (``LLM_SPEND_ROADS``: TURN): it rides the
-runtime's ``RunnableConfig`` so the ambient tracker records it, asks for a
-short answer through the reasoning seam, refuses a truncated output as a
-refusal (ADR-275) and steps aside under a ceiling refusal (``skipped_quota``
-— a quota refusal is never a generation failure, ADR-272). Nothing here
-touches a client: the bytes come in, a reading comes out.
+Both model calls are the TURN's spend (``LLM_SPEND_ROADS``: TURN): they ride
+the runtime's ``RunnableConfig`` so the ambient tracker records them, refuse a
+truncated output (ADR-275) and step aside under a ceiling refusal
+(``skipped_quota`` — a quota refusal is never a generation failure, ADR-272).
+Nothing here touches a client: the bytes come in, a reading comes out.
 """
 
 from __future__ import annotations
@@ -25,12 +25,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
-import tempfile
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
-from pathlib import Path
 from typing import Any, Final, Literal
+from uuid import UUID
 
 import structlog
 from langchain_core.messages import HumanMessage
@@ -40,14 +39,19 @@ from src.core.config import settings
 from src.core.constants import (
     ATTACHMENTS_ALLOWED_IMAGE_TYPES_DEFAULT,
     EMAIL_ATTACHMENT_PDF_RENDER_SCALE,
-    RAG_SPACES_ALLOWED_TYPES_DEFAULT,
+    EXTRACTABLE_DOCUMENT_TYPES_DEFAULT,
 )
 from src.core.i18n import get_language_name, normalize_language
 from src.core.llm_config_helper import short_answer_config
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.agents.prompts import load_prompt
 from src.domains.connectors.clients.email_attachments import EmailAttachmentContent
-from src.domains.rag_spaces.processing import extract_text
+from src.domains.rag_spaces.document_reading import (
+    DocumentReading,
+    OcrBilling,
+    ReadingRefusal,
+    read_document_bytes,
+)
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
@@ -62,9 +66,9 @@ _OCTET_STREAM = "application/octet-stream"
 #: Bytes ``filetype`` needs to decide; the sender's header decides below that.
 _MAGIC_MIN_BYTES = 12
 
-#: What the knowledge-space pipeline extracts, and what the vision slot sees.
+#: What the reading door extracts, and what the vision slot sees.
 TEXT_MIMES: frozenset[str] = frozenset(
-    m.strip() for m in RAG_SPACES_ALLOWED_TYPES_DEFAULT.split(",") if m.strip()
+    m.strip() for m in EXTRACTABLE_DOCUMENT_TYPES_DEFAULT.split(",") if m.strip()
 )
 IMAGE_MIMES: frozenset[str] = frozenset(
     m.strip() for m in ATTACHMENTS_ALLOWED_IMAGE_TYPES_DEFAULT.split(",") if m.strip()
@@ -107,9 +111,9 @@ class AttachmentReading:
     outcome: ReadingOutcome
     text: str
     mime_type: str
-    #: Pages handed to the vision slot (0 on the text route).
+    #: Pages a model read: by sight (vision), or whose pictures OCR transcribed (text).
     pages_read: int = 0
-    #: Pages the attachment holds (0 on the text route): the cut is stated.
+    #: Pages those were taken from (0 when no model read any): the cut is stated.
     pages_total: int = 0
 
 
@@ -131,42 +135,6 @@ def route_of(mime_type: str) -> Route:
     if mime_type in IMAGE_MIMES:
         return Route.IMAGE
     return Route.UNSUPPORTED
-
-
-def _write_temp(data: bytes, suffix: str) -> Path:
-    handle = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-    with handle:
-        handle.write(data)
-    return Path(handle.name)
-
-
-def _extract_from_temp(data: bytes, mime_type: str) -> str:
-    path = _write_temp(data, suffix="")
-    try:
-        # An attachment is bounded as the chat's are: a zipped one declaring more is refused.
-        return extract_text(path, mime_type, max_inflated_mb=settings.attachments_max_inflated_mb)
-    finally:
-        path.unlink(missing_ok=True)
-
-
-async def extract_text_from_bytes(data: bytes, mime_type: str) -> str:
-    """Extract the text of a document through the knowledge-space pipeline (worker thread)."""
-    return await asyncio.to_thread(_extract_from_temp, data, mime_type)
-
-
-def _pdf_has_images(data: bytes) -> bool:
-    import pymupdf
-
-    with pymupdf.open(stream=data, filetype="pdf") as doc:
-        return any(page.get_images() for page in doc)
-
-
-async def is_scanned_pdf(data: bytes) -> bool:
-    """A PDF whose pages carry pictures and no text layer — a scan (never raises)."""
-    try:
-        return await asyncio.to_thread(_pdf_has_images, data)
-    except Exception:  # noqa: BLE001 — a PDF PyMuPDF cannot reopen is not a scan
-        return False
 
 
 def _downscale(image_bytes: bytes, max_edge: int) -> bytes:
@@ -323,17 +291,28 @@ async def read_attachment(
         return AttachmentReading(route, "unsupported", "", mime_type)
 
     if route is Route.TEXT:
+        billing = OcrBilling(
+            user_id=UUID(user_id) if user_id else None,
+            config=config,
+            language=language,
+            page_limit=settings.document_ocr_turn_max_pages,
+            cut_past_limit=True,
+        )
         try:
-            text = await extract_text_from_bytes(content.data, mime_type)
+            # An attachment is bounded as the chat's are: a zipped one declaring more is refused.
+            document = await read_document_bytes(
+                content.data,
+                mime_type,
+                max_inflated_mb=settings.attachments_max_inflated_mb,
+                billing=billing,
+            )
         except Exception as exc:  # noqa: BLE001 — a corrupt file is a refusal, not a crash
             # Facts only (ADR-317): a reader's message may quote the document.
             logger.warning("email_attachment_extraction_failed", error_type=type(exc).__name__)
             return AttachmentReading(route, "failed", "", mime_type)
-        if text.strip():
-            return AttachmentReading(route, "ok", text.strip(), mime_type)
-        if mime_type != PDF_MIME or not await is_scanned_pdf(content.data):
-            return AttachmentReading(route, "empty", "", mime_type)
-        # A scan: pictures and no text layer — read it with the vision slot.
+        if not (document.refusal is ReadingRefusal.OCR_DISABLED and mime_type == PDF_MIME):
+            return _read_words(document, mime_type)
+        # A scan, and reading pictures is switched off: it is seen by the vision slot, as before.
 
     try:
         rendered = await render_pages(
@@ -355,6 +334,27 @@ async def read_attachment(
     )
 
 
+#: How a document the door could not read is told: only words go on.
+_DOOR_OUTCOMES: Final[dict[ReadingRefusal, ReadingOutcome]] = {
+    ReadingRefusal.NO_TEXT: "empty",
+    ReadingRefusal.OCR_DISABLED: "empty",
+    ReadingRefusal.TOO_MANY_PAGES: "failed",
+    ReadingRefusal.QUOTA: "skipped_quota",
+    ReadingRefusal.OCR_FAILED: "failed",
+    ReadingRefusal.OCR_REFUSED: "truncated",
+}
+
+
+def _read_words(document: DocumentReading, mime_type: str) -> AttachmentReading:
+    """A document's words as the door read them, the pages OCR read and left counted."""
+    read = len(document.ocr_read)
+    total = read + len(document.unread_pages)
+    if document.refusal is not None:
+        outcome = _DOOR_OUTCOMES[document.refusal]
+        return AttachmentReading(Route.TEXT, outcome, "", mime_type, read, total)
+    return AttachmentReading(Route.TEXT, "ok", document.text.strip(), mime_type, read, total)
+
+
 __all__ = [
     "DOCX_MIME",
     "AttachmentReading",
@@ -363,8 +363,6 @@ __all__ = [
     "VisionReading",
     "describe_with_vision",
     "detect_mime",
-    "extract_text_from_bytes",
-    "is_scanned_pdf",
     "read_attachment",
     "render_pages",
     "route_of",

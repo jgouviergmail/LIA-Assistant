@@ -19,7 +19,9 @@
  *   before the move is what comes back — order included, not just membership.
  * - **What changes rows this page cannot see is RE-READ.** Creation and
  *   deletion touch children in other columns and rows past the page, so their
- *   counts are re-read rather than guessed (ADR-185).
+ *   counts are re-read rather than guessed (ADR-185). The order between
+ *   tickets is the same case: a ticket closing, or reopening, changes what the
+ *   cards after it wait on, so that write is followed by a quiet read.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
@@ -29,6 +31,7 @@ import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLife
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
 import { ApiError } from '@/lib/api-client';
 import { workboardApi } from '@/lib/workboard/api';
+import { isClosed } from '@/lib/workboard/display';
 import { lanePatch } from '@/lib/workboard/lanes';
 import {
   initialWorkboardState,
@@ -38,6 +41,7 @@ import {
 } from '@/reducers/workboard-reducer';
 import type {
   BoardFilters,
+  ContractLimits,
   LaneRow,
   TicketCreateBody,
   TicketRow,
@@ -59,6 +63,15 @@ export interface UseWorkboardResult {
    * column. Empty for a reader with no category: the board is then flat.
    */
   lanes: LaneRow[];
+  /**
+   * How many OPEN tickets each card comes after, by ticket id — the page's own
+   * exact aggregate; a card absent from it waits on nothing.
+   */
+  waitingOn: Record<string, number>;
+  /** The bounds a contract is held to, as the board published them; null before. */
+  contractLimits: ContractLimits | null;
+  /** How many tickets one ticket may come after, as the board published it. */
+  maxAfter: number | null;
   /** Exact number of tickets the filter matches, page or no page. */
   total: number;
   /** The cards of one column, ordered. */
@@ -99,6 +112,11 @@ export function workboardErrorCode(error: unknown): string | null {
     if (typeof detail === 'string') return detail;
   }
   return null;
+}
+
+/** The column a card sits in on this board, when the board holds it. */
+function statusOf(board: WorkboardState, id: string): string | undefined {
+  return board.tickets.find(ticket => ticket.id === id)?.status;
 }
 
 /**
@@ -207,6 +225,16 @@ export function useWorkboard(
   );
 
   const refetch = useCallback(() => read(false), [read]);
+  /**
+   * Note that what the cards wait on must be re-read: a ticket crossed the line
+   * between open and closed, and the cards AFTER it are rows that write did not
+   * name. The read itself waits for the last write in flight (`duringWrite`), so
+   * it can never paint the server's board under a card still in the air.
+   */
+  const waitsDirty = useRef(false);
+  const noteCrossing = useCallback((before: string | undefined, after: string) => {
+    if (before !== undefined && isClosed(before) !== isClosed(after)) waitsDirty.current = true;
+  }, []);
   const release = useCallback(() => {
     guard.begin();
   }, [guard]);
@@ -274,16 +302,29 @@ export function useWorkboard(
    * put it right. Counted, not flagged — two writes can overlap (a move while
    * a comment is posting), and a boolean would let the first one to answer
    * re-open the door under the second.
+   *
+   * Once the last one has answered, what it left to re-read is read: a native
+   * change held back meanwhile, and what the cards wait on when a ticket
+   * closed or reopened — quietly, the card that moved is already in its place.
    */
-  const duringWrite = useCallback(async <T>(call: () => Promise<T>): Promise<T> => {
-    writesInFlight.current += 1;
-    try {
-      return await call();
-    } finally {
-      writesInFlight.current -= 1;
-      if (writesInFlight.current === 0) void nativeRefreshRef.current();
-    }
-  }, []);
+  const duringWrite = useCallback(
+    async <T>(call: () => Promise<T>): Promise<T> => {
+      writesInFlight.current += 1;
+      try {
+        return await call();
+      } finally {
+        writesInFlight.current -= 1;
+        if (writesInFlight.current === 0) {
+          void nativeRefreshRef.current();
+          if (waitsDirty.current) {
+            waitsDirty.current = false;
+            void read(true);
+          }
+        }
+      }
+    },
+    [read]
+  );
 
   /** Run one write, answering with a code rather than raising. */
   const write = useCallback(
@@ -325,6 +366,9 @@ export function useWorkboard(
             ...(lane === undefined ? {} : lanePatch(lane)),
           });
           if (!isCurrent()) return { ok: false, errorCode: null };
+          // Against the board BEFORE the optimistic move: the snapshot is the
+          // last state that still held the card's previous column.
+          noteCrossing(statusOf(snapshot, id), row.status);
           dispatch({ type: 'patched', ticket: row });
           return { ok: true, errorCode: null };
         } catch (caught) {
@@ -333,7 +377,7 @@ export function useWorkboard(
         }
       });
     },
-    [duringWrite, isCurrent]
+    [duringWrite, isCurrent, noteCrossing]
   );
 
   const patch = useCallback(
@@ -343,13 +387,17 @@ export function useWorkboard(
         try {
           const row = await workboardApi.update(id, body);
           if (!isCurrent()) return { ok: false, errorCode: null };
+          noteCrossing(statusOf(stateRef.current, id), row.status);
+          // The order is written with the ticket, and the row it answers says
+          // nothing of what the card now waits on.
+          if (body.after !== undefined) waitsDirty.current = true;
           dispatch({ type: 'patched', ticket: row });
           return { ok: true, errorCode: null };
         } catch (caught) {
           return { ok: false, errorCode: workboardErrorCode(caught) };
         }
       }),
-    [duringWrite, isCurrent]
+    [duringWrite, isCurrent, noteCrossing]
   );
 
   const runNow = useCallback(
@@ -359,13 +407,14 @@ export function useWorkboard(
         try {
           const row = await workboardApi.runNow(id);
           if (!isCurrent()) return { ok: false, errorCode: null };
+          noteCrossing(statusOf(stateRef.current, id), row.status);
           dispatch({ type: 'patched', ticket: row });
           return { ok: true, errorCode: null };
         } catch (caught) {
           return { ok: false, errorCode: workboardErrorCode(caught) };
         }
       }),
-    [duringWrite, isCurrent]
+    [duringWrite, isCurrent, noteCrossing]
   );
 
   const create = useCallback(
@@ -392,6 +441,9 @@ export function useWorkboard(
       tickets: visibleState.tickets,
       countsByStatus: visibleState.countsByStatus,
       lanes: visibleState.lanes,
+      waitingOn: visibleState.waitingOn,
+      contractLimits: visibleState.contractLimits,
+      maxAfter: visibleState.maxAfter,
       total: visibleState.total,
       column,
       firstLoad: !owned || firstLoad,

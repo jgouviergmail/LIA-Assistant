@@ -53,6 +53,7 @@ from scripts.install.envgen import (
     generate_secrets,
     load_existing_generated_secrets,
     maps_environment,
+    media_environment,
     render_env,
     turnstile_environment,
     write_atomic_private,
@@ -159,6 +160,7 @@ def _generate_artifacts(
     image_lock: str | None,
     maps_settings: Mapping[str, str] | None = None,
     turnstile_settings: Mapping[str, str] | None = None,
+    media_settings: Mapping[str, str] | None = None,
 ) -> str:
     """Render .env / override / image lock / Caddyfile, prepare host paths."""
     seed_digest = compute_seed_bundle_sha256(deps.root)
@@ -168,6 +170,7 @@ def _generate_artifacts(
         **derive_environment(public, generated, current_env=current_env),
         **maps_environment(deps.root / ENV_FILE, maps_settings or {}),
         **turnstile_environment(deps.root / ENV_FILE, turnstile_settings or {}),
+        **media_environment(deps.root / ENV_FILE, media_settings or {}),
     }
     # The minimal production template is the BASE of the user's `.env`: every
     # setting it carries survives into the installed instance. Reading it must
@@ -438,6 +441,8 @@ def run_install(argv: Sequence[str], deps: Deps) -> int:
                     log.add_secret(value)
                 for value in secrets.turnstile_settings.values():
                     log.add_secret(value)
+                for value in secrets.media_settings.values():
+                    log.add_secret(value)
                 _check_provider_keys(deps, log, secrets, public.language)
                 previous_state = _deploy_sequence(
                     deps, log, public, secrets, previous_state, seed_digest, sandbox_image
@@ -469,6 +474,8 @@ def run_install(argv: Sequence[str], deps: Deps) -> int:
             log.add_secret(value)
         for value in secrets.turnstile_settings.values():
             log.add_secret(value)
+        for value in secrets.media_settings.values():
+            log.add_secret(value)
         _check_provider_keys(deps, log, secrets, public.language)
 
         generated = _load_or_generate_secrets(deps)
@@ -482,6 +489,7 @@ def run_install(argv: Sequence[str], deps: Deps) -> int:
             image_lock=image_lock,
             maps_settings=secrets.maps_settings,
             turnstile_settings=secrets.turnstile_settings,
+            media_settings=secrets.media_settings,
         )
         state = _fresh_state(public, seed_digest, deps.root)
         state = with_step_completed(with_step_completed(state, Step.PREFLIGHT), Step.QUESTIONS)

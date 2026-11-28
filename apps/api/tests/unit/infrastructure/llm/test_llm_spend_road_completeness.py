@@ -212,6 +212,7 @@ ACCOUNTING_DOORS = frozenset(
         "track_proactive_tokens",
         "track_proactive_tokens_from_result",
         "TrackingContext",
+        "out_of_turn_spend",
         "record_node_tokens",
         "record_instance_llm_spend",
         "record_instance_llm_call",

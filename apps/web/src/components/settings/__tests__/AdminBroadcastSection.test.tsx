@@ -73,15 +73,20 @@ beforeEach(() => {
 });
 
 describe('AdminBroadcastSection — send gate', () => {
-  it('refuses to arm the send button without a message', () => {
-    render();
-    expect(screen.getByRole('button', { name: SEND })).toBeDisabled();
+  it('refuses to arm the send button without a message, focusable', async () => {
+    const { user } = render();
+    const send = screen.getByRole('button', { name: SEND });
+    // Refused, never disabled: the form a sending empties leaves the focus on it.
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).not.toBeDisabled();
+    await user.click(send);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('arms the send button once a message is typed (all-users mode)', async () => {
     const { user } = render();
     await user.type(screen.getByLabelText(MESSAGE_LABEL), 'Maintenance tonight');
-    expect(screen.getByRole('button', { name: SEND })).toBeEnabled();
+    expect(screen.getByRole('button', { name: SEND })).not.toHaveAttribute('aria-disabled');
   });
 
   it('keeps the send button locked in targeted mode until a recipient is picked', async () => {
@@ -90,7 +95,7 @@ describe('AdminBroadcastSection — send gate', () => {
     await user.click(
       screen.getByRole('button', { name: 'settings.admin.broadcast.selected_users' })
     );
-    expect(screen.getByRole('button', { name: SEND })).toBeDisabled();
+    expect(screen.getByRole('button', { name: SEND })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('counts the typed characters', async () => {
@@ -146,6 +151,57 @@ describe('AdminBroadcastSection — confirmation', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('settings.admin.broadcast.error'));
     // Nothing left, so nothing new to show: the history is not refreshed.
     expect(screen.getByTestId('broadcast-history')).toHaveAttribute('data-refresh-key', '0');
+  });
+});
+
+describe('AdminBroadcastSection — while a broadcast is leaving', () => {
+  it('keeps the send button focused, busy, and refuses another confirmation', async () => {
+    const { user, rerender } = render();
+    await user.type(screen.getByLabelText(MESSAGE_LABEL), 'Maintenance tonight');
+    const send = screen.getByRole('button', { name: SEND });
+    // The confirmation hands the focus back to this button as the send starts.
+    send.focus();
+
+    useApiMutation.mockReturnValue(mutationResult({ mutate: sendBroadcast, loading: true }));
+    rerender(<AdminBroadcastSection lng="en" />);
+
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    expect(send).toHaveAccessibleName('settings.admin.broadcast.sending');
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-busy', 'true');
+    expect(send).not.toBeDisabled();
+    expect(send).toHaveFocus();
+
+    await user.click(send);
+    expect(screen.queryByText('settings.admin.broadcast.confirm_title')).not.toBeInTheDocument();
+    expect(sendBroadcast).not.toHaveBeenCalled();
+  });
+
+  it('holds the message read-only while it is sent: nothing typed then is lost', async () => {
+    const { user, rerender } = render();
+    const field = screen.getByLabelText(MESSAGE_LABEL);
+    await user.type(field, 'Maintenance tonight');
+
+    // The broadcast is on its way.
+    useApiMutation.mockReturnValue(mutationResult({ mutate: sendBroadcast, loading: true }));
+    rerender(<AdminBroadcastSection lng="en" />);
+
+    expect(field).toHaveAttribute('readonly');
+    expect(field).not.toBeDisabled();
+    await user.type(field, ' and more');
+    expect(field).toHaveValue('Maintenance tonight');
+  });
+
+  it('keeps the keyboard on Send once sent, the emptied form leaving nothing to send', async () => {
+    const { user } = render();
+    await user.type(screen.getByLabelText(MESSAGE_LABEL), 'Maintenance tonight');
+    await confirmSend(user);
+
+    await waitFor(() => expect(screen.getByLabelText(MESSAGE_LABEL)).toHaveValue(''));
+    const send = screen.getByRole('button', { name: SEND });
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).not.toBeDisabled();
+    expect(send).toHaveFocus();
   });
 });
 

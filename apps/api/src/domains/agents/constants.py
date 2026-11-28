@@ -77,6 +77,8 @@ AGENT_ACTIVITY = "activity_agent"  # What LIA did and read for the person (ADR-3
 AGENT_GENERATED_FILE = "generated_file_agent"  # Files LIA produced, found again (ADR-318)
 AGENT_HEALTH = "health_agent"  # Health Metrics — unified agent (v1.17.2)
 AGENT_TELEPHONY = "telephony_agent"  # Outbound calls + their history (ADR-193)
+AGENT_BROADCAST = "broadcast_agent"  # The TV guide of the person's country (Media section)
+AGENT_FILM = "film_agent"  # The films at the cinema, and any film TMDB knows (Media section)
 
 # Per-server MCP domain prefix (evolution F2.2)
 # Each user MCP server gets its own domain: mcp_<slugified_server_name>
@@ -101,6 +103,8 @@ ALL_AGENTS = [
     AGENT_MCP,  # MCP external tools (virtual agent, evolution F2)
     AGENT_BROWSER,  # Interactive web browsing (evolution F7)
     AGENT_HUE,  # Philips Hue smart lighting (Smart Home)
+    AGENT_BROADCAST,  # The TV guide (Media section)
+    AGENT_FILM,  # The cinema and TMDB's films (Media section)
 ]
 
 # ============================================================================
@@ -162,6 +166,8 @@ CONTEXT_DOMAIN_HUE = "hues"  # Philips Hue smart lights (Smart Home)
 CONTEXT_DOMAIN_REMINDERS = "reminders"  # Personal push notification reminders
 CONTEXT_DOMAIN_HEALTH_SIGNALS = "health_signals"  # v1.17.2 Health Metrics
 CONTEXT_DOMAIN_TICKETS = "tickets"  # Workboard tickets (ADR-276), = the domain result_key
+CONTEXT_DOMAIN_BROADCASTS = "broadcasts"  # TV broadcasts (Media), = the domain result_key
+CONTEXT_DOMAIN_FILMS = "films"  # Films (Media), = the domain result_key
 
 # Web Search sources (used by unified_web_search_tool)
 WEB_SEARCH_SOURCE_PERPLEXITY = "perplexity"
@@ -603,6 +609,8 @@ __all__ = [
     "AGENT_MCP",
     "AGENT_BROWSER",
     "AGENT_HUE",
+    "AGENT_BROADCAST",
+    "AGENT_FILM",
     "MCP_DOMAIN_PREFIX",
     "ALL_AGENTS",
     # Tool names
@@ -630,6 +638,8 @@ __all__ = [
     "CONTEXT_DOMAIN_PAGE_APPS",
     "CONTEXT_DOMAIN_BROWSERS",
     "CONTEXT_DOMAIN_HUE",
+    "CONTEXT_DOMAIN_BROADCASTS",
+    "CONTEXT_DOMAIN_FILMS",
     "WEB_SEARCH_SOURCE_PERPLEXITY",
     "WEB_SEARCH_SOURCE_BRAVE",
     "WEB_SEARCH_SOURCE_WIKIPEDIA",

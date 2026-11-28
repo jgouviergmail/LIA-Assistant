@@ -129,7 +129,7 @@ export function LiveDurationFields({
     <div className="space-y-3">
       <div
         role="note"
-        className="flex gap-2 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300"
+        className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-foreground"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>

@@ -7,7 +7,7 @@ import { Eye, Palette } from '@/lib/icons';
 import { EyesFace } from '@/components/eyes/EyesFace';
 import { EYE_STYLE_IDS, isRigEyeStyle, type EyeStyleId } from '@/components/eyes/eye-styles';
 import { SettingsSection } from '@/components/settings/SettingsSection';
-import { Badge } from '@/components/ui/badge';
+import { OptionCard } from '@/components/ui/option-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
@@ -97,7 +97,7 @@ export function EyesStyleSettings({ lng }: EyesStyleSettingsProps) {
         <div className="grid min-w-0 items-start gap-x-5 gap-y-3 xl:grid-cols-[minmax(12rem,0.65fr)_minmax(0,1.8fr)]">
           <section
             aria-label={t('settings.eyes_style.current')}
-            className="flex min-w-0 flex-col gap-4 rounded-2xl border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:p-5"
+            className="flex min-w-0 flex-col gap-4 rounded-lg border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:p-5"
           >
             <div className="rounded-2xl bg-primary/10 p-2">
               <StylePreviews id={style} animate={false} large {...previewLabels} />
@@ -133,9 +133,8 @@ export function EyesStyleSettings({ lng }: EyesStyleSettingsProps) {
                 const isSelected = style === id;
                 const descriptionId = `${catalogueId}-${id}`;
                 return (
-                  <button
+                  <OptionCard
                     key={id}
-                    type="button"
                     onClick={() => {
                       if (!isSelected) setStyle(id);
                     }}
@@ -145,30 +144,17 @@ export function EyesStyleSettings({ lng }: EyesStyleSettingsProps) {
                     onBlur={() => setFocusedStyle(null)}
                     aria-label={t(`eyes.styles.${id}.name`)}
                     aria-describedby={descriptionId}
-                    aria-current={isSelected ? 'true' : undefined}
-                    className={cn(
-                      'flex min-w-0 flex-col gap-3 rounded-xl border border-border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none sm:p-4',
-                      isSelected ? 'bg-primary/10' : 'bg-background hover:bg-primary/5'
-                    )}
-                  >
-                    <span className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-sm font-semibold leading-relaxed">
-                          {t(`eyes.styles.${id}.name`)}
-                        </span>
-                        {isSelected && <Badge size="sm">{t('personality.selected')}</Badge>}
-                      </span>
-                      <span
-                        id={descriptionId}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {t(`eyes.styles.${id}.description`)}
-                      </span>
-                    </span>
-                    <div className="mt-auto w-full">
+                    selected={isSelected}
+                    announce="current"
+                    className="[overflow-wrap:anywhere] motion-reduce:transition-none"
+                    title={t(`eyes.styles.${id}.name`)}
+                    description={
+                      <span id={descriptionId}>{t(`eyes.styles.${id}.description`)}</span>
+                    }
+                    footer={
                       <StylePreviews id={id} animate={previewStyle === id} {...previewLabels} />
-                    </div>
-                  </button>
+                    }
+                  />
                 );
               })}
             </div>

@@ -3,9 +3,10 @@ EventCard Component - Modern Calendar Event Display v3.0.
 
 Renders calendar events with:
 - Wrapper for assistant comment + suggested actions
+- Category, personal answer and status badges above the title
 - Time block with duration
 - Location with map/meet links
-- Attendees and status badges
+- Attendees
 - Collapsible details section
 - Action buttons (Open, Join Meet, Edit)
 """
@@ -216,8 +217,11 @@ class EventCard(BaseComponent):
         # Extract data
         title = data.get("summary") or data.get("title") or V3Messages.get_no_title(ctx.language)
         url = data.get("htmlLink") or data.get("url", "")
-        start = data.get("start", {})
-        end = data.get("end", {})
+        # A bound a provider sent as null (or as anything but an object) is
+        # no bound: read as absent, never handed on as None.
+        raw_start, raw_end = data.get("start"), data.get("end")
+        start: dict[str, Any] = raw_start if isinstance(raw_start, dict) else {}
+        end: dict[str, Any] = raw_end if isinstance(raw_end, dict) else {}
         location = data.get("location", "")
         attendees = data.get("attendees", [])
         status = data.get("status", "")
@@ -339,26 +343,35 @@ class EventCard(BaseComponent):
         nested_class = self._nested_class(ctx)
         response_class = self._get_response_status_class(data)
 
-        # --- Card top: illustration + title + participant count ---
+        # --- Card top: illustration + title ---
         illus_icon, illus_color = self._get_illus_for_status(data)
         title_html = render_linked_title(title, url)
 
-        # Only status badge in card-top (participant count shown with avatars below)
-        badges_parts = []
-        status_badge = self._render_status_badge(status, ctx)
-        if status_badge:
-            badges_parts.append(status_badge)
-
+        # Above the title, beside the date: what the event is (its category)
+        # and where it stands (the person's answer, the event's own status),
+        # where the leaf left room (owner request 2026-11-24).
+        overline_html = " ".join(
+            part
+            for part in (
+                classification_badges(data.get("classification"), ctx.language),
+                render_event_response(data, ctx),
+                self._render_status_badge(status, ctx),
+            )
+            if part
+        )
         card_top_html = render_card_top(
             icon_name=illus_icon,
             illus_color=illus_color,
             title_html=title_html,
-            badges_html=" ".join(badges_parts) if badges_parts else "",
+            overline_html=overline_html,
         )
 
         # --- Chips row: date + time + duration ---
+        # The tear-off leaf already says the whole date: a chip repeating it is
+        # drawn only when no leaf could be (owner request 2026-11-24).
+        date_sheet = render_event_date(data.get("start"), ctx)
         chips = []
-        if date_str:
+        if date_str and not date_sheet:
             chips.append(render_chip(date_str, "indigo", Icons.CALENDAR))
         if is_all_day:
             chips.append(
@@ -369,12 +382,18 @@ class EventCard(BaseComponent):
                 )
             )
         else:
-            if start_str and end_str:
-                chips.append(render_chip(f"{start_str} - {end_str}", "time", Icons.SCHEDULE))
+            # A start the provider sent without an end keeps its hour.
+            if start_str:
+                hours = f"{start_str} - {end_str}" if end_str else start_str
+                chips.append(render_chip(hours, "time", Icons.SCHEDULE))
             if duration:
                 chips.append(render_chip(duration, "", "timer"))
-        chip_row_html = render_chip_row(" ".join(chips))
-        chip_row_html += classification_badges(data.get("classification"), ctx.language)
+        # The time band holds the schedule alone: with nothing to say, no band.
+        schedule_html = (
+            f'<div class="lia-event__schedule">{render_chip_row(" ".join(chips))}</div>'
+            if chips
+            else ""
+        )
 
         # --- Location (extra top margin after chip separator) ---
         location_raw = self._render_location_v4(location, ctx)
@@ -388,8 +407,6 @@ class EventCard(BaseComponent):
         attendees_html = render_event_attendees(
             attendees, ctx, partial=data.get("attendeesOmitted") is True
         )
-        date_sheet = render_event_date(data.get("start"), ctx)
-        personal_response = render_event_response(data, ctx)
         organizer_html = render_event_organizer(data.get("organizer"), ctx)
 
         # --- Collapsible details ---
@@ -397,7 +414,7 @@ class EventCard(BaseComponent):
 
         return f"""<div class="lia-card lia-event {response_class} {nested_class}">
 <div class="lia-event__invitation">{date_sheet}{card_top_html}</div>
-<div class="lia-event__schedule">{chip_row_html}{personal_response}</div>
+{schedule_html}
 {location_html}
 {organizer_html}
 {attendees_html}
@@ -512,7 +529,7 @@ class EventCard(BaseComponent):
         if any(detail_sections):
             content_html = "\n".join(detail_sections)
             return render_collapsible(
-                trigger_text=V3Messages.get_see_more(ctx.language),
+                trigger_text=card_label("event_details", ctx.language),
                 content_html=content_html,
                 initially_open=False,
                 with_separator=False,

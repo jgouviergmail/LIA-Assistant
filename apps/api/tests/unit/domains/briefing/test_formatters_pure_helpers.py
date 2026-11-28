@@ -7,7 +7,7 @@ and the numeric aggregates it prints:
 * ``is_event_past`` filters the agenda. Anything it wrongly calls "past"
   disappears from the home page with no error anywhere — the user simply never
   sees the meeting.
-* the weather aggregates (``pick_dominant_condition``,
+* the weather aggregates (``dominant_condition``,
   ``_today_min_max_from_forecast``, ``_first_forecast_pop``) turn 3-hour slots
   into the single line the card prints. The bearing→compass mapping moved to
   ``core.geo_utils`` — see ``tests/unit/core/test_wind_cardinals.py``.
@@ -25,16 +25,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from src.domains.briefing.daily_strip import pick_dominant_condition
 from src.domains.briefing.formatters import (
-    _first_forecast_pop,
     _format_all_day,
     _parse_from_header,
-    _today_min_max_from_forecast,
     daily_average_from_breakdown,
     extract_today_value_from_summary,
     is_event_past,
 )
+from src.domains.briefing.weather_section import _next_hours_pop
+from src.domains.connectors.clients.weather_normalization import dominant_condition
 
 pytestmark = pytest.mark.unit
 
@@ -191,89 +190,40 @@ class TestPickDominantCondition:
 
     def test_the_most_severe_condition_of_the_day_wins(self) -> None:
         # A single thunderstorm slot outranks a day of clear sky.
-        assert pick_dominant_condition(["Clear", "Clear", "Clear", "Thunderstorm"]) == (
-            "Thunderstorm"
-        )
+        assert dominant_condition(["Clear", "Clear", "Clear", "Thunderstorm"]) == ("Thunderstorm")
 
     def test_frequency_breaks_a_tie_between_equal_severities(self) -> None:
-        assert pick_dominant_condition(["Clear", "Clear", "Clouds"]) in {"Clear", "Clouds"}
+        assert dominant_condition(["Clear", "Clear", "Clouds"]) in {"Clear", "Clouds"}
 
     def test_a_single_condition_is_returned_as_is(self) -> None:
-        assert pick_dominant_condition(["Rain"]) == "Rain"
+        assert dominant_condition(["Rain"]) == "Rain"
 
     def test_an_empty_day_is_unknown(self) -> None:
-        assert pick_dominant_condition([]) == "Unknown"
+        assert dominant_condition([]) == "Unknown"
 
 
-class TestTodayMinMaxFromForecast:
-    """Today's expected range, read out of the 3-hour slots."""
+class TestNextHoursPop:
+    """The highest chance of rain of the next three hours, clamped to [0, 1]."""
 
-    def _slot(self, when: datetime, t_min: float | None, t_max: float | None) -> dict[str, Any]:
-        return {
-            "dt": int(when.timestamp()),
-            "main": {"temp_min": t_min, "temp_max": t_max},
-        }
+    def test_reads_the_highest_of_the_next_three_hours(self) -> None:
+        forecast = {"list": [{"pop": 0.1}, {"pop": 0.42}, {"pop": 0.2}, {"pop": 0.9}]}
 
-    def test_keeps_only_todays_slots(self) -> None:
-        today_noon = datetime.now(PARIS).replace(hour=12, minute=0, second=0, microsecond=0)
-        tomorrow_noon = today_noon + timedelta(days=1)
-        forecast = {
-            "list": [
-                self._slot(today_noon, 14.0, 21.0),
-                self._slot(today_noon + timedelta(hours=3), 16.0, 23.0),
-                self._slot(tomorrow_noon, -5.0, 40.0),
-            ]
-        }
-
-        assert _today_min_max_from_forecast(forecast, PARIS) == (14.0, 23.0)
-
-    def test_returns_none_when_no_slot_belongs_to_today(self) -> None:
-        tomorrow = datetime.now(PARIS) + timedelta(days=1)
-        forecast = {"list": [self._slot(tomorrow, 10.0, 20.0)]}
-
-        assert _today_min_max_from_forecast(forecast, PARIS) == (None, None)
-
-    @pytest.mark.parametrize("forecast", [{}, {"list": None}, {"list": []}])
-    def test_returns_none_on_an_empty_forecast(self, forecast: dict[str, Any]) -> None:
-        assert _today_min_max_from_forecast(forecast, PARIS) == (None, None)
-
-    def test_skips_a_slot_with_no_timestamp_instead_of_failing(self) -> None:
-        today_noon = datetime.now(PARIS).replace(hour=12, minute=0, second=0, microsecond=0)
-        forecast = {
-            "list": [
-                {"main": {"temp_min": 1.0, "temp_max": 2.0}},
-                self._slot(today_noon, 14.0, 21.0),
-            ]
-        }
-
-        assert _today_min_max_from_forecast(forecast, PARIS) == (14.0, 21.0)
-
-    def test_tolerates_a_slot_missing_one_bound(self) -> None:
-        today_noon = datetime.now(PARIS).replace(hour=12, minute=0, second=0, microsecond=0)
-        forecast = {"list": [self._slot(today_noon, None, 21.0)]}
-
-        assert _today_min_max_from_forecast(forecast, PARIS) == (21.0, 21.0)
-
-
-class TestFirstForecastPop:
-    """Precipitation probability of the next slot, clamped to [0, 1]."""
-
-    def test_reads_the_first_slot(self) -> None:
-        assert _first_forecast_pop({"list": [{"pop": 0.42}, {"pop": 0.9}]}) == 0.42
+        assert _next_hours_pop(forecast) == 0.42
 
     @pytest.mark.parametrize(("pop", "expected"), [(1.4, 1.0), (-0.2, 0.0), (0.0, 0.0), (1.0, 1.0)])
     def test_clamps_an_out_of_range_probability(self, pop: float, expected: float) -> None:
-        assert _first_forecast_pop({"list": [{"pop": pop}]}) == expected
+        assert _next_hours_pop({"list": [{"pop": pop}]}) == expected
 
     @pytest.mark.parametrize(
         "forecast",
         [{}, {"list": []}, {"list": None}, {"list": [{}]}, {"list": [{"pop": None}]}],
     )
     def test_returns_none_when_there_is_no_probability(self, forecast: dict[str, Any]) -> None:
-        assert _first_forecast_pop(forecast) is None
+        assert _next_hours_pop(forecast) is None
 
-    def test_returns_none_for_a_non_numeric_probability(self) -> None:
-        assert _first_forecast_pop({"list": [{"pop": "rainy"}]}) is None
+    @pytest.mark.parametrize("pop", ["rainy", True, float("nan")])
+    def test_returns_none_for_an_unreadable_probability(self, pop: object) -> None:
+        assert _next_hours_pop({"list": [{"pop": pop}]}) is None
 
 
 class TestDailyAverageFromBreakdown:

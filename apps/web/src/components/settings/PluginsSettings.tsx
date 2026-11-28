@@ -14,6 +14,7 @@ import { blockedRecipients } from '@/lib/capability-sharing';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
@@ -344,14 +345,10 @@ export function PluginsSettings({ lng }: PluginsSettingsProps) {
       {error ? (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{t('settings.plugins.load_error')}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void refetch()}
-            aria-disabled={loading}
-          >
+          {/* `loading` is any read of the list in flight (`usePlugins`). */}
+          <RetryButton size="sm" busy={loading} onRetry={() => void refetch()}>
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       ) : null}
       {/* Installed plugins */}

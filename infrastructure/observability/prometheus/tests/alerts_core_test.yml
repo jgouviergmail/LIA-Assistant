@@ -1,9 +1,8 @@
 # Unit tests for the alerting core (ADR-119). Run in CI (F025, job
-# "observability") and locally with the SAME promtool version the CI installs
-# (Prometheus v3.0.0) so results never diverge across environments:
-#   docker run --rm --entrypoint promtool \
-#     -v "$(pwd)/infrastructure/observability/prometheus:/cfg" \
-#     prom/prometheus:v3.0.0 test rules /cfg/tests/alerts_core_test.yml
+# "observability") and locally with `task test:alerts`, both on the promtool
+# of the Prometheus production runs (held equal by
+# test_one_value_one_owner_guard.py), so results never diverge across
+# environments.
 #
 # Tests run against the live alerts-core.yml, so expected
 # values below must match thresholds/production.env (ALERT_CORE_* block).
@@ -754,6 +753,39 @@ tests:
         alertname: GoogleApiCallsUnaccounted
         exp_alerts: []
 
+  # ===== StructuredOutputFormRefused: a request shape a provider refused =====
+  # One rescued call inside the hour must fire (zero threshold); the parsed ones never do.
+  - interval: 30s
+    input_series:
+      - series: 'llm_structured_output_outcomes_total{provider="anthropic",schema="MailSort",outcome="form_rescued"}'
+        values: '0+0x60 1+0x180'
+      - series: 'llm_structured_output_outcomes_total{provider="anthropic",schema="MailSort",outcome="parsed"}'
+        values: '0+1x240'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: StructuredOutputFormRefused
+        exp_alerts:
+          - exp_labels:
+              provider: anthropic
+              schema: MailSort
+              severity: warning
+              component: llm
+              tier: core
+            exp_annotations:
+              summary: "anthropic refused the request shape of MailSort"
+              description: "1 structured call(s) for MailSort had their request form refused by anthropic in the last hour (threshold: 0). The door sent each once without a grammar; a form_refused outcome means the feature got no answer."
+              runbook: "docs/runbooks/alerts/StructuredOutputFormRefused.md"
+
+  # ===== …and parsed answers alone stay silent =====
+  - interval: 30s
+    input_series:
+      - series: 'llm_structured_output_outcomes_total{provider="anthropic",schema="MailSort",outcome="parsed"}'
+        values: '0+1x240'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: StructuredOutputFormRefused
+        exp_alerts: []
+
   # ===== LLMCacheWriteLifetimeUnreported: a write priced without its lifetime =====
   # One streamed response that wrote without its breakdown must fire (zero threshold).
   - interval: 30s
@@ -878,6 +910,39 @@ tests:
     alert_rule_test:
       - eval_time: 40m
         alertname: EmbeddingOperationsFailing
+        exp_alerts: []
+
+  # ===== SemanticToolSelectorNotReady: a worker that stays unranked =====
+  # The gauge is `livemin`: the least ready live worker. Not ready from the
+  # boot on, for longer than the background recovery takes to heal a refusal.
+  - interval: 1m
+    input_series:
+      - series: 'semantic_tool_selector_ready'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: SemanticToolSelectorNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: llm
+              tier: core
+            exp_annotations:
+              summary: "An API worker has run without semantic tool ranking for 30 minutes"
+              description: "At least one live API worker has no tool embeddings: its turns run without semantic tool ranking (no domain scores for the planner, ReAct binding by fallback). It retries in the background with a growing wait; still not ready after 30 minutes, the embeddings provider keeps refusing. Read its semantic_tool_selector_retry_failed lines, then the embedding failures."
+              runbook: "docs/runbooks/alerts/SemanticToolSelectorNotReady.md"
+
+  # ===== SemanticToolSelectorNotReady: a recovery inside the hold never pages =====
+  # Same series shape as above, ready again at 20 minutes: the boot-time refusal
+  # the recovery exists for. The series stays alive past the evaluation, so the
+  # silence is a verdict on data, never on no data.
+  - interval: 1m
+    input_series:
+      - series: 'semantic_tool_selector_ready'
+        values: '0x20 1x20'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: SemanticToolSelectorNotReady
         exp_alerts: []
 
   # ===== EffectLedgerClaimedOrphans: a row stuck in CLAIMED =====
@@ -1094,6 +1159,72 @@ tests:
     alert_rule_test:
       - eval_time: 25m
         alertname: LedgerNotaryStalled
+        exp_alerts: []
+
+  # ===== WeatherAlertsNotDelivered: facts claimed in 6 h, none delivered (2026-11-20) =====
+  # 1h sampling, a boundary sample on both ends of the 6h window so `increase()`
+  # is exact. The `delivered` series is ABSENT: a counter that never fired
+  # exposes no series, and `or vector(0)` is what lets the rule see it.
+  - interval: 1h
+    input_series:
+      - series: 'weather_alert_notifications_total{kind="rule", outcome="failed"}'
+        values: '0+0x10 3+0x10'
+    alert_rule_test:
+      - eval_time: 14h
+        alertname: WeatherAlertsNotDelivered
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: weather_alerts
+              tier: core
+            exp_annotations:
+              summary: "Weather alerts met facts in 6 h and delivered none (3)"
+              description: "Over 6 hours the weather alerts sweep claimed facts (a person's rule met, an authority's alert) and none reached a channel the person finds later (archive, push, external channel). Read weather_alert_notifications_total by outcome on the proactive dashboard, then the dispatcher's own metrics and the sweep's logs (weather_alerts_sweep_person_failed)."
+              runbook: "docs/runbooks/alerts/WeatherAlertsNotDelivered.md"
+
+  # ===== …one delivery in the window keeps it silent: a person's failure is not the path's =====
+  - interval: 1h
+    input_series:
+      - series: 'weather_alert_notifications_total{kind="rule", outcome="failed"}'
+        values: '0+0x10 3+0x10'
+      - series: 'weather_alert_notifications_total{kind="official", outcome="delivered"}'
+        values: '0+0x10 1+0x10'
+    alert_rule_test:
+      - eval_time: 14h
+        alertname: WeatherAlertsNotDelivered
+        exp_alerts: []
+
+  # ===== MailAnalysisModelFailing: models asked in 6 h, no usable answer (2026-11-24) =====
+  # 1h sampling, a boundary sample on both ends of the 6h window so `increase()` is exact.
+  # The `succeeded` series is ABSENT: a counter that never fired exposes no series, and
+  # `or vector(0)` is what lets the rule see it.
+  - interval: 1h
+    input_series:
+      - series: 'mail_analysis_steps_total{step="sort", outcome="failed"}'
+        values: '0+0x10 4+0x10'
+    alert_rule_test:
+      - eval_time: 14h
+        alertname: MailAnalysisModelFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: mail_analysis
+              tier: core
+            exp_annotations:
+              summary: "The inbox analysis asked its models in 6 h and got no usable answer (4)"
+              description: "Over 6 hours the inbox analysis sweep asked the mail_analysis_sort or mail_analysis_brief slot about mails and not one answer was usable: each mail counts an attempt and ends failed. Read mail_analysis_steps_total by step on the proactive dashboard, the sweep's logs (mail_analysis_sort_failed, mail_analysis_brief_failed, by error_type) and the two slots' model in the LLM configuration."
+              runbook: "docs/runbooks/alerts/MailAnalysisModelFailing.md"
+
+  # ===== …one usable answer keeps it silent: one mail's failure is not the slot's =====
+  - interval: 1h
+    input_series:
+      - series: 'mail_analysis_steps_total{step="sort", outcome="failed"}'
+        values: '0+0x10 4+0x10'
+      - series: 'mail_analysis_steps_total{step="brief", outcome="succeeded"}'
+        values: '0+0x10 1+0x10'
+    alert_rule_test:
+      - eval_time: 14h
+        alertname: MailAnalysisModelFailing
         exp_alerts: []
 
   # ===== RecurrenceLedgerSilent: human actionable turns, zero ledger writes (ADR-214) =====
@@ -1783,3 +1914,259 @@ tests:
       - eval_time: 27m
         alertname: ConversationCleanupSnapshotStale
         exp_alerts: []
+
+  # ===== TunnelServerErrorRate: the tunnel's 5xx, both origins (ADR-119 amendment 2026-11-20) =====
+  # 10% of 100 requests a minute answered 5xx, the origins started long ago: fires
+  # once nothing is younger than the grace.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+10x50'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-api.scope"}'
+        values: '0x50'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "Users receive server errors through the tunnel"
+              description: "10.0% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+              runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+  # The same errors while the API container was RECREATED five minutes ago and has
+  # not restarted since (a new cAdvisor series): a deployment's switch, left out.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+10x50'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-old.scope"}'
+        values: '0x24'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-new.scope"}'
+        values: '_x25 1500x25'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts: []
+
+  # A RESTART keeps its container (same series, new value): never excused.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+10x50'
+      - series: 'container_start_time_seconds{name="lia-web-prod", id="/system.slice/docker-web.scope"}'
+        values: '0x25 1500x25'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "Users receive server errors through the tunnel"
+              description: "10.0% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+              runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+  # Recreated, then crashing two minutes later: the restart ends the grace.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+10x50'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-old.scope"}'
+        values: '0x24'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-new.scope"}'
+        values: '_x25 1500x2 1620x23'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: TunnelServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "Users receive server errors through the tunnel"
+              description: "10.0% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+              runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+  # cAdvisor misses a scrape in three: a missing sample never grants a grace.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+10x50'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-api.scope"}'
+        values: '0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale 0 0 stale'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "Users receive server errors through the tunnel"
+              description: "10.0% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+              runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+  # A 5xx code never seen before: the sum was written (as 0) from the first run, so
+  # its first occurrence is an increase (a code's own series would have hidden it).
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+100x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0x24 200x26'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-api.scope"}'
+        values: '0x50'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "Users receive server errors through the tunnel"
+              description: "13.3% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+              runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+  # 5% of a quiet night's traffic is 7.5 errors in 15 minutes: under the floor, silent.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_requests_total{job="node"}'
+        values: '0+10x50'
+      - series: 'lia_tunnel_server_errors_total{job="node"}'
+        values: '0+0.5x50'
+      - series: 'container_start_time_seconds{name="lia-api-prod", id="/system.slice/docker-api.scope"}'
+        values: '0x50'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TunnelServerErrorRate
+        exp_alerts: []
+
+  # ===== TunnelOriginOutagesRepeated: more outage periods in an hour than a deployment opens =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_origin_outages_total{job="node"}'
+        values: '0x60 1 2 3 4 4x10'
+    alert_rule_test:
+      - eval_time: 66m
+        alertname: TunnelOriginOutagesRepeated
+        exp_alerts:
+          - exp_labels: {job: node, severity: critical, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "The tunnel keeps losing an origin"
+              description: "The tunnel could not reach the API or the web 4 separate times in the last hour (threshold: 3; a deployment accounts for one or two)."
+              runbook: "docs/runbooks/alerts/TunnelOriginOutagesRepeated.md"
+  # Three periods in the hour (three deployments) stay silent.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_origin_outages_total{job="node"}'
+        values: '0x60 1 2 3 3x10'
+    alert_rule_test:
+      - eval_time: 66m
+        alertname: TunnelOriginOutagesRepeated
+        exp_alerts: []
+  # A counter that restarts (a lost state) never reads as news.
+  - interval: 1m
+    input_series:
+      - series: 'lia_tunnel_origin_outages_total{job="node"}'
+        values: '9x60 0 1 1x10'
+    alert_rule_test:
+      - eval_time: 66m
+        alertname: TunnelOriginOutagesRepeated
+        exp_alerts: []
+
+  # ===== TunnelMetricsStale: the timer's file, read by the two alerts above =====
+  # A file nobody rewrote for six minutes.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: TunnelMetricsStale
+        exp_alerts:
+          - exp_labels: {file: "/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom", severity: warning, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "The tunnel's traffic is no longer read"
+              description: "The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+              runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
+  # A fresh file that says one source could not be read names it.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom"}'
+        values: '0+60x15'
+      - series: 'lia_tunnel_source_up{source="journal"}'
+        values: '0x15'
+      - series: 'lia_tunnel_source_up{source="counters"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: TunnelMetricsStale
+        exp_alerts:
+          - exp_labels: {source: journal, severity: warning, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "The tunnel's traffic is no longer read"
+              description: "The host's lia-tunnel-metrics timer cannot read the tunnel's journal: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+              runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
+  # The file vanished after it had been read today, node-exporter up: said.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom"}'
+        values: '0+60x3'
+      - series: 'lia_tunnel_source_up{source="journal"}'
+        values: '1x3'
+      - series: 'up{job="node"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TunnelMetricsStale
+        exp_alerts:
+          - exp_labels: {severity: warning, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "The tunnel's traffic is no longer read"
+              description: "The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+              runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
+  # node-exporter itself down: ObservabilityScrapeTargetMissing says it, not this rule.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom"}'
+        values: '0+60x3'
+      - series: 'lia_tunnel_source_up{source="journal"}'
+        values: '1x3'
+      - series: 'up{job="node"}'
+        values: '1x3 0x16'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TunnelMetricsStale
+        exp_alerts: []
+  # A host that never had the file (no cloudflared, or a development stack): silent.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node"}'
+        values: '1x15'
+      - series: 'probe_success{job="blackbox-public", instance="https://lia.example.com"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TunnelMetricsStale
+        exp_alerts: []
+  # A file the collector could not parse is no file.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/host/var/lib/node_exporter/textfile_collector/lia_tunnel.prom"}'
+        values: '0+60x15'
+      - series: 'node_textfile_scrape_error{job="node"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: TunnelMetricsStale
+        exp_alerts:
+          - exp_labels: {job: node, severity: warning, component: tunnel, tier: core}
+            exp_annotations:
+              summary: "The tunnel's traffic is no longer read"
+              description: "The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+              runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"

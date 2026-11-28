@@ -845,8 +845,8 @@
     },
     "150": {
       "title": "Buscar durante una reindexación",
-      "summary": "Reindexar un espacio lo dejaba parcialmente vacío. Conviven dos generaciones, y un puntero solo cambia cuando la nueva está lista.",
-      "src": "d478f783ae28"
+      "summary": "La generación anterior sigue disponible para búsquedas mientras se prepara la siguiente, incluso si cambia el tamaño de los vectores. El cambio espera a que el nuevo conjunto esté listo, y un índice compacto identifica las generaciones sin releer todos los fragmentos.",
+      "src": "2ecc35a656aa"
     },
     "151": {
       "title": "La CI llama a lo que lanza el desarrollador",
@@ -905,8 +905,8 @@
     },
     "162": {
       "title": "Un solo worker indexa la FAQ del sistema",
-      "summary": "Cuatro workers reindexaban el conocimiento del sistema a la vez y saturaban al proveedor. Uno solo se queda con el derecho a indexar, y su caché sobrevive al despliegue.",
-      "src": "bc751adfff36"
+      "summary": "Una concesión en PostgreSQL asigna la indexación a un worker y se renueva sin mantener una transacción durante las llamadas al proveedor. El corpus anterior sigue disponible; solo el propietario aún válido puede publicar su reemplazo. La caché de herramientas sobrevive al despliegue.",
+      "src": "1245439d67d0"
     },
     "163": {
       "title": "Un solo worker calcula los embeddings de herramientas",
@@ -1620,8 +1620,8 @@
     },
     "305": {
       "title": "Varios proveedores de imágenes",
-      "summary": "Cada familia de modelos de imagen declara lo que acepta y cómo se factura: OpenAI y Qwen Image pasan por un solo cliente, y una imagen se puede retocar.",
-      "src": "a06d68d95f8a"
+      "summary": "Cada familia de modelos de imagen declara lo que acepta y cómo se factura: OpenAI, Qwen Image y Gemini pasan cada uno por un solo cliente, y una imagen se puede retocar.",
+      "src": "d828ed16be52"
     },
     "306": {
       "title": "Los modelos Claude, facturados a su justo precio",
@@ -1850,8 +1850,8 @@
     },
     "352": {
       "title": "Situar los lugares antes de sus detalles",
-      "summary": "Posición agrupa los Google Places seleccionados antes de sus tarjetas, también en HTML y Markdown. El mapa interactivo espera un clic con coste visible; la lista de fuentes sigue accesible si Maps falla.",
-      "src": "b00abdd45dc8"
+      "summary": "Posición agrupa los Google Places seleccionados antes de sus tarjetas, también en HTML y Markdown. El mapa interactivo se carga solo en cuanto la tarjeta se mira en pantalla, con el coste al lado, y nunca para una tarjeta que quedó fuera de pantalla; una carga rechazada devuelve un botón para pedirlo. La lista de fuentes sigue accesible si Maps falla.",
+      "src": "21df2f5aaf04"
     },
     "353": {
       "title": "Bloquear temporalmente los escaneos de la API",
@@ -1870,8 +1870,8 @@
     },
     "356": {
       "title": "Un mapa legible con los mismos números en la lista y los marcadores",
-      "summary": "El mapa espera una activación explícita sin reservar un gran espacio vacío. Los mismos detalles se abren en una ventana emergente en ordenador y en un diálogo en teléfono, cada uno con una sola zona de desplazamiento. La lista y los marcadores comparten los números del orden original; un lugar sin coordenadas conserva su número y su enlace sin desplazar a los demás. Si el contenido no cambia, un mapa activado permanece activo durante las actualizaciones automáticas de la presentación.",
-      "src": "86fdd7895d3b"
+      "summary": "El mapa conserva su sitio mientras se carga y se repliega, sin un gran espacio vacío, cuando su carga se rechaza. Los mismos detalles se abren en una ventana emergente en ordenador y en un diálogo en teléfono, cada uno con una sola zona de desplazamiento. La lista y los marcadores comparten los números del orden original; un lugar sin coordenadas conserva su número y su enlace sin desplazar a los demás. Si el contenido no cambia, un mapa cargado permanece cargado durante las actualizaciones automáticas de la presentación.",
+      "src": "42323a21a192"
     },
     "357": {
       "title": "Ingesta genérica del teléfono y SMS personales",
@@ -2047,6 +2047,56 @@
       "title": "ntfy lleva las notificaciones a cualquier dispositivo",
       "summary": "ntfy ofrece otra vía para las notificaciones de LIA: cada persona puede suscribirse en el servidor de la instancia o en uno público cuya dirección se comprueba antes de cada envío. Por defecto solo sale un aviso sin contenido; el texto completo es una elección de la persona y los asuntos sensibles permanecen ocultos. Los temas de suscripción y los tokens se guardan cifrados, porque un tema puede funcionar como una contraseña.",
       "src": "6854697b101e"
+    },
+    "392": {
+      "title": "La concentración conserva el tiempo privado y la responsabilidad de ejecución",
+      "summary": "El temporizador funciona sin modelo. Cada persona inicia su tiempo, guarda sus notas en privado y solicita ayuda de pago por separado. Una respuesta perdida no vuelve a llamar al modelo; borrar palabras no libera una ejecución cuyo cierre se desconoce.",
+      "src": "6ab3344eff05"
+    },
+    "393": {
+      "title": "Fish Audio, un segundo servicio de voz",
+      "summary": "Puedes mantener una sesión Live o Live directo, y hacer que LIA realice sus llamadas, con tu agente de Fish Audio igual que con ElevenLabs. En Fish Audio, un agente usa su última versión publicada: LIA publica allí sus herramientas solo cuando hace falta, nunca por encima de tus ajustes pendientes, y entonces te dice qué hacer. La telefonía pasa ahora por una costura común a los dos servicios; todavía no se ha hecho ninguna llamada real con Fish Audio.",
+      "src": "396ffb8aa144"
+    },
+    "394": {
+      "title": "Un SMS sale de tu iPhone",
+      "summary": "Puedes escribir y responder un SMS desde LIA. No lo envía ella misma: escribe un correo de orden desde tu buzón y un atajo de tu iPhone lo envía desde tu número. El envío se activa en los ajustes, la dirección vigilada se demuestra con un código y LIA dice «entregado a tu iPhone», nunca «enviado». El asistente prepara un SMS en una tarjeta que confirmas y puede sugerir una respuesta.",
+      "src": "b340866dce71"
+    },
+    "395": {
+      "title": "Tus archivos sobreviven a las actualizaciones",
+      "summary": "Los originales de los documentos de tus espacios de conocimiento vivían dentro del contenedor de la aplicación y desaparecían en cada actualización, sin que la búsqueda lo mostrara. Cada carpeta donde LIA guarda archivos está ahora declarada y guardada en un volumen que sobrevive a las actualizaciones, y la aplicación se niega a arrancar si alguna no lo está. Un documento que ha perdido su original lo dice; los que vienen de Drive, de Gmail, de una reunión o de una respuesta guardada pueden volver con un clic de la administración, y eliminar tu cuenta borra también tus archivos de exportación.",
+      "src": "77269ffd7733"
+    },
+    "396": {
+      "title": "Practicar sin conversación: el Teatro y el Barrio de idiomas",
+      "summary": "Ensayas una conversación delicada o practicas un idioma con LIA, pero una sesión no es una conversación: no alimenta ni tu memoria ni tus diarios, y las demás pantallas solo ven cuántas, cuánto tiempo y con qué títulos durante la semana. En voz alta, una sesión usa tu propia clave Live, en un agente de ensayo vacío. Preparar, repasar tu cuaderno y responder ejercicios no cuesta nada; cada llamada de pago muestra su coste.",
+      "src": "67e6b7149919"
+    },
+    "397": {
+      "title": "Alertas meteorológicas sin modelo",
+      "summary": "Fijas tus umbrales sobre el tiempo de tus lugares — helada, rachas, lluvia probable — y el nivel de los avisos oficiales que te afectan. Una comprobación periódica los vigila sin llamar a ningún modelo y te avisa una sola vez por evento, dentro de tus horas de notificación; una regla crítica o un aviso extremo las ignora. LIA puede gestionarlas por ti en el chat, y una regla solo se escribe tras tu confirmación.",
+      "src": "2ab338d65fe6"
+    },
+    "398": {
+      "title": "Cada propuesta de redacción se vincula a una versión",
+      "summary": "LIA trabaja sobre una versión guardada. La persona revisa el fragmento antes de aceptar el cambio. El original y las versiones anteriores siguen disponibles.",
+      "src": "759c7a5e1f42"
+    },
+    "399": {
+      "title": "Cada correo juzgado una sola vez",
+      "summary": "Cada correo que llega a tu bandeja de entrada se clasifica una vez — urgente, acción esperada, importante, información, facturación o innecesario — y se resume con lo que LIA sabe de su remitente y de lo que cambia en tu agenda. El panel encima del buzón en las Herramientas, el orden de la lista, el asistente y los ajustes leen todos ese mismo juicio: nada se paga dos veces. Tu corrección siempre manda, y puedes darla para todos los correos de un remitente.",
+      "src": "900a437a6209"
+    },
+    "400": {
+      "title": "Un documento leído entero, incluso escaneado",
+      "summary": "Un documento se lee ahora entero, en partes anunciadas, en lugar de cortarse sin decirlo. Un PDF escaneado, la foto de una página o un Word hecho de escaneos pegados lo lee un modelo de IA que lee imágenes, página a página, allí donde LIA lee un documento: espacios de conocimiento, archivos del Drive, adjuntos. Lo que cuesta se cuenta para la persona y cada lectura queda en el registro; una página que no se pudo leer se nombra.",
+      "src": "a72df8aa53c6"
+    },
+    "401": {
+      "title": "La tele y el cine, nunca a una hora errónea",
+      "summary": "LIA lee la programación de TV de cada país en una fuente declarada, comprobada con emisiones a hora fija, y las películas en cartelera en TMDB; la página, el asistente y sus tarjetas leen los mismos datos, y lo que LIA no sabe se dice, nunca se adivina. Una película guardada en tu lista se anuncia como mucho una vez por día televisivo, dentro de tus horas, cuando se emite.",
+      "src": "93bed5b3d64c"
     }
   }
 }

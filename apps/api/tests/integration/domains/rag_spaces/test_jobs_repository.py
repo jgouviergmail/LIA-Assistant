@@ -98,7 +98,7 @@ async def _make_drive_pending_document(
     return doc.id, source.id
 
 
-async def _row(db: AsyncSession, doc_id: uuid.UUID) -> dict:
+async def _row(db: AsyncSession, doc_id: uuid.UUID) -> dict[str, object]:
     res = await db.execute(
         text(
             "SELECT status, attempts, worker_id, lease_expires_at, error_code "
@@ -140,17 +140,47 @@ async def test_heartbeat_only_by_holder(async_session: AsyncSession) -> None:
     assert await repo.heartbeat_document(doc_id, "someone-else", 300) is False
 
 
-async def test_complete_resets_attempts_and_clears_lease(
+@pytest.mark.parametrize("operation", ["claim", "recover", "reindex"])
+async def test_a_revision_owner_is_not_overwritten_by_an_ordinary_job(
+    async_session: AsyncSession, operation: str
+) -> None:
+    """A revision can own PENDING or READY without changing its serving status."""
+    doc_id = await _make_pending_document(async_session)
+    status = RAGDocumentStatus.READY if operation == "reindex" else RAGDocumentStatus.PENDING
+    await async_session.execute(
+        text(
+            "UPDATE rag_documents SET status = :status, worker_id = 'revision-owner', "
+            "lease_expires_at = clock_timestamp() + interval '1 hour', "
+            "heartbeat_at = clock_timestamp() - interval '1 hour' WHERE id = :id"
+        ),
+        {"id": doc_id, "status": status},
+    )
+    await async_session.commit()
+    repository = RAGJobsRepository(async_session)
+    if operation == "claim":
+        assert await repository.claim_document(doc_id, "ordinary-owner", 300) is False
+    elif operation == "recover":
+        assert doc_id not in await repository.fetch_recoverable_documents(grace_s=60, limit=100)
+        assert await repository.recover_document(doc_id, max_attempts=3, grace_s=60) is None
+    else:
+        assert await repository.requeue_documents_for_reindex([doc_id]) == 0
+    row = await _row(async_session, doc_id)
+    assert row["status"] == status
+    assert row["worker_id"] == "revision-owner"
+    assert row["attempts"] == 0
+
+
+async def test_a_stale_failure_does_not_release_another_owner(
     async_session: AsyncSession,
 ) -> None:
     doc_id = await _make_pending_document(async_session)
     repo = RAGJobsRepository(async_session)
     await repo.claim_document(doc_id, "w1", 300)
-    await repo.complete_document(doc_id)
+    assert await repo.fail_or_retry_document(doc_id, "stale", 3, worker_id="w2") is None
     row = await _row(async_session, doc_id)
-    assert row["status"] == RAGDocumentStatus.READY
-    assert row["attempts"] == 0
-    assert row["lease"] is None and row["worker_id"] is None
+    assert row["status"] == RAGDocumentStatus.PROCESSING
+    assert row["attempts"] == 1
+    assert row["lease"] is not None and row["worker_id"] == "w1"
 
 
 async def test_fail_retries_then_errors_at_max(async_session: AsyncSession) -> None:
@@ -159,7 +189,9 @@ async def test_fail_retries_then_errors_at_max(async_session: AsyncSession) -> N
     statuses = []
     for _ in range(3):  # max_attempts = 3
         assert await repo.claim_document(doc_id, "w1", 300) is True
-        statuses.append(await repo.fail_or_retry_document(doc_id, "boom", max_attempts=3))
+        statuses.append(
+            await repo.fail_or_retry_document(doc_id, "boom", max_attempts=3, worker_id="w1")
+        )
     assert statuses[0] == RAGDocumentStatus.PENDING  # attempt 1 < 3
     assert statuses[1] == RAGDocumentStatus.PENDING  # attempt 2 < 3
     assert statuses[2] == RAGDocumentStatus.ERROR  # attempt 3 == 3 → dead-letter
@@ -173,7 +205,7 @@ async def test_a_retry_carries_no_error_code(async_session: AsyncSession) -> Non
     doc_id = await _make_pending_document(async_session)
     repo = RAGJobsRepository(async_session)
     assert await repo.claim_document(doc_id, "w1", 300) is True
-    assert await repo.fail_or_retry_document(doc_id, "boom", max_attempts=3) == (
+    assert await repo.fail_or_retry_document(doc_id, "boom", max_attempts=3, worker_id="w1") == (
         RAGDocumentStatus.PENDING
     )
     assert (await _row(async_session, doc_id))["error_code"] is None

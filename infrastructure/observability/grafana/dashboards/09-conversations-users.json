@@ -2303,12 +2303,31 @@
       "title": "Discussion cleanup and recovery",
       "type": "timeseries",
       "datasource": "$datasource",
-      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 126 },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 126
+      },
       "targets": [
-        { "expr": "max by (state) (conversation_cleanup_operations)", "legendFormat": "{{state}}", "refId": "A" },
-        { "expr": "max(conversation_executions_recovering)", "legendFormat": "Recovering execution slots", "refId": "B" }
+        {
+          "expr": "max by (state) (conversation_cleanup_operations)",
+          "legendFormat": "{{state}}",
+          "refId": "A"
+        },
+        {
+          "expr": "max(conversation_executions_recovering)",
+          "legendFormat": "Recovering execution slots",
+          "refId": "B"
+        }
       ],
-      "fieldConfig": { "defaults": { "noValue": "Unavailable", "unit": "short" }, "overrides": [] },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "description": "Durable outstanding cleanup states and occupied graph or Live slots awaiting recovery. Zero is published by a successful snapshot."
     },
     {
@@ -2316,11 +2335,26 @@
       "title": "Oldest outstanding cleanup by state",
       "type": "timeseries",
       "datasource": "$datasource",
-      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 126 },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 126
+      },
       "targets": [
-        { "expr": "max by (state) ((time() - conversation_cleanup_oldest_timestamp_seconds) * (conversation_cleanup_operations > bool 0))", "legendFormat": "{{state}}", "refId": "A" }
+        {
+          "expr": "max by (state) ((time() - conversation_cleanup_oldest_timestamp_seconds) * (conversation_cleanup_operations > bool 0))",
+          "legendFormat": "{{state}}",
+          "refId": "A"
+        }
       ],
-      "fieldConfig": { "defaults": { "noValue": "Unavailable", "unit": "s" }, "overrides": [] },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "description": "Age of the oldest unfinished receipt in each state. Finished receipts are excluded."
     },
     {
@@ -2328,11 +2362,26 @@
       "title": "Discussion cleanup snapshot age",
       "type": "timeseries",
       "datasource": "$datasource",
-      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 126 },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 126
+      },
       "targets": [
-        { "expr": "time() - max(conversation_cleanup_snapshot_timestamp_seconds > 0)", "legendFormat": "Snapshot age", "refId": "A" }
+        {
+          "expr": "time() - max(conversation_cleanup_snapshot_timestamp_seconds > 0)",
+          "legendFormat": "Snapshot age",
+          "refId": "A"
+        }
       ],
-      "fieldConfig": { "defaults": { "noValue": "Unavailable", "unit": "s" }, "overrides": [] },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "description": "Time since the scheduler last read both cleanup and recovery successfully. A gap can signal missing measurements."
     },
     {
@@ -2340,16 +2389,206 @@
       "title": "Returns to the discussion of origin (24h, by outcome)",
       "type": "timeseries",
       "datasource": "$datasource",
-      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 133 },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 133
+      },
       "targets": [
-        { "expr": "sum by (outcome) (increase(conversation_origin_returns_total[24h])) or vector(0)", "legendFormat": "{{outcome}}", "refId": "A" }
+        {
+          "expr": "sum by (outcome) (increase(conversation_origin_returns_total[24h])) or vector(0)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
       ],
       "fieldConfig": {
-        "defaults": { "unit": "short", "decimals": 0, "noValue": "0", "custom": { "drawStyle": "bars", "fillOpacity": 60 } },
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
         "overrides": []
       },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
       "description": "Returns of an act begun in a discussion, Main included (a call's synthesis, a meeting's minutes, a routine started from the chat, a peer delivery notice). origin: archived in the generation it was begun in. retired: that generation was reset or deleted meanwhile, so the return went to the current Main (ADR-378 amendment 2026-11-14). Acts begun outside any turn (scheduled ticks, proactive messages) are not counted."
+    },
+    {
+      "id": 122,
+      "title": "Focus execution ownership",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 140
+      },
+      "panels": []
+    },
+    {
+      "id": 123,
+      "title": "Unclosed Focus producers",
+      "type": "stat",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "max(focus_unclosed_producers) or vector(0)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+    },
+    {
+      "id": 124,
+      "title": "Oldest unclosed producer",
+      "type": "stat",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "max(focus_oldest_producer_seconds) or vector(0)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+    },
+    {
+      "id": 125,
+      "title": "Native usage batches pending",
+      "type": "stat",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "max(usage_batches_pending) or vector(0)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+    },
+    {
+      "id": 126,
+      "title": "Time since successful Focus retention",
+      "type": "stat",
+      "datasource": "$datasource",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 141
+      },
+      "targets": [
+        {
+          "expr": "time() - max(focus_retention_last_success_timestamp_seconds)",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "No successful sweep"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
     }
   ]
 }

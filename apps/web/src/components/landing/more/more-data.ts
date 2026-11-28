@@ -1,10 +1,10 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 134 cards in
+ * Single source of truth for the "/more" small-attentions page: 136 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
  * ANTI-REGRESSION CONTRACT: the guard test
- * `__tests__/more-content-coverage.test.ts` asserts the structure (134 unique
+ * `__tests__/more-content-coverage.test.ts` asserts the structure (136 unique
  * cards, icon/scene-label completeness), the level contract (keys disjoint
  * from the editorial landing's REQUIRED_FEATURE_KEYS — this page presents
  * craft, one level below capabilities), and the i18n content (every
@@ -121,7 +121,9 @@ import {
   Headphones,
   Languages,
   Laugh,
+  ListRestart,
   ListX,
+  MousePointer2,
   MousePointerClick,
   Undo2,
   BellDot,
@@ -244,6 +246,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'mail_label_source',
       'sync_count',
       'mobile_logo_nav',
+      'header_dock',
       'place_numbers',
       'relation_star',
       'relation_sections',
@@ -323,6 +326,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'text_size',
       'a11y_care',
       'button_stays_itself',
+      'refresh_in_place',
       'frosted_glass',
       'narrow_screens',
       'local_model_fit',
@@ -348,6 +352,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   voice_sample: Headphones,
   document_first_page: FileText,
   button_stays_itself: MousePointerClick,
+  refresh_in_place: ListRestart,
   draft_survives: PenLine,
   waiting_message: MessageSquareText,
   mail_standing: Inbox,
@@ -402,6 +407,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   mail_label_source: MailPlus,
   sync_count: FolderTree,
   mobile_logo_nav: Menu,
+  header_dock: MousePointer2,
   relation_star: Star,
   relation_sections: PanelsTopLeft,
   pinned_dock: Pin,
@@ -496,6 +502,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   voice_sample: ['warm', 'bright', 'calm', 'playing', 'replay'],
   document_first_page: ['pdf', 'excerpt'],
   button_stays_itself: ['save', 'saved'],
+  refresh_in_place: [],
   draft_survives: ['typing'],
   slash_commands: [],
   paste_screenshot: [],
@@ -544,6 +551,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   mail_label_source: ['label', 'space', 'indexed'],
   sync_count: ['sync', 'counting', 'files', 'confirm'],
   mobile_logo_nav: [],
+  header_dock: ['calendar', 'mail', 'files'],
   relation_star: [],
   relation_sections: ['section'],
   pinned_dock: [],

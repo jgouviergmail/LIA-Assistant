@@ -85,7 +85,14 @@ class TestReparentingIsNotOffered:
 class TestUnknownFieldsAreRefused:
     @pytest.mark.parametrize(
         "model",
-        [TicketCreate, TicketUpdate, CommentCreate, MoveRequest, CategoryCreate, CategoryUpdate],
+        [
+            TicketCreate,
+            TicketUpdate,
+            CommentCreate,
+            MoveRequest,
+            CategoryCreate,
+            CategoryUpdate,
+        ],
     )
     def test_a_typo_is_a_refusal_not_a_silent_no_op(self, model: type) -> None:
         """Without ``extra='forbid'``, ``{"prioriy": "high"}`` would be accepted
@@ -96,6 +103,7 @@ class TestUnknownFieldsAreRefused:
             "status": "todo",
             "position": 0,
             "name": "n",
+            "after": [],
         }
         payload["definitely_not_a_field"] = 1
         with pytest.raises(ValidationError):
@@ -150,3 +158,24 @@ class TestCategoryWrites:
     def test_a_negative_position_is_refused(self, model: type) -> None:
         with pytest.raises(ValidationError):
             model(name="Home", position=-1)
+
+
+class TestTheTicketsBefore:
+    """The order is part of the ticket's own write (lot 29): the schema carries the
+    WHOLE list, and the service bounds and cleans it. On an update the list has
+    three states — said, cleared, not mentioned — and « not mentioned » must
+    never read as « cleared »."""
+
+    def test_a_creation_keeps_the_list_as_given(self) -> None:
+        first, second = uuid.uuid4(), uuid.uuid4()
+        created = TicketCreate(title="T", after=[first, second, first])
+        assert created.after == [first, second, first]
+
+    def test_a_creation_comes_after_nothing_unless_said(self) -> None:
+        assert TicketCreate(title="T").after == []
+
+    def test_an_update_that_says_nothing_leaves_the_order(self) -> None:
+        assert TicketUpdate(priority="high").after is None
+
+    def test_an_update_with_an_empty_list_clears_the_order(self) -> None:
+        assert TicketUpdate(after=[]).after == []

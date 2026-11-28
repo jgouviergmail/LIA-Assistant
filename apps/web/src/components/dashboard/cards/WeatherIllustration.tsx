@@ -4,12 +4,13 @@ import {
   CloudFog,
   CloudLightning,
   CloudRain,
+  Moon,
   Snowflake,
   Sun,
   Wind,
 } from '@/lib/icons';
 
-/** The briefing API publishes OpenWeatherMap main codes, not translated descriptions. */
+/** The briefing API publishes condition codes (OWM "main" vocabulary), not translated descriptions. */
 type WeatherKind =
   | 'clear'
   | 'clouds'
@@ -139,24 +140,27 @@ function WeatherPrecipitation({ kind }: { kind: WeatherKind }) {
 export function WeatherConditionIcon({
   conditionCode,
   fallbackEmoji,
+  night = false,
+  className = 'size-5',
 }: {
   conditionCode: string;
-  fallbackEmoji: string;
+  /** What a condition without a glyph shows; none draws nothing (a compact line). */
+  fallbackEmoji?: string;
+  /** A clear sky by night is the moon, never a sun. */
+  night?: boolean;
+  /** The icon's size (the card's strip draws `size-5`). */
+  className?: string;
 }) {
   const kind = kindFor(conditionCode);
   if (kind === 'unknown')
-    return (
+    return fallbackEmoji ? (
       <span aria-hidden="true" className="text-xl leading-none">
         {fallbackEmoji}
       </span>
-    );
+    ) : null;
+  if (kind === 'clear' && night)
+    return <Moon aria-hidden="true" className={`${className} text-indigo-400`} />;
   const Icon = ICONS[kind];
-  return (
-    <Icon
-      aria-hidden="true"
-      className={
-        kind === 'clear' ? 'size-5 text-amber-500' : 'size-5 text-sky-600 dark:text-sky-400'
-      }
-    />
-  );
+  const ink = kind === 'clear' ? 'text-amber-500' : 'text-sky-600 dark:text-sky-400';
+  return <Icon aria-hidden="true" className={`${className} ${ink}`} />;
 }

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Server } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { RetryButton } from '@/components/ui/retry-button';
 import {
   Dialog,
   DialogContent,
@@ -44,7 +45,7 @@ export function ApplicationPersonalMCPConfigurationCard({ status, checkResult, r
   );
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.mcp_configuration_title`)}
       aria-busy={busy}
     >
@@ -103,18 +104,19 @@ export function ApplicationPersonalMCPConfigurationCard({ status, checkResult, r
             </DialogTitle>
             <DialogDescription>{t(`${copy}.mcp_configuration_private`)}</DialogDescription>
           </DialogHeader>
-          {action.loading && <LoadingSpinner label={t('common.loading')} />}
+          {/* A failure stays said while its retry reads: its Retry says so. */}
+          {action.loading && !action.loadFailed && <LoadingSpinner label={t('common.loading')} />}
           {action.loadFailed && (
             <div role="alert" className="space-y-3">
               <p className="text-sm text-destructive">{t(`${copy}.secure_read_failed`)}</p>
-              <Button
-                variant="outline"
-                onClick={() => {
+              <RetryButton
+                busy={action.loading}
+                onRetry={() => {
                   void action.showForm();
                 }}
               >
                 {t('common.retry')}
-              </Button>
+              </RetryButton>
             </div>
           )}
           {action.ready && (

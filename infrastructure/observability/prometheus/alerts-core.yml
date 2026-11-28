@@ -336,6 +336,25 @@ groups:
           description: "{{ $value | humanize }} paid Google {{ $labels.api_name }} call(s) were made with no accounting context in the last hour (threshold: 0). The deployment paid them and no ledger received them: google_api_usage_logs, the person's statistics, the instance spend ceiling and the cost dashboards did not see it."
           runbook: "docs/runbooks/alerts/GoogleApiCallsUnaccounted.md"
 
+      # ADR-306 amendment 2026-11-24. A provider refused the SHAPE of a structured
+      # request (a grammar it could not compile: « Schema is too complex for
+      # compilation », measured that day) and the door sent it once in the form with
+      # no grammar: `form_rescued` when that form answered, `form_refused` when it
+      # failed too and the feature lost its answer. Either names a schema to fix at
+      # its source (OutputSchema); zero is the honest threshold.
+      - alert: StructuredOutputFormRefused
+        expr: |
+          sum by (provider, schema) (increase(llm_structured_output_outcomes_total{outcome=~"form_rescued|form_refused"}[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: llm
+          tier: core
+        annotations:
+          summary: "{{ $labels.provider }} refused the request shape of {{ $labels.schema }}"
+          description: "{{ $value | humanize }} structured call(s) for {{ $labels.schema }} had their request form refused by {{ $labels.provider }} in the last hour (threshold: 0). The door sent each once without a grammar; a form_refused outcome means the feature got no answer."
+          runbook: "docs/runbooks/alerts/StructuredOutputFormRefused.md"
+
       # ADR-362. A streamed Claude response says which of its prompt-cache
       # writes were for the hour at its START only, and LIA copies that
       # breakdown into the stream's usage (providers/anthropic_hooks). A start
@@ -411,6 +430,26 @@ groups:
           description: "{{ $value | humanize }} embedding operations gave up in the last 30 minutes. Each one silently costs a turn its RAG context, its journal context, its memory extraction or its message indexing — answers keep flowing, degraded. Check the provider quota first, then whether the scheduler is bursting."
           runbook: "docs/runbooks/alerts/EmbeddingOperationsFailing.md"
 
+      # A worker whose semantic tool selector holds no embeddings ranks no tool:
+      # the planner gets no domain scores, the ReAct loop binds by fallback, and
+      # every answer still flows, so nobody notices. Measured 2026-11-25: one
+      # refusal at boot left three workers of four unranked for six hours, and
+      # nothing said so. A worker now retries in the background (ADR-163
+      # amendment 2026-11-26), so a boot-time refusal heals within minutes; one
+      # still not ready after 30 minutes has a provider or a key that keeps
+      # refusing. `livemin` exports the least ready live worker, so one is enough.
+      - alert: SemanticToolSelectorNotReady
+        expr: min(semantic_tool_selector_ready) == 0
+        for: 30m
+        labels:
+          severity: warning
+          component: llm
+          tier: core
+        annotations:
+          summary: "An API worker has run without semantic tool ranking for 30 minutes"
+          description: "At least one live API worker has no tool embeddings: its turns run without semantic tool ranking (no domain scores for the planner, ReAct binding by fallback). It retries in the background with a growing wait; still not ready after 30 minutes, the embeddings provider keeps refusing. Read its semantic_tool_selector_retry_failed lines, then the embedding failures."
+          runbook: "docs/runbooks/alerts/SemanticToolSelectorNotReady.md"
+
       # A source sync the reaper keeps "recovering" is not a crash, it is a
       # lease nobody returns. From 2026-09-04 to 2026-11-10 every Gmail push
       # left its label sources SYNCING (the release was computed from a row
@@ -476,6 +515,113 @@ groups:
           summary: "Public TLS certificate expires soon"
           description: "The certificate served on the public URL expires in {{ $value | humanize }} days (threshold: 14). Cloudflare normally auto-renews edge certificates — a stuck renewal needs manual attention."
           runbook: "docs/runbooks/alerts/PublicEndpointDown.md"
+
+  # ===== THE TUNNEL'S TRAFFIC — what users actually receive (ADR-119 amendment 2026-11-20) =====
+  # cloudflared runs on the host, outside this network: the host's
+  # lia-tunnel-metrics timer relays its counters and the outage periods of its
+  # journal through node-exporter's textfile collector, every minute. Before it
+  # the tunnel was read by the daily report alone: on 2026-11-19 it answered
+  # 849 server errors and saw three outages while every rule stayed silent.
+  - name: core_tunnel_traffic
+    interval: 60s
+    rules:
+      # Both origins, whatever answers: the web's 5xx included, which no API
+      # metric counts (HighErrorRate reads the API alone). The sum is written
+      # from the first run on: a code's own series appears with its first
+      # occurrence, which `increase()` never counts.
+      #
+      # A deployment recreates the API and the web, and while the API boots the
+      # web answers 500 to every request it relays to it — on 2026-11-19, 846
+      # Gmail pushes, all inside the three deployments' switches. Planned, and
+      # said by the deployment itself: while an origin container is younger than
+      # the grace and has not restarted since it was created, 5xx are left out —
+      # whatever the other origin does, since the tunnel's errors carry no
+      # origin. A container that restarted (its own series, a new value) is
+      # never excused, and the decision reads the CURRENT samples: a failed
+      # cAdvisor scrape removes the grace, it never grants one. `for` outlasts
+      # the minute or two between the old container's stop and the new one's
+      # first scrape.
+      - alert: TunnelServerErrorRate
+        expr: |
+          (
+            (
+              sum(increase(lia_tunnel_server_errors_total[15m]))
+              /
+              sum(increase(lia_tunnel_requests_total[15m]))
+            ) * 100 > 2
+          )
+          and on()
+          (
+            sum(increase(lia_tunnel_server_errors_total[15m])) >= 10
+          )
+          unless on()
+          (
+            (time() - container_start_time_seconds{name=~"lia-(api|web)-.+"}) < 1200
+            unless
+            changes(container_start_time_seconds{name=~"lia-(api|web)-.+"}[25m]) > 0
+          )
+        for: 3m
+        labels:
+          severity: critical
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "Users receive server errors through the tunnel"
+          description: "{{ $value | printf \"%.1f\" }}% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+          runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+      # An outage period is what the daily report lists: failures on an
+      # unreachable origin, two minutes apart or less, are one period. A
+      # deployment opens one or two; more than the threshold in an hour is an
+      # origin that keeps falling. Counted from the samples themselves:
+      # `increase()` extrapolates to the window's edges, and three periods read
+      # 3.05 over an hour sampled every minute. The exporter counts a period
+      # only within the hour this rule reads (OUTAGE_COUNT_HORIZON_MINUTES, held
+      # equal by test_tunnel_metrics_wiring_guard.py): periods read late after a
+      # stopped timer are the daily report's, never « this hour ». A single long
+      # outage is ONE period: PublicEndpointDown and ServiceDown watch that one.
+      - alert: TunnelOriginOutagesRepeated
+        expr: |
+          (lia_tunnel_origin_outages_total - lia_tunnel_origin_outages_total offset 1h) > 3
+        for: 0m
+        labels:
+          severity: critical
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "The tunnel keeps losing an origin"
+          description: "The tunnel could not reach the API or the web {{ $value | printf \"%.0f\" }} separate times in the last hour (threshold: 3; a deployment accounts for one or two)."
+          runbook: "docs/runbooks/alerts/TunnelOriginOutagesRepeated.md"
+
+      # The two alerts above read what the host's timer writes: a timer that
+      # stopped, a source it can no longer read, or a file that vanished would
+      # leave them silent. A host without cloudflared never gets the timer
+      # (deploy.sh, step 4/7) and never had the file, so it stays silent; a
+      # node-exporter that is down is ObservabilityScrapeTargetMissing's.
+      - alert: TunnelMetricsStale
+        expr: |
+          (time() - node_textfile_mtime_seconds{file=~".*/lia_tunnel\\.prom"}) > 300
+          or
+          min by (source) (lia_tunnel_source_up) == 0
+          or
+          node_textfile_scrape_error == 1
+          or
+          (
+            absent(node_textfile_mtime_seconds{file=~".*/lia_tunnel\\.prom"})
+            and on()
+            count(last_over_time(lia_tunnel_source_up[1d])) > 0
+            and on()
+            count(up{job="node"} == 1) > 0
+          )
+        for: 5m
+        labels:
+          severity: warning
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "The tunnel's traffic is no longer read"
+          description: "{{ if $labels.source }}The host's lia-tunnel-metrics timer cannot read the tunnel's {{ $labels.source }}{{ else }}The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished{{ end }}: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+          runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
 
   # ===== META — the alerting chain watches itself =====
   - name: core_meta
@@ -715,6 +861,53 @@ groups:
           summary: "Recurrence ledger recorded nothing in 7 days ({{ $value | humanize }} human actionable turns)"
           description: "Over 7 days more than 20 human actionable turns were produced and the recurrence ledger wrote none of them, while the feature is not switched off. Recurring-request habits cannot form: the ledger is starved. Read recurrence_ledger_writes_total by outcome (redis_unavailable / failed = the store; nothing at all = the gate) and post_response_extraction_scheduled_total{kind=\"recurrence\"} by outcome — a not_applicable-only distribution means resolve_actionable_domain no longer matches what the router writes to state."
           runbook: "docs/runbooks/alerts/RecurrenceLedgerSilent.md"
+
+      # Weather alerts (2026-11-20): facts were met and claimed, and not one reached
+      # a channel the person finds later. A dispatcher, a push gateway or an archive
+      # write is failing for every person; the claims keep each fact from repeating.
+      # `or vector(0)` is load-bearing: a labelled counter that never fired exposes
+      # no series, and the comparison would be empty.
+      - alert: WeatherAlertsNotDelivered
+        expr: |
+          (
+            (sum(increase(weather_alert_notifications_total{outcome="failed"}[6h])) or vector(0)) > 0
+          )
+          and
+          (
+            (sum(increase(weather_alert_notifications_total{outcome="delivered"}[6h])) or vector(0)) == 0
+          )
+        for: 30m
+        labels:
+          severity: warning
+          component: weather_alerts
+          tier: core
+        annotations:
+          summary: "Weather alerts met facts in 6 h and delivered none ({{ $value | humanize }})"
+          description: "Over 6 hours the weather alerts sweep claimed facts (a person's rule met, an authority's alert) and none reached a channel the person finds later (archive, push, external channel). Read weather_alert_notifications_total by outcome on the proactive dashboard, then the dispatcher's own metrics and the sweep's logs (weather_alerts_sweep_person_failed)."
+          runbook: "docs/runbooks/alerts/WeatherAlertsNotDelivered.md"
+
+      # Inbox analysis (2026-11-24): the sweep asked its models about mails and not one
+      # answer was usable. The slot's model is gone, refused or misconfigured, and every new
+      # mail spends its attempts and ends « failed ». `or vector(0)` is load-bearing: a
+      # labelled counter that never fired exposes no series.
+      - alert: MailAnalysisModelFailing
+        expr: |
+          (
+            (sum(increase(mail_analysis_steps_total{step=~"sort|brief", outcome="failed"}[6h])) or vector(0)) > 0
+          )
+          and
+          (
+            (sum(increase(mail_analysis_steps_total{step=~"sort|brief", outcome="succeeded"}[6h])) or vector(0)) == 0
+          )
+        for: 30m
+        labels:
+          severity: warning
+          component: mail_analysis
+          tier: core
+        annotations:
+          summary: "The inbox analysis asked its models in 6 h and got no usable answer ({{ $value | humanize }})"
+          description: "Over 6 hours the inbox analysis sweep asked the mail_analysis_sort or mail_analysis_brief slot about mails and not one answer was usable: each mail counts an attempt and ends failed. Read mail_analysis_steps_total by step on the proactive dashboard, the sweep's logs (mail_analysis_sort_failed, mail_analysis_brief_failed, by error_type) and the two slots' model in the LLM configuration."
+          runbook: "docs/runbooks/alerts/MailAnalysisModelFailing.md"
 
       # ADR-298: the egress proxy is the ONLY door a network sandbox run has.
       # Gated on the API's own gauge: without the skill-sandbox overlay there

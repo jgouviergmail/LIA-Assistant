@@ -98,12 +98,24 @@ export const FIREBASE_MESSAGING_CONNECT_SRC = [
  * adds its host here and its transport in `lib/live/transports/`. A WebRTC
  * provider (GPT-Live, ADR-300) adds NO host: no CSP directive governs a peer
  * connection, and its offer is exchanged by our own API.
+ *
+ * A provider on LiveKit Cloud (Fish Audio Agents, ADR-393) adds its project's
+ * host TWICE: the signalling socket, and the `https` origin the LiveKit client
+ * reads the project's region settings from before it connects. The host is
+ * the one the vendor's session token names (measured 2026-11-18: the same for
+ * every session); the API refuses a token naming another one in words
+ * (`FISHAUDIO_AGENTS_LIVEKIT_HOST`, held equal to this list by a guard),
+ * rather than let the page block it in silence. A regional fallback host is
+ * not listed: a failover there fails, and the session reconnects.
  */
 export const LIVE_PROVIDER_CONNECT_SRC = [
   'wss://generativelanguage.googleapis.com',
   // ElevenLabs Agents over a signed WebSocket URL (ADR-300 wave 4).
   'wss://api.elevenlabs.io',
   'wss://livekit.rtc.elevenlabs.io',
+  // Fish Audio Agents: the vendor's LiveKit Cloud project (ADR-393).
+  'wss://fish-agent-dn1z7qaf.livekit.cloud',
+  'https://fish-agent-dn1z7qaf.livekit.cloud',
   'wss://api.simli.ai',
 ] as const;
 

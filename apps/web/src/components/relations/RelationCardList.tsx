@@ -136,7 +136,7 @@ function RelationCard({
         onClick={() => onToggleFavorite(relation.display_name, !relation.is_favorite)}
         aria-label={starLabel}
         aria-pressed={relation.is_favorite}
-        className="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Star
           aria-hidden="true"

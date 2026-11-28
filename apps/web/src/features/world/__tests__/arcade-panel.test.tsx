@@ -471,3 +471,101 @@ it('lets a rotated controller resume a finished table on its result screen, then
   fireEvent.click(screen.getByRole('button', { name: 'world.arcade.rematch' }));
   expect(sent.map(intent => intent.action)).toEqual(['rejoin', 'rematch']);
 });
+
+it('animates only confirmed changed cells while retaining keyboard focus', () => {
+  const game = arcadeFixture();
+  const { channel, frame, sent } = setup(game);
+  const cell = screen.getByRole('gridcell', { name: /"row":1,"column":1/ });
+  cell.focus();
+  fireEvent.click(cell);
+  expect(cell).toHaveFocus();
+  expect(cell.querySelector('[data-world-piece]')).toBeNull();
+  const next = {
+    ...game,
+    revision: game.revision + 1,
+    position: { ...game.position, board: [1, 2, 0, 0, 0, 0, 0, 0, 0] },
+  };
+  act(() =>
+    channel.receive(
+      {
+        ...frame,
+        revision: 2,
+        game: next,
+        receipts: [
+          {
+            seq: 1,
+            kind: 'game',
+            outcome: {
+              action_id: sent[0].action_id,
+              result: 'accepted',
+              round_id: game.round_id,
+              revision: next.revision,
+            },
+          },
+        ],
+      },
+      1
+    )
+  );
+  expect(cell).toHaveFocus();
+  expect(cell.querySelector('[data-world-piece]')).toHaveAttribute('data-changed', 'true');
+  expect(screen.getByRole('grid').querySelectorAll('[data-changed=true]')).toHaveLength(2);
+});
+
+it('keeps the decorative game preview while waiting for another player', () => {
+  const { channel, frame } = setup();
+  act(() =>
+    channel.receive(
+      {
+        ...frame,
+        revision: 2,
+        game_request: {
+          cabinet: 'arcade-tic-tac-toe',
+          round_id: '11111111-1111-4111-8111-111111111111',
+          revision: 1,
+          expires_at: 120,
+        },
+      },
+      1
+    )
+  );
+  expect(document.querySelector('[data-arcade-preview]')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getByText('world.arcade.requested')).toBeInTheDocument();
+});
+
+it('counts the discs of each side where they decide the round, and nowhere else', () => {
+  const game = arcadeFixture('reversi');
+  game.position.board[19] = game.position.board[27] = 1;
+  const { ui } = setup(game);
+  // Four discs to one: the figure is shown, and said in words for who cannot see it.
+  expect(screen.getByText('world.arcade.score{"count":4}')).toHaveClass('sr-only');
+  expect(screen.getByText('world.arcade.score{"count":1}')).toHaveClass('sr-only');
+  const you = screen.getByText('world.arcade.you').closest('[data-you]');
+  expect(you).toHaveAttribute('data-active', 'true');
+  expect(you).toHaveTextContent('4');
+  const status = screen.getByText('world.arcade.your_turn', { exact: false });
+  expect(status).toHaveAttribute('data-turn', 'yours');
+  expect(status).not.toHaveAttribute('data-outcome');
+  ui.unmount();
+  setup(arcadeFixture());
+  expect(screen.queryByText(/world\.arcade\.score/)).not.toBeInTheDocument();
+});
+
+it('states how a finished round stands, and keeps the final count', () => {
+  const game = arcadeFixture('reversi');
+  game.position.board.fill(2);
+  game.position.board.fill(1, 0, 20);
+  game.position.result = 'two';
+  game.phase = 'finished';
+  game.reason = 'win';
+  game.winner = 2;
+  game.legal_moves = [];
+  setup(game);
+  const status = screen.getByText('world.arcade.other_won', { exact: false });
+  expect(status).toHaveAttribute('data-outcome', 'lost');
+  expect(status).not.toHaveAttribute('data-turn');
+  expect(screen.getByText('world.arcade.score{"count":20}')).toBeInTheDocument();
+  expect(screen.getByText('world.arcade.score{"count":44}')).toBeInTheDocument();
+  // Nobody is on the move once the round is over.
+  expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(0);
+});

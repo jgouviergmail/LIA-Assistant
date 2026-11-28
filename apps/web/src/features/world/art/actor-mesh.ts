@@ -14,6 +14,10 @@ interface Face {
   depth: number;
   details: Face[];
 }
+/** What adds a box or a face's detail to a mesh: all a kit or an arm needs of it. */
+export type MeshBuilder = Pick<ActorMesh, 'box' | 'front'>;
+/** A point of a figure's own frame: across it, along the way it faces, and up. */
+export type MeshPoint = readonly [x: number, y: number, z: number];
 export class ActorMesh {
   private faces: Face[] = [];
   private fronts: { x: number; y: number; z: number; w: number; h: number; face: Face }[] = [];
@@ -37,7 +41,11 @@ export class ActorMesh {
     const nx = normal.x * Math.cos(angle) - normal.y * Math.sin(angle);
     const ny = normal.x * Math.sin(angle) + normal.y * Math.cos(angle);
     if (nx + ny + normal.z <= 1e-7) return null;
-    const light = normal.z ? 13 : -20 - 12 * nx + 12 * ny;
+    // A box's faces look straight up or straight out; a slope takes from both, as it leans.
+    const length = Math.hypot(nx, ny, normal.z),
+      up = normal.z / length,
+      side = -20 - (12 * nx - 12 * ny) / length;
+    const light = up === 1 ? 13 : up === 0 ? side : Math.round(13 * up + side * (1 - up));
     const depth = vertices.reduce((sum, p) => sum + p.x + p.y + p.z, 0) / vertices.length;
     const face = { vertices, color, light, depth, details: [] };
     if (parent) parent.details.push(face);
@@ -73,6 +81,29 @@ export class ActorMesh {
       color
     );
   }
+  /**
+   * A sloping panel, a canopy's or a roof's, seen from its upper side: a polygon of the figure's
+   * frame whose outward side is the one that looks up.
+   */
+  slope(points: readonly MeshPoint[], color: string): void {
+    // Newell's normal of the polygon, turned to look up.
+    let nx = 0,
+      ny = 0,
+      nz = 0;
+    for (let i = 0; i < points.length; i++) {
+      const [x1, y1, z1] = points[i],
+        [x2, y2, z2] = points[(i + 1) % points.length];
+      nx += (y1 - y2) * (z1 + z2);
+      ny += (z1 - z2) * (x1 + x2);
+      nz += (x1 - x2) * (y1 + y2);
+    }
+    const sign = nz < 0 ? -1 : 1;
+    this.face(
+      points.map(([x, y, z]) => this.vertex(x, y, z)),
+      { x: nx * sign, y: ny * sign, z: nz * sign },
+      color
+    );
+  }
   front(x: number, y: number, z: number, w: number, h: number, color: string): void {
     // Coplanar facial/clothing details belong to their surface, so face sorting
     // cannot paint the skin over an eye or put a collar over a foreground arm.
@@ -99,8 +130,13 @@ export class ActorMesh {
         surface.face
       );
   }
-  sprite(ratio: number): Sprite {
-    const painter = new Painter(1, 1, 2.6, ratio);
+  /**
+   * Bake the mesh. A `tight` sprite is cut to what the mesh covers, a hair of transparency round
+   * it, so that nothing needs reading back to trim it: a readback stalls a GPU canvas.
+   */
+  sprite(ratio: number, tight = false): Sprite {
+    const frame = tight ? this.bounds() : undefined;
+    const painter = new Painter(1, 1, 2.6, ratio, undefined, 0, undefined, 0, frame);
     // View rays have direction (1,1,1) under this world's 2:1 projection.
     this.faces.sort((a, b) => a.depth - b.depth);
     for (const face of this.faces) {
@@ -116,5 +152,33 @@ export class ActorMesh {
     }
     const sprite = painter.sprite();
     return { ...sprite, anchorY: sprite.anchorY + 16 };
+  }
+  /** The frame of everything the mesh paints, in the painter's units, with a margin of two. */
+  private bounds(): Omit<Sprite, 'canvas'> {
+    let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
+    const take = (face: Face) => {
+      for (const vertex of face.vertices) {
+        const point = project(vertex, vertex.z);
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
+        top = Math.min(top, point.y);
+        bottom = Math.max(bottom, point.y);
+      }
+    };
+    for (const face of this.faces) {
+      take(face);
+      face.details.forEach(take);
+    }
+    if (!Number.isFinite(left)) return { width: 1, height: 1, anchorX: 0, anchorY: 0 };
+    const margin = 2;
+    return {
+      width: Math.ceil(right - left + margin * 2),
+      height: Math.ceil(bottom - top + margin * 2),
+      anchorX: margin - left,
+      anchorY: margin - top,
+    };
   }
 }

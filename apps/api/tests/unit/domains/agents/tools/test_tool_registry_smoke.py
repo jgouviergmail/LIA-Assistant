@@ -87,6 +87,13 @@ FLAGGED_MODULES: dict[str, tuple[str, str]] = {
         "src.domains.agents.tools.devops_tools",
         "claude_server_task_tool",
     ),
+    "mail_analysis_enabled": (
+        "src.domains.agents.tools.mail_analysis_tools",
+        "get_inbox_analysis_tool",
+    ),
+    # The Media section (lots F and G): off by default, so a run with MEDIA_ENABLED=true
+    # is what invokes its seven tools (media_tools, and media_watchlist_tools beside it).
+    "media_enabled": ("src.domains.agents.tools.media_tools", "get_tv_guide_tool"),
 }
 
 # Programming-error types that must never escape a tool invocation or be

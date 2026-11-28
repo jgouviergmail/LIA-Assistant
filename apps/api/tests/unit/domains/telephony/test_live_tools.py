@@ -18,18 +18,22 @@ import pytest
 
 import src.domains.telephony.live_tools as mod
 from src.core.config import settings
+from src.domains.connectors.models import ConnectorStatus, ConnectorType
+from src.domains.telephony.elevenlabs_vendor import (
+    ElevenLabsTelephony,
+    live_tools_fingerprint,
+    webhook_tool_body,
+)
 from src.domains.telephony.live_tools import (
-    LIVE_TOOL_HEADER,
     LiveToolAuthOutcome,
-    LiveToolParameter,
     authorize_live_tool_call,
     consume_live_tool_budget,
     live_tool_token,
     live_tool_url,
-    live_tools_fingerprint,
-    webhook_tool_body,
 )
 from src.domains.telephony.models import CallKind, PhoneCallStatus
+from src.domains.telephony.tool_wire import LIVE_TOOL_HEADER, LiveToolParameter
+from tests.helpers.telephony_vendors import elevenlabs_connector, elevenlabs_vendor_of, phone_line
 
 # ---------------------------------------------------------------------------
 # The token and the URL
@@ -178,21 +182,43 @@ class _Repo:
         return self.call if self.call is not None and self.call.id == call_id else None
 
 
+def _active_connector() -> SimpleNamespace:
+    connector = elevenlabs_connector()
+    connector.status = ConnectorStatus.ACTIVE
+    return connector
+
+
 class _Connectors:
-    def __init__(self, secret: str | None) -> None:
+    """The account's connectors: one telephony row (or none), and its credentials."""
+
+    def __init__(self, secret: str | None, *, connector: SimpleNamespace | None = None) -> None:
         self.secret = secret
+        self.connector = connector
+        self.asked_types: list[ConnectorType] = []
+        self.repository = SimpleNamespace(get_by_user_and_type=self._row)
+
+    async def _row(self, user_id, connector_type):  # noqa: ANN001
+        held = self.connector
+        return held if held is not None and held.connector_type is connector_type else None
 
     async def get_api_key_credentials(self, user_id, connector_type):  # noqa: ANN001
+        self.asked_types.append(connector_type)
         if self.secret is None:
             return None
         return SimpleNamespace(api_key="k", api_secret=self.secret)
 
 
 def _wire(
-    monkeypatch: pytest.MonkeyPatch, call: SimpleNamespace | None, secret: str | None = "whsec"
-) -> None:
+    monkeypatch: pytest.MonkeyPatch,
+    call: SimpleNamespace | None,
+    secret: str | None = "whsec",
+    *,
+    connected: bool = True,
+) -> _Connectors:
+    connectors = _Connectors(secret, connector=_active_connector() if connected else None)
     monkeypatch.setattr(mod, "TelephonyRepository", lambda _db: _Repo(call))
-    monkeypatch.setattr(mod, "ConnectorService", lambda _db: _Connectors(secret))
+    monkeypatch.setattr(mod, "ConnectorService", lambda _db: connectors)
+    return connectors
 
 
 @pytest.mark.unit
@@ -200,12 +226,32 @@ async def test_authorize_accepts_an_active_owner_call_with_the_right_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     call = _call()
-    _wire(monkeypatch, call)
+    connectors = _wire(monkeypatch, call)
     auth = await authorize_live_tool_call(
         object(), call_id_raw=str(call.id), presented_token=live_tool_token("whsec")
     )
     assert auth.outcome is LiveToolAuthOutcome.OK
     assert auth.call is call
+    # The verdict names the vendor on the line — whose wire the arguments are
+    # read off — and the secret is the one stored under THAT connector.
+    assert auth.connector_type is ConnectorType.ELEVENLABS_TELEPHONY
+    assert connectors.asked_types == [ConnectorType.ELEVENLABS_TELEPHONY]
+
+
+@pytest.mark.unit
+async def test_authorize_reads_not_configured_when_no_telephony_connector_is_active(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A call still on the line whose connector was taken back meanwhile: no
+    # secret to hold the token against, and none is even looked up.
+    call = _call()
+    connectors = _wire(monkeypatch, call, connected=False)
+    auth = await authorize_live_tool_call(
+        object(), call_id_raw=str(call.id), presented_token=live_tool_token("whsec")
+    )
+    assert auth.outcome is LiveToolAuthOutcome.NOT_CONFIGURED
+    assert auth.connector_type is None
+    assert connectors.asked_types == []
 
 
 @pytest.mark.unit
@@ -346,16 +392,18 @@ async def test_attach_patches_the_agent_and_remembers_it_on_the_connector() -> N
     from src.domains.telephony.live_tools import attach_live_tools
 
     client = _Client()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag_1", "x": 1})
+    vendor = ElevenLabsTelephony(client_factory=lambda _key: client)
+    connector = elevenlabs_connector(agent_id="ag_1", x=1)
+    line = phone_line(connector)
     before = connector.connector_metadata
 
-    assert await attach_live_tools(client, connector, ["tool_a", "tool_b"]) is True
+    assert await attach_live_tools(vendor, line, ["tool_a", "tool_b"]) is True
     assert client.patches == [("ag_1", ["tool_a", "tool_b"])]
     assert connector.connector_metadata["live_tools_attached"] is True
     assert connector.connector_metadata["x"] == 1
     assert connector.connector_metadata is not before  # a NEW dict (the JSONB rule)
 
-    assert await attach_live_tools(client, connector, []) is True
+    assert await attach_live_tools(vendor, line, []) is True
     assert client.patches[-1] == ("ag_1", [])
     assert connector.connector_metadata["live_tools_attached"] is False
 
@@ -364,14 +412,13 @@ async def test_attach_patches_the_agent_and_remembers_it_on_the_connector() -> N
 async def test_attach_reports_a_vendor_refusal_and_keeps_the_record_honest() -> None:
     from src.domains.telephony.live_tools import attach_live_tools
 
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag_1"})
-    assert await attach_live_tools(_Client(fail=True), connector, ["tool_a"]) is False
+    refusing = ElevenLabsTelephony(client_factory=lambda _key: _Client(fail=True))
+    connector = elevenlabs_connector(agent_id="ag_1")
+    assert await attach_live_tools(refusing, phone_line(connector), ["tool_a"]) is False
     assert "live_tools_attached" not in connector.connector_metadata
 
-    connector = SimpleNamespace(
-        connector_metadata={"agent_id": "ag_1", "live_tools_attached": True}
-    )
-    assert await attach_live_tools(_Client(fail=True), connector, []) is False
+    connector = elevenlabs_connector(agent_id="ag_1", live_tools_attached=True)
+    assert await attach_live_tools(refusing, phone_line(connector), []) is False
     assert (
         connector.connector_metadata["live_tools_attached"] is True
     )  # still attached, retried later
@@ -391,8 +438,8 @@ async def test_detach_resolves_the_connector_and_only_patches_when_attached(
 ) -> None:
     from src.domains.telephony.live_tools import detach_live_tools
 
-    connector = SimpleNamespace(
-        connector_metadata={"agent_id": "ag_1", "live_tools_attached": True}, status="active"
+    connector = elevenlabs_connector(
+        agent_id="ag_1", agent_phone_number_id="pn_1", live_tools_attached=True
     )
     client = _Client()
 
@@ -407,7 +454,12 @@ async def test_detach_resolves_the_connector_and_only_patches_when_attached(
     monkeypatch.setattr(mod, "ConnectorService", lambda _db: _Connectors("whsec"))
     db = _Db()
 
-    assert await detach_live_tools(db, user_id=uuid4(), client_factory=lambda _k: client) is True
+    assert (
+        await detach_live_tools(
+            db, user_id=uuid4(), vendor_of=elevenlabs_vendor_of(lambda _k: client)
+        )
+        is True
+    )
     assert client.patches == [("ag_1", [])]
     assert connector.connector_metadata["live_tools_attached"] is False
     # ADR-304: the reads end BEFORE the vendor PATCH, the new state is
@@ -415,7 +467,12 @@ async def test_detach_resolves_the_connector_and_only_patches_when_attached(
     assert db.commits == 2
 
     # Already detached: nothing to PATCH, nothing to commit.
-    assert await detach_live_tools(db, user_id=uuid4(), client_factory=lambda _k: client) is True
+    assert (
+        await detach_live_tools(
+            db, user_id=uuid4(), vendor_of=elevenlabs_vendor_of(lambda _k: client)
+        )
+        is True
+    )
     assert len(client.patches) == 1 and db.commits == 2
 
 
@@ -432,3 +489,39 @@ async def test_detach_without_a_connector_is_a_quiet_no_op(monkeypatch: pytest.M
 
     monkeypatch.setattr(mod, "TelephonyConnectorService", _None)
     assert await detach_live_tools(_Db(), user_id=uuid4()) is False
+
+
+@pytest.mark.unit
+async def test_a_detach_only_the_person_can_unblock_is_deferred_and_never_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A vendor whose agent runs a published version cannot take the tools off
+    while the person's own edits wait on its portal: the call is over, so the
+    detach waits — the next dial READS the agent before it phones anyone."""
+    from src.domains.telephony.live_tools import detach_live_tools
+    from src.domains.telephony.vendor import AgentNotReady
+
+    connector = elevenlabs_connector(
+        agent_id="ag_1", agent_phone_number_id="pn_1", live_tools_attached=True
+    )
+
+    class _Telephony:
+        def __init__(self, _db) -> None:  # noqa: ANN001
+            pass
+
+        async def get_active(self, _user_id):  # noqa: ANN001
+            return connector
+
+    class _Waiting:
+        async def set_agent_tools(self, line, tool_ids) -> None:  # noqa: ANN001
+            raise AgentNotReady("draft_pending")
+
+    monkeypatch.setattr(mod, "TelephonyConnectorService", _Telephony)
+    monkeypatch.setattr(mod, "ConnectorService", lambda _db: _Connectors("whsec"))
+    db = _Db()
+
+    detached = await detach_live_tools(db, user_id=uuid4(), vendor_of=lambda _type: _Waiting())  # type: ignore[arg-type, return-value]
+
+    assert detached is False
+    # The note stays true to the agent: still attached.
+    assert connector.connector_metadata["live_tools_attached"] is True

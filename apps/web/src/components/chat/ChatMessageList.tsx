@@ -28,6 +28,7 @@ import type { ChatSuggestion } from '@/hooks/useChatSuggestions';
 import { cn } from '@/lib/utils';
 import { useEyesWidgetStore } from '@/stores/eyesWidgetStore';
 import { gazeTargetProps } from '@/components/eyes/gaze-target';
+import { FilterChip } from '@/components/ui/filter-chip';
 
 export interface ChatMessageListProps {
   messages: Message[];
@@ -271,7 +272,7 @@ function EmptyConversation({
           spanClassName="text-4xl"
         />
       </div>
-      <div className="bg-card rounded-xl px-6 py-4 border border-border/20">
+      <div className="bg-card rounded-surface px-6 py-4 border border-border/20">
         <h2 className="text-xl font-semibold mb-2">{t('chat.empty_state.title')}</h2>
         <p className="text-sm text-muted-foreground max-w-md">
           {t('chat.empty_state.description')}
@@ -326,23 +327,21 @@ function EmptyConversationStarters({
         className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center"
       >
         {rail.map(entry => (
-          <button
+          <FilterChip
             key={entry.key}
-            type="button"
-            onClick={() => onPick(entry.text)}
+            size="compact"
+            tone="suggestion"
             title={entry.text}
+            label={<span className="truncate">{entry.text}</span>}
+            onToggle={() => onPick(entry.text)}
             className={cn(
-              'inline-flex max-w-full items-center rounded-full border text-xs font-medium',
-              'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              // 44 px touch target on mobile; compact chip from `sm` up.
-              'min-h-11 w-full justify-start px-4 sm:min-h-0 sm:w-auto sm:justify-center sm:px-3 sm:py-1.5',
-              entry.grounded
-                ? 'border-primary/50 bg-primary/10 text-foreground hover:bg-primary/15'
-                : 'border-primary/30 bg-primary/5 text-foreground/90 hover:border-primary/50 hover:bg-primary/10'
+              // 44 px touch target on mobile, one entry per line; the compact chip from `sm` up.
+              'min-h-11 w-full justify-start px-4 text-xs sm:min-h-0 sm:w-auto sm:justify-center sm:px-3',
+              // A suggestion grounded in what LIA read stands out from a generic starter.
+              entry.grounded &&
+                'border-primary/50 bg-primary/10 text-foreground hover:bg-primary/15'
             )}
-          >
-            <span className="truncate">{entry.text}</span>
-          </button>
+          />
         ))}
       </div>
     </div>
@@ -816,7 +815,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
         <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-destructive/20 backdrop-blur-sm">
           <MessageSquare className="h-10 w-10 text-destructive" />
         </div>
-        <div className="bg-card rounded-xl px-6 py-4 border border-destructive/20">
+        <div className="bg-card rounded-surface px-6 py-4 border border-destructive/20">
           <h2 className="text-xl font-semibold mb-2 text-destructive">{t('chat.error.title')}</h2>
           <p className="text-sm text-muted-foreground max-w-md">{t('chat.error.message')}</p>
         </div>
@@ -844,8 +843,12 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
     // this div grows to the whole thread, so the floating return button stuck
     // to the END of the thread, off-screen for a reader who scrolled up
     // (measured in all three engines). The page's wrapper is the scroller.
-    <div ref={containerRef} className="flex-1 px-2 pt-8 pb-6 mobile:px-6 scroll-smooth">
-      <div className="mobile:max-w-5xl lg:max-w-chat-thread mobile:mx-auto [&>*:first-child]:mt-2">
+    // `gutter-chat`: the column's gutter grows with the window, as its bar's and
+    // its composer's do (styles/globals.css; owner, 2026-11-26).
+    <div ref={containerRef} className="flex-1 gutter-chat pt-8 pb-6 scroll-smooth">
+      {/* The thread runs its whole panel at every width: no ceiling of its own,
+          so its bubbles never stop following the window (owner, 2026-11-26). */}
+      <div data-chat-thread="" className="[&>*:first-child]:mt-2">
         <OlderHistoryEdge
           hasMoreOlder={hasMoreOlder}
           isLoadingOlder={isLoadingOlder}

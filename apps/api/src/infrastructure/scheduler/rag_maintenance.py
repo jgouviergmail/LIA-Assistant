@@ -19,13 +19,20 @@ import structlog
 
 from src.core.config import settings
 from src.domains.bookmarks.indexing import reconcile_bookmark_index
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.reapers import rag_job_reaper
 
 logger = structlog.get_logger(__name__)
 
 
 async def rag_maintenance_tick() -> None:
-    """The reaper, then the bookmark backfill under the reaper's own bounds."""
+    """Clean retired bytes even with new RAG work disabled, then recover enabled work."""
+    try:
+        await cleanup_retired_files()
+    except Exception:
+        logger.exception("rag_file_cleanup_failed")
+    if not settings.rag_spaces_enabled:
+        return
     try:
         await rag_job_reaper()
     except Exception:  # noqa: BLE001 — the backfill must still run

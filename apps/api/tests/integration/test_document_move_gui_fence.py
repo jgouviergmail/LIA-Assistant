@@ -26,17 +26,8 @@ pytestmark = pytest.mark.integration
 async def test_gui_move_of_target_neighbor_waits_for_native_commit(
     async_engine, monkeypatch, tmp_path
 ):
-    from unittest.mock import AsyncMock
-
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
-    monkeypatch.setattr(
-        document_ops, "get_reindex_status", AsyncMock(return_value={"in_progress": False})
-    )
-    monkeypatch.setattr(
-        "src.domains.agents.application.document_move_scope.get_reindex_status",
-        AsyncMock(return_value={"in_progress": False}),
-    )
     owner = uuid4()
     async with AsyncSession(async_engine, expire_on_commit=False) as seed:
         seed.add(User(id=owner, email=f"move-fence-{owner}@example.test", is_active=True))

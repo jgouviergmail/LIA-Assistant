@@ -1,6 +1,11 @@
+import { revealWorldControls } from '../fixtures/world-admission';
 import { writeFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
-import { installArtOracle } from '../fixtures/world-art';
+import {
+  installArtOracle,
+  retainedWorldTextureMiB,
+  WORLD_ART_TEXTURE_BUDGET_MIB,
+} from '../fixtures/world-art';
 import { installInertWorldAdmission } from '../fixtures/world-session';
 import fr from '../../locales/fr/translation.json';
 import { POND } from '../../src/features/world/house-layout';
@@ -93,6 +98,7 @@ for (const phase of ['day', 'night'] as const)
       await page.locator('.world-admission button[type="submit"]').click();
       const canvas = page.locator('canvas.world-canvas');
       await expect(canvas).toBeVisible();
+      await revealWorldControls(page);
       const position = async () =>
         page
           .locator('.world-minimap circle')
@@ -116,7 +122,7 @@ for (const phase of ['day', 'night'] as const)
             y: (((x + y) / 2 + 4) / ((WORLD.width + WORLD.height) / 2 + 8)) * bounds.height,
           },
         });
-        await expect(page.getByRole('button', { name: 'Suivre mon personnage' })).toHaveAttribute(
+        await expect(page.locator(`button[aria-label="${fr.world.recenter}"]`)).toHaveAttribute(
           'aria-pressed',
           'false'
         );
@@ -145,16 +151,15 @@ for (const phase of ['day', 'night'] as const)
       // The native HUD samples decoded textures on its bounded notification tick.
       await page.waitForTimeout(250);
       await page.getByRole('button', { name: fr.world.metrics, exact: true }).click();
-      const textures = await page.locator('.world-metrics dd').nth(3).innerText();
-      const textureMiB = Number(textures.split(' ')[0].replace(',', '.'));
+      const textureMiB = await retainedWorldTextureMiB(page);
       expect(textureMiB).toBeGreaterThan(0);
-      expect(textureMiB).toBeLessThanOrEqual(128);
+      expect(textureMiB).toBeLessThanOrEqual(WORLD_ART_TEXTURE_BUDGET_MIB);
       const path = info.outputPath('art-cache-budget.json');
       await writeFile(
         path,
         JSON.stringify({
           textureMiB,
-          ceilingMiB: 128,
+          ceilingMiB: WORLD_ART_TEXTURE_BUDGET_MIB,
           places: WORLD.zones.length,
           after: 'all authored places plus far zoom',
         })
@@ -270,6 +275,7 @@ for (const condition of [null, 'Rain', 'Snow', 'Fog'] as const) {
     await page.locator('.world-admission input[type="checkbox"]').check();
     await page.locator('.world-admission button[type="submit"]').click();
     await expect(page.locator('canvas.world-canvas')).toBeVisible();
+    await revealWorldControls(page);
     await expect(
       page.locator('.world-heading').getByText(fr.world.atmosphere.night, { exact: true })
     ).toBeVisible();
@@ -295,7 +301,7 @@ for (const condition of [null, 'Rain', 'Snow', 'Fog'] as const) {
           bounds.height,
       },
     });
-    await expect(page.getByRole('button', { name: 'Suivre mon personnage' })).toHaveAttribute(
+    await expect(page.locator(`button[aria-label="${fr.world.recenter}"]`)).toHaveAttribute(
       'aria-pressed',
       'false'
     );

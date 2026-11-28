@@ -15,6 +15,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from src.infrastructure.llm.output_schema import OutputSchema
+
 
 class SemanticIssueType(str, Enum):
     """
@@ -121,7 +123,7 @@ class CriticalityLevel(str, Enum):
     HIGH = "HIGH"  # Irreversible actions (delete, send, pay)
 
 
-class SemanticValidationOutput(BaseModel):
+class SemanticValidationOutput(OutputSchema):
     """
     Structured output from semantic validation LLM.
 

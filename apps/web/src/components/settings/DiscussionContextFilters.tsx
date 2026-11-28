@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { discussionSourceSchema } from '@/types/proactive-discussions';
@@ -24,14 +24,6 @@ function sameFilters(left: Record<string, string>, right: Record<string, string>
   const keys = Object.keys(left);
   return keys.length === Object.keys(right).length && keys.every(key => left[key] === right[key]);
 }
-
-// The field primitives' own look (`Input`), on a native list a test can drive.
-const SELECT_CLASS =
-  'h-10 w-full min-w-0 rounded-lg border border-input ' +
-  'bg-[color:var(--lia-field-background,var(--color-background))] px-3 text-sm shadow-sm ' +
-  'transition-colors hover:border-primary/50 focus-visible:outline-none ' +
-  'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ' +
-  'focus-visible:border-primary';
 
 /** The context filters: each applies as soon as it changes, the search once typing pauses. */
 export function DiscussionContextFilters({
@@ -87,11 +79,10 @@ export function DiscussionContextFilters({
           onChange={event => change('query', event.target.value)}
         />
       </div>
-      <div className="min-w-0 space-y-3">
-        <Label htmlFor="discussion-context-source">{t('discussions.filters.source')}</Label>
-        <select
+      <div className="min-w-0">
+        <NativeSelect
           id="discussion-context-source"
-          className={SELECT_CLASS}
+          label={t('discussions.filters.source')}
           value={draft.source ?? ''}
           onChange={event => change('source', event.target.value)}
         >
@@ -101,13 +92,12 @@ export function DiscussionContextFilters({
               {t(`discussions.sources.${source}`)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
-      <div className="min-w-0 space-y-3">
-        <Label htmlFor="discussion-context-kind">{t('discussions.filters.kind')}</Label>
-        <select
+      <div className="min-w-0">
+        <NativeSelect
           id="discussion-context-kind"
-          className={SELECT_CLASS}
+          label={t('discussions.filters.kind')}
           value={draft.kind ?? ''}
           onChange={event => change('kind', event.target.value)}
         >
@@ -117,20 +107,19 @@ export function DiscussionContextFilters({
               {t(`discussions.kinds.${kind}`)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
-      <div className="min-w-0 space-y-3">
-        <Label htmlFor="discussion-context-use">{t('discussions.filters.usability')}</Label>
-        <select
+      <div className="min-w-0">
+        <NativeSelect
           id="discussion-context-use"
-          className={SELECT_CLASS}
+          label={t('discussions.filters.usability')}
           value={draft.usable ?? ''}
           onChange={event => change('usable', event.target.value)}
         >
           <option value="">{t('discussions.filters.all')}</option>
           <option value="true">{t('discussions.usable')}</option>
           <option value="false">{t('discussions.excluded')}</option>
-        </select>
+        </NativeSelect>
       </div>
       <div className="min-w-0">
         <Input

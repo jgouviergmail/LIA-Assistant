@@ -153,7 +153,7 @@ export function LabelsManager({
         {labels.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('workbench.mail.no_labels')}</p>
         ) : (
-          <ul className="max-h-80 divide-y overflow-y-auto rounded-md border">
+          <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
             {labels.map(label =>
               editing?.id === label.id ? (
                 <li key={label.id} className="px-3 py-2">

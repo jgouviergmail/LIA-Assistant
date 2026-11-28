@@ -11,6 +11,16 @@ export interface PoseSlot {
   approach: Point;
   facing: Facing;
   elevation: number;
+  /**
+   * The height of the floor the seat stands on, when it is raised above the World's ground (a
+   * stool on the bandstand's stage): its sitter's shadow falls there.
+   */
+  floor?: number;
+  /**
+   * The way its sitter faces, of the eight, when it is none of the four `facing` says: a seat
+   * turned toward the camera (the chess player's stool). Else `facing` times two.
+   */
+  heading?: number;
 }
 const SEATS = new Set<WorldProp['kind']>([
   'chair',
@@ -20,7 +30,10 @@ const SEATS = new Set<WorldProp['kind']>([
   'bed',
   'lounger',
   'weightbench',
+  'theatreSeats',
 ]);
+/** Seats that come three to a row. */
+const ROWS = new Set<WorldProp['kind']>(['bench', 'theatreSeats']);
 function approach(prop: WorldProp, position: Point, facing: Facing): Point {
   if (prop.kind === 'bed') return { x: Math.ceil(prop.x + prop.width) + 0.5, y: position.y };
   switch (facing) {
@@ -48,7 +61,7 @@ export function compilePoseSlots(world: WorldDefinition): PoseSlot[] {
     if (prop.kind === 'weightbench' && authoredActivity(prop.activity ?? prop.key)) return [];
     const facing = prop.facing ?? 1;
     const horizontal = facing === 1 || facing === 3;
-    const count = prop.kind === 'bench' ? 3 : prop.kind === 'sofa' ? 2 : 1;
+    const count = ROWS.has(prop.kind) ? 3 : prop.kind === 'sofa' ? 2 : 1;
     const lying = prop.kind === 'bed' || prop.kind === 'lounger' || prop.kind === 'weightbench';
     return Array.from({ length: count }, (_, i) => {
       const along = (i + 0.5) / count;
@@ -73,7 +86,7 @@ export function compilePoseSlots(world: WorldDefinition): PoseSlot[] {
               ? 0.665
               : prop.kind === 'sofa'
                 ? 0.73
-                : prop.kind === 'bench'
+                : ROWS.has(prop.kind)
                   ? 0.62
                   : prop.kind === 'toilet'
                     ? 0.56

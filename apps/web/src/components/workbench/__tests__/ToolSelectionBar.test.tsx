@@ -159,7 +159,7 @@ describe('ToolSelectionBar', () => {
     const { user } = draw({ acts: [...MAIL, LABELS] });
 
     expect(await listed(user)).toEqual(['Mark unread', 'Follow up', 'Labels']);
-    screen.getByRole('menuitem', { name: 'Labels' }).focus();
+    act(() => screen.getByRole('menuitem', { name: 'Labels' }).focus());
     await user.keyboard('{ArrowRight}');
     expect(await screen.findByRole('menuitem', { name: 'Work' })).toHaveFocus();
     await user.keyboard('{Enter}');
@@ -190,6 +190,32 @@ describe('ToolSelectionBar', () => {
     expect(await listed(user)).toEqual(['Mark unread', 'Follow up']);
     await user.click(screen.getByRole('menuitem', { name: 'Follow up' }));
     expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keyboard on the tool when the selection its act settled takes it away', async () => {
+    // The act archived what was ticked: the selection empties, and the bar goes with it. The
+    // keyboard goes to what follows it, never into the search field, where typing would begin.
+    function Tool({ selected }: { selected: boolean }) {
+      return (
+        <section aria-label="mailbox">
+          <input aria-label="Search" />
+          {selected && <ToolSelectionBar {...props()} />}
+          <ul>
+            <li>
+              <button type="button">First message</button>
+            </li>
+          </ul>
+        </section>
+      );
+    }
+    const view = renderWithProviders(<Tool selected />);
+    bar().getByRole('button', { name: 'Archive' }).focus();
+
+    view.rerender(<Tool selected={false} />);
+    await Promise.resolve();
+
+    expect(screen.getByRole('button', { name: 'First message' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Search' })).not.toHaveFocus();
   });
 
   it('says an act on its way on the control that holds it', () => {

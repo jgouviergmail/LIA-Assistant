@@ -23,6 +23,7 @@ archived entries stay keys and values.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import structlog
@@ -53,17 +54,8 @@ async def performed_effects(run_id: str) -> list[dict[str, Any]]:
         ``label_key``, ``values``, ``status`` and ``tool_name``. Empty for a
         turn that performed nothing — the common case.
     """
-    if not run_id:
-        return []
-
-    from src.domains.agents.effects.repository import EffectLedgerRepository
-    from src.infrastructure.database.session import get_db_context
-
     try:
-        async with get_db_context() as db:
-            repository = EffectLedgerRepository(db)
-            rows = await repository.list_for_run(run_id)
-            return [_entry(row) for row in rows if row.status in REPORTED_STATUSES]
+        return await read_runs_effects([run_id])
     except Exception as exc:  # noqa: BLE001 - the answer must survive this
         logger.warning(
             "performed_effects_unavailable",
@@ -71,6 +63,39 @@ async def performed_effects(run_id: str) -> list[dict[str, Any]]:
             error_type=type(exc).__name__,
         )
         return []
+
+
+async def read_runs_effects(run_ids: Sequence[str]) -> list[dict[str, Any]]:
+    """The effects of one run or several, or the reason they could not be read.
+
+    The read behind :func:`performed_effects`, for a reader that must tell
+    « nothing was done » from « the register could not say »: a contract check
+    reading no act where one happened would send LIA back to do it twice
+    (lot 29b). A workboard ticket is carried by several runs — its passes, a run
+    that stopped on a question and the one that resumed — and what was done FOR
+    the ticket is what all of them did: one read, in the order things happened.
+    It opens its own short session and holds nothing after it.
+
+    Args:
+        run_ids: The runs whose effects to report; blank ids are ignored.
+
+    Returns:
+        One entry per performed effect, oldest first; empty only when the runs
+        performed nothing.
+
+    Raises:
+        Exception: Whatever the register's read raised.
+    """
+    asked = [run_id for run_id in run_ids if run_id]
+    if not asked:
+        return []
+
+    from src.domains.agents.effects.repository import EffectLedgerRepository
+    from src.infrastructure.database.session import get_db_context
+
+    async with get_db_context() as db:
+        rows = await EffectLedgerRepository(db).list_for_runs(asked)
+        return [_entry(row) for row in rows if row.status in REPORTED_STATUSES]
 
 
 def _entry(row: Any) -> dict[str, Any]:

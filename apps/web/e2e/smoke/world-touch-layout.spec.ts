@@ -71,11 +71,9 @@ for (const peersEnabled of [false, true]) {
     await page.locator('.world-admission input[type="checkbox"]').check();
     await page.locator('.world-admission button[type="submit"]').click();
     const scene = page.locator('.world-prototype');
-    // Phone, weather, independent world sound, radio, display mode, the photo
-    // and the route widget. Phone gestures stay direct buttons outside this
-    // group; voice remains available from the application menu.
+    // Phone, weather, sound, radio, photo and route each have one entry.
     const devices = page.locator('.world-device-controls');
-    await expect(devices.locator('button')).toHaveCount(7);
+    await expect(devices.locator('button')).toHaveCount(6);
     for (const name of [en.world.photo.title, en.world.experience.route])
       await expect(
         devices.getByRole('button', { name, exact: true, includeHidden: true })
@@ -84,7 +82,9 @@ for (const peersEnabled of [false, true]) {
     const stick = page.locator('.world-joystick');
     const discussion = page.getByRole('button', { name: 'Chat with people', exact: true });
     await expect(discussion).toHaveAccessibleDescription('Unread messages: 50');
-    const toggle = page.getByRole('button', { name: 'World controls', exact: true });
+    const toggle = page.getByRole('button', { name: en.world.controls, exact: true });
+    const actions = page.getByRole('button', { name: en.world.device.tools, exact: true });
+    const gestures = page.getByRole('button', { name: en.world.emotes.title, exact: true });
     for (const viewport of [
       { width: 390, height: 844 },
       { width: 844, height: 390 },
@@ -105,20 +105,20 @@ for (const peersEnabled of [false, true]) {
       );
       const compact =
         viewport.width < 768 || (viewport.height <= 520 && viewport.width > viewport.height);
-      if (compact && (await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click();
+      await expect(page.locator('.world-top')).toBeHidden();
+      await expect(devices).toBeHidden();
       await expect(stick).toBeVisible();
       await scene.scrollIntoViewIfNeeded();
       const bounds = await scene.boundingBox();
       if (!bounds) throw new Error('Missing world scene');
       if (compact) {
-        await expect(page.locator('.world-top')).toBeHidden();
         const dock = await page.locator('.world-session-strip').boundingBox();
         if (!dock) throw new Error('Missing compact action dock');
         expect(dock.width * dock.height).toBeLessThanOrEqual(bounds.width * bounds.height * 0.08);
       }
       // Visible folded controls must all have native touch targets and real hit tests.
       const controls = page
-        .locator('.world-joystick, .world-hud-toggle, [data-world-conversations]')
+        .locator('.world-joystick, .world-hud-button, [data-world-conversations]')
         .filter({ visible: true });
       for (const button of await controls.all()) {
         // Trial hit tests can scroll the document. Read both rectangles in
@@ -142,23 +142,27 @@ for (const peersEnabled of [false, true]) {
         expect(box.y + box.height).toBeLessThanOrEqual(currentBounds.y + currentBounds.height + 1);
         await button.click({ trial: true });
       }
-      if (compact) {
-        await toggle.click();
-        await expect(page.locator('.world-top')).toBeVisible();
-        await expect(stick).toBeHidden();
-      }
-      const toolsToggle = page.locator('.world-device-toggle');
-      if (viewport.height <= 520 && viewport.width > viewport.height) {
-        await toolsToggle.scrollIntoViewIfNeeded();
-        await toolsToggle.click();
-        await expect(page.locator('.world-device-shell')).toHaveAttribute('data-expanded', 'true');
-        await page.keyboard.press('Escape');
-      } else {
-        await page.locator('.world-device-controls').scrollIntoViewIfNeeded();
-        await expect(page.locator('.world-device-controls')).toBeVisible();
-      }
+      await toggle.tap();
+      await expect(page.locator('.world-top')).toBeVisible();
+      if (compact) await expect(stick).toBeHidden();
+      await actions.tap();
+      await expect(page.locator('.world-top')).toBeHidden();
+      await expect(devices).toBeVisible();
+      const forecast = devices.getByRole('button', { name: en.world.device.forecast, exact: true });
+      const photo = devices.getByRole('button', { name: en.world.photo.title, exact: true });
+      const forecastBox = await forecast.boundingBox();
+      const photoBox = await photo.boundingBox();
+      if (!forecastBox || !photoBox) throw new Error('Missing Actions menu items');
+      expect(forecastBox.x).toBe(photoBox.x);
+      expect(forecastBox.y).toBeLessThan(photoBox.y);
+      await photo.tap({ trial: true });
+      await gestures.tap();
+      await expect(devices).toBeHidden();
+      const gestureMenu = page.getByRole('menu', { name: en.world.emotes.title, exact: true });
+      await expect(gestureMenu.getByRole('menuitem')).toHaveCount(6);
+      await page.keyboard.press('Escape');
+      await expect(gestureMenu).toBeHidden();
       await discussion.click({ trial: true });
-      if (compact) await toggle.click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       );

@@ -9,7 +9,46 @@ All metrics are best-effort: incrementing them must never break the job.
 
 from __future__ import annotations
 
+from typing import Final
+
 from prometheus_client import Counter, Histogram
+
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
+#: Ledger write outcomes (``domains/agents/services/recurrence_ledger.py``).
+WRITE_WRITTEN: Final[str] = "written"
+WRITE_REDIS_UNAVAILABLE: Final[str] = "redis_unavailable"
+WRITE_FAILED: Final[str] = "failed"
+#: The person switched « Apprendre mes habitudes » off: a refusal of THEIRS,
+#: which the ``RecurrenceLedgerSilent`` alert must read as such.
+WRITE_USER_DISABLED: Final[str] = "user_disabled"
+#: The operator switched the habits capability off after boot (the
+#: deployment ceiling is read by the extraction gate itself).
+WRITE_FEATURE_DISABLED: Final[str] = "feature_disabled"
+WRITE_SOURCE_RETIRED: Final[str] = "source_retired"
+
+# ADR-214 amendment (2026-09-11): the gate counts ``scheduled`` when it HANDS
+# the write to the background; only the write can say it landed. The
+# RecurrenceLedgerSilent alert reads this counter, so a broken Redis cannot
+# hide behind a green gate (the advisory ledger swallows every failure).
+recurrence_ledger_writes_total = Counter(
+    "recurrence_ledger_writes_total",
+    "Recurrence ledger occurrence writes by outcome",
+    ["outcome"],
+)
+# The alert reads three outcomes as « nothing happened »: a series born with its
+# first write would read the same, and fire on a ledger that works (ADR-119).
+export_at_zero(
+    recurrence_ledger_writes_total,
+    outcome=(
+        WRITE_WRITTEN,
+        WRITE_REDIS_UNAVAILABLE,
+        WRITE_FAILED,
+        WRITE_USER_DISABLED,
+        WRITE_FEATURE_DISABLED,
+        WRITE_SOURCE_RETIRED,
+    ),
+)
 
 habit_profile_users_total = Counter(
     "habit_profile_users_total",

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { OptionCard } from '@/components/ui/option-card';
 import { Globe, Key, LayoutGrid, LogIn, Ticket } from '@/lib/icons';
 import {
   knownServerScheme,
@@ -67,8 +68,7 @@ function KnownServerTile({
   const greyed = installed && 'opacity-60 grayscale';
   return (
     <li className="h-full">
-      <button
-        type="button"
+      <OptionCard
         aria-labelledby={`${id}-name`}
         aria-describedby={`${installed ? `${id}-installed ` : ''}${id}-scheme ${id}-about`}
         aria-disabled={installed || undefined}
@@ -76,28 +76,25 @@ function KnownServerTile({
           if (!installed) onPick(server);
         }}
         className={cn(
-          'flex h-full w-full flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          'h-full gap-2',
           installed
-            ? 'cursor-default bg-muted'
-            : 'bg-card hover:border-primary/50 hover:bg-primary/5 active:scale-[0.98]'
+            ? 'aria-disabled:cursor-default bg-muted hover:border-border hover:bg-muted'
+            : 'active:scale-[0.98]'
         )}
-      >
-        <span className="flex w-full items-center gap-3">
-          <MCPKnownServerIcon server={server} className={cn(greyed)} />
-          <span className={cn('min-w-0 flex-1', greyed)}>
-            <span id={`${id}-name`} className="block break-words text-sm font-medium">
-              {server.name}
-            </span>
-            <span
-              id={`${id}-scheme`}
-              className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              <SchemeIcon className="size-3 shrink-0" aria-hidden="true" />
-              {t(`settings.mcp.known.scheme.${scheme}`)}
-            </span>
+        icon={<MCPKnownServerIcon server={server} className={cn(greyed)} />}
+        title={
+          <span id={`${id}-name`} className={cn('break-words', greyed)}>
+            {server.name}
           </span>
-          {installed && (
+        }
+        description={
+          <span id={`${id}-scheme`} className={cn('flex items-center gap-1', greyed)}>
+            <SchemeIcon className="size-3 shrink-0" aria-hidden="true" />
+            {t(`settings.mcp.known.scheme.${scheme}`)}
+          </span>
+        }
+        trail={
+          installed && (
             <>
               <Badge variant="success" className="shrink-0 text-xs" aria-hidden="true">
                 {t('settings.mcp.known.installed')}
@@ -106,15 +103,17 @@ function KnownServerTile({
                 {t('settings.mcp.known.installed_hint')}
               </span>
             </>
-          )}
-        </span>
-        <span
-          id={`${id}-about`}
-          className={cn('line-clamp-3 text-xs text-muted-foreground', greyed)}
-        >
-          {t(`settings.mcp.known.servers.${server.key}`, { defaultValue: '' })}
-        </span>
-      </button>
+          )
+        }
+        footer={
+          <span
+            id={`${id}-about`}
+            className={cn('line-clamp-3 text-xs text-muted-foreground', greyed)}
+          >
+            {t(`settings.mcp.known.servers.${server.key}`, { defaultValue: '' })}
+          </span>
+        }
+      />
     </li>
   );
 }

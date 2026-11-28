@@ -1,4 +1,7 @@
-/** Free rectangles around selected text, in layout-viewport coordinates. */
+/**
+ * Free rectangles around selected text, in layout-viewport coordinates, and the two
+ * frames of the visible viewport (fixed positions, client rectangles).
+ */
 export interface SelectionRect {
   top: number;
   left: number;
@@ -20,6 +23,10 @@ const OVERLAY_VIEWPORT_SHARE = 1 / 3;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
+/**
+ * The visible viewport in the frame of CSS fixed positions (the layout viewport). A
+ * client rectangle is compared with `clientViewport`, never with this.
+ */
 export function selectionViewport(): SelectionViewport {
   const viewport = window.visualViewport;
   return {
@@ -28,6 +35,48 @@ export function selectionViewport(): SelectionViewport {
     width: viewport?.width ?? window.innerWidth,
     height: viewport?.height ?? window.innerHeight,
   };
+}
+
+/**
+ * The translation from client coordinates to the fixed-position frame, read on an
+ * element positioned `fixed` by its inline `left`/`top`. WebKit's client rectangles
+ * follow the visual viewport during a keyboard pan while fixed positions still describe
+ * the layout viewport; other engines keep both layout-relative. Measured, never inferred
+ * from the engine.
+ */
+export function fixedFrameOffset(
+  fixed: HTMLElement,
+  rect: DOMRect = fixed.getBoundingClientRect()
+): { dx: number; dy: number } {
+  return {
+    dx: (Number.parseFloat(fixed.style.left) || 0) - rect.left,
+    dy: (Number.parseFloat(fixed.style.top) || 0) - rect.top,
+  };
+}
+
+/** The visible viewport in the frame of `getBoundingClientRect()`, measured on `probe`. */
+export function clientViewport(probe: HTMLElement): SelectionViewport {
+  const viewport = selectionViewport();
+  const { dx, dy } = fixedFrameOffset(probe);
+  return { ...viewport, top: viewport.top - dy, left: viewport.left - dx };
+}
+
+/** A fixed, empty and invisible marker at the layout origin; its owner removes it. */
+export function createViewportProbe(owner: Document): HTMLElement {
+  const probe = owner.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.setAttribute('data-viewport-probe', '');
+  Object.assign(probe.style, {
+    position: 'fixed',
+    left: '0px',
+    top: '0px',
+    width: '0px',
+    height: '0px',
+    visibility: 'hidden',
+    pointerEvents: 'none',
+  });
+  owner.body.append(probe);
+  return probe;
 }
 
 /** Prefer above/below; constrain and scroll the menu when no full-size slot fits. */

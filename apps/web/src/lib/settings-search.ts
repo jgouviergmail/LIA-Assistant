@@ -72,10 +72,13 @@ export type SettingsInstanceFlag =
   | 'openLoopsEnabled'
   | 'peersEnabled'
   | 'habitsEnabled'
+  | 'weatherAlertsEnabled'
+  | 'mailAnalysisEnabled'
   | 'sandboxEgressEnabled'
   | 'liveEnabled'
   | 'avatarEnabled'
   | 'radioEnabled'
+  | 'mediaEnabled'
   | 'channelsEnabled'
   | 'psycheEnabled'
   | 'journalsEnabled'
@@ -313,6 +316,15 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'voice_media',
     gate: { kind: 'instanceFlag', flag: 'radioEnabled' },
   },
+  // The Media section: the person's choices stay readable under the operator's switch,
+  // so only the deployment flag decides whether the section exists.
+  media: {
+    titleKey: 'media.settings.title',
+    descriptionKey: 'media.settings.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.media`,
+    group: 'voice_media',
+    gate: { kind: 'instanceFlag', flag: 'mediaEnabled' },
+  },
   'image-generation': {
     titleKey: 'settings.image_generation.title',
     descriptionKey: 'settings.image_generation.description',
@@ -447,6 +459,24 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'automation_tracking',
     gate: { kind: 'runtime', reason: 'renders nothing until its own settings load' },
   },
+  // Weather alerts (2026-11-20): the record stays readable under the operator's
+  // switch, so only the deployment flag decides whether the section exists.
+  'weather-alerts': {
+    titleKey: 'settings.weather_alerts.title',
+    descriptionKey: 'settings.weather_alerts.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.weather-alerts`,
+    group: 'automation_tracking',
+    gate: { kind: 'instanceFlag', flag: 'weatherAlertsEnabled' },
+  },
+  // The inbox analysis (L10c): the person's switches stay readable under the operator's
+  // switch (turning it off is always possible), so only the deployment flag decides.
+  'mail-analysis': {
+    titleKey: 'workbench.mail.analysis.title',
+    descriptionKey: 'settings.mail_analysis.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.mail-analysis`,
+    group: 'automation_tracking',
+    gate: { kind: 'instanceFlag', flag: 'mailAnalysisEnabled' },
+  },
   'scheduled-actions': {
     titleKey: 'scheduled_actions.settings.title',
     descriptionKey: 'scheduled_actions.settings.description',
@@ -470,7 +500,7 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
   },
   'health-metrics': {
     titleKey: 'healthMetrics.title',
-    descriptionKey: 'healthMetrics.description',
+    descriptionKey: 'healthMetrics.settings_description',
     keywordsKey: `${KEYWORDS_PREFIX}.health-metrics`,
     group: 'automation_tracking',
     gate: { kind: 'always' },
@@ -711,6 +741,10 @@ export interface SettingsSearchAvailability {
   openLoopsEnabled: boolean;
   /** `/config` → the habits' deployment flag: what was learned is a record (ADR-214). */
   habitsEnabled: boolean;
+  /** `/config` → the weather alerts' deployment flag: their rules and history are a record. */
+  weatherAlertsEnabled: boolean;
+  /** `/config` → the inbox analysis' deployment flag: the person's switches are a record. */
+  mailAnalysisEnabled: boolean;
   /** `/config` → the connections' EFFECTIVE state (peers program). */
   peersEnabled: boolean;
   /** `/config` → the sandbox egress deployment flag: the grants are a record (ADR-298). */
@@ -721,6 +755,8 @@ export interface SettingsSearchAvailability {
   avatarEnabled?: boolean;
   /** `/config` → the radio capability's EFFECTIVE state (ADR-324). */
   radioEnabled: boolean;
+  /** `/config` → the Media section's deployment flag: the choices are a record (ADR-280). */
+  mediaEnabled: boolean;
   /** `/config` → the channels' EFFECTIVE state: their router refuses under the switch. */
   channelsEnabled: boolean;
   /** `/config` → the psyche's EFFECTIVE state, from the capability map alone. */

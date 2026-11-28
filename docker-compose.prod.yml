@@ -82,7 +82,7 @@ services:
       # Explicit pg_dump options (never rely on image defaults): gzip level 6,
       # no schema filter (full database), --clean --if-exists so a restore is
       # a single self-cleaning command against prod or a throwaway container.
-      POSTGRES_EXTRA_OPTS: "${POSTGRES_BACKUP_EXTRA_OPTS:--Z6 --clean --if-exists}"
+      POSTGRES_EXTRA_OPTS: "${POSTGRES_BACKUP_EXTRA_OPTS:--Z6 --clean --if-exists} --exclude-table-data=public.training_mail_payloads"
       TZ: "${POSTGRES_BACKUP_TZ:-Etc/UTC}"
     volumes:
       # Host bind mount (not a named volume): keeps dumps directly reachable
@@ -310,6 +310,14 @@ services:
       # deploy made all four uvicorn workers re-embed the whole tool catalogue
       # at boot (measured: 4 x 713 embeddings, 0 cache hit in 27 boots).
       - tool_cache_data:/app/data/tool_cache
+      # Every durable storage root of src/core/storage_roots.py is a mount
+      # (ADR-395; guard tests/unit/test_storage_roots_mounted_guard.py, and the
+      # API refuses to boot otherwise). Without a volume, the originals of the
+      # knowledge-space documents died with every deployment (2 635 measured
+      # on 2026-11-19), and so did installed plugins and account exports.
+      - rag_uploads_data:/app/data/rag_uploads
+      - plugins_data:/app/data/plugins/users
+      - exports_data:/app/data/exports
     ports:
       # Loopback-only: cloudflared (host systemd) is the single public entry
       # point. LAN clients must not bypass Cloudflare, and localhost-only
@@ -462,6 +470,11 @@ services:
     container_name: lia-tempo-prod
     profiles: ["observability"]
     restart: unless-stopped
+    # Recreated last by the deploy (DEPLOY_COLLECTOR_SERVICES), against a live
+    # Prometheus: its metrics generator flushes its remote write on the way out.
+    # Measured 2026-11-25 (ADR-211 amendment): 5.5 s to stop with Prometheus up,
+    # killed at any grace with it down; 30 s gives the Pi room over the 5.5 s.
+    stop_grace_period: 30s
     security_opt:
       - no-new-privileges:true
     command: [ "-config.file=/etc/tempo/tempo.yml" ]
@@ -491,7 +504,7 @@ services:
   # public domain never lands in the committed config (open-source repo).
   # Empty variable = zero probe targets.
   prometheus:
-    image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     container_name: lia-prometheus-prod
     profiles: ["observability"]
     restart: unless-stopped
@@ -699,7 +712,9 @@ services:
   # since Promtail reached end of life on 2026-03-02 (dependency programme,
   # lot 6g). The service keeps its name until the native configuration
   # lands: a renamed service would leave the old container shipping beside
-  # the new one, since the deploy removes no orphan. Alloy keeps how far it
+  # the new one, since the deploy removes no orphan, and the deploy recreates
+  # it LAST by that name (DEPLOY_COLLECTOR_SERVICES, held by
+  # test_deploy_collectors_last_guard.py). Alloy keeps how far it
   # read each container under --storage.path, on the positions volume:
   # without it a restart re-ships every log. And it reports no usage to
   # Grafana Labs, like Loki, Tempo and Grafana.
@@ -708,6 +723,11 @@ services:
     container_name: lia-promtail-prod
     profiles: ["observability"]
     restart: unless-stopped
+    # The deploy recreates it last, against a live Loki: it stops in 0.4 s. Without
+    # Loki (a manual restart), it gives its last batch up and exits cleanly after
+    # 15.5 s, positions saved: 20 s keeps that a clean stop, never a SIGKILL at the
+    # 10 s default (measured 2026-11-25, ADR-211 amendment).
+    stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
     command:
@@ -748,6 +768,10 @@ services:
     command:
       - '--path.rootfs=/host'
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+      # The tunnel's counters and outages, written every minute by the host's
+      # lia-tunnel-metrics timer (ADR-119 amendment 2026-11-20): cloudflared runs
+      # on the host, outside this network (test_tunnel_metrics_wiring_guard.py).
+      - '--collector.textfile.directory=/host/var/lib/node_exporter/textfile_collector'
     ports:
       - "127.0.0.1:9100:9100"  # Loopback-only (audit A3)
     volumes:
@@ -895,6 +919,9 @@ volumes:
   meetings_data:  # Meeting recordings (ADR-258): segments, normalized audio, kept audio
   skills_data:  # Persistent storage for user-imported skills
   tool_cache_data:  # Tool-embeddings disk cache (must survive --force-recreate)
+  rag_uploads_data:  # Knowledge-space originals (ADR-395)
+  plugins_data:  # Installed plugins (ADR-225, ADR-395)
+  exports_data:  # Account export archives, for their download window (ADR-395)
   portainer_data:
   ntfy_data:  # The instance's ntfy server (ADR-391): its account file and message cache
 

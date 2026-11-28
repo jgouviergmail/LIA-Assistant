@@ -13,13 +13,16 @@ This module builds the whole stack from a declarative corpus so a test reads as
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
+from src.domains.rag_spaces.generations import EmbeddingGeneration
+
 _RETRIEVAL = "src.domains.rag_spaces.retrieval"
+_LEXICAL = "src.domains.rag_spaces.lexical"
 
 
 @dataclass
@@ -64,8 +67,14 @@ def retrieval_stack(
         Dict of the mocks a test may want to assert on (``chunk_repo``,
         ``space_repo``, ``bm25``).
     """
-    space = MagicMock(id=space_id, name=space_name, serving_embedding_model=None)
+    space = MagicMock(
+        id=space_id, name=space_name, serving_embedding_model=None, embedding_rebuild=None
+    )
 
+    generation_repo = AsyncMock()
+    generation_repo.stored_generations.return_value = {
+        space_id: [EmbeddingGeneration(model="stored-embedding-model", dimensions=8)]
+    }
     space_repo = AsyncMock()
     if system:
         space_repo.get_active_system_spaces.return_value = [space]
@@ -94,24 +103,35 @@ def retrieval_stack(
     bm25 = MagicMock()
     bm25.get_scores.return_value = [c.bm25 for c in chunks] + [0.0] * len(corpus_extra or [])
     bm25_manager = MagicMock()
+    bm25_manager.get_cached_revision.return_value = None
     bm25_manager.get_or_build_index.return_value = (bm25, [str(cid) for cid, _ in corpus])
 
     redis = AsyncMock()
     redis.get.return_value = None
 
+    @contextlib.asynccontextmanager
+    async def sql_scope() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock()
+
     with (
         patch(f"{_RETRIEVAL}.RAGSpaceRepository", return_value=space_repo),
+        patch(f"{_RETRIEVAL}.get_db_context", sql_scope),
+        patch(f"{_LEXICAL}.get_db_context", sql_scope),
+        patch(f"{_RETRIEVAL}.read_corpus_revisions", AsyncMock(return_value={space_id: 1})),
+        patch(f"{_LEXICAL}.read_corpus_revisions", AsyncMock(return_value={space_id: 1})),
+        patch(f"{_RETRIEVAL}.RAGGenerationRepository", return_value=generation_repo),
         patch(f"{_RETRIEVAL}.RAGChunkRepository", return_value=chunk_repo),
+        patch(f"{_LEXICAL}.RAGChunkRepository", return_value=chunk_repo),
         patch(f"{_RETRIEVAL}.embed_rag_query_cached", AsyncMock(return_value=[0.1] * 8)),
         patch(
             "src.infrastructure.cache.redis.get_redis_cache",
             new_callable=AsyncMock,
             return_value=redis,
         ),
-        patch(f"{_RETRIEVAL}.get_bm25_manager", return_value=bm25_manager),
-        patch(f"{_RETRIEVAL}.tokenize_text", return_value=["query", "tokens"]),
+        patch(f"{_LEXICAL}.get_bm25_manager", return_value=bm25_manager),
+        patch(f"{_LEXICAL}.tokenize_text", return_value=["query", "tokens"]),
         patch(f"{_RETRIEVAL}.set_embedding_context"),
-        patch(f"{_RETRIEVAL}.clear_embedding_context"),
+        patch(f"{_RETRIEVAL}.restore_embedding_context"),
         patch(f"{_RETRIEVAL}.rag_retrieval_requests_total"),
         patch(f"{_RETRIEVAL}.rag_system_retrieval_total"),
         patch(f"{_RETRIEVAL}.rag_retrieval_duration_seconds"),
@@ -135,4 +155,5 @@ def retrieval_settings(
         s.rag_spaces_retrieval_min_score = min_score
         s.rag_spaces_max_context_tokens = max_context_tokens
         s.rag_spaces_bm25_bonus_weight = bm25_bonus_weight
+        s.rag_spaces_embedding_model = "current-embedding-model"
         yield s

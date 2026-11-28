@@ -1,9 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InlinePlaceCarousel } from '@/components/ui/inline-place-carousel';
 import { parsePlacePhotos } from '@/lib/place-photos';
+import { usePlaceFoldedFrame } from './use-place-folded-frame';
 
 export function PlacePhotoWrapper({
   children,
@@ -13,6 +14,8 @@ export function PlacePhotoWrapper({
   [key: string]: unknown;
 }) {
   const { t } = useTranslation();
+  const frameRef = useRef<HTMLDivElement>(null);
+  usePlaceFoldedFrame(frameRef);
   const enrichedValue = props['data-place-photos'];
   const legacyValue = props['data-photo-urls'];
   const enriched = typeof enrichedValue === 'string' ? enrichedValue : undefined;
@@ -27,9 +30,13 @@ export function PlacePhotoWrapper({
   const className = typeof suppliedClass === 'string' ? suppliedClass : 'lia-place__photo';
   // Historical single-photo markup retains its original alt text and child behavior.
   if (!photos.length || (!enriched && photos.length === 1))
-    return <div className={className}>{children}</div>;
+    return (
+      <div ref={frameRef} className={className}>
+        {children}
+      </div>
+    );
   return (
-    <div className={className}>
+    <div ref={frameRef} className={className}>
       <InlinePlaceCarousel
         images={photos.map(photo => photo.url)}
         photoAuthors={photos.map(photo => photo.authors)}

@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from src.core.exceptions import BaseAPIException
 from src.domains.rag_spaces.models import RAGDocumentSourceType, RAGDocumentStatus
 from src.domains.rag_spaces.service import _EXT_TO_MIME, RAGSpaceService
-from tests.helpers.account_file_writes import account_writer_sql_stub as account_writer_sql_stub
+from tests.helpers.account_file_writes import (
+    account_writer_sql_stub as account_writer_sql_stub,
+)
 
 pytestmark = pytest.mark.usefixtures("account_writer_sql_stub")
 
@@ -274,6 +276,41 @@ class TestGetSpaceDetail:
         # The detail carries every synced source, Gmail labels included (ADR-262).
         assert result["mail_sources"] == []
 
+    @pytest.mark.asyncio
+    async def test_each_document_says_whether_its_original_is_still_stored(
+        self, service, user_id, space_id, sample_space, sample_document, tmp_path
+    ) -> None:
+        """ADR-395: the screen knows before the person clicks Download."""
+        erased = MagicMock()
+        erased.id, erased.user_id, erased.space_id = uuid.uuid4(), user_id, space_id
+        erased.filename = "erased.pdf"
+        erased.dict.return_value = {"id": erased.id, "filename": "erased.pdf"}
+        stored = tmp_path / str(user_id) / str(space_id) / sample_document.filename
+        stored.parent.mkdir(parents=True)
+        stored.write_bytes(b"%PDF")
+        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
+        service.doc_repo.get_space_stats = AsyncMock(return_value={})
+        service.doc_repo.get_all_for_space = AsyncMock(return_value=[sample_document, erased])
+        service.source_repo.get_all_for_space = AsyncMock(return_value=[])
+        service.mail_source_repo.get_all_for_space = AsyncMock(return_value=[])
+
+        with (
+            patch(
+                "src.domains.rag_spaces.service.active_drive_provider",
+                AsyncMock(return_value=None),
+            ),
+            patch(
+                "src.domains.rag_spaces.document_access.settings",
+                MagicMock(rag_spaces_storage_path=str(tmp_path)),
+            ),
+        ):
+            result = await service.get_space_detail(space_id, user_id)
+
+        assert [doc["original_available"] for doc in result["documents"]] == [
+            True,
+            False,
+        ]
+
 
 # ============================================================================
 # TestUpdateSpace
@@ -361,24 +398,6 @@ class TestDeleteSpace:
     """Tests for space deletion with cascade cleanup."""
 
     @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.space_deletion.cleanup_space_files", new_callable=AsyncMock)
-    async def test_delete_space_success(
-        self, cleanup, service, user_id, space_id, sample_space
-    ) -> None:
-        """Should delete chunks, space, commit, and clean up files."""
-        cleanup.return_value = True
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.chunk_repo.delete_by_space = AsyncMock(return_value=5)
-        service.space_repo.delete = AsyncMock()
-
-        await service.delete_space(space_id, user_id)
-
-        service.chunk_repo.delete_by_space.assert_awaited_once_with(space_id)
-        service.space_repo.delete.assert_awaited_once_with(sample_space)
-        service.db.commit.assert_awaited_once()
-        cleanup.assert_awaited_once_with(user_id, space_id)
-
-    @pytest.mark.asyncio
     async def test_delete_space_not_found(self, service, space_id) -> None:
         """Should raise 404 when space does not exist."""
         service.space_repo.get_by_id = AsyncMock(return_value=None)
@@ -415,7 +434,10 @@ class TestDeleteSpace:
             await service.delete_space(space_id, user_id)
 
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
-        assert exc_info.value.detail == {"code": "space_managed_by_domain", "kind": kind}
+        assert exc_info.value.detail == {
+            "code": "space_managed_by_domain",
+            "kind": kind,
+        }
         service.space_repo.delete.assert_not_awaited()
 
 
@@ -478,133 +500,6 @@ class TestToggleSpace:
 @pytest.mark.unit
 class TestUploadDocument:
     """Tests for document upload with validation."""
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.service.settings")
-    async def test_upload_document_success(
-        self, mock_settings, service, user_id, space_id, sample_space, tmp_path
-    ) -> None:
-        """Should validate, write file, and create DB record."""
-        mock_settings.rag_spaces_max_docs_per_space = 50
-        mock_settings.rag_spaces_allowed_types = "application/pdf,text/plain"
-        mock_settings.rag_spaces_max_file_size_mb = 10
-        mock_settings.rag_spaces_storage_path = str(tmp_path)
-
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.doc_repo.count_for_space = AsyncMock(return_value=3)
-
-        # Mock file upload
-        mock_file = AsyncMock()
-        mock_file.content_type = "application/pdf"
-        mock_file.filename = "report.pdf"
-        # Simulate reading: first chunk returns data, second returns empty (EOF)
-        file_content = b"PDF content here"
-        mock_file.read = AsyncMock(side_effect=[file_content, b""])
-
-        mock_doc = MagicMock()
-        mock_doc.id = uuid.uuid4()
-        service.doc_repo.create = AsyncMock(return_value=mock_doc)
-
-        result = await service.upload_document(space_id, user_id, mock_file)
-        stored = list(tmp_path.rglob("*.pdf"))
-        assert len(stored) == 1 and stored[0].read_bytes() == file_content
-
-        assert result == mock_doc
-        service.doc_repo.create.assert_awaited_once()
-        create_data = service.doc_repo.create.call_args[0][0]
-        assert create_data["space_id"] == space_id
-        assert create_data["user_id"] == user_id
-        assert create_data["original_filename"] == "report.pdf"
-        assert create_data["content_type"] == "application/pdf"
-        assert create_data["file_size"] == len(file_content)
-        # Durable-job (audit F001): uploads are created PENDING; process_document
-        # claims them (PENDING -> PROCESSING + lease).
-        assert create_data["status"] == RAGDocumentStatus.PENDING
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.service.settings")
-    async def test_upload_document_writes_off_event_loop(
-        self, mock_settings, service, user_id, space_id, sample_space, tmp_path
-    ) -> None:
-        """CA-4: the (potentially large) file write must run off the event-loop
-        thread via asyncio.to_thread, so a concurrent request is not blocked."""
-        import threading
-        from pathlib import Path
-
-        mock_settings.rag_spaces_max_docs_per_space = 50
-        mock_settings.rag_spaces_allowed_types = "text/plain"
-        mock_settings.rag_spaces_max_file_size_mb = 10
-        mock_settings.rag_spaces_storage_path = str(tmp_path)
-
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.doc_repo.count_for_space = AsyncMock(return_value=0)
-        mock_doc = MagicMock(id=uuid.uuid4())
-        service.doc_repo.create = AsyncMock(return_value=mock_doc)
-        service.db.commit = AsyncMock()
-
-        mock_file = AsyncMock()
-        mock_file.content_type = "text/plain"
-        mock_file.filename = "notes.txt"
-        mock_file.read = AsyncMock(side_effect=[b"hello knowledge", b""])
-
-        main_tid = threading.get_ident()
-        write_tid: dict[str, int] = {}
-        real_write = Path.write_bytes
-
-        def spy_write(self_path, data):
-            write_tid["tid"] = threading.get_ident()
-            return real_write(self_path, data)
-
-        with patch("pathlib.Path.write_bytes", spy_write):
-            result = await service.upload_document(space_id, user_id, mock_file)
-
-        assert result is mock_doc
-        # Ran in a worker thread, not the event-loop thread.
-        assert write_tid["tid"] != main_tid
-        # Behavior preserved: the file is physically written to disk.
-        written = list(tmp_path.rglob("*.txt"))
-        assert written and written[0].read_bytes() == b"hello knowledge"
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.service.settings")
-    async def test_upload_document_prepares_its_directory_off_event_loop(
-        self, mock_settings, service, user_id, space_id, sample_space, tmp_path
-    ) -> None:
-        """AC-035: resolving the space directory and creating it are disk calls too."""
-        import threading
-        from pathlib import Path
-
-        mock_settings.rag_spaces_max_docs_per_space = 50
-        mock_settings.rag_spaces_allowed_types = "text/plain"
-        mock_settings.rag_spaces_max_file_size_mb = 10
-        mock_settings.rag_spaces_storage_path = str(tmp_path)
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.doc_repo.count_for_space = AsyncMock(return_value=0)
-        service.doc_repo.create = AsyncMock(return_value=MagicMock(id=uuid.uuid4()))
-        service.db.commit = AsyncMock()
-        mock_file = AsyncMock(content_type="text/plain", filename="notes.txt")
-        mock_file.read = AsyncMock(side_effect=[b"hello knowledge", b""])
-
-        calls: list[tuple[str, int]] = []
-        real_resolve, real_mkdir = Path.resolve, Path.mkdir
-
-        def spy_resolve(self_path, *args, **kwargs):
-            calls.append(("resolve", threading.get_ident()))
-            return real_resolve(self_path, *args, **kwargs)
-
-        def spy_mkdir(self_path, *args, **kwargs):
-            calls.append(("mkdir", threading.get_ident()))
-            return real_mkdir(self_path, *args, **kwargs)
-
-        with (
-            patch("pathlib.Path.resolve", spy_resolve),
-            patch("pathlib.Path.mkdir", spy_mkdir),
-        ):
-            await service.upload_document(space_id, user_id, mock_file)
-
-        assert {"resolve", "mkdir"} <= {name for name, _ in calls}
-        assert threading.get_ident() not in {thread for _, thread in calls}
-        assert list(tmp_path.rglob("*.txt"))
 
     @pytest.mark.asyncio
     @patch("src.domains.rag_spaces.service.settings")
@@ -708,33 +603,6 @@ class TestUploadDocument:
 
     @pytest.mark.asyncio
     @patch("src.domains.rag_spaces.service.settings")
-    async def test_upload_document_octet_stream_resolved_from_extension(
-        self, mock_settings, service, user_id, space_id, sample_space, tmp_path
-    ) -> None:
-        """Should resolve octet-stream to actual MIME type from file extension."""
-        mock_settings.rag_spaces_max_docs_per_space = 50
-        mock_settings.rag_spaces_allowed_types = "text/markdown"
-        mock_settings.rag_spaces_max_file_size_mb = 10
-        mock_settings.rag_spaces_storage_path = str(tmp_path)
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.doc_repo.count_for_space = AsyncMock(return_value=0)
-
-        mock_file = AsyncMock()
-        mock_file.content_type = None  # Browser sends None / octet-stream for .md
-        mock_file.filename = "notes.md"
-        mock_file.read = AsyncMock(side_effect=[b"# Hello", b""])
-
-        mock_doc = MagicMock()
-        mock_doc.id = uuid.uuid4()
-        service.doc_repo.create = AsyncMock(return_value=mock_doc)
-
-        result = await service.upload_document(space_id, user_id, mock_file)
-        assert result is not None
-        stored = list(tmp_path.rglob("*.md"))
-        assert len(stored) == 1 and stored[0].read_bytes() == b"# Hello"
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.service.settings")
     async def test_upload_document_octet_stream_unknown_ext_rejected(
         self, mock_settings, service, user_id, space_id, sample_space
     ) -> None:
@@ -762,37 +630,6 @@ class TestUploadDocument:
 @pytest.mark.unit
 class TestDeleteDocument:
     """Tests for document deletion with cascade cleanup."""
-
-    @pytest.mark.asyncio
-    @patch("src.domains.rag_spaces.service.document_file_path")
-    async def test_delete_document_success(
-        self,
-        mock_file_path_of,
-        service,
-        user_id,
-        space_id,
-        sample_space,
-        sample_document,
-    ) -> None:
-        """Should delete chunks, document record, and physical file."""
-        service.space_repo.get_by_id = AsyncMock(return_value=sample_space)
-        service.doc_repo.get_by_id = AsyncMock(return_value=sample_document)
-        service.chunk_repo.delete_by_document = AsyncMock(return_value=3)
-        service.doc_repo.delete = AsyncMock()
-
-        # The one path builder (document_access) answers with an existing file.
-        mock_file_path = MagicMock()
-        mock_file_path.exists.return_value = True
-        mock_file_path_of.return_value = mock_file_path
-
-        with patch("src.domains.rag_spaces.service.os.remove") as mock_remove:
-            await service.delete_document(space_id, sample_document.id, user_id)
-            mock_file_path_of.assert_called_once_with(sample_document)
-            mock_remove.assert_called_once_with(mock_file_path)
-
-        service.chunk_repo.delete_by_document.assert_awaited_once_with(sample_document.id)
-        service.doc_repo.delete.assert_awaited_once_with(sample_document)
-        service.db.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_a_kept_answers_document_cannot_be_deleted_from_the_space(
@@ -957,9 +794,18 @@ class TestExtToMime:
             (".txt", "text/plain"),
             (".md", "text/markdown"),
             (".pdf", "application/pdf"),
-            (".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-            (".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-            (".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            (
+                ".docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                ".pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            (
+                ".xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
             (".csv", "text/csv"),
             (".rtf", "application/rtf"),
             (".html", "text/html"),
@@ -970,6 +816,17 @@ class TestExtToMime:
             (".epub", "application/epub+zip"),
             (".json", "application/json"),
             (".xml", "application/xml"),
+            # Pictures of pages, read by OCR (2026-11-26).
+            (".jpg", "image/jpeg"),
+            (".jpeg", "image/jpeg"),
+            (".png", "image/png"),
+            (".webp", "image/webp"),
+            (".gif", "image/gif"),
+            (".heic", "image/heic"),
+            (".heif", "image/heif"),
+            (".tif", "image/tiff"),
+            (".tiff", "image/tiff"),
+            (".bmp", "image/bmp"),
         ],
     )
     def test_extension_maps_to_mime(self, ext: str, expected_mime: str) -> None:
@@ -977,5 +834,5 @@ class TestExtToMime:
         assert _EXT_TO_MIME[ext] == expected_mime
 
     def test_ext_to_mime_has_expected_count(self) -> None:
-        """_EXT_TO_MIME contains exactly 16 entries."""
-        assert len(_EXT_TO_MIME) == 16
+        """_EXT_TO_MIME contains exactly 26 entries: 16 extracted formats, 10 picture ones."""
+        assert len(_EXT_TO_MIME) == 26

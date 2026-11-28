@@ -10,11 +10,13 @@
  * wrote never becomes markup here.
  */
 import { Mic, type LucideIcon } from '@/lib/icons';
-import { useEffect, useEffectEvent, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { FilterChip } from '@/components/ui/filter-chip';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { LLMUsageBadge } from '@/components/ui/llm-usage-badge';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useTranslation } from '@/i18n/client';
@@ -27,6 +29,7 @@ import { AssistStars } from '@/components/selection-assist/AssistStars';
 import { DictationAct } from '@/components/selection-assist/DictationAct';
 import { useAssistCall, type AssistCall, type AssistState } from '@/hooks/useAssistCall';
 import { CancelButton, ToolActions, ToolDialogHeader } from '../ToolForm';
+import { useRefusalStays } from './AssistPanel';
 
 /** How a proposal joins what the field holds. */
 export type WritingUse = 'replace' | 'add';
@@ -48,6 +51,8 @@ export interface WritingLine {
   suggestions?: readonly string[];
   /** Its proposal stands alone: nothing to add it to. */
   whole?: boolean;
+  /** Why it cannot be asked now (a consent not given), said in place of asking: nothing is sent. */
+  blocked?: ReactNode;
 }
 
 export interface WritingAssistProps {
@@ -88,7 +93,7 @@ export function WritingAssist({
   const begin = (line: WritingLine) => {
     setOpen(line);
     setInstruction('');
-    if (!line.instruction) ask(line, '');
+    if (!line.instruction && !line.blocked) ask(line, '');
   };
   const leave = () => {
     call.stop();
@@ -99,7 +104,7 @@ export function WritingAssist({
     if (!line) return;
     setOpen(line);
     // A line that needs the person's words waits for them: nothing would be asked of a model.
-    if (line.instruction !== 'required') ask(line, '');
+    if (line.instruction !== 'required' && !line.blocked) ask(line, '');
   });
   useEffect(() => {
     if (!startWith) return undefined;
@@ -109,7 +114,6 @@ export function WritingAssist({
   }, [startWith]);
 
   if (lines.length === 0 && !onDictated) return null;
-  const answer = call.state.status === 'done' ? call.state.value : null;
   if (dictating && onDictated) {
     return (
       <DictationAct
@@ -148,42 +152,90 @@ export function WritingAssist({
         }}
       />
       {open && (
-        <Dialog open onOpenChange={next => !next && leave()}>
-          <DialogContent aria-describedby={undefined} className="sm:max-w-lg">
-            <ToolDialogHeader>
-              <DialogTitle>{open.label}</DialogTitle>
-            </ToolDialogHeader>
-            {open.instruction && (
-              <InstructionForm
-                lng={lng}
-                required={open.instruction === 'required'}
-                label={open.instructionLabel}
-                suggestions={open.suggestions}
-                words={instruction}
-                maxLength={maxInstruction}
-                running={call.state.status === 'running'}
-                onWords={setInstruction}
-                onAsk={() => ask(open, instruction)}
-              />
-            )}
-            <Proposal lng={lng} call={call} withRetry={!open.instruction} />
-            <ToolActions>
-              <CancelButton lng={lng} onClick={leave} />
-              {answer && (
-                <UseButtons
-                  lng={lng}
-                  single={blank || Boolean(open.whole)}
-                  onUse={use => {
-                    onApply(answer, use, open);
-                    leave();
-                  }}
-                />
-              )}
-            </ToolActions>
-          </DialogContent>
-        </Dialog>
+        <LineDialog
+          lng={lng}
+          line={open}
+          call={call}
+          words={instruction}
+          onWords={setInstruction}
+          maxInstruction={maxInstruction}
+          blank={blank}
+          onAsk={() => ask(open, instruction)}
+          onUse={(answer, use) => {
+            onApply(answer, use, open);
+            leave();
+          }}
+          onLeave={leave}
+        />
       )}
     </>
+  );
+}
+
+/** One line's dialog: why it cannot be asked now, or the person's words and LIA's proposal. */
+function LineDialog({
+  lng,
+  line,
+  call,
+  words,
+  onWords,
+  maxInstruction,
+  blank,
+  onAsk,
+  onUse,
+  onLeave,
+}: {
+  lng: Language;
+  line: WritingLine;
+  call: AssistCall<TextAnswer>;
+  words: string;
+  onWords: (words: string) => void;
+  maxInstruction: number | undefined;
+  /** The field holds nothing of the person's yet: one word uses the proposal. */
+  blank: boolean;
+  onAsk: () => void;
+  onUse: (answer: TextAnswer, use: WritingUse) => void;
+  onLeave: () => void;
+}) {
+  const answer = call.state.status === 'done' ? call.state.value : null;
+  return (
+    <Dialog open onOpenChange={next => !next && onLeave()}>
+      <DialogContent aria-describedby={undefined} className="sm:max-w-lg">
+        <ToolDialogHeader>
+          <DialogTitle>{line.label}</DialogTitle>
+        </ToolDialogHeader>
+        {line.blocked ? (
+          <div className="space-y-2 text-sm">{line.blocked}</div>
+        ) : (
+          <>
+            {line.instruction && (
+              <InstructionForm
+                lng={lng}
+                required={line.instruction === 'required'}
+                label={line.instructionLabel}
+                suggestions={line.suggestions}
+                words={words}
+                maxLength={maxInstruction}
+                running={call.state.status === 'running'}
+                onWords={onWords}
+                onAsk={onAsk}
+              />
+            )}
+            <Proposal lng={lng} call={call} withRetry={!line.instruction} />
+          </>
+        )}
+        <ToolActions>
+          <CancelButton lng={lng} onClick={onLeave} />
+          {answer && !line.blocked && (
+            <UseButtons
+              lng={lng}
+              single={blank || Boolean(line.whole)}
+              onUse={use => onUse(answer, use)}
+            />
+          )}
+        </ToolActions>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -235,16 +287,12 @@ export function InstructionForm({
       />
       <div className="flex flex-wrap items-center gap-1.5">
         {suggestions?.map(suggestion => (
-          <Button
+          <FilterChip
             key={suggestion}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 px-2.5 text-xs"
-            onClick={() => onWords(suggestion)}
-          >
-            {suggestion}
-          </Button>
+            size="compact"
+            label={suggestion}
+            onToggle={() => onWords(suggestion)}
+          />
         ))}
         <span className="ml-auto flex items-center gap-1.5">
           <SaidInstead lng={lng} words={words} maxLength={maxLength} onWords={onWords} />
@@ -309,7 +357,11 @@ function SaidInstead({
   );
 }
 
-/** What is on its way, or why nothing came: every dialog that asks shows one or the other. */
+/**
+ * What is on its way, or why nothing came: every dialog that asks shows one or the other. The
+ * Retry stays, busy, from a failure through the run that follows it, in one place of one tree
+ * (`useRefusalStays`): it keeps the keyboard until the proposal lands, then hands it on.
+ */
 export function WaitOrRefusal<T>({
   lng,
   state,
@@ -321,28 +373,30 @@ export function WaitOrRefusal<T>({
   onRetry?: () => void;
 }) {
   const { t } = useTranslation(lng);
-  if (state.status === 'running') {
-    return (
-      <div role="status" className="space-y-2" aria-busy="true">
-        <span className="sr-only">{t('workbench.assist.writing.writing')}</span>
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-4/5" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
-    );
-  }
-  if (state.status !== 'failed') return null;
+  const retryStays = useRefusalStays(state.status);
+  if (state.status !== 'running' && state.status !== 'failed') return null;
+  const running = state.status === 'running';
   return (
     <div className="space-y-2 text-sm">
-      <p role="alert" className="text-destructive">
-        {state.refusal
-          ? t(state.refusal.key, state.refusal.values ?? {})
-          : t('workbench.assist.failed')}
-      </p>
-      {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry}>
+      {running && (
+        <div role="status" className="space-y-2" aria-busy="true">
+          <span className="sr-only">{t('workbench.assist.writing.writing')}</span>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
+      {state.status === 'failed' && (
+        <p role="alert" className="text-destructive">
+          {state.refusal
+            ? t(state.refusal.key, state.refusal.values ?? {})
+            : t('workbench.assist.failed')}
+        </p>
+      )}
+      {onRetry && retryStays && (
+        <RetryButton size="sm" busy={running} onRetry={onRetry}>
           {t('workbench.states.retry')}
-        </Button>
+        </RetryButton>
       )}
     </div>
   );
@@ -371,7 +425,7 @@ function Proposal({
   const { text, subject, usage } = state.value;
   return (
     <div className="space-y-2">
-      <div className="max-h-[50dvh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-3 text-sm">
+      <div className="max-h-[50dvh] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/30 p-3 text-sm">
         {subject && <p className="mb-2 font-semibold">{subject}</p>}
         {text}
       </div>

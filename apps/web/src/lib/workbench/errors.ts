@@ -46,6 +46,7 @@ export const WORKBENCH_ERROR_CODES = [
   'assist_quota',
   'assist_paused',
   'assist_failed',
+  'assist_consent',
 ] as const;
 
 export type WorkbenchErrorCode = (typeof WORKBENCH_ERROR_CODES)[number];

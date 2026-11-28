@@ -30,6 +30,15 @@ blackbox-exporter ── probes ──► postgres-backup:8080 (BackupFailed)
                               ► $BLACKBOX_PUBLIC_PROBE_URL (PublicEndpointDown,
                                 CertificateExpirySoon — file_sd written at
                                 Prometheus startup; empty var = probe disabled)
+
+host (systemd) lia-tunnel-metrics.timer, every minute (only where cloudflared runs)
+    └─ logwatch script `cloudflared --textfile` reads the tunnel's journal after the
+       cursor it keeps with its count, then its counters (the first of
+       127.0.0.1:20241-20245 that answers as cloudflared)
+       ──► /var/lib/node_exporter/textfile_collector/lia_tunnel.prom
+       ──► node-exporter (textfile collector) ──► job `node`
+           (TunnelServerErrorRate, TunnelOriginOutagesRepeated, TunnelMetricsStale —
+            ADR-119 amendment 2026-11-20; installed by deploy.sh step 4/7)
 ```
 
 All components run in both compose files. Config lives in:
@@ -48,6 +57,11 @@ infrastructure/observability/
     ├── alerts-core.yml(.template)           # THE loaded rules (ADR-119)
     ├── thresholds/{env}.env                 # ALERT_CORE_* live values
     └── tests/alerts_core_test.yml           # promtool unit tests
+
+infrastructure/logwatch/
+├── scripts/services/cloudflared             # the daily report's tunnel section AND, with
+│                                            # --textfile, the timer's exporter (one reading)
+└── systemd/lia-tunnel-metrics.{service,timer}
 ```
 
 ### Rendering at startup (entrypoint)
@@ -161,13 +175,15 @@ mutes the same alert's warning.
 #    `amtool config routes test` (audit A07; also in CI)
 task test:alertmanager
 
-# 2. Rule syntax + unit tests (thresholds pinned inside descriptions)
+# 2. Rule syntax + unit tests (thresholds pinned inside descriptions), on the
+#    promtool of the image production runs: never an older one, whose PromQL
+#    engine can pass a rule production evaluates differently
+task test:alerts
+#    and the whole configuration file, on that same image
+IMAGE=$(grep -m1 -o 'prom/prometheus:[^ ]*' docker-compose.prod.yml)
 docker run --rm --entrypoint promtool \
-  -v "$(pwd)/infrastructure/observability/prometheus:/cfg" prom/prometheus:v3.0.0 \
+  -v "$(pwd)/infrastructure/observability/prometheus:/cfg" "$IMAGE" \
   check config /cfg/prometheus.yml
-docker run --rm --entrypoint promtool \
-  -v "$(pwd)/infrastructure/observability/prometheus:/cfg" prom/prometheus:v3.0.0 \
-  test rules /cfg/tests/alerts_core_test.yml
 
 # 3. Rendered Alertmanager config (inside the running container)
 docker exec lia-alertmanager-dev amtool check-config /etc/alertmanager/alertmanager.yml

@@ -52,6 +52,7 @@ CONTENTS: dict[DraftType, dict[str, object]] = {
     DraftType.EMAIL_FILTER_DELETE: {"criteria": {"to": "news@x.com"}},
     DraftType.REMINDER_DELETE: {"content": "Appeler le médecin"},
     DraftType.PHONE_CALL: {"callee_name": "Paul", "objective": "Sa disponibilité"},
+    DraftType.SMS: {"recipients": [{"name": "Paul", "line": "+33612345678"}], "body": "J’arrive"},
     DraftType.SCHEDULED_ACTION: {"title": "Revue de presse"},
     DraftType.DEVOPS_TASK: {"server": "prod-rpi5", "task": "Redémarre le conteneur"},
     DraftType.PEER_MESSAGE: {"recipient_name": "Marie Dupont", "message": "Comment va-t-il ?"},

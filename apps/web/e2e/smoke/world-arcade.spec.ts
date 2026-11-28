@@ -230,7 +230,7 @@ async function openCabinet(page: Page, world?: InertWorld): Promise<Locator> {
 
 for (const [device, viewport] of [
   ['desktop', { width: 1280, height: 900 }],
-  ['phone', { width: 390, height: 844 }],
+  ['phone', { width: 320, height: 740 }],
 ] as const)
   test(`arcade tic-tac-toe against the computer draws server snapshots only (${device})`, async ({
     page,
@@ -267,6 +267,7 @@ for (const [device, viewport] of [
     // The cabinet only answers an avatar the server placed at its front.
     await expect(computer).not.toHaveAttribute('aria-disabled', 'true');
     expect(desk.actions()).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`arcade-lobby-${device}.png`) });
     const lobby = await scanPage(page, info, `world-arcade-lobby-${device}`, PANEL);
     expect(lobby.blocking, lobby.summary).toEqual([]);
     await computer.click();
@@ -301,6 +302,7 @@ for (const [device, viewport] of [
     release();
     await expectBoard(grid, 'xo.......');
     await expect(grid).toHaveAttribute('aria-busy', 'false');
+    await page.screenshot({ path: info.outputPath(`arcade-active-${device}.png`) });
 
     // A refused move leaves the board as it was and says why.
     desk.refuseNextMove('wrong_turn');

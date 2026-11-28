@@ -64,7 +64,7 @@ function FamilyTabs({
         <label
           key={value}
           className={cn(
-            'cursor-pointer rounded-md border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+            'cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
             family === value ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent/50'
           )}
         >
@@ -85,6 +85,7 @@ function FamilyTabs({
 }
 
 export function GeneratedFilePickerDialog(props: GeneratedFilePickerDialogProps) {
+  const { i18n } = useTranslation();
   const [needle, setNeedle] = useState('');
   const [family, setFamily] = useState<GeneratedAssetFamily>('images');
   const page = useNeedlePage<GeneratedAsset>('/generated-assets', needle, props.open, {
@@ -102,7 +103,7 @@ export function GeneratedFilePickerDialog(props: GeneratedFilePickerDialogProps)
       toolbar={<FamilyTabs family={family} onFamily={setFamily} />}
       idOf={asset => asset.id}
       labelOf={asset => asset.title || asset.original_filename}
-      metaOf={asset => <span>{formatFileSize(asset.file_size)}</span>}
+      metaOf={asset => <span>{formatFileSize(asset.file_size, i18n.language)}</span>}
       copy={asset => copyAttachSource({ kind: 'generated', id: asset.id })}
     />
   );

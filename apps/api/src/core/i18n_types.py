@@ -54,14 +54,20 @@ def canonical_language(code: str | None) -> Language | None:
     return _BASE_CODES.get(locale.split("-")[0])
 
 
-def frontend_language_code(language: Language) -> str:
-    """Project a canonical language to the frontend URL and locale vocabulary.
+def iso_639_1_code(language: Language) -> str:
+    """The two-letter ISO 639-1 code of a canonical language (``zh-CN`` → ``zh``).
 
-    Resolve raw input through core.i18n first; the parameter accepts only the
-    canonical supported Language type. Keep this regional-code conversion at
-    the same leaf boundary as canonical_language.
+    The vocabulary of the frontend's URLs and locales, and of a voice vendor's
+    agent language. Resolve raw input through core.i18n first; the parameter
+    accepts only the canonical supported Language type. Keep this regional-code
+    conversion at the same leaf boundary as canonical_language.
     """
     return language.split("-")[0]
+
+
+def frontend_language_code(language: Language) -> str:
+    """Project a canonical language to the frontend URL and locale vocabulary."""
+    return iso_639_1_code(language)
 
 
 # Human-readable language names for LLM prompts. Name a language through
@@ -112,4 +118,5 @@ __all__ = [
     "LANGUAGE_NAMES",
     "canonical_language",
     "frontend_language_code",
+    "iso_639_1_code",
 ]

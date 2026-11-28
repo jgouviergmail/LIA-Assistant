@@ -287,11 +287,11 @@ export function GeolocationPrompt({
             <Button
               size="sm"
               onClick={primaryAction}
-              disabled={isLoading}
+              isLoading={isLoading}
               variant={content.buttonVariant}
               className="h-7 text-xs gap-1.5"
             >
-              <ButtonIcon className={cn('h-3 w-3', isLoading && 'animate-spin')} />
+              <ButtonIcon className="h-3 w-3" />
               {t(content.buttonKey)}
             </Button>
             <Button
@@ -307,7 +307,7 @@ export function GeolocationPrompt({
         <button
           onClick={handleDismiss}
           aria-label={t('chat.geolocation.dismiss_button')}
-          className="flex-shrink-0 rounded-full p-1 hover:bg-muted transition-colors"
+          className="flex-shrink-0 rounded-lg p-1 hover:bg-muted transition-colors"
         >
           <X className="h-4 w-4 text-muted-foreground" />
         </button>

@@ -75,7 +75,7 @@ def _check_test_redis() -> None:
         _fail(
             "Set TEST_REDIS_URL to an explicit DISPOSABLE Redis endpoint on /15 "
             "before running integration tests (for example "
-            "redis://localhost:16379/15). No development-cache fallback is allowed.",
+            "redis://127.0.0.1:16379/15). No development-cache fallback is allowed.",
             service="REDIS",
         )
     reachable, endpoint = _tcp_reachable(url, default_port=6379)

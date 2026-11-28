@@ -103,6 +103,7 @@ class _Identities:
         sms_available: Whether the SMS archive answered.
         merged_spellings: Canonical key -> the spellings merged into it, as
             the person declared them (a declaration outlives its records).
+        resolver: The same name and alias rules used to build the buckets.
     """
 
     buckets: dict[str, _Bucket]
@@ -110,6 +111,7 @@ class _Identities:
     peer_keys: set[str]
     sms_available: bool
     merged_spellings: dict[str, set[str]]
+    resolver: IdentityResolver
 
 
 async def _detail_sms(
@@ -232,6 +234,19 @@ class RelationsService:
             relations_total=len(summaries),
         )
 
+    async def lookup_display_name(self, name: str) -> str | None:
+        """Resolve an exact relationship for a link, before the overview's page cap.
+
+        Args:
+            name: A contact's name as stored by the provider.
+
+        Returns:
+            The relationship's display name, or None when the identity has no card.
+        """
+        identities = await self._identities(sms_assistant=False)
+        bucket = identities.buckets.get(identities.resolver.key(name))
+        return self._display_name(bucket.raw_names) if bucket else None
+
     async def directory(self) -> list[RelationIdentity]:
         """Everyone the relationship list knows, with every spelling naming them.
 
@@ -296,7 +311,7 @@ class RelationsService:
             if key not in buckets:
                 empty = buckets.setdefault(key, _Bucket())
                 empty.raw_names.add(spelling)
-        return _Identities(buckets, favorites, peer_keys, sms.available, merged_spellings)
+        return _Identities(buckets, favorites, peer_keys, sms.available, merged_spellings, resolver)
 
     async def build_detail(
         self, name: str, *, include_sms: bool = True, sms_assistant: bool = False

@@ -127,7 +127,7 @@ def _observed_at(raw: object, now: datetime) -> datetime:
 def observe_current(current: Mapping[str, Any], *, now: datetime) -> CompanionObservation | None:
     """What a ``get_current_weather`` answer says of the present, with nothing of the place.
 
-    Both weather providers answer in the OWM shape (lot E, 2026-08). The wind is
+    The weather client answers in LIA's (OWM-shaped) weather vocabulary. The wind is
     converted the way the dashboard card converts it (m/s to km/h, one decimal).
 
     Args:

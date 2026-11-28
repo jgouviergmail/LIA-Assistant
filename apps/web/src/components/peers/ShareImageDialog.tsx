@@ -15,7 +15,7 @@
 
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Send } from '@/lib/icons';
+import { Send } from '@/lib/icons';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -112,7 +112,9 @@ export function ShareImageDialog({
           {imageTitle}
         </p>
 
-        <fieldset className="space-y-2" disabled={sending}>
+        {/* Sending holds the choice without `disabled`, which would blur a radio
+            holding the focus: the group says it, the pick is refused. */}
+        <fieldset className="space-y-2" aria-disabled={sending || undefined}>
           <legend className="text-sm font-medium">
             {t('settings.peers.share_image.recipient')}
           </legend>
@@ -122,7 +124,9 @@ export function ShareImageDialog({
             recipients={recipients}
             groupName={groupName}
             selected={connectionId}
-            onSelect={setConnectionId}
+            onSelect={id => {
+              if (!sending) setConnectionId(id);
+            }}
           />
         </fieldset>
 
@@ -135,7 +139,7 @@ export function ShareImageDialog({
               maxLength={IMAGE_SHARE_COMMENT_MAX_CHARS}
               onChange={event => setComment(event.target.value)}
               aria-describedby={counterId}
-              disabled={sending}
+              readOnly={sending}
               rows={3}
             />
             <p id={counterId} className="text-right text-xs text-foreground/80">
@@ -151,8 +155,7 @@ export function ShareImageDialog({
           <Button variant="outline" onClick={() => close(false)} disabled={sending}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void share()} disabled={!connectionId || sending}>
-            {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          <Button onClick={() => void share()} disabled={!connectionId} isLoading={sending}>
             {t('settings.peers.share_image.submit')}
           </Button>
         </DialogFooter>

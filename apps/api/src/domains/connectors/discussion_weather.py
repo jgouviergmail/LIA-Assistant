@@ -4,15 +4,14 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.domains.connectors.clients.google_weather_client import GoogleWeatherClient
 from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.service import ConnectorService
-from src.domains.connectors.weather_provider import resolve_weather_client
+from src.domains.connectors.weather_provider import open_weather_client
 from src.domains.shared.discussion_sources import (
     DiscussionEvidence,
     SourceKey,
@@ -72,9 +71,8 @@ class ForecastPage(BaseModel):
     points: list[WeatherPoint] = Field(default_factory=list, alias="list", max_length=100)
 
 
-@runtime_checkable
 class WeatherReader(Protocol):
-    """The read contract every weather client of the person's connector implements."""
+    """The read contract a discussion reads the weather through (the Google Weather client)."""
 
     async def get_current_weather(
         self,
@@ -105,34 +103,29 @@ class WeatherReader(Protocol):
 
 @asynccontextmanager
 async def open_discussion_weather(owner: UUID) -> AsyncIterator[WeatherReader | None]:
-    """Open the person's active weather client for one read, and close it after.
+    """Open the instance's weather client for one read, and close it after.
 
     Args:
         owner: The account.
 
     Yields:
-        The client, or None when no weather connector is active.
-
-    Raises:
-        ValueError: The client does not implement the read contract.
+        The client, or None when the instance withholds Google Weather.
     """
     async with get_db_context() as db:
-        client = await resolve_weather_client(owner, ConnectorService(db), fresh=True)
+        client = await open_weather_client(owner, ConnectorService(db))
     if client is None:
         yield None
         return
     try:
-        if not isinstance(client, WeatherReader):
-            raise ValueError("weather client does not implement the native read contract")
         yield client
     finally:
         await client.close()
 
 
 class WeatherDiscussionSource:
-    """The weather at the person's current place, through their active weather client.
+    """The weather at the person's current place, through the instance's weather client.
 
-    A billed provider is read only after ``authorize_paid`` reserved its cost.
+    Google Weather is billed: it is read only after ``authorize_paid`` reserved its cost.
     """
 
     def __init__(self, *, authorize_paid: Callable[[], Awaitable[None]] | None = None) -> None:
@@ -154,7 +147,8 @@ class WeatherDiscussionSource:
 
         Returns:
             The page; empty without a known place, closed when weather or location is
-            not consented, no connector is active, or a billed one has no allowance.
+            not consented, the instance withholds Google Weather, or no allowance
+            was reserved.
 
         Raises:
             ValueError: The request is for another source.
@@ -169,10 +163,9 @@ class WeatherDiscussionSource:
         async with open_discussion_weather(request.owner_id) as client:
             if client is None:
                 return closed_source(request, disabled=False, reason="provider")
-            if isinstance(client, GoogleWeatherClient):
-                if self.authorize_paid is None:
-                    return closed_source(request, disabled=False, reason="budget")
-                await self.authorize_paid()
+            if self.authorize_paid is None:
+                return closed_source(request, disabled=False, reason="budget")
+            await self.authorize_paid()
             scope = semantic_version(
                 (type(client).__name__, f"{focus.lat:.5f}", f"{focus.lon:.5f}")
             )

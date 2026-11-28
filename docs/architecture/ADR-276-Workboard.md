@@ -1493,3 +1493,129 @@ l'interrupteur), `apps/web/src/lib/__tests__/capability-sections.test.ts` et
 (une étoile qui vit sur une page y mène),
 `apps/api/tests/unit/scripts/test_workboard_routing_measure.py` (la mesure de
 routage offre ce que son corpus attend).
+
+## Amendement, 2026-11-25 — des tickets enchaînés, et un contrat « Terminé quand… »
+
+**Constat.** Un ticket confié à LIA partait dès qu'il était prêt, sans savoir
+qu'un autre devait finir avant lui : enchaîner deux travaux demandait de
+surveiller le premier pour lancer le second à la main, en recopiant son
+résultat dans le brief. Et « terminé » se déclarait : un run qui répondait
+passait en « à valider », que la demande fût tenue ou non, et c'était à la
+personne de relire le fil pour le savoir.
+
+**Décision.**
+
+- **Un lien ordonne deux tickets d'UN tableau, et ce n'est pas un découpage.**
+  Table `workboard_ticket_links` (précédent, suivant), les deux clés étrangères
+  en cascade. Un sous-ticket dit « étape de » ; un lien dit « attend ». L'ordre
+  est celui du seul PROPRIÉTAIRE : un pair qui détient un ticket le lit et ne
+  le change pas, et un ticket d'un autre tableau, supprimé ou inventé reçoit la
+  même réponse (`workboard_link_unknown`), pour qu'un identifiant ne se sonde
+  pas. La liste est bornée (`WORKBOARD_MAX_PREDECESSORS_PER_TICKET`), publiée
+  (ADR-184).
+- **Le balayage attend, et la réclamation revérifie.** Une seule règle SQL
+  (`no_open_predecessor`) portée par le scan qui propose un ticket ET par
+  l'énoncé qui le réclame : rouvert entre les deux, le précédent retient encore
+  le suivant. « Terminé » veut dire CLOS — un résultat « à valider » n'a pas été
+  accepté, et le suivant construirait dessus.
+- **Jamais de boucle, sous la barrière qui existe déjà.** Le contrôle parcourt
+  l'aval du ticket par une requête récursive, sous la barrière de mutation, qui
+  verrouille d'abord la ligne du compte propriétaire : deux écritures d'un même
+  tableau sont sérialisées quels que soient leurs tickets. Un verrou consultatif
+  dédié avait été ajouté ; une preuve par mutation a montré qu'il ne protégeait
+  rien que la barrière ne protège déjà, et il a été retiré.
+- **L'ordre s'écrit AVEC le ticket.** `after` sur la création et sur la mise à
+  jour, jamais par une route à part : la route `PUT …/after` du premier jet a
+  été supprimée, parce qu'un ticket confié à LIA à sa naissance aurait été
+  réclamable entre les deux requêtes, avant de savoir ce qu'il attend. La liste
+  remplace l'ordre ; vide, elle l'efface ; absente, elle n'y touche pas.
+- **Ce que les précédents ont livré est une donnée, jamais une consigne.** Le
+  brief reçoit, pour chaque précédent clos que le DÉTENTEUR du run voit, son
+  titre et le dernier résultat que LIA y a déposé, borné, dans un bloc marqué
+  comme contenu à lire : un texte venu d'un mail ou du web par un ticket
+  précédent ne dicte pas le suivant, et le run d'un pair ne lit jamais les
+  autres tickets du propriétaire.
+- **Le contrat est écrit par le propriétaire, un point par ligne**
+  (`done_when`, deux bornes publiées), **et jugé sur pièces.** Après un run
+  allé au bout, un appel du créneau `workboard_contract_judge` rapporte, point
+  par point, ce qu'il a trouvé ; **ce que le rapport décide est une règle pure**
+  (`contract.decide`) : tous tenus → « à valider » ; un manque et une passe
+  restante → LIA reprend ; un manque sans passe → « à valider » avec ce qui
+  manque ; un point que seule la personne débloque → « en attente » avec la
+  question ; aucun jugement → « non vérifié », jamais une supposition. Un
+  rapport qui ne couvre pas chaque point exactement une fois est lu comme aucun
+  rapport, et le verdict porte les mots du propriétaire, pas ceux du juge.
+- **Un contrat tenu ne clôt pas le ticket de lui-même** (arbitrage du
+  propriétaire, Q3) : il passe en « à valider », avec un interrupteur PAR
+  TICKET, « clore quand le contrat est tenu », strict — la chaîne « true » d'un
+  modèle n'est pas un choix du propriétaire.
+- **Deux passes automatiques, en plus du plafond de runs** (arbitrage du
+  propriétaire, Q4 ; `WORKBOARD_CONTRACT_MAX_PASSES`, `0` gardant la
+  vérification sans passe). Un cycle va d'une mise au travail à une décision
+  qui le clôt ; un contrat réécrit en ouvre un autre, et le verdict qui jugeait
+  les anciens mots est effacé à l'écriture.
+- **JEV écarté pour ce juge.** Il est coupé par défaut et sert des choix
+  calibrés sur un vocabulaire fermé ; des critères libres écrits par une
+  personne n'en sont pas un.
+- **L'assistant suit dans le même lot** (règle du propriétaire sur la parité).
+  `create_ticket` et `update_ticket` prennent le contrat, l'interrupteur et
+  l'ordre — des tickets nommés par id ou titre exact, résolus dans la vue de
+  l'ACTEUR ; la carte de confirmation nomme les tickets par leur TITRE, relu à
+  l'exécution, et l'ordre écrit est prouvé sur les liens. `get_ticket` et
+  `list_tickets` rendent le contrat, sa dernière vérification, l'ordre et le
+  nombre exact de tickets ouverts attendus ; la carte du chat les montre.
+
+**Ce que la revue à froid a changé.**
+
+- **Les pièces étaient celles du RUN, elles sont celles du TICKET.** Le premier
+  jet jugeait la réponse et les actes du seul run contrôlé. Un ticket est porté
+  par plusieurs runs — ses passes, un run arrêté sur une question et celui qui
+  a repris : un point tenu par un run antérieur se lisait « manquant », et la
+  passe suivante renvoyait LIA refaire un acte. La vérification lit désormais
+  les runs du ticket (`run_started`), les réponses que LIA y a déposées et le
+  registre des effets de tous ces runs (`record_queries.read_ticket_record`,
+  `read_runs_effects`), chacun borné, la coupe dite au juge.
+- **Une annulation en plein contrôle rangeait un run fini « en échec ».**
+  `except Exception` ne voit pas `CancelledError` : le run est maintenant réglé
+  tel qu'il s'est déroulé, contrat « non vérifié », par une tâche menée au bout.
+- **Une passe ré-annonçait « LIA commence ».** La personne n'est prévenue
+  qu'au premier départ d'un cycle.
+- **Un dossier illisible aurait pu renvoyer LIA au travail.** Il donne
+  « non vérifié » (`record_unreadable`) : ce qu'on n'a pas su lire n'est jamais
+  refait.
+- **La liste des tickets qui viennent APRÈS un ticket n'avait aucune borne.**
+  Toutes les autres listes du détail en ont une ; un ticket suivi par des
+  centaines d'autres aurait fait échouer la lecture de l'assistant (plafond de
+  64 Ko) et déroulé une liste sans fin à l'écran. Ce côté liste désormais les
+  plus anciens (`WORKBOARD_SUCCESSORS_SHOWN_MAX`) et compte le reste exactement
+  (`then_more`, ADR-185), à part de ce que le lecteur ne voit pas.
+- **Un geste laissait le clavier sur la page.** Choisir un ticket gardait la
+  recherche, qui répondait alors « aucun ticket ne correspond » à un succès ;
+  retirer un ticket supprimait la ligne dont le bouton avait servi. Le choix
+  ouvre une recherche neuve et lui rend le focus, ou le donne à la phrase qui
+  dit que la liste est pleine ; un retrait le rend à la recherche quand la
+  ligne part, une relecture venue d'ailleurs ne le déplace jamais.
+
+**Ce qui reste provisoire.** Les défauts du contrat (longueur, nombre de
+points, passes, bornes des pièces) sont posés par jugement. Le banc
+`apps/api/scripts/workboard/measure_contract_judge.py` — 38 tickets fictifs,
+dont sept où la preuve vit dans un run antérieur — est PAYANT et n'a pas été
+lancé : il attend un budget validé par le propriétaire.
+
+**Preuves.** `apps/api/tests/integration/domains/workboard/test_links_db.py`
+(l'attente au scan et à la réclamation, les boucles, deux écrivains réels, la
+cascade, ce qu'un pair lit), `apps/api/tests/integration/domains/workboard/test_contract_db.py`
+(le dossier du ticket, le verrou des termes),
+`apps/api/tests/unit/domains/workboard/test_contract.py` (la règle),
+`apps/api/tests/unit/infrastructure/scheduler/test_workboard_contract.py` et
+`test_workboard_runner.py` (la vérification, l'annulation, l'histoire),
+`apps/api/tests/integration/test_application_workboard_order.py` (la carte de
+confirmation, la proposition périmée, l'ordre prouvé sur les liens, le refus
+identique pour un détenteur),
+`apps/api/tests/unit/domains/agents/tools/test_workboard_tools.py` et
+`apps/api/tests/unit/domains/agents/display/test_ticket_contract_card.py` (les
+outils et la carte, six langues),
+`apps/api/tests/unit/domains/workboard/test_frontend_row_contract.py` et
+`test_frontend_vocabulary_sync.py` (le contrat entre l'API et l'écran),
+`apps/web/src/components/workboard/__tests__/TicketContract.test.tsx` et
+`TicketOrder.test.tsx`, `apps/web/src/hooks/__tests__/useWorkboard.test.tsx`.

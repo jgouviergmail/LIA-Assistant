@@ -231,3 +231,28 @@ async def test_mail_page_exposes_its_real_opaque_continuation(native_clients, mo
     monkeypatch.setattr(native_clients, "search_emails", search, raising=False)
     result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
     assert result.cursor == "native-opaque-cursor" and not result.complete
+
+
+async def test_lia_s_own_sms_command_email_is_never_evidence(native_clients, monkeypatch):
+    """Spec 2026-11-18, § 5.5: its subject is the sending code; a discussion's model reads it."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    async def search(**kwargs):
+        return {
+            "messages": [
+                {
+                    "id": "command",
+                    "subject": mint_code(),
+                    "from": "Me <me@example.org>",
+                    "to": "me@example.org",
+                    "body": "+33612345678\nOn se voit ?",
+                },
+                {"id": "mail", "subject": "Fictional", "body": "Actual readable content"},
+            ],
+            "next_page_token": None,
+        }
+
+    monkeypatch.setattr(native_clients, "search_emails", search, raising=False)
+    result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
+    assert [item.excerpt for item in result.items if "+336" in item.excerpt] == []
+    assert len(result.items) == 1

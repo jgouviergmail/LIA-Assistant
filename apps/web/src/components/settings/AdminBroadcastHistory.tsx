@@ -18,7 +18,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { History, RotateCcw, UserCheck, Users } from '@/lib/icons';
 
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { Pagination } from '@/components/ui/pagination';
@@ -176,10 +176,10 @@ export function AdminBroadcastHistory({ lng, refreshKey }: AdminBroadcastHistory
     body = (
       <div className="flex flex-col items-center gap-2">
         <EmptyState icon={History} description={t('settings.admin.broadcast.history.load_error')} />
-        <Button variant="outline" size="sm" onClick={() => void history.refetch()}>
+        <RetryButton size="sm" busy={history.loading} onRetry={() => void history.refetch()}>
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
           {t('settings.admin.broadcast.history.retry')}
-        </Button>
+        </RetryButton>
       </div>
     );
   } else if (history.total === 0) {

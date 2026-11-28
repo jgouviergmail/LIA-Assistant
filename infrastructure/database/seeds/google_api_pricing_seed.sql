@@ -1,4 +1,6 @@
 -- Google API Pricing Seed Data
+-- Updated: 2026-11-20: Weather public alerts (publicAlerts:lookup), same « Weather Usage »
+--   SKU as the other weather rows (migration 1e76e2554a04).
 -- Updated: 2026-10-04: Dynamic Maps catalogue entry for browser map construction.
 --   Base price verified against the official global price list; free tiers and
 --   volume discounts are account-specific and are not the configured estimate.
@@ -56,6 +58,7 @@ INSERT INTO google_api_pricing (
     (gen_random_uuid(), 'weather', '/v1/currentConditions:lookup', 'Weather Current Conditions', 0.1500, '2026-08-21T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'weather', '/v1/forecast/hours:lookup', 'Weather Hourly Forecast', 0.1500, '2026-08-21T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'weather', '/v1/forecast/days:lookup', 'Weather Daily Forecast', 0.1500, '2026-10-29T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'weather', '/v1/publicAlerts:lookup', 'Weather Public Alerts', 0.1500, '2026-11-20T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'air_quality', '/v1/currentConditions:lookup', 'Air Quality Current Conditions', 5.0000, '2026-08-21T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'pollen', '/v1/forecast:lookup', 'Pollen Forecast', 10.0000, '2026-08-21T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'web_risk', '/v1/uris:search', 'Web Risk Search', 0.5000, '2026-08-21T00:00:00+00:00', true, NOW(), NOW());

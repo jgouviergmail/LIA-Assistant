@@ -11,6 +11,7 @@ import { apiClient, ApiError } from '@/lib/api-client';
 import { logger } from '@/lib/logger';
 import { formatEuro } from '@/lib/format';
 import { Input } from '@/components/ui/input';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { UsageGauge } from '@/components/usage/UsageGauge';
@@ -228,8 +229,8 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                  {t('common.loading')}
+                <td colSpan={6} className="py-4">
+                  <TableSkeleton rows={3} label={t('common.loading')} />
                 </td>
               </tr>
             ) : users.length === 0 ? (
@@ -335,13 +336,12 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
                   <td className="py-2 pr-3">
                     <button
                       onClick={() => handleBlockToggle(user)}
-                      disabled={loading}
                       aria-label={
                         user.is_usage_blocked
                           ? t('usage_limits.table.unblock')
                           : t('usage_limits.table.block')
                       }
-                      className={`p-1.5 rounded-md transition-colors ${
+                      className={`p-1.5 rounded-lg transition-colors ${
                         user.is_usage_blocked
                           ? 'bg-destructive/10 text-destructive hover:bg-destructive/20'
                           : 'bg-muted text-muted-foreground hover:bg-muted/80'

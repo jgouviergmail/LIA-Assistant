@@ -46,6 +46,7 @@ from src.core.exceptions import (
 )
 from src.core.i18n_api_messages import APIMessages
 from src.core.read_budget import source_http_hooks
+from src.domains.connectors.clients.operation_label import operation_label
 from src.domains.connectors.clients.retry_policy import (
     CONNECTOR_REQUEST_ATTEMPTS,
     backoff_seconds,
@@ -739,34 +740,8 @@ class BaseOAuthClient(ABC, Generic[ConnectorTypeT]):  # noqa: UP046
             else str(self.connector_type)
         )
         _conn_start = _time.perf_counter()
-        # Sanitize endpoint path segment-by-segment to keep label cardinality bounded.
-        # Without this each unique resource ID would create a new Prometheus series,
-        # exploding memory and Grafana queries.
-        import re as _re
-
-        _sanitized_parts: list[str] = []
-        for _p in endpoint.split("?", 1)[0].rstrip("/").split("/"):
-            if not _p:
-                _sanitized_parts.append(_p)
-            elif _re.fullmatch(
-                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-                _p,
-            ):
-                _sanitized_parts.append("{uuid}")
-            elif _re.fullmatch(r"\d{2,}", _p):
-                _sanitized_parts.append("{id}")
-            elif _re.fullmatch(r"[0-9a-fA-F]{12,}", _p):
-                _sanitized_parts.append("{hex_id}")
-            elif (
-                len(_p) >= 20
-                and _re.fullmatch(r"[A-Za-z0-9_-]+", _p)
-                and _re.search(r"[0-9]", _p)
-                and _re.search(r"[A-Za-z]", _p)
-            ):
-                _sanitized_parts.append("{token}")
-            else:
-                _sanitized_parts.append(_p)
-        _conn_op = f"{method.upper()} {'/'.join(_sanitized_parts)}"[:64]
+        # A route, never a resource id nor an address (bounded cardinality, ADR-317).
+        _conn_op = operation_label(method, endpoint)
 
         for attempt in range(max_retries):
             # Fetch a fresh token on each attempt (token may expire between retries)

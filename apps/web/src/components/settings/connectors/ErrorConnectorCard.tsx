@@ -8,7 +8,6 @@
 import { Button } from '@/components/ui/button';
 import { RefreshCw, AlertTriangle } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { ConnectorIcon } from './ConnectorIcon';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
 import type { Connector } from './types';
@@ -57,15 +56,15 @@ export function ErrorConnectorCard({
           </div>
         </div>
 
-        {/* Reconnect button */}
+        {/* Reconnect button: the pressed one says it is on its way, never disabled. */}
         <Button
           variant="default"
           size="sm"
           onClick={() => onReconnect(connector.connector_type)}
-          disabled={reconnecting}
+          isLoading={reconnecting}
           className="gap-2"
         >
-          {reconnecting ? <LoadingSpinner size="default" /> : <RefreshCw className="h-4 w-4" />}
+          <RefreshCw className="h-4 w-4" />
           {t('settings.connectors.health.reconnect')}
         </Button>
       </div>

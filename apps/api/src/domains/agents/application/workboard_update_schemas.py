@@ -33,6 +33,7 @@ class WorkboardUpdateInput(TicketUpdate):
     clear_due_at: StrictBool = False
     clear_category: StrictBool = False
     follow: StrictBool | None = None
+    close_when_met: StrictBool | None = None
     move: WorkboardMoveInput | None = None
     run_now: StrictBool = False
 
@@ -72,6 +73,11 @@ class WorkboardUpdateSelection(BaseModel):
     #: The NAME of the category the update files the ticket under; None when
     #: it names none. The rows before and after only hold an id.
     category_name: str | None = None
+    #: The TITLES of the tickets it came after and of those it will come after;
+    #: both None when the update leaves the order alone. A ticket row holds no
+    #: order, and the request holds ids — a person confirms names.
+    order_before: list[str] | None = None
+    order_after: list[str] | None = None
     owner_id: UUID
     requires_peers: bool
     statuses: tuple[str, ...]
@@ -81,6 +87,7 @@ class WorkboardUpdateSelection(BaseModel):
     result_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
     def public_scope(self, *, after: bool = False) -> dict[str, JsonValue]:
+        order = self.order_after if after else self.order_before
         return {
             "ticket_id": str(self.request.ticket_id),
             "configuration": self.request.model_dump(mode="json"),
@@ -94,6 +101,7 @@ class WorkboardUpdateSelection(BaseModel):
             "lia_may_run_later": after and self.after.get("assignee_kind") == "lia",
             "holder_name": self.holder_name,
             "category_name": self.category_name,
+            "comes_after": None if order is None else list(order),
             "run_requested": after and self.request.run_now,
             "update_requested": after,
         }

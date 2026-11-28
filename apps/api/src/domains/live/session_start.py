@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import structlog
 
@@ -20,8 +20,13 @@ from src.core.conversation_execution import ReservedWork
 from src.core.conversation_selection import ConversationSelection
 from src.domains.connectors.models import Connector, ConnectorType
 from src.domains.live.binding import opening_work
-from src.domains.live.errors import raise_live_instance_busy, raise_live_session_in_progress
-from src.domains.live.providers import LiveProvider, setup_inputs_to_dict
+from src.domains.live.errors import raise_live_session_in_progress
+from src.domains.live.providers import (
+    AudioTransport,
+    LiveProvider,
+    served_audio_transport,
+    setup_inputs_to_dict,
+)
 from src.domains.live.schemas import (
     LiveConnectorSettings,
     LiveModelCapabilitiesResponse,
@@ -55,7 +60,7 @@ async def start_session(
     timezone: str,
     display_name: str,
     mode: LiveSessionMode,
-    audio_transport: Literal["websocket", "webrtc"],
+    audio_transport: AudioTransport,
     selection: ConversationSelection,
 ) -> LiveSessionStartResponse:
     """Close a predecessor before reserving a new target and contacting its provider."""
@@ -105,7 +110,7 @@ async def _open_session(
     timezone: str,
     display_name: str,
     mode: LiveSessionMode,
-    audio_transport: Literal["websocket", "webrtc"],
+    audio_transport: AudioTransport,
 ) -> LiveSessionStartResponse:
     """All provider effects belong to the already admitted target and opening worker."""
     connector_type = ConnectorType(connector.connector_type)
@@ -135,8 +140,8 @@ async def _open_session(
         psyche_block=await service._inner_state_of(user.id, timezone),
         cue_dialect=cue_dialect,
     )
-    if provider.provider_id == "elevenlabs" and audio_transport == "webrtc":
-        inputs = replace(inputs, audio_transport="webrtc")
+    # The wire the browser asked for, where the provider speaks it; else the provider's own.
+    inputs = replace(inputs, audio_transport=served_audio_transport(provider, audio_transport))
     # A provider whose sessions run on the person's AGENT prepares it for
     # THIS setup under the already committed reservation. A known refusal
     # releases the failed opening; an unknown outcome retains it for recovery.
@@ -163,10 +168,6 @@ async def _open_session(
     ttl_seconds = record.remaining_life_seconds(now)
     if not await store.claim(record, ttl_seconds=ttl_seconds):
         raise_live_session_in_progress(language)
-    if await store.count_active(now) >= settings.live_max_concurrent_sessions:
-        await store.release(user.id, record.token)
-        live_mint_total.labels(provider=provider.provider_id, outcome="instance_busy").inc()
-        raise_live_instance_busy(language)
 
     async def _undo() -> None:
         await store.release(user.id, record.token)

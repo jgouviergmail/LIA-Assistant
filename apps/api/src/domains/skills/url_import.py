@@ -45,6 +45,7 @@ from src.domains.skills.exceptions import (
     raise_url_import_too_large,
 )
 from src.infrastructure.utils.bounded_read import BodyTooLargeError, read_bounded
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 logger = structlog.get_logger(__name__)
 
@@ -140,7 +141,7 @@ async def fetch_skill_from_url(
         raise_url_import_blocked(validation.error or "validation failed")
 
     own_client = client is None
-    active = client or httpx.AsyncClient()
+    active = client or PinnedAsyncClient()
     try:
         content = await _fetch_bytes(active, validation)
     except TimeoutError:

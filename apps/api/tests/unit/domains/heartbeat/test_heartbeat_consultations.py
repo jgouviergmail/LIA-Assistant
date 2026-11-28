@@ -13,16 +13,22 @@ to consult.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from src.core.constants import PRIVATE_SESSIONS_WINDOW_DAYS
 from src.domains.agents.effects.treatments import treatment_collector
+from src.domains.heartbeat import context_aggregator, context_sources
 from src.domains.heartbeat.consultations import (
     SECOND_PASS_SOURCES,
     SECTION_DOMAINS,
     consultation_capability,
     record_source_consultations,
 )
+from src.domains.shared.private_sessions import SessionKind, SessionsSummary, SummaryStatus
 
 pytestmark = pytest.mark.unit
 
@@ -188,3 +194,60 @@ class TestWhatASweepRecords:
         record_source_consultations(
             user_id=uuid.uuid4(), opened=["emails"], failed=[], duration_ms=1
         )
+
+
+class TestAWorkspaceItsReaderFindsSwitchedOff:
+    """Through the real sweep: a planned read whose own gate was closed opened nothing.
+
+    The deployment flag is read before a fetch is planned; the OPERATOR's switch is asked by
+    the workspace's reader itself, at call time. Until 2026-11-26 a reader answering
+    « switched off » returned nothing to tell, and the sweep filed the read it had planned:
+    a consultation of the Focus week, on LIA's own initiative, that never happened.
+    """
+
+    @pytest.mark.parametrize(
+        ("answers", "filed"),
+        [
+            ({"focus": "disabled", "theatre": "empty"}, {"heartbeat:theatre": "ok"}),
+            ({"focus": "disabled", "theatre": "disabled"}, {}),
+            (
+                {"focus": "empty", "theatre": "unavailable"},
+                {"heartbeat:focus": "ok", "heartbeat:theatre": "failed"},
+            ),
+        ],
+        ids=["one switched off", "both switched off", "one read, one unreadable"],
+    )
+    async def test_the_sweep_files_only_the_workspaces_it_opened(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        answers: dict[SessionKind, SummaryStatus],
+        filed: dict[str, str],
+    ) -> None:
+        async def week(kind: SessionKind, user_id: uuid.UUID, *, now: datetime) -> SessionsSummary:
+            return SessionsSummary(
+                kind=kind, status=answers[kind], window_days=PRIVATE_SESSIONS_WINDOW_DAYS
+            )
+
+        monkeypatch.setattr(context_sources, "read_sessions", week)
+        # Only the two workspaces are planned: the person refused neither, the deployment
+        # runs both. Nothing else of the sweep is opened.
+        monkeypatch.setattr(
+            context_aggregator, "is_source_enabled", lambda _user, name: name in answers
+        )
+        monkeypatch.setattr(
+            context_aggregator, "is_source_available", lambda _settings, _name: True
+        )
+        user = SimpleNamespace(
+            id=uuid.uuid4(), timezone="Europe/Paris", home_location=None, memory_enabled=False
+        )
+
+        with treatment_collector(run_id="sweep-workspaces") as rows:
+            context = await context_aggregator.ContextAggregator(MagicMock()).aggregate(
+                user.id, user
+            )
+
+        assert {row.tool_name: row.outcome for row in rows} == filed
+        # « Unreadable is not empty » still holds; « switched off » is neither.
+        assert context.failed_sources == [
+            kind for kind, status in answers.items() if status == "unavailable"
+        ]

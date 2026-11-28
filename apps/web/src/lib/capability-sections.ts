@@ -52,6 +52,8 @@ export const CAPABILITY_SECTION: Readonly<Record<string, SettingsSectionToken>> 
   reminders: 'reminders',
   generated_files: 'generated-assets',
   habits: 'habits',
+  weather_alerts: 'weather-alerts',
+  media: 'media',
   peers: 'peer-connections',
   channels: 'channels',
   ntfy: 'notifications',
@@ -94,13 +96,16 @@ export const CAPABILITY_SECTION_TAB: Readonly<
  * The relations are set up where they are read: ADR-269 put the debrief's
  * switch on the Relations page. The workboard had a settings section, the
  * board's only door besides a notification, until the owner made the board a
- * destination of the header (2026-11-11) and that section went. Both stars
- * lead to the page itself — and every page named here is a destination the
- * header offers (`lib/dashboard-nav.ts`), which the sibling test holds.
+ * destination of the header (2026-11-11) and that section went. The inbox
+ * analysis is turned on above the Tools' mailbox, where its mails are shown
+ * (2026-11-24). Each star leads to the page itself — and every page named here
+ * is a destination the header offers (`lib/dashboard-nav.ts`), which the
+ * sibling test holds.
  */
 export const CAPABILITY_PAGE: Readonly<Record<string, string>> = {
   relations: '/dashboard/relations',
   workboard: '/dashboard/workboard',
+  mail_analysis: '/dashboard/tools',
 };
 
 /**

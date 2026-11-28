@@ -22,6 +22,7 @@ from src.domains.agents.telephony.catalogue_manifests import (
     TELEPHONY_AGENT_MANIFEST,
     call_me_catalogue_manifest,
 )
+from src.domains.connectors.models import ConnectorType
 from src.domains.telephony.identity import PhoneIdentity
 from src.domains.telephony.service import InitiateCallResult
 from src.domains.voice_sessions.session import VoiceSessionMode
@@ -260,7 +261,9 @@ async def test_live_tools_are_provisioned_and_handed_to_the_dial(
     from src.domains.telephony.live_tools import LiveToolBinding
 
     monkeypatch.setattr(settings, "telephony_live_tools_enabled", True)
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = SimpleNamespace(
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY, connector_metadata={"agent_id": "ag"}
+    )
     seen: dict = {}
 
     class _Connectors:
@@ -349,7 +352,9 @@ async def test_live_tools_are_skipped_without_an_active_connector_or_secret(
             pass
 
         async def get_active(self, _user_id):  # noqa: ANN001
-            return SimpleNamespace(connector_metadata={})
+            return SimpleNamespace(
+                connector_type=ConnectorType.ELEVENLABS_TELEPHONY, connector_metadata={}
+            )
 
     class _NoSecret:
         def __init__(self, _db) -> None:  # noqa: ANN001
@@ -508,7 +513,9 @@ async def test_the_delegation_tool_is_provisioned_for_a_live_call(
 ) -> None:
     from types import SimpleNamespace
 
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = SimpleNamespace(
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY, connector_metadata={"agent_id": "ag"}
+    )
     seen: dict = {}
 
     class _Connectors:
@@ -552,7 +559,9 @@ async def test_the_delegation_tool_is_skipped_without_a_secret(
             pass
 
         async def get_active(self, _user_id):  # noqa: ANN001
-            return SimpleNamespace(connector_metadata={})
+            return SimpleNamespace(
+                connector_type=ConnectorType.ELEVENLABS_TELEPHONY, connector_metadata={}
+            )
 
     class _Creds:
         def __init__(self, _db) -> None:  # noqa: ANN001
@@ -587,7 +596,10 @@ async def test_live_tools_answer_none_when_they_cannot_be_made_exact(
             pass
 
         async def get_active(self, _user_id):  # noqa: ANN001
-            return SimpleNamespace(connector_metadata={"agent_id": "ag"})
+            return SimpleNamespace(
+                connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
+                connector_metadata={"agent_id": "ag"},
+            )
 
     class _Creds:
         def __init__(self, _db) -> None:  # noqa: ANN001

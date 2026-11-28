@@ -111,6 +111,8 @@ REGISTRY_TYPE_TO_KEY: dict[RegistryItemType, str] = {
     RegistryItemType.CALENDAR_SLOT: "slots",
     RegistryItemType.HUE_LIGHT: "hues",  # Philips Hue smart lights
     RegistryItemType.TICKET: "tickets",  # Workboard tickets (ADR-276)
+    RegistryItemType.BROADCAST: "broadcasts",  # TV broadcasts (Media)
+    RegistryItemType.FILM: "films",  # Films (Media)
     RegistryItemType.BROWSER_PAGE: "browsers",  # Browser page snapshot (evolution F7)
 }
 

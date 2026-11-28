@@ -36,6 +36,7 @@ from src.domains.agents.data_registry.message_widgets import (
     extract_persistable_widgets,
 )
 from src.domains.agents.display.card_actions import with_card_action_metadata
+from src.domains.agents.display.response_structure import ResponseStructureNormalizer
 from src.domains.agents.services.efficacy_evidence import EfficacyCapture
 from src.domains.agents.services.hitl.action_requests import with_available_actions
 from src.domains.agents.services.hitl.interactions.text_tokens import text_tokens
@@ -259,6 +260,9 @@ class StreamingService:
         # The machine tags the response model writes in band never reach the
         # reader — the chat voice reads this stream as the screen does.
         self._machine_tags = MachineTagFilter()
+        # ...and an HTML answer reaches the screen as the tree its archive will
+        # keep: the same normaliser the response node settles the final text with.
+        self._structure = ResponseStructureNormalizer()
         # Store the generated HITL question for archiving by service.py
         # This ensures the question appears in conversation history on reload
         self.hitl_generated_question: str | None = None
@@ -766,7 +770,7 @@ class StreamingService:
             The chunks to emit, then the text and token count they leave — the
             final answer's when it was replaced, so the fallback never fires.
         """
-        held = self._machine_tags.flush()
+        held = self._structure.feed(self._machine_tags.flush()) + self._structure.flush()
         tail = [(self.format_token_chunk(held), held)] if held else []
         response_content += held
         token_count += len(tail)
@@ -1731,6 +1735,7 @@ class StreamingService:
                 content = self._machine_tags.feed(coerce_content_to_text(message.content))
                 # The character-0 selection is read before any visible character.
                 self._voice_scope.read(self._machine_tags.take_declarations())
+                content = self._structure.feed(content)
                 if not content:
                     return sse_chunks  # A tag, or what may still become one: nothing to show yet.
 

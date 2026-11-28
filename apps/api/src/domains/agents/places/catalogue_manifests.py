@@ -466,11 +466,13 @@ _location_desc = (
     "**Tool: get_current_location_tool** - Get user's current location.\n"
     "Uses the live browser geolocation — or, when it is unavailable, the "
     "user's fresh last-known position (opt-in, answered with its age) — "
-    "plus reverse geocoding to answer:\n"
+    "then the configured home address as a final fallback, plus reverse geocoding:\n"
     "- 'Where am I?', 'My location', 'What is my address?'\n"
     "**No parameters needed** - the position source is resolved automatically.\n"
-    "**Requires**: browser geolocation OR the last-known location opt-in; "
-    "otherwise the tool returns a localized hint to enable one."
+    "The result states its source: describe a home fallback as the configured home, "
+    "never as a live position.\n"
+    "**Requires**: browser geolocation, a fresh opted-in last-known position OR a "
+    "configured home; otherwise the tool returns a localized hint."
 )
 
 get_current_location_catalogue_manifest = ToolManifest(

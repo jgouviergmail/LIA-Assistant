@@ -16,7 +16,8 @@ from src.domains.ingestion.key_material import initialize_owner_key, key_for_own
 from src.domains.relations.debrief.models import RelationDebrief
 from src.domains.sms.management_commands import SmsCompletionUnknown, cancel_sms_deliveries
 from src.domains.sms.models import SmsMessage, SmsSenderBlock
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.repository import received_only
 from src.domains.sms.search import blind_digest
 from src.domains.sms.sender_policy import normalize_sender
 from src.domains.users.extraction_consent import invalidate_extractions
@@ -101,7 +102,7 @@ async def update_sender_block(
         await db.delete(current)
     if selected.blocked:
         receipts = select(SmsMessage.receipt_id).where(
-            SmsMessage.user_id == owner, SmsMessage.sender_hash == digest
+            SmsMessage.user_id == owner, SmsMessage.sender_hash == digest, received_only()
         )
         await cancel_sms_deliveries(db, owner, receipts)
     if selected.blocked != selected.previously_blocked:

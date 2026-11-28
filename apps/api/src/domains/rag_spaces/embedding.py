@@ -21,6 +21,7 @@ from src.core.constants import (
     RAG_QUERY_EMBEDDING_CACHE_MAX_SIZE,
     RAG_QUERY_EMBEDDING_CACHE_TTL_SECONDS,
 )
+from src.domains.rag_spaces.generations import EmbeddingGeneration, configured_generation
 from src.infrastructure.llm.gemini_embeddings import (
     GeminiRetrievalEmbeddings,
     resolve_gemini_embedding_key,
@@ -29,130 +30,74 @@ from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
 
-_rag_embeddings: GeminiRetrievalEmbeddings | None = None
 _lock = threading.Lock()
-
-# Per-model embedding clients (AC-001 generational continuity): while a
-# same-dimension reindex is in flight the singleton above already points at the
-# NEW model, but retrieval must still embed queries with the OLD (served)
-# generation. Clients are keyed by model name and built on demand; same
-# dimensions, so they all target the current pgvector column.
-_embeddings_by_model: dict[str, GeminiRetrievalEmbeddings] = {}
-
-# Query embedding cache (in-process, text-hash keyed) with single-flight dedup.
-# Within a turn, the user-RAG and system-RAG retrievals embed the SAME user
-# message — without dedup that is two identical Gemini API calls (and once
-# retrievals run concurrently, a plain cache cannot prevent the race).
-# dict[cache_key] -> (monotonic_timestamp, embedding_vector)
+_embeddings_by_model: dict[EmbeddingGeneration, GeminiRetrievalEmbeddings] = {}
 _query_cache: dict[str, tuple[float, list[float]]] = {}
-# dict[cache_key] -> in-flight embedding task (single-flight)
 _query_inflight: dict[str, asyncio.Task[list[float]]] = {}
+_query_epoch = 0
 
 
-def get_rag_embeddings() -> GeminiRetrievalEmbeddings:
-    """Get or create the RAG embeddings singleton.
+def get_rag_embeddings(
+    generation: EmbeddingGeneration | None = None,
+) -> GeminiRetrievalEmbeddings:
+    """Capture/build a client for the complete model/dimension identity.
 
-    Returns a GeminiRetrievalEmbeddings instance that automatically
-    applies task_type=RETRIEVAL_QUERY on embed_query and
-    task_type=RETRIEVAL_DOCUMENT on embed_documents.
-
-    Returns:
-        GeminiRetrievalEmbeddings instance for RAG operations.
+    Clients already held by an in-flight call keep that call's identity when
+    configuration changes. New callers use their own captured generation.
     """
-    global _rag_embeddings
-
-    if _rag_embeddings is not None:
-        return _rag_embeddings
-
+    identity = generation or configured_generation()
     with _lock:
-        if _rag_embeddings is not None:
-            return _rag_embeddings
-
-        model = settings.rag_spaces_embedding_model
-        dimensions = settings.rag_spaces_embedding_dimensions
-
-        _rag_embeddings = GeminiRetrievalEmbeddings(
-            model=model,
-            key_resolver=resolve_gemini_embedding_key,
-            output_dimensionality=dimensions,
-        )
-
-        logger.info(
-            "rag_embeddings_initialized",
-            model=model,
-            dimensions=dimensions,
-            provider="gemini",
-        )
-
-    return _rag_embeddings
-
-
-def get_rag_embeddings_for_model(model: str) -> GeminiRetrievalEmbeddings:
-    """Get or build the RAG embeddings client for a SPECIFIC model.
-
-    Used by generational retrieval (AC-001) to embed a query with the model of
-    the generation currently being served, which during a same-dimension
-    reindex differs from ``settings.rag_spaces_embedding_model`` (already the
-    new model). For the current settings model this returns the shared singleton
-    so the steady-state path keeps one client.
-
-    Args:
-        model: Embedding model name to embed with.
-
-    Returns:
-        GeminiRetrievalEmbeddings bound to ``model`` (same output dimensionality
-        as the active column — a same-dimension generation swap).
-    """
-    if model == settings.rag_spaces_embedding_model:
-        return get_rag_embeddings()
-
-    cached = _embeddings_by_model.get(model)
-    if cached is not None:
-        return cached
-
-    with _lock:
-        cached = _embeddings_by_model.get(model)
-        if cached is not None:
-            return cached
-
-        client = GeminiRetrievalEmbeddings(
-            model=model,
-            key_resolver=resolve_gemini_embedding_key,
-            output_dimensionality=settings.rag_spaces_embedding_dimensions,
-        )
-        _embeddings_by_model[model] = client
-        logger.info("rag_embeddings_model_client_built", model=model)
+        client = _embeddings_by_model.get(identity)
+        if client is None:
+            client = GeminiRetrievalEmbeddings(
+                model=identity.model,
+                key_resolver=resolve_gemini_embedding_key,
+                output_dimensionality=identity.dimensions,
+            )
+            _embeddings_by_model[identity] = client
+            logger.info(
+                "rag_embeddings_initialized",
+                model=identity.model,
+                dimensions=identity.dimensions,
+                provider="gemini",
+            )
         return client
 
 
+def get_rag_embeddings_for_model(
+    model: str,
+    dimensions: int | None = None,
+) -> GeminiRetrievalEmbeddings:
+    """Resolve a stored generation, never inherit new dimensions for its old model."""
+    return get_rag_embeddings(
+        EmbeddingGeneration(
+            model=model,
+            dimensions=(
+                dimensions if dimensions is not None else settings.rag_spaces_embedding_dimensions
+            ),
+        )
+    )
+
+
 def reset_rag_embeddings() -> None:
-    """Reset the RAG embeddings singleton.
+    """Invalidate completed queries; already paid work retains its exact identity.
 
-    Called at the START of a reindex (before any served-generation query) to
-    force re-initialization on the new model. Also clears the query embedding
-    cache and the per-model client cache: both are model-keyed and rebuilt on
-    demand, so a served-generation query during the reindex simply reconstructs
-    the OLD-model client lazily. Clearing here bounds the per-model cache to the
-    current reindex's generations instead of letting historical clients pile up.
+    Identical in-flight identities may still join rather than paying twice.
+    The epoch prevents a pre-reset task from repopulating the cleared cache.
+    Different dimensions can never share that task or a cached vector.
     """
-    global _rag_embeddings
-
+    global _query_epoch
     with _lock:
-        _rag_embeddings = None
         _embeddings_by_model.clear()
+        _query_epoch += 1
     _query_cache.clear()
-
     logger.info("rag_embeddings_reset")
 
 
-def _query_cache_key(text: str, model: str) -> str:
-    """Cache key for a query embedding: model-scoped hash of the text.
-
-    Includes the model name so a generation swap (or admin model change) never
-    serves vectors computed by a different model. MD5 for speed (not security).
-    """
+def _query_cache_key(text: str, model: str, dimensions: int) -> str:
+    """Model and dimensionality both participate in cache/single-flight identity."""
     digest = hashlib.md5(text.encode("utf-8")).hexdigest()
-    return f"{model}:{digest}"
+    return f"{model}:{dimensions}:{digest}"
 
 
 def _cleanup_query_cache() -> None:
@@ -169,7 +114,9 @@ def _cleanup_query_cache() -> None:
         del _query_cache[oldest_key]
 
 
-async def _compute_query_embedding(key: str, query: str, model: str) -> list[float]:
+async def _compute_query_embedding(
+    key: str, query: str, model: str, dimensions: int, epoch: int
+) -> list[float]:
     """Shared single-flight body: embed, cache on success, always deregister.
 
     Owning the cache-write and the in-flight cleanup here (not in the callers)
@@ -182,8 +129,11 @@ async def _compute_query_embedding(key: str, query: str, model: str) -> list[flo
     the next caller retries with a fresh task.
     """
     try:
-        vector = await get_rag_embeddings_for_model(model).aembed_query(query)
-        _query_cache[key] = (time.monotonic(), vector)
+        vector = await get_rag_embeddings_for_model(model, dimensions).aembed_query(query)
+        if len(vector) != dimensions:
+            raise ValueError("Embedding provider returned a different vector dimension")
+        if epoch == _query_epoch:
+            _query_cache[key] = (time.monotonic(), vector)
         return vector
     finally:
         _query_inflight.pop(key, None)
@@ -196,7 +146,11 @@ def _drain_task_exception(task: asyncio.Task[list[float]]) -> None:
         task.exception()
 
 
-async def embed_rag_query_cached(query: str, model: str | None = None) -> list[float]:
+async def embed_rag_query_cached(
+    query: str,
+    model: str | None = None,
+    dimensions: int | None = None,
+) -> list[float]:
     """Embed a RAG query with an in-process TTL cache and single-flight dedup.
 
     - Cache hit: returns the cached vector, no API call.
@@ -212,14 +166,17 @@ async def embed_rag_query_cached(query: str, model: str | None = None) -> list[f
         model: Embedding model to use. None (default) uses the current settings
             model. Generational retrieval (AC-001) passes the served generation
             explicitly so a query is compared only against chunks of the SAME
-            model. The cache and single-flight keys are model-scoped, so two
-            generations of the same query never collide.
+            model. Cache and single-flight keys include both model and dimensions.
+        dimensions: Stored generation width, or the configured width when omitted.
 
     Returns:
         Embedding vector for the query.
     """
     resolved_model = model or settings.rag_spaces_embedding_model
-    key = _query_cache_key(query, resolved_model)
+    resolved_dimensions = (
+        dimensions if dimensions is not None else settings.rag_spaces_embedding_dimensions
+    )
+    key = _query_cache_key(query, resolved_model, resolved_dimensions)
     _cleanup_query_cache()
 
     cached = _query_cache.get(key)
@@ -231,7 +188,9 @@ async def embed_rag_query_cached(query: str, model: str | None = None) -> list[f
     if inflight is None:
         # The shared task owns the embed, the cache-write and its own in-flight
         # cleanup (see _compute_query_embedding).
-        inflight = asyncio.create_task(_compute_query_embedding(key, query, resolved_model))
+        inflight = asyncio.create_task(
+            _compute_query_embedding(key, query, resolved_model, resolved_dimensions, _query_epoch)
+        )
         inflight.add_done_callback(_drain_task_exception)
         _query_inflight[key] = inflight
     else:

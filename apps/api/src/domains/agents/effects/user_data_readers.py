@@ -30,6 +30,9 @@ from typing import Final
 #: The guard asserts each named module actually calls the recording function —
 #: a pointer to a module that records nothing would certify a gap.
 CONSULTATION_RECORDERS: Final[dict[str, str]] = {
+    "training": "domains/training/context.py",
+    "focus_coach": "domains/focus/context.py",
+    "writing_assist": "domains/writing/assist_runner.py",
     "proactive_discussions": "domains/proactive_discussions/consultations.py",
     "proactive_discussion_rebuild": "domains/proactive_discussions/consultations.py",
     "sms_identity": "domains/sms/identity_directory.py",
@@ -61,6 +64,16 @@ CONSULTATION_RECORDERS: Final[dict[str, str]] = {
     # (ADR-322), through the briefing's fetchers but never through the
     # briefing's own recorder.
     "routine_condition": "infrastructure/scheduler/condition_evaluators.py",
+    # The weather alerts (2026-11-20): the sweep and the preview read the places'
+    # weather through one runner, each run in its own collector.
+    "weather_alerts": "infrastructure/scheduler/weather_alerts_runs.py",
+    "weather_alert_preview": "infrastructure/scheduler/weather_alerts_runs.py",
+    # The airing alerts (Media, lot I): each tick reads the TV guide for the person's kept
+    # films, in its own collector.
+    "media_airing_alerts": "infrastructure/scheduler/media_airing_alerts_runs.py",
+    # The inbox analysis (2026-11-24): each read of the mailbox that opened new mail, in
+    # the collector of its own run.
+    "mail_analysis": "infrastructure/scheduler/mail_analysis_runs.py",
     # The personal radio (ADR-324): shared source reads, its own readers and taste,
     # each gathering in a collector of the session's run.
     "radio": "domains/radio/consultations.py",
@@ -95,6 +108,22 @@ NOT_A_READER: Final[dict[str, str]] = {
     "mcp_description": (
         "Describes a server from the tool list that server published — the "
         "third party's own metadata, not the person's data."
+    ),
+    # OCR (owner request 2026-11-26): the document is already in hand, and its source read, if
+    # any, was filed by its own surface (``space``/``drive`` for a synced file).
+    "space_ocr": (
+        "Transcribes the pictures of a document a knowledge space holds — the person's upload, "
+        "or a file the space's own source read brought in; it opens no connector."
+    ),
+    # The Media section's AI (lot H): four clicks of a person, billed through its door.
+    "media_ai": (
+        "Writes about public catalogues (a TV guide, TMDB's films) and reads only the "
+        "person's own Media choices (their country, their favourite channels); it opens no "
+        "connector and no source of theirs."
+    ),
+    "attachment_ocr": (
+        "Transcribes the pictures of a document the person just joined to a message; it opens "
+        "no connector."
     ),
 }
 

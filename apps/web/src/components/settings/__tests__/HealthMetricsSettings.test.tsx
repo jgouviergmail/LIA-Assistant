@@ -1,6 +1,5 @@
 /**
- * HealthMetricsSettings — the loading state of the health metrics dashboard,
- * and the folds: the figures (statistics, then charts) open on arrival.
+ * HealthMetricsSettings — ingestion secrets, account isolation and setup sections.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -95,55 +94,24 @@ describe('HealthMetricsSettings', () => {
   it('shows a loading indicator while metrics load', () => {
     useHealthMetrics.mockReturnValue(hook({ isLoading: true }));
     renderWithProviders(<HealthMetricsSettings lng="en" />);
-    expect(screen.getAllByText('common.loading').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('status', { name: 'common.loading' }).length).toBeGreaterThan(0);
   });
 });
 
-describe('HealthMetricsSettings — folds', () => {
-  const STATS = 'healthMetrics.stats.title';
-  const CHARTS = 'healthMetrics.charts.title';
-
-  function trigger(name: string) {
-    return screen.getByRole('button', { name });
-  }
-
-  it('opens the statistics and the charts on arrival, the setup folds stay closed', () => {
+describe('HealthMetricsSettings — setup only', () => {
+  it('keeps ingestion and assistant settings, with no data management controls', () => {
     useHealthMetrics.mockReturnValue(hook());
     renderWithProviders(<HealthMetricsSettings lng="en" />);
-    expect(trigger(STATS)).toHaveAttribute('aria-expanded', 'true');
-    expect(trigger(CHARTS)).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('healthMetrics.stats.hrAvg')).toBeInTheDocument();
-    for (const closed of [
-      'healthMetrics.ingestion.title',
-      'healthMetrics.agents.title',
+    expect(useHealthMetrics).toHaveBeenCalledWith('day', 'settings');
+    for (const name of ['healthMetrics.ingestion.title', 'healthMetrics.agents.title']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false');
+    }
+    for (const name of [
+      'healthMetrics.stats.title',
+      'healthMetrics.charts.title',
       'healthMetrics.management.title',
     ]) {
-      expect(trigger(closed)).toHaveAttribute('aria-expanded', 'false');
-    }
-  });
-
-  it('puts the statistics above the charts', () => {
-    useHealthMetrics.mockReturnValue(hook());
-    renderWithProviders(<HealthMetricsSettings lng="en" />);
-    const position = trigger(STATS).compareDocumentPosition(trigger(CHARTS));
-    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('still folds an open fold on click', async () => {
-    useHealthMetrics.mockReturnValue(hook());
-    const { user } = renderWithProviders(<HealthMetricsSettings lng="en" />);
-    await user.click(trigger(STATS));
-    expect(trigger(STATS)).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('healthMetrics.stats.hrAvg')).not.toBeInTheDocument();
-  });
-
-  it('paints every fold title icon in the theme colour', () => {
-    useHealthMetrics.mockReturnValue(hook());
-    renderWithProviders(<HealthMetricsSettings lng="en" />);
-    for (const name of [STATS, CHARTS, 'healthMetrics.management.title']) {
-      const icon = trigger(name).querySelector('svg');
-      expect(icon).toHaveClass('text-primary');
-      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
 });

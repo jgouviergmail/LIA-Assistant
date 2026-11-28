@@ -519,6 +519,15 @@ class TestTheSectionSaysWhatMatters:
         assert "2026-10-17 13:16 -> 13:17 : 3" in text
         assert "Compteurs indisponibles" in text
 
+    def test_each_origin_shows_its_failures_by_side_and_never_reads_as_5xx(self) -> None:
+        """2026-11-19: « Par origine : :3000 = 369, :8000 = 349 » was summarised as
+        two origins hit by server errors; 554 of those 718 were clients gone."""
+        text = _report(JOURNAL)
+
+        assert "Par origine (toutes categories, ce ne sont pas des reponses 5xx) :" in text
+        assert "http://localhost:8000 = 5 (injoignable 2, client parti 2, autres 1)" in text
+        assert "http://localhost:3000 = 2 (injoignable 2, client parti 0, autres 0)" in text
+
     def test_an_edge_drop_is_flagged(self) -> None:
         lines = "\n".join(
             CF.render_tunnel(CF.parse_journal(JOURNAL), ("active", "Sat 2026-10-17"), 10)

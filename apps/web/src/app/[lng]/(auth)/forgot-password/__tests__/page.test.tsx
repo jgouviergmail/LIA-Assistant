@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ apiClient: { post }, default: { post } }));
@@ -71,6 +71,31 @@ describe('ForgotPasswordPage', () => {
       undefined
     );
     expect(screen.queryByTestId('turnstile')).toBeNull();
+  });
+
+  it('keeps the busy button focused and asks once while the request is on its way', async () => {
+    let answer: (value: unknown) => void = () => {};
+    post.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+    const { user } = renderWithProviders(<ForgotPasswordPage />);
+
+    await submit(user);
+
+    // Busy, never disabled: the button that sent the request keeps the keyboard.
+    const busy = screen.getByRole('button', { name: 'auth.forgot_password.submitting' });
+    expect(busy).toHaveFocus();
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    // Neither a second click nor a submit reaching the form asks again.
+    await user.click(busy);
+    fireEvent.submit(busy.closest('form')!);
+    expect(post).toHaveBeenCalledTimes(1);
+    // The address asked for stays the one shown, focusable.
+    const email = screen.getByLabelText('auth.forgot_password.email_label');
+    expect(email).toHaveAttribute('readonly');
+    expect(email).not.toBeDisabled();
+
+    answer({});
+    expect(await screen.findByText('auth.forgot_password.success_title')).toBeInTheDocument();
   });
 
   it('still shows the confirmation when the request fails for another reason', async () => {
@@ -141,7 +166,7 @@ describe('ForgotPasswordPage', () => {
 
     expect(await screen.findByText('auth.errors.turnstile_failed')).toBeInTheDocument();
     expect(screen.queryByText('auth.forgot_password.success_title')).toBeNull();
-    expect(screen.getByRole('button', { name: SUBMIT })).toBeEnabled();
+    expect(screen.getByRole('button', { name: SUBMIT })).not.toHaveAttribute('aria-disabled');
     expect(door.value.spent).toHaveBeenCalled();
   });
 });

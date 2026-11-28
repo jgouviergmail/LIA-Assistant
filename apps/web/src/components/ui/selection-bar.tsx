@@ -20,6 +20,7 @@ import { X } from '@/lib/icons';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { cn } from '@/lib/utils';
 import type { PageSelectionState } from '@/lib/selection';
 
@@ -115,12 +116,7 @@ export function SelectionBar({
         </Button>
       )}
       {showActions && (
-        <span
-          className={cn(
-            'ml-auto flex items-center',
-            compact ? 'shrink-0 gap-0.5' : 'flex-wrap gap-2'
-          )}
-        >
+        <BarActions compact={compact}>
           {!compact && (
             <Button type="button" size="sm" variant="outline" onClick={clear}>
               <X className="mr-1 h-4 w-4" aria-hidden="true" />
@@ -128,8 +124,25 @@ export function SelectionBar({
             </Button>
           )}
           {children}
-        </span>
+        </BarActions>
       )}
     </div>
+  );
+}
+
+/**
+ * The bar's actions. They leave with the selection an act settled (rows archived, deleted): the
+ * keyboard the pressed one held goes to the bar's own page checkbox, never to the page.
+ */
+function BarActions({ compact, children }: { compact: boolean; children: ReactNode }) {
+  const actions = useRef<HTMLSpanElement>(null);
+  useHandOnLeave(actions);
+  return (
+    <span
+      ref={actions}
+      className={cn('ml-auto flex items-center', compact ? 'shrink-0 gap-0.5' : 'flex-wrap gap-2')}
+    >
+      {children}
+    </span>
   );
 }

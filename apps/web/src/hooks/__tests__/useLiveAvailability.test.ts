@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   liveEnabled: true,
   connectors: undefined as unknown,
   reads: [] as boolean[],
-  deps: [] as unknown[][],
+  refreshOn: [] as unknown[][],
 }));
 /** What the operator switched off: absent, the deployment flag alone decides. */
 const operator = vi.hoisted(() => ({
@@ -26,9 +26,9 @@ vi.mock('@/hooks/useAppConfig', () => ({
   }),
 }));
 vi.mock('@/hooks/useApiQuery', () => ({
-  useApiQuery: (_url: string, options: { enabled: boolean; deps?: unknown[] }) => {
+  useApiQuery: (_url: string, options: { enabled: boolean; refreshOn?: unknown[] }) => {
     h.reads.push(options.enabled);
-    h.deps.push(options.deps ?? []);
+    h.refreshOn.push(options.refreshOn ?? []);
     return { data: options.enabled ? h.connectors : undefined, loading: false, error: null };
   },
 }));
@@ -40,7 +40,7 @@ describe('useLiveAvailability', () => {
     h.liveEnabled = true;
     h.connectors = undefined;
     h.reads = [];
-    h.deps = [];
+    h.refreshOn = [];
     useRevisionStore.setState({ revisions: { ...INITIAL_REVISIONS } });
   });
 
@@ -112,15 +112,16 @@ describe('useLiveAvailability', () => {
 
   it('re-reads the connectors when the Live settings declare them changed (owner request 2026-09-19)', () => {
     // The header lives in the dashboard layout and never remounts on the way
-    // back from the settings: the revision the writers bump is the query's
-    // dependency, so a provider or model change reaches the voice menu.
+    // back from the settings: the revision the writers bump re-reads the same
+    // request (`refreshOn`), so a provider or model change reaches the voice menu
+    // while the connectors on screen stay until the answer lands.
     h.connectors = {
       connectors: [{ provider: 'gemini', status: 'active', capabilities: { direct_tools: true } }],
       active_provider: 'gemini',
     };
     const { result } = renderHook(() => useLiveAvailability());
     expect(result.current.provider).toBe('gemini');
-    expect(h.deps.at(-1)).toEqual([0]);
+    expect(h.refreshOn.at(-1)).toEqual([0]);
     h.connectors = {
       connectors: [
         { provider: 'gemini', status: 'active', capabilities: { direct_tools: true } },
@@ -129,7 +130,7 @@ describe('useLiveAvailability', () => {
       active_provider: 'elevenlabs',
     };
     act(() => bumpRevision('live_connectors'));
-    expect(h.deps.at(-1)).toEqual([1]);
+    expect(h.refreshOn.at(-1)).toEqual([1]);
     expect(result.current).toEqual({ available: true, provider: 'elevenlabs', directTools: false });
   });
 });

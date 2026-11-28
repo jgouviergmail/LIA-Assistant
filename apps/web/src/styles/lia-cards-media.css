@@ -1,0 +1,252 @@
+/* The Media cards (lot F, 2026-11-27): a broadcast of the TV guide and a film of
+   the cinema. They compose INSIDE the one shell (lia-cards-craft.css) and read in
+   the person's font. Their picture is the guide's still or TMDB's poster, never a
+   decoration: a card without one lays its facts on the card's whole width. */
+.lia-response-wrapper[data-card-version='2'] {
+  :is(.lia-broadcast, .lia-film) {
+    container-type: inline-size;
+    container-name: card lia-media;
+    color: var(--lia-craft-ink);
+  }
+
+  :is(.lia-broadcast__facts, .lia-film__lead, .lia-film__reading) {
+    display: grid;
+    align-content: start;
+    gap: var(--lia-space-sm);
+    min-inline-size: 0;
+  }
+
+  /* A subtitle's parts, and a broadcast's day, hours and length, are parted by
+     space: a « · » left at the end of a wrapped line reads as a stray mark. */
+  :is(.lia-broadcast, .lia-film) .lia-card-top__subtitle,
+  .lia-broadcast__when {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--lia-space-md);
+    row-gap: var(--lia-space-2xs);
+  }
+
+  :is(.lia-broadcast__body, .lia-film__body) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lia-space-md) var(--lia-space-lg);
+    margin-block-start: var(--lia-space-lg);
+  }
+
+  /* The guide's still: above the facts on a narrow card, beside them on a wide one. */
+  :is(.lia-broadcast__picture, .lia-film__poster) {
+    overflow: hidden;
+    border-radius: var(--lia-radius-md);
+    background: var(--lia-craft-soft);
+  }
+  :is(.lia-broadcast__picture, .lia-film__poster) img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    object-fit: cover;
+  }
+  .lia-broadcast__picture img {
+    aspect-ratio: 16 / 9;
+  }
+
+  .lia-broadcast__when {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .lia-broadcast__hours {
+    font-weight: 600;
+  }
+  /* An hour stays whole (« 9:10 PM »); the dash between two may wrap. */
+  .lia-broadcast__hours time {
+    white-space: nowrap;
+  }
+  .lia-broadcast__then {
+    margin: 0;
+    color: var(--lia-craft-muted);
+  }
+  :is(.lia-broadcast__day, .lia-broadcast__length) {
+    color: var(--lia-craft-muted);
+  }
+
+  /* A poster stands beside what is read first, in its 2:3 frame; on a narrow
+     card the reading runs under both, on the card's whole width. Sized in the
+     card's own em: a larger text (`--lia-text-scale`) widens it with the words. */
+  .lia-film__body:has(> .lia-film__poster) {
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    grid-template-areas:
+      'poster lead'
+      'reading reading';
+    /* A lead taller than the poster (a large text, a film on TV) never stretches its frame. */
+    align-items: start;
+  }
+  .lia-film__body:has(> .lia-film__poster) > .lia-film__poster {
+    grid-area: poster;
+  }
+  .lia-film__body:has(> .lia-film__poster) > .lia-film__lead {
+    grid-area: lead;
+  }
+  .lia-film__body:has(> .lia-film__poster) > .lia-film__reading {
+    grid-area: reading;
+  }
+  .lia-film__poster img {
+    aspect-ratio: 2 / 3;
+  }
+
+  :is(.lia-film__release, .lia-film__rating, .lia-film__tagline) {
+    margin: 0;
+  }
+  /* A synopsis in another language than the reader's says which, before it, quietly (as
+     the page does): an annotation, a step smaller than the words it is about and drawn down
+     against them. The words carry their own language, and keep the reading's rhythm. */
+  .lia-film__overview-note {
+    margin: 0;
+    margin-block-end: calc(var(--lia-space-xs) - var(--lia-space-sm));
+    font-size: var(--lia-text-xs);
+    color: var(--lia-craft-muted);
+  }
+  .lia-film__synopsis {
+    display: grid;
+    gap: var(--lia-space-sm);
+    min-inline-size: 0;
+  }
+  .lia-film__rating {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--lia-space-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .lia-film__rating > .material-symbols-outlined {
+    font-size: 1.15em;
+    color: var(--lia-craft-accent);
+    font-variation-settings: 'FILL' 1;
+  }
+  .lia-film__score {
+    font-weight: 600;
+  }
+  :is(.lia-film__votes, .lia-film__rating--none, .lia-film__tagline) {
+    color: var(--lia-craft-muted);
+  }
+  .lia-film__tagline {
+    font-style: italic;
+  }
+
+  /* Where to see it on TV: a label, its first broadcasts, how many more. A schedule
+     reads as lines, one broadcast each; an hour stays whole (« 8:55 PM »). */
+  .lia-film__on-tv {
+    display: grid;
+    gap: var(--lia-space-2xs);
+    font-size: var(--lia-text-sm);
+  }
+  .lia-film__on-tv-label {
+    display: flex;
+    align-items: center;
+    gap: var(--lia-space-xs);
+    margin: 0;
+    color: var(--lia-craft-muted);
+  }
+  .lia-film__on-tv-label > .material-symbols-outlined {
+    font-size: 1.15em;
+    color: var(--lia-craft-accent);
+    font-variation-settings: 'FILL' 1;
+  }
+  .lia-film__airings {
+    display: grid;
+    gap: var(--lia-space-2xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The answer's prose indents a list's items: a schedule's lines start on its label's edge. */
+  .lia-film__airings > li {
+    margin: 0;
+    padding: 0;
+  }
+  .lia-film__airings time {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .lia-film__airings-more {
+    margin: 0;
+    color: var(--lia-craft-muted);
+  }
+
+  /* Who made it and who plays in it: a role, then its names in the same line of
+     text, wrapping under it as prose does (a flex row sent a long list of names
+     to a line of its own and left « With » alone above it). */
+  .lia-media-credits {
+    display: grid;
+    gap: var(--lia-space-2xs);
+    margin: 0;
+    font-size: var(--lia-text-sm);
+  }
+  /* The label is an atomic inline: a line may break after it, never inside the first
+     name it touches (`<dt>` and `<dd>` follow each other with no space between). */
+  .lia-media-credits dt {
+    display: inline-block;
+    margin-inline-end: var(--lia-space-sm);
+    color: var(--lia-craft-muted);
+  }
+  .lia-media-credits dd {
+    display: inline;
+    margin: 0;
+  }
+
+  /* The trailer is a link, drawn as the article's « read more » is: the accent's
+     ink, the underline under the pointer, a 44px target. */
+  .lia-film__trailer {
+    display: inline-flex;
+    inline-size: fit-content;
+    min-block-size: 44px;
+    align-items: center;
+    gap: var(--lia-space-xs);
+    color: var(--lia-craft-accent);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .lia-film__trailer:hover {
+    text-decoration: underline;
+  }
+
+  /* Who publishes the data is named, never shouted: the line's own ink. */
+  :is(.lia-broadcast, .lia-film) .lia-card__source a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+}
+
+/* Too narrow for the words beside it — a small phone, a larger text — the poster
+   stands above them, so no word is ever broken in a column a few letters wide
+   (the container's em: the card's own text size). */
+@container lia-media (max-width: 16em) {
+  .lia-response-wrapper[data-card-version='2'] {
+    .lia-film__body:has(> .lia-film__poster) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        'poster'
+        'lead'
+        'reading';
+    }
+    .lia-film__body:has(> .lia-film__poster) > .lia-film__poster {
+      max-inline-size: 10em;
+    }
+  }
+}
+
+@container lia-media (min-width: 34rem) {
+  .lia-response-wrapper[data-card-version='2'] {
+    .lia-broadcast__body:has(> .lia-broadcast__picture) {
+      grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+      align-items: start;
+    }
+    .lia-film__body:has(> .lia-film__poster) {
+      grid-template-columns: 9rem minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        'poster lead'
+        'poster reading';
+      align-items: start;
+    }
+  }
+}

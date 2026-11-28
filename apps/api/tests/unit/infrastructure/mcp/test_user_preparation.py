@@ -20,6 +20,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 
 from src.core.config import settings
@@ -591,6 +592,15 @@ async def test_hydrated_oauth_server_whose_refresh_fails_is_auth_required_never_
     monkeypatch.setattr(
         "src.infrastructure.cache.redis.get_redis_session",
         AsyncMock(side_effect=ConnectionError("no cache: the refresh proceeds unlocked")),
+    )
+    # The refresh re-checks its token endpoint (HTTPS, public host) where it uses it; this
+    # one is a loopback HTTP server, which only a test stores. The check has its own tests.
+    # Keep real TCP and the grant lifecycle here. HTTPS pinning has its own native
+    # transport tests; this fixture deliberately speaks HTTP on loopback alone.
+    monkeypatch.setattr("src.infrastructure.mcp.auth.PinnedOAuthClient", httpx.AsyncClient)
+    monkeypatch.setattr(
+        "src.infrastructure.mcp.oauth_flow.validate_http_endpoint",
+        AsyncMock(return_value=(True, None)),
     )
     try:
         server = fleet.server("Calendar", [_tool("events")])

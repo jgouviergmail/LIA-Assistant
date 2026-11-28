@@ -92,34 +92,11 @@ async def test_recording_never_propagates_a_failure_to_the_run() -> None:
         await InstanceBudgetService.record_run_summary(MagicMock(), _summary(0.01))
 
 
-async def test_persist_records_the_spend_alongside_the_token_summary() -> None:
-    """The wiring itself: the persist path calls the recorder before commit."""
-    from src.domains.chat.service import TrackingContext
-
-    order: list[str] = []
-    db = MagicMock()
-    db.commit = AsyncMock(side_effect=lambda: order.append("commit"))
-
-    context = TrackingContext(
-        run_id="run_1", user_id=MagicMock(), session_id="s", conversation_id=None
-    )
-    with (
-        patch.object(TrackingContext, "get_summary", return_value=_summary(0.01)),
-        patch.object(TrackingContext, "_update_user_statistics", new_callable=AsyncMock),
-        patch(
-            "src.domains.usage_limits.instance_budget.InstanceBudgetService.record_run_summary",
-            new_callable=AsyncMock,
-            side_effect=lambda *a, **k: order.append("record"),
-        ) as record,
-        patch("src.domains.chat.repository.ChatRepository") as repo_class,
+async def test_recoverable_batch_propagates_a_failed_instance_ledger() -> None:
+    """Atomic SQL composition is proved by integration/domains/chat/test_usage_batch_replay."""
+    with patch(
+        "src.domains.usage_limits.instance_budget.InstanceBudgetService.record_spend",
+        AsyncMock(side_effect=RuntimeError("db unavailable")),
     ):
-        repo = repo_class.return_value
-        repo.bulk_create_token_logs = AsyncMock()
-        repo.create_or_update_token_summary = AsyncMock(
-            side_effect=lambda **k: order.append("summary")
-        )
-        await context._do_persist(db=db, commit=True)
-
-    record.assert_awaited_once()
-    # Same transaction, and the ledger lands before the commit that seals it.
-    assert order == ["summary", "record", "commit"]
+        with pytest.raises(RuntimeError, match="db unavailable"):
+            await InstanceBudgetService.record_run_summary(MagicMock(), _summary(0.01), strict=True)

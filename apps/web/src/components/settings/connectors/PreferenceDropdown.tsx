@@ -42,7 +42,7 @@ export function PreferenceDropdown({
   const prefField = PREFERENCE_FIELDS[connector.connector_type] || '';
   const isCalendar = prefField === 'default_calendar_name';
 
-  const { items, loading, error, refetch } = useConnectorItems(
+  const { items, loading, refreshing, error, refetch } = useConnectorItems(
     connector.id,
     connector.connector_type
   );
@@ -75,11 +75,13 @@ export function PreferenceDropdown({
           <Settings2 className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm text-muted-foreground">{label}</span>
         </div>
+        {/* A re-read keeps the button that asked for it, busy (its focus stays). */}
         {!loading && !error && (
           <Button
             variant="ghost"
             size="icon"
             onClick={refetch}
+            isLoading={refreshing}
             className="h-6 w-6 text-muted-foreground hover:text-foreground"
             title={t('settings.connectors.preferences.refresh')}
           >
@@ -111,6 +113,7 @@ export function PreferenceDropdown({
             variant="ghost"
             size="sm"
             onClick={refetch}
+            isLoading={refreshing}
             className="text-destructive hover:text-destructive"
           >
             <RefreshCw className="h-3 w-3 mr-1" />
@@ -143,7 +146,7 @@ export function PreferenceDropdown({
                   <div className="flex items-center gap-2">
                     <span>{item.name}</span>
                     {item.isDefault && (
-                      <Badge variant="secondary" size="sm">
+                      <Badge size="sm">
                         {t('settings.connectors.preferences.provider_default')}
                       </Badge>
                     )}

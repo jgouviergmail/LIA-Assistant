@@ -3,7 +3,7 @@
 The Office, OpenDocument and EPUB readers inflate whole parts in memory, and an archive
 small on disk can declare gigabytes once unzipped. What each member inflates to is
 DECLARED in the archive's directory, read here without inflating anything; the text
-door (``processing.extract_text``) refuses a document past its caller's ceiling before
+door (``extraction.extract_text``) refuses a document past its caller's ceiling before
 any reader runs. The zip readers never inflate a member past what it declares, so the
 sum is a real bound.
 """

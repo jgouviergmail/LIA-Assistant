@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
@@ -61,6 +62,7 @@ from src.domains.agents.drafts.card_spec import (
     PreviewLine,
     first_block_index,
     to_markdown_lines,
+    without_title_row,
 )
 from src.domains.agents.drafts.dates import draft_datetime_formatter
 from src.domains.agents.drafts.models import DraftType
@@ -83,6 +85,7 @@ from src.domains.agents.drafts.preview_rows import note as _note
 from src.domains.agents.drafts.preview_rows import row as _row
 from src.domains.agents.drafts.preview_rows import updated_datetime_row as _updated_datetime_row
 from src.domains.agents.drafts.preview_rows import updated_row as _updated_row
+from src.domains.agents.drafts.preview_sms import render_sms as _render_sms
 from src.domains.connectors.clients.contact_details import birthday_text
 from src.domains.shared.markdown_literal import markdown_data_literal
 
@@ -164,7 +167,18 @@ def _render_contact(
     )
     if birthday := content.get("birthday"):
         lines.append(_row(lbl, "birthday", format_day(birthday, format_dt)))
-    return lines
+    return lines + _group_rows(content, lbl, (("contact_groups", "add_to_groups"),))
+
+
+def _group_rows(
+    content: dict[str, Any], lbl: dict[str, str], keys: tuple[tuple[str, str], ...]
+) -> list[PreviewLine]:
+    """The groups a write names, by label: each row only when it names some."""
+    return [
+        _row(lbl, label, ", ".join(str(name) for name in names))
+        for label, field in keys
+        if isinstance(names := content.get(field), list) and names
+    ]
 
 
 def _contact_change_rows(
@@ -257,7 +271,15 @@ def _render_contact_update(
     )
     if organization_row:
         lines.append(organization_row)
-    return lines + _contact_change_rows(content, current, lbl, format_dt)
+    groups = _group_rows(
+        content,
+        lbl,
+        (
+            ("contact_groups_add", "add_to_groups"),
+            ("contact_groups_remove", "remove_from_groups"),
+        ),
+    )
+    return lines + _contact_change_rows(content, current, lbl, format_dt) + groups
 
 
 def _render_contact_delete(
@@ -746,6 +768,7 @@ _PREVIEW_RENDERERS: dict[DraftType, _PreviewRenderer] = {
     DraftType.REMINDER_DELETE: _render_reminder_delete,
     DraftType.TICKET_DELETE: _render_ticket_delete,
     DraftType.PHONE_CALL: _render_phone_call,
+    DraftType.SMS: _render_sms,
     DraftType.TOOL_CALL: _render_tool_call,
     DraftType.SANDBOX_EGRESS: _render_sandbox_egress,
     DraftType.SCHEDULED_ACTION: _render_scheduled_action,
@@ -814,12 +837,12 @@ def build_card_spec(
         user_timezone: The person's IANA timezone for the dates.
 
     Returns:
-        The emoji, the title, the language's separator and the lines — no
+        The emoji and the icon, the title, the language's separator and the lines — no
         lines at all for a type with no renderer (unreachable for
         ``DraftType`` values, which the startup assert keeps complete).
     """
     user_language = resolve_language(user_language)
-    from src.domains.agents.drafts.display import get_draft_emoji
+    from src.domains.agents.drafts.display import get_draft_emoji, get_draft_icon
 
     format_dt = draft_datetime_formatter(user_timezone, user_language)
     lbl = get_draft_preview_labels(user_language)
@@ -830,6 +853,7 @@ def build_card_spec(
         title=card_title(draft, user_language),
         separator=label_separator(user_language),
         lines=tuple(lines),
+        icon=get_draft_icon(draft.type.value),
     )
 
 
@@ -885,18 +909,23 @@ def render_confirmation_card(
 
     Returns:
         For ``PLAIN``: ``{emoji} **{title}**``, a blank line, the detailed
-        preview — Markdown only, stripped at both ends; the title is a thing's
-        name, drawn as itself (``markdown_data_literal``). For ``CHAT``: one
-        line of ``lia-card`` HTML.
+        preview less the row only repeating the title — Markdown only,
+        stripped at both ends; the title is a thing's name, drawn as itself
+        (``markdown_data_literal``). For ``CHAT``: one line of ``lia-card``
+        HTML, under the same title with the same rows.
     """
     user_language = resolve_language(user_language)
+    spec = build_card_spec(draft, user_language, user_timezone)
+    # Under its title, a card lists its rows less the one only repeating it.
+    spec = replace(spec, lines=without_title_row(spec.lines, spec.title))
     if surface is CardSurface.CHAT:
-        return to_html_card(build_card_spec(draft, user_language, user_timezone))
-    from src.domains.agents.drafts.display import get_draft_emoji
-
-    title = markdown_data_literal(card_title(draft, user_language))
-    header = f"{get_draft_emoji(draft.type.value)} **{title}**".strip()
-    preview = render_detailed_preview(draft, user_language, user_timezone)
+        return to_html_card(spec)
+    if _PREVIEW_RENDERERS.get(draft.type) is None:
+        preview = draft.get_summary(user_language)
+    else:
+        # Stripped, as render_detailed_preview: a block carries its own blank lines.
+        preview = "\n".join(to_markdown_lines(spec.lines, spec.separator)).strip()
+    header = f"{spec.emoji} **{markdown_data_literal(spec.title)}**".strip()
     return f"{header}\n\n{preview}".strip()
 
 

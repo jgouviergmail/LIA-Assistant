@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { installInertWorldAdmission } from '../fixtures/world-session';
-import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
+import { enterWorld, revealWorldActions } from '../fixtures/world-admission';
 import { scanPage } from '../a11y/scan';
 import en from '../../locales/en/translation.json';
 
@@ -66,10 +66,7 @@ function observeBodies(page: Page): SentBody[] {
   return sent;
 }
 async function openPhoto(page: Page) {
-  await revealWorldControls(page);
-  const tools = page.locator('.world-device-toggle');
-  if ((await tools.isVisible()) && (await tools.getAttribute('aria-expanded')) === 'false')
-    await tools.click();
+  await revealWorldActions(page);
   await page.getByRole('button', { name: en.world.photo.title, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: en.world.photo.title, exact: true });
   await expect(dialog).toBeVisible();

@@ -5,7 +5,7 @@ from datetime import date
 
 from src.core.constants import HTML_EVENT_VISIBLE_PARTICIPANTS
 from src.core.i18n_cards import CardLabel, card_label
-from src.core.i18n_dates import get_month_name
+from src.core.i18n_dates import get_day_name, get_month_name
 from src.core.i18n_drafts import label_separator
 from src.core.i18n_v3 import V3Messages
 from src.core.time_utils import convert_to_user_timezone, parse_provider_datetime
@@ -94,14 +94,21 @@ def _calendar_date(value: object, ctx: RenderContext) -> date | None:
 
 
 def render_event_date(value: object, ctx: RenderContext) -> str:
-    """Draw the tear-off date; the complete localized date remains in the schedule row."""
+    """Draw the tear-off date: the event's whole date, read top to bottom.
+
+    Weekday, day, month and year, in the order a person says them: the leaf
+    IS the card's date, for the eye and for a screen reader alike. A date chip
+    beside it said it a second time (owner request 2026-11-24).
+    """
     day = _calendar_date(value, ctx)
     if day is None:
         return ""
+    weekday = escape_html(get_day_name(day.weekday(), ctx.language))
     month = escape_html(get_month_name(day.month, ctx.language))
     return (
-        '<div class="lia-event__date-sheet" aria-hidden="true">'
-        f"<span>{month}</span><strong>{day.day}</strong><span>{day.year}</span></div>"
+        '<div class="lia-event__date-sheet">'
+        f'<span class="lia-event__date-weekday">{weekday}</span><strong>{day.day}</strong>'
+        f"<span>{month}</span><span>{day.year}</span></div>"
     )
 
 
@@ -154,7 +161,7 @@ def render_event_attendees(value: object, ctx: RenderContext, *, partial: bool =
     rest = rows[HTML_EVENT_VISIBLE_PARTICIPANTS:]
     remainder = (
         render_collapsible(
-            trigger_text=f"{V3Messages.get_see_more(ctx.language)} ({len(rest)})",
+            trigger_text=f"{card_label('more_participants', ctx.language)} ({len(rest)})",
             content_html=f'<ul class="lia-event__participants-list">{"".join(rest)}</ul>',
             initially_open=False,
             with_separator=False,

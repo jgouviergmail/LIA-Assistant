@@ -4,6 +4,7 @@ import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
+import type { SmsSendingStatus } from '@/types/sms';
 const { post, get, patch } = vi.hoisted(() => ({
   post: vi.fn(),
   get: vi.fn(),
@@ -12,9 +13,16 @@ const { post, get, patch } = vi.hoisted(() => ({
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'Europe/Paris' } }),
 }));
+const { sendingSwitch } = vi.hoisted(() => ({ sendingSwitch: { enabled: true } }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({
-    config: { features: { sms_enabled: true }, capabilities: { sms: { enabled: true } } },
+    config: {
+      features: { sms_enabled: true },
+      capabilities: {
+        sms: { enabled: true },
+        sms_sending: { enabled: sendingSwitch.enabled },
+      },
+    },
   }),
 }));
 vi.mock('@/i18n/client', async () => {
@@ -42,14 +50,41 @@ const settings = {
     last_received_at: null,
   },
   device_deliveries: { sent: 1, pending: 0, sending: 0, failed: 0, unknown: 0, cancelled: 0 },
+  sent: { total: 4, emailed: 2, failed: 1, unknown: 1, in_progress: 0 },
+};
+let served: Record<string, unknown> = settings;
+const sending: SmsSendingStatus = {
+  offered: true,
+  enabled: false,
+  assistant_reads: true,
+  connector: 'ready',
+  provider: 'google',
+  address: 'me@example.com',
+  destination_changed: false,
+  has_code: false,
+  sent_today: 0,
+  failed_today: 0,
+  uncertain_today: 0,
+  region: 'FR',
+  destination: 'me@example.com',
+  destination_custom: false,
+  destination_pending: null,
+  destination_pending_until: null,
+  destination_code_length: 6,
+  max_recipients: 10,
+  max_body_chars: 1000,
+  recipient_query_min_chars: 2,
 };
 let savedPreferences = { ...preferences };
 beforeEach(() => {
   vi.clearAllMocks();
+  sendingSwitch.enabled = true;
+  served = settings;
   savedPreferences = { ...preferences };
-  // The settings read how SMS reach LIA, and nothing else.
+  // The settings read how SMS reach LIA and how they leave it, and nothing else.
   get.mockImplementation(async (path: string) => {
-    if (path === '/sms/settings') return { ...settings, preferences: savedPreferences };
+    if (path === '/sms/settings') return { ...served, preferences: savedPreferences };
+    if (path === '/sms/sending') return sending;
     if (path === '/sms/tokens')
       return { tokens: [], total: 0, as_of: '2026-10-19T00:00:00Z', next_cursor: null };
     throw new Error(`unexpected read: ${path}`);
@@ -85,16 +120,20 @@ function unfold(title: string) {
 it.each(['en', 'fr'] as const)('shows statistics and folds the setup in %s', async language => {
   const copy = language === 'fr' ? fr : en;
   await open(language);
-  expect(await screen.findByText(copy.sms.usage.replace('{{count}}', '2'))).toBeVisible();
+  expect(await screen.findByText(copy.sms.usage_other.replace('{{count}}', '2'))).toBeVisible();
   for (const title of [copy.sms.api, copy.sms.assistant]) {
     expect(
       screen.getByText(title, { selector: 'summary span' }).closest('details')
     ).not.toHaveAttribute('open');
   }
-  // Folded, the only switch left is the page's own push switch, at its head.
-  expect(screen.getAllByRole('switch')).toEqual([
-    screen.getByRole('switch', { name: copy.sms.push }),
-  ]);
+  // Folded, the page's own switches stand at its head: the push, then sending right under
+  // it (owner, 2026-11-19).
+  await waitFor(() =>
+    expect(screen.getAllByRole('switch')).toEqual([
+      screen.getByRole('switch', { name: copy.sms.push }),
+      screen.getByRole('switch', { name: copy.sms.sending.switch }),
+    ])
+  );
   expect(screen.queryByRole('button', { name: copy.sms.create_token })).not.toBeInTheDocument();
   const api = unfold(copy.sms.api);
   const assistant = unfold(copy.sms.assistant);
@@ -108,7 +147,7 @@ it.each(['ingestion_enabled', 'assistant_enabled', 'push_enabled'] as const)(
   'saves %s directly without an approval dialog or unrelated preference writes',
   async field => {
     await open('fr');
-    await screen.findByText(fr.sms.usage.replace('{{count}}', '2'));
+    await screen.findByText(fr.sms.usage_other.replace('{{count}}', '2'));
     unfold(fr.sms.assistant);
     const labels = {
       ingestion_enabled: fr.sms.ingestion,
@@ -157,7 +196,7 @@ it.each(['en', 'fr'] as const)(
 it('keeps the previous value and allows retry when saving a parameter fails', async () => {
   patch.mockRejectedValueOnce(new Error('network'));
   await open('en');
-  await screen.findByText(en.sms.usage.replace('{{count}}', '2'));
+  await screen.findByText(en.sms.usage_other.replace('{{count}}', '2'));
   unfold(en.sms.assistant);
   const toggle = screen.getByRole('switch', { name: en.sms.assistant });
   toggle.focus();
@@ -176,14 +215,14 @@ it.each(['en', 'fr'] as const)(
   async language => {
     const copy = language === 'fr' ? fr : en;
     await open(language);
-    await screen.findByText(copy.sms.usage.replace('{{count}}', '2'));
+    await screen.findByText(copy.sms.usage_other.replace('{{count}}', '2'));
 
     for (const title of [copy.sms.archive, copy.sms.blocked, copy.sms.management]) {
       expect(screen.queryByText(title, { selector: 'summary span' })).toBeNull();
     }
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(new Set(get.mock.calls.map(call => call[0]))).toEqual(
-      new Set(['/sms/settings', '/sms/tokens'])
+      new Set(['/sms/settings', '/sms/tokens', '/sms/sending'])
     );
     expect(post).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -220,4 +259,58 @@ it('draws each ingestion token as a card panel in the nested API fold', async ()
   const api = unfold(fr.sms.api);
   expect(api).toHaveClass('bg-background');
   expect((await within(api).findByText('Synthetic phone')).closest('li')).toHaveClass('bg-card');
+});
+
+/** A locale sentence with its values in. */
+function fill(template: string, values: Record<string, number>): string {
+  return Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{{${key}}}`, String(value)),
+    template
+  );
+}
+
+it.each(['en', 'fr'] as const)(
+  'counts what arrived and what LIA handed over apart, each as the page shows it (%s)',
+  async language => {
+    const copy = language === 'fr' ? fr : en;
+    await open(language);
+    expect(
+      await screen.findByText(fill(copy.sms.usage_other, { count: 2 }))
+    ).toBeVisible();
+    expect(screen.getByText(fill(copy.sms.sent_count_other, { count: 4 }))).toBeVisible();
+    expect(
+      screen.getByText(
+        fill(copy.sms.sent_outcomes, { emailed: 2, failed: 1, unknown: 1, in_progress: 0 })
+      )
+    ).toBeVisible();
+  }
+);
+
+it('shows no sending figures where the instance offers no sending and nothing was sent', async () => {
+  sendingSwitch.enabled = false;
+  served = { ...settings, sent: { total: 0, emailed: 0, failed: 0, unknown: 0, in_progress: 0 } };
+  await open('en');
+  expect(await screen.findByText(fill(en.sms.usage_other, { count: 2 }))).toBeVisible();
+  expect(screen.queryByText(/sent from LIA/)).toBeNull();
+});
+
+it('says LIA sent nothing yet where sending is offered, with no breakdown of nothing', async () => {
+  served = { ...settings, sent: { total: 0, emailed: 0, failed: 0, unknown: 0, in_progress: 0 } };
+  await open('en');
+  expect(await screen.findByText(fill(en.sms.sent_count_other, { count: 0 }))).toBeVisible();
+  expect(screen.queryByText(/Handed to your iPhone/)).toBeNull();
+});
+
+it('keeps the SMS sent from LIA in the figures once sending was switched off: the record stays', async () => {
+  sendingSwitch.enabled = false;
+  await open('en');
+  expect(await screen.findByText(fill(en.sms.sent_count_other, { count: 4 }))).toBeVisible();
+});
+
+it('reads an older server that counts no sending, and says nothing of it', async () => {
+  const { sent: _sent, ...older } = settings;
+  served = older;
+  await open('en');
+  expect(await screen.findByText(fill(en.sms.usage_other, { count: 2 }))).toBeVisible();
+  expect(screen.queryByText(/sent from LIA/)).toBeNull();
 });

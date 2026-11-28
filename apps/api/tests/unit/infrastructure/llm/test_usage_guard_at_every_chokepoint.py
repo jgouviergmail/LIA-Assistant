@@ -113,6 +113,10 @@ class TestTheGuardItself:
         checked: list[object] = []
         with (
             patch(
+                "src.domains.usage_limits.service.UsageLimitService.instance_budget_block",
+                AsyncMock(return_value=None),
+            ),
+            patch(
                 "src.domains.usage_limits.service.UsageLimitService.check_user_allowed",
                 AsyncMock(side_effect=lambda uid: checked.append(uid)),
             ),
@@ -127,6 +131,10 @@ class TestTheGuardItself:
 
         checked: list[object] = []
         with (
+            patch(
+                "src.domains.usage_limits.service.UsageLimitService.instance_budget_block",
+                AsyncMock(return_value=None),
+            ),
             patch(
                 "src.domains.usage_limits.service.UsageLimitService.check_user_allowed",
                 AsyncMock(side_effect=lambda uid: checked.append(uid)),

@@ -81,6 +81,7 @@ class DraftType(str, Enum):
     TICKET_DELETE = "ticket_delete"  # Workboard ticket delete draft (ADR-276)
     APPLICATION_ACTION = "application_action"  # Confirmed application command
     MAILBOX_DRAFT_SEND = "mailbox_draft_send"  # A draft of the person's mailbox, sent (ADR-344)
+    SMS = "sms"  # An SMS handed to the person's iPhone (send_sms / reply_sms, spec 2026-11-18)
 
 
 class DraftStatus(str, Enum):
@@ -426,6 +427,9 @@ class _ContactDetailInput(BaseDraftInput):
     job_title: str | None = Field(default=None, description="Job title")
     website: str | None = Field(default=None, description="Website")
     birthday: str | None = Field(default=None, description="Birthday, an ISO day")
+    add_to_groups: list[str] = Field(
+        default_factory=list, description="Groups it is put in, by name (made if new)"
+    )
 
 
 class ContactDraftInput(_ContactDetailInput):
@@ -459,6 +463,9 @@ class ContactUpdateDraftInput(_ContactDetailInput):
         default=None, description="New address (e.g. '15 rue de la Paix, Paris 75001')"
     )
     clear_birthday: bool = Field(default=False, description="Take the birthday off")
+    remove_from_groups: list[str] = Field(
+        default_factory=list, description="Groups it is taken out of, by name"
+    )
     current_contact: dict[str, Any] = Field(
         default_factory=dict,
         description="Current contact data for comparison display",
@@ -498,6 +505,30 @@ class PhoneCallDraftInput(BaseDraftInput):
             "no code acts on it: neither the availability pre-fetch nor the call reads it."
         ),
     )
+
+
+class SmsDraftRecipient(BaseModel):
+    """One recipient of an SMS draft, resolved before the card is shown."""
+
+    name: str = Field(..., description="Who, as the person knows them (or the line itself)")
+    line: str = Field(..., description="The E.164 mobile line the SMS goes to")
+
+
+class SmsDraftInput(BaseDraftInput):
+    """An SMS the person confirms before LIA hands it to their iPhone (spec 2026-11-18, § 5.8).
+
+    The recipients are resolved, and the words settled, before the card is shown; the executor
+    never re-resolves them. ``nonce`` is drawn once, when the draft is built: with what is sent,
+    it names the submission, so a replayed confirmation sends nothing twice and an edited draft
+    is a new submission.
+    """
+
+    recipients: list[SmsDraftRecipient] = Field(..., min_length=1, description="Who it goes to")
+    body: str = Field(..., min_length=1, description="The SMS's words, as the card shows them")
+    in_reply_to_id: str | None = Field(
+        default=None, description="The received SMS it answers, when it answers one"
+    )
+    nonce: str = Field(..., min_length=1, description="Drawn once, with the draft")
 
 
 class ContactDeleteDraftInput(BaseDraftInput):

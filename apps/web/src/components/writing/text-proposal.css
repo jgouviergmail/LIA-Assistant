@@ -1,0 +1,60 @@
+/* A text or Markdown proposal in the reader: the document's own words in the person's font,
+   what is added marked green, what is removed struck in red, in both themes (the colours come
+   from the semantic tokens, never from the editor's light or dark palette).
+   Every rule is qualified by `.cm-editor` (and the diff's by `.cm-merge-b`): the editor injects
+   its base theme at run time, after this sheet, with selectors like
+   `.ͼ1.cm-merge-b .cm-changedText`. */
+.writing-text-proposal .cm-editor {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.writing-text-proposal .cm-editor .cm-scroller {
+  font-family: inherit;
+  line-height: 1.625;
+}
+
+.writing-text-proposal .cm-editor .cm-content {
+  padding: 0.75rem 0;
+}
+
+.writing-text-proposal .cm-editor .cm-line,
+.writing-text-proposal .cm-editor.cm-merge-b .cm-deletedLine {
+  padding: 0 1rem;
+}
+
+/* The page is what holds the focus: one ring, as every other field draws it. */
+.writing-text-proposal .cm-editor.cm-focused {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg, 0.5rem);
+}
+
+/* Changed lines carry no tint of their own: the words say what changed. */
+.writing-text-proposal .cm-editor.cm-merge-b .cm-changedLine,
+.writing-text-proposal .cm-editor.cm-merge-b .cm-inlineChangedLine,
+.writing-text-proposal .cm-editor.cm-merge-b .cm-deletedChunk {
+  background: transparent;
+}
+
+.writing-text-proposal .cm-editor.cm-merge-b .cm-changedText {
+  background: color-mix(in oklab, var(--color-success) 28%, transparent);
+  border-radius: 2px;
+  /* Underlined as a reviewer marks an insertion: the colour is never the only sign. */
+  text-decoration: underline;
+  text-decoration-color: var(--color-success);
+  text-underline-offset: 2px;
+}
+
+.writing-text-proposal .cm-editor.cm-merge-b .cm-deletedText {
+  background: color-mix(in oklab, var(--color-destructive) 22%, transparent);
+  border-radius: 2px;
+  text-decoration: line-through;
+  text-decoration-color: var(--color-destructive);
+}
+
+/* A word removed in its line stands apart from the word that replaces it. */
+.writing-text-proposal .cm-editor.cm-merge-b .cm-line > del.cm-deletedText {
+  margin-inline-end: 0.2em;
+}

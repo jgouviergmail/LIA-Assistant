@@ -232,3 +232,62 @@ test.describe('chat header — one row on a phone, in the owner order', () => {
     });
   }
 });
+
+test.describe('chat header — one shape, the discussion selector’s', () => {
+  /**
+   * The owner, 2026-11-24, over a capture of this row: « il faut uniformiser.
+   * Aligner sur le bouton "Principale" pour forme et hauteur ». The hands-free
+   * badge was 32 px, the context gauge and the spaces badge 30 px pills beside
+   * the 40 px selector. Every control of the row (and the desktop search
+   * field) now has the selector's height and corner radius, measured on the
+   * rendered boxes; each keeps its own tone.
+   */
+  for (const width of [390, 1280] as const) {
+    test(`every control as tall and as round as « Principale » at ${width} px`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      const user = await authenticate({ language: 'fr' });
+      await mockApi(discussionFixture(user.id).routes);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/fr/dashboard/chat');
+      await expect(page.getByText('Historique principal')).toBeVisible();
+      await waitForStableControls(page, 'chat-header');
+
+      const selector = page.getByRole('button', { name: /^Discussions — / });
+      const others = [
+        width < 880 // `--breakpoint-mobile`: the field replaces the toggle from there
+          ? page.getByRole('button', { name: "Rechercher dans l'historique", exact: true })
+          : page.locator('[data-chat-search]'),
+        page.getByRole('button', { name: 'Activer le mode mains libres', exact: true }),
+        page.getByTestId('context-usage-pill'),
+        page.getByTestId('active-spaces-indicator'),
+        page.getByRole('button', { name: 'Réinitialiser', exact: true }),
+      ];
+      const shape = async (control: typeof selector) => {
+        await expect(control).toBeVisible();
+        return control.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          return { height: box.height, radius: getComputedStyle(element).borderTopLeftRadius };
+        });
+      };
+      const reference = await shape(selector);
+      expect(reference.height, 'the selector is the 40 px control').toBeCloseTo(40, 0);
+      for (const control of others) {
+        const name =
+          (await control.getAttribute('aria-label')) ??
+          (await control.getAttribute('data-testid')) ??
+          'control';
+        const measured = await shape(control);
+        expect(
+          Math.abs(measured.height - reference.height),
+          `${name} as tall as the selector at ${width}px`
+        ).toBeLessThanOrEqual(0.5);
+        expect(measured.radius, `${name} as round as the selector at ${width}px`).toBe(
+          reference.radius
+        );
+      }
+    });
+  }
+});

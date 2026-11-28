@@ -37,7 +37,10 @@ import httpx2
 
 from src.core.constants import MCP_HTTP_TIMEOUT_SECONDS
 from src.infrastructure.mcp.known_servers import KNOWN_MCP_SERVERS, KnownMCPServer
+from src.infrastructure.mcp.oauth_discovery_documents import MCPAuthServerMetadata
 from src.infrastructure.mcp.oauth_flow import MCPOAuthFlowHandler
+from src.infrastructure.mcp.oauth_scopes import select_authorization_scope
+from src.infrastructure.mcp.oauth_vendor_parameters import vendor_parameters_for
 
 # The pool's own connection is the fact being measured: its client, its timeouts, its
 # redirect policy. It has no public name because nothing else may open one.
@@ -73,20 +76,38 @@ async def _open_server(server: KnownMCPServer) -> str:
     return f"{len(listed.tools)} tools listed"
 
 
+def _what_a_sign_in_asks(server: KnownMCPServer, metadata: MCPAuthServerMetadata) -> str:
+    """The scope a sign-in would ask (how many, from which rung) and the vendor parameters.
+
+    The rule is the flow's own (``oauth_scopes``, ``oauth_vendor_parameters``): a declared
+    vendor parameter that stops being added here is an issuer the vendor renamed.
+    """
+    selection = select_authorization_scope(
+        requested=server.oauth_scopes,
+        challenged=metadata.challenged_scope,
+        resource_scopes=metadata.resource_scopes_supported,
+        server_scopes=metadata.scopes_supported,
+    )
+    vendor = sorted(vendor_parameters_for(metadata.issuer))
+    added = f", adds {', '.join(vendor)}" if vendor else ""
+    return f"asks {len(selection.tokens)} scopes ({selection.source}){added}"
+
+
 async def _signed_in_server(server: KnownMCPServer) -> str:
     """Discover the authorization server of a server the person signs in to."""
     async with MCPOAuthFlowHandler() as flow:
         metadata = await flow.discover_auth_server(server.url)
+    asks = _what_a_sign_in_asks(server, metadata)
     if server.own_oauth_client:
         # The person registers the application: the vendor need not register one.
         if not (metadata.authorization_endpoint and metadata.token_endpoint):
             raise ValueError("no authorization or token endpoint discovered")
-        return "discovered, authorization and token endpoints (the person's own client)"
+        return f"discovered, authorization and token endpoints (the person's own client); {asks}"
     if not metadata.registration_endpoint:
         raise ValueError("no registration endpoint: a client would have to be pre-registered")
     if not metadata.supports_pkce_s256:
         raise ValueError("PKCE S256 is not published")
-    return "discovered, registration endpoint and PKCE S256 published"
+    return f"discovered, registration endpoint and PKCE S256 published; {asks}"
 
 
 def _invalid_secret(server: KnownMCPServer) -> dict[str, str]:

@@ -72,7 +72,7 @@ ephemeral frontend lifecycle and animation priorities are documented in
 | `BRIEFING_MAX_BIRTHDAYS_HORIZON_DAYS` | 14 | 1–365 | Forward window (days) for upcoming birthdays |
 | `BRIEFING_MAX_REMINDERS_ITEMS` | 5 | 1–50 | Max pending reminders |
 | `BRIEFING_HEALTH_WINDOW_DAYS` | 14 | 1–90 | Rolling window (days) for the health card averages |
-| `BRIEFING_WEATHER_DAILY_FORECAST_DAYS` | 5 | 1–5 | Forecast days on the weather card (OpenWeatherMap free-tier cap) |
+| `BRIEFING_WEATHER_DAILY_FORECAST_DAYS` | 5 | 1–5 | Forecast days on the weather card (its daily strip has five columns) |
 | `BRIEFING_MAX_WORKBOARD_ITEMS` | 3 | 1–10 | Tickets waiting on the person listed on the workboard card, beside its exact counts |
 
 ### Per-section TTL strategy
@@ -238,8 +238,8 @@ The `usage` field is `null` when no LLM call was made (fallback greeting, skippe
 > whose day runs from 07:00 to 07:00 the next day: the low is usually the night that follows the date
 > (measured 2026-10-29 at Greenwich: highs equal to the slot aggregation's on 5 days of 5, lows 0 to
 > 1.6 °C lower), its icon the most severe of the day's and the night's conditions, as the slot
-> aggregation picks it. OpenWeatherMap keeps its five days of slots: one request, aggregated as
-> before.
+> aggregation picks it. Google Weather is the instance's only weather source since OpenWeatherMap
+> was retired (2026-11-20).
 
 #### One page load is one act of reading (ADR-271)
 
@@ -304,6 +304,27 @@ Force-refresh selected sections (bypasses cache). Greeting + synthesis are alway
 Or `["all"]` to bypass every cache.
 
 **Response (200)** — `BriefingResponse` (cards + greeting + synthesis bundled in one payload — convenient for atomic UI swaps after a user-triggered refresh).
+
+### `GET /api/v1/briefing/weather/days`
+
+The provider's days at the person's place, alone, for a screen that draws them beside its own
+days: the Tools calendar (2026-11-26, ADR-369 amendment). **No LLM call**, and nothing else billed
+beside one `days:lookup`, which the `weather:days` cache every account at the place shares usually
+answers: no current conditions, hours or official warnings, and the place's name read from the
+geocoding cache only (`connectors/geocoding.cached_city_name`). The days are the weather page's own
+projection (`weather_page.build_weather_days`). The reading is the page's act under the route
+`weather_days` (`weather_page_service.read_weather_days`): billed to the person, recorded as a read
+of the briefing's weather source, filed in the decision register; a refusal is said by its status.
+The route authenticates without holding a request session across the provider call (ADR-304).
+
+**Response (200)** — `WeatherDaysResponse`: `status`, `error_code`, `generated_at`, and `data` =
+`{ place: { name, source }, days: WeatherPageDay[] }`, each day dated on the place's calendar.
+
+Every weather reader (the card, the page, its warnings, a weather routine's check, these days) opens
+ONE door, `weather_fetchers._open_weather`, which reads the person's place through
+`UserLocationService.get_effective_location`: a fresh shared position away from home, else the home
+address, no home required (2026-11-26; the proactive cascade, which requires a home, serves the
+heartbeat, interests and discussions).
 
 ### Synthesis fallback (frontend)
 
@@ -567,6 +588,14 @@ apps/web/src/
 ```
 
 ### UX behaviour
+
+The weather summary also shows received humidity, pressure and UV measurements;
+missing fields remain absent, including on older cached payloads. Its enlarged
+opening leaves the hourly heading at the scroll boundary. Health dials keep their
+accessible names while removing visible repeated headings. The mail quick action
+moves a message to the provider's trash. SMS Reply opens the selected message's
+composer through the existing sending-availability gate; the click sends nothing.
+
 
 - **Initial load**: `<BriefingSkeleton>` shown immediately, replaced by content with `animate-in fade-in 300 ms` + 50 ms stagger between cards.
 - **Card refresh**: clicking 🔄 on a card calls `POST /briefing/sections/{section}/refresh`: the backend reads that source again and answers that section alone; the greeting and the synthesis are not rewritten (« Refresh all » does that). Only the targeted card changes.

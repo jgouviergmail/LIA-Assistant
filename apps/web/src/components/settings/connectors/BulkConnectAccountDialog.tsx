@@ -100,7 +100,8 @@ export function BulkConnectAccountDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            disabled={busy || selected === null}
+            disabled={selected === null}
+            isLoading={busy}
             onClick={() => onSubmit(selected === OTHER_ACCOUNT ? null : selected)}
           >
             {t('settings.connectors.bulk_connect.confirm')}

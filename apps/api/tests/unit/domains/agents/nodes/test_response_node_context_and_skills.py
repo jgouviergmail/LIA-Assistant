@@ -13,6 +13,7 @@ from uuid import UUID
 
 import pytest
 
+from src.core.context import third_party_skills_ctx
 from src.domains.agents.constants import (
     STATE_KEY_AGENT_RESULTS,
     STATE_KEY_TURN_TYPE,
@@ -200,6 +201,7 @@ async def test_the_skill_a_turn_settles_on_is_counted_under_its_run():
     state = {"query_intelligence": {"detected_skill_name": "notes"}}
     reported = Mock()
     with (
+        third_party_skills_ctx.set(frozenset()),
         patch(f"{_RESP}.settings.skills_enabled", True),
         patch(f"{_RESP}.runtime_user_id_str", Mock(return_value=_PERSON)),
         patch("src.domains.skills.cache.SkillsCache.get_always_loaded", Mock(return_value=[])),

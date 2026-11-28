@@ -17,7 +17,10 @@
 
 import { describe, it, expect } from 'vitest';
 
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
+import { AppConfigSeedContext } from '@/hooks/useAppConfig';
+import { DashboardNavigationProvider } from '../DashboardNavigation';
 import { QuickAccessCompact } from '../QuickAccessCompact';
 
 /** The global i18n stub echoes keys, so labels ARE their keys here. */
@@ -28,25 +31,79 @@ const SETTINGS = 'dashboard.quick_access_compact.settings';
 const SETTINGS_SUB = 'dashboard.quick_access_compact.settings_sub';
 const CAPABILITIES = 'dashboard.quick_access_compact.capabilities';
 const ACTIONS = 'dashboard.quick_access_compact.actions';
-const WORKBOARD = 'dashboard.quick_access_compact.workboard';
+const WORLD = 'navigation.world';
+const WORLD_SUB = 'dashboard.quick_access_compact.world_sub';
+
+/** The layout's read of the configuration, the world offered or not. */
+function withWorld(offered: boolean) {
+  return appConfigFixture({
+    features: { world_enabled: offered },
+    capabilities: { world: { enabled: offered, family: 'social' } },
+  });
+}
+
+/** The bar as the dashboard draws it: under the layout, the world offered by default. */
+function renderBar(lng = 'fr', worldOffered = true) {
+  return renderWithProviders(
+    <AppConfigSeedContext.Provider value={withWorld(worldOffered)}>
+      <QuickAccessCompact lng={lng} />
+    </AppConfigSeedContext.Provider>
+  );
+}
 
 describe('QuickAccessCompact', () => {
   it('offers five destinations, in the order the questions come', () => {
     // The constellation earns a door here rather than a sixth nav slot: the
     // header row is already at its widest, and this is a place you visit
     // rather than a place you live. The action register (ADR-263) earns one
-    // for the same reason — you come here to CHECK what was done. The board
-    // (ADR-276) sits BETWEEN them: what LIA can do, what it is doing, what it
-    // has done — and the middle one is the only one still moving.
-    renderWithProviders(<QuickAccessCompact lng="fr" />);
+    // for the same reason — you come here to CHECK what was done. LIA's world
+    // took the workboard's place between them (owner, 2026-11-20).
+    renderBar();
 
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(5);
     expect(links[0]).toHaveAccessibleName(new RegExp(HELP));
     expect(links[1]).toHaveAccessibleName(new RegExp(CAPABILITIES));
-    expect(links[2]).toHaveAccessibleName(new RegExp(WORKBOARD));
+    expect(links[2]).toHaveAccessibleName(new RegExp(WORLD));
     expect(links[3]).toHaveAccessibleName(new RegExp(ACTIONS));
     expect(links[4]).toHaveAccessibleName(new RegExp(SETTINGS));
+  });
+
+  it('sends the world entry to LIA’s world, with its subline, and no longer to the board', () => {
+    renderBar();
+
+    const world = screen.getByRole('link', { name: new RegExp(WORLD) });
+    expect(world).toHaveAttribute('href', '/fr/dashboard/world');
+    expect(within(world).getByText(WORLD_SUB)).toBeInTheDocument();
+    expect(screen.queryAllByRole('link').map(link => link.getAttribute('href'))).not.toContain(
+      '/fr/dashboard/workboard'
+    );
+  });
+
+  it('draws no world tile where the instance does not offer the world', () => {
+    renderBar('fr', false);
+
+    expect(screen.queryByRole('link', { name: new RegExp(WORLD) })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
+  });
+
+  it('draws no world tile before the configuration answers', () => {
+    renderWithProviders(<QuickAccessCompact lng="fr" />);
+
+    expect(screen.queryByRole('link', { name: new RegExp(WORLD) })).not.toBeInTheDocument();
+  });
+
+  it('draws no world tile in the world’s own dashboard, where the reader already stands', () => {
+    renderWithProviders(
+      <AppConfigSeedContext.Provider value={withWorld(true)}>
+        <DashboardNavigationProvider onNavigate={() => true}>
+          <QuickAccessCompact lng="fr" />
+        </DashboardNavigationProvider>
+      </AppConfigSeedContext.Provider>
+    );
+
+    expect(screen.queryByRole('link', { name: new RegExp(WORLD) })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
   });
 
   it('does NOT duplicate a destination the header already carries', () => {
@@ -133,7 +190,7 @@ describe('QuickAccessCompact', () => {
   });
 
   it('renders all actions inside ONE bar, not detached cards', () => {
-    const { container } = renderWithProviders(<QuickAccessCompact lng="fr" />);
+    const { container } = renderBar();
 
     const links = Array.from(container.querySelectorAll('a'));
     expect(links).toHaveLength(5);

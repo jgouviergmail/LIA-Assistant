@@ -32,7 +32,15 @@ from src.domains.agents.context.extraction_revision import capture_run_extractio
 from src.domains.users.models import User
 from src.infrastructure.cache import recurrence_store
 from src.infrastructure.database.session import get_db_context
-from src.infrastructure.observability.metrics_agents import recurrence_ledger_writes_total
+from src.infrastructure.observability.metrics_habits import (
+    WRITE_FAILED,
+    WRITE_FEATURE_DISABLED,
+    WRITE_REDIS_UNAVAILABLE,
+    WRITE_SOURCE_RETIRED,
+    WRITE_USER_DISABLED,
+    WRITE_WRITTEN,
+    recurrence_ledger_writes_total,
+)
 from src.infrastructure.streaming.runtime_redis import run_runtime_mutation
 
 logger = structlog.get_logger(__name__)
@@ -42,18 +50,6 @@ __all__ = [
     "record_occurrence",
     "record_occurrence_if_allowed",
 ]
-
-#: Ledger write outcomes (``recurrence_ledger_writes_total``).
-WRITE_WRITTEN = "written"
-WRITE_REDIS_UNAVAILABLE = "redis_unavailable"
-WRITE_FAILED = "failed"
-#: The person switched « Apprendre mes habitudes » off: a refusal of THEIRS,
-#: which the ``RecurrenceLedgerSilent`` alert must read as such.
-WRITE_USER_DISABLED = "user_disabled"
-#: The operator switched the habits capability off after boot (the
-#: deployment ceiling is read by the extraction gate itself).
-WRITE_FEATURE_DISABLED = "feature_disabled"
-WRITE_SOURCE_RETIRED = "source_retired"
 
 
 class RecurrenceSettings(Protocol):

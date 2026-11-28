@@ -14,6 +14,8 @@
  * provider has them (the descriptor). A click on an empty slot starts an event
  * there, and from `lg` an event is dragged or stretched in the grid
  * (`useEventDrop`); a phone reads the month as dots above the picked day.
+ * The Day and Week views show the place's weather beside each day from today on
+ * (`useWeatherDays`, read once a visit; 2026-11-26).
  */
 import { Plus } from '@/lib/icons';
 import { useCallback, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
@@ -24,8 +26,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeepRecordSource } from '@/hooks/useRecordSources';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useWeatherDays, type CalendarWeather } from '@/hooks/useWeatherDays';
 import {
   useCalendarManagement,
   useDueTasks,
@@ -36,6 +40,7 @@ import {
 } from '@/hooks/useWorkbenchCalendar';
 import type { WorkbenchItemState } from '@/hooks/useWorkbenchItem';
 import { useTranslation } from '@/i18n/client';
+import { takeChange } from '@/lib/workbench/record-sources';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
 import {
@@ -170,6 +175,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
   const calendarsPane = useWorkbenchPane(lng, 'calendar.calendars');
   const detailPane = useWorkbenchPane(lng, 'calendar.detail');
   const detail = useOpenEvent(open);
+  const weather = useWeatherDays(showsForecastDays(address, today), today);
 
   // Each opening mounts a new editor, hence a new key.
   const compose = useCallback((target: EditorTarget) => {
@@ -207,7 +213,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
   useHandoff(
     'event',
     starts.writable,
-    handed => starts.startWith(handed.summary, handed.description, handed.proposal),
+    handed => starts.startWith(handed.summary, handed.description, handed.proposal, handed.source),
     editor !== null
   );
   const newEvent = (
@@ -242,6 +248,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
             state.window.refresh(options),
             detail.refresh(options),
             due.refresh(options),
+            weather.refresh(options),
           ]);
         }}
       >
@@ -260,7 +267,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
         aria-label={t('workbench.tools.calendar.label')}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex min-h-[28rem] overflow-hidden rounded-lg border bg-card',
+          'flex min-h-[28rem] overflow-hidden rounded-surface border bg-card',
           WORKBENCH_PANE_HEIGHT
         )}
       >
@@ -302,6 +309,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
             onToggle={toggle}
             onManage={manage}
             searching={searching}
+            weather={weather.weather}
           />
           <SearchOrView
             lng={lng}
@@ -325,6 +333,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
               starts={starts}
               drag={desktop ? drag : undefined}
               moved={dropping.moved}
+              weather={weather.weather}
             />
           </SearchOrView>
         </div>
@@ -497,6 +506,7 @@ function OpenEventPane({
           onClose={onClose}
           closeRef={closeRef}
           onRetry={() => void detail.refresh()}
+          retrying={detail.refreshing}
           onEdit={() => item && onEdit(item)}
           onEditSeries={() => item && onEditSeries(item)}
           onDelete={() => item && onDelete(item)}
@@ -624,7 +634,18 @@ function CalendarDialogs({
   tell,
 }: CalendarDialogsProps) {
   const { t } = useTranslation(lng);
+  const { user } = useAuth();
+  const keep = useKeepRecordSource(lng);
   const notifyOffered = tool.features.includes('notify_attendees');
+  // The mail a saved event came from: the form it opened (a creation), or the proposal that
+  // opened it where it lives (a change). Kept after the save, never in its way.
+  const keepSource = (event: CalendarEventDetail | undefined, made: boolean) => {
+    if (!event || !editor) return;
+    const record = { kind: 'event' as const, container: event.calendar_id, id: event.id };
+    const handed = editor.target.kind === 'new' ? editor.target.source : undefined;
+    const source = made ? handed : user ? takeChange(user.id, record) : null;
+    if (source) void keep(record, made ? 'created' : 'modified', source);
+  };
   const remove = async (
     event: CalendarEventDetail,
     notify: boolean | undefined,
@@ -652,13 +673,15 @@ function CalendarDialogs({
           notifyOffered={notifyOffered}
           bounds={tool.bounds}
           onCreate={async body => {
-            await state.create(body);
+            const created = await state.create(body);
             toast.success(t('workbench.calendar.created'));
+            keepSource(created, true);
           }}
           onUpdate={async body => {
-            await state.update(body);
+            const saved = await state.update(body);
             onEdited();
             toast.success(t('workbench.calendar.saved'));
+            keepSource(saved, false);
           }}
           onClose={onCloseEditor}
         />
@@ -766,6 +789,8 @@ interface ViewBodyProps {
   drag?: EventDrag;
   /** An event drawn where it was dropped, the provider not having answered. */
   moved: MovedEvent | null;
+  /** The place's weather by date, drawn by the Day and Week views. */
+  weather: CalendarWeather | null;
 }
 
 function ViewBody({
@@ -782,6 +807,7 @@ function ViewBody({
   starts,
   drag,
   moved,
+  weather,
 }: ViewBodyProps) {
   const { t } = useTranslation(lng);
   const beyondPhone = useMediaQuery(WORKBENCH_BEYOND_PHONE);
@@ -804,7 +830,11 @@ function ViewBody({
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.calendar.failed')
         }
-        action={{ label: t('workbench.states.retry'), onClick: () => void window.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void window.refresh(),
+          busy: window.refreshing,
+        }}
       />
     );
   }
@@ -844,6 +874,13 @@ function ViewBody({
       agendaHref={address.agendaHref}
       onSlot={starts.onSlot}
       drag={drag}
+      weather={weather}
     />
   );
+}
+
+/** A Day or Week view showing today or a later day: the only screens that draw the weather. */
+function showsForecastDays(address: CalendarAddress, today: string): boolean {
+  const lastShown = address.days[address.days.length - 1];
+  return (address.view === 'day' || address.view === 'week') && lastShown >= today;
 }

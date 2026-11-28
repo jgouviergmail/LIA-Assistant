@@ -120,14 +120,14 @@ describe('PsycheHistory — display states', () => {
   it('announces the load in progress', () => {
     useApiQuery.mockReturnValue(loadingQuery<PsycheHistoryEntry[]>());
     render();
-    expect(screen.getByText('psyche.history.loading')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'psyche.history.loading' })).toBeInTheDocument();
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
   });
 
   it('says the period holds nothing', () => {
     render();
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
-    expect(screen.queryByText('psyche.history.loading')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'psyche.history.loading' })).not.toBeInTheDocument();
   });
 
   it('charts the period once it holds snapshots', () => {

@@ -19,6 +19,8 @@ from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.users.models import User
 from src.domains.workboard.board_queries import BoardFilters
+from src.domains.workboard.link_queries import open_predecessor_counts
+from src.domains.workboard.link_service import read_ticket_links
 from src.domains.workboard.models import WorkboardComment, WorkboardTicketEvent
 from src.domains.workboard.schemas import CommentRow, EventRow, TicketRow
 from src.domains.workboard.service import WorkboardService
@@ -43,6 +45,9 @@ async def _detail(
         raise_not_found_or_unauthorized("ticket", query.ticket_id)
     if query.section == "ticket":
         result.ticket = TicketRow.model_validate(ticket)
+        # The order around it, as THIS reader sees it: a ticket of a board out
+        # of sight is counted, never named.
+        result.links = await read_ticket_links(db, ticket.id, actor.id)
         return
     options = {"limit": query.limit, "offset": query.offset}
     if query.section == "children":
@@ -104,6 +109,7 @@ async def _board(
     )
     result.tickets = [TicketRow.model_validate(row) for row in rows]
     result.lanes = await service.categories.lanes(actor, filters)
+    result.waiting_on = await open_predecessor_counts(service.db, [row.id for row in rows])
 
 
 async def _verify_observed_visibility(

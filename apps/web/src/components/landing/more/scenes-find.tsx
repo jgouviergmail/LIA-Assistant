@@ -3,7 +3,8 @@
  * the group tones that turn a flat list into a map, the everyday-words settings
  * search, settings deep links that survive a reload, full history search, the
  * minutes-template library whose categories open closed, the phone logo
- * navigation, the written debrief that opens a relationship card, one button
+ * navigation and the header that answers a mouse as a dock does, the written
+ * debrief that opens a relationship card, one button
  * per kind of action on a person's page, a
  * relationship's rows dated like an e-mail, the number a place shares between
  * its list row and its pin, and the sandbox-network permissions a person
@@ -44,6 +45,7 @@ import {
   UserRound,
   CalendarDays,
   FileText,
+  type LucideIcon,
 } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 
@@ -322,6 +324,66 @@ function MobileLogoNavScene({ active }: SceneProps) {
           phase === 'open' && 'opacity-0'
         )}
       />
+    </div>
+  );
+}
+
+type HeaderDockPhase = 'rest' | 'calendar' | 'mail' | 'files';
+const HEADER_DOCK_STEPS: readonly TimelineStep<HeaderDockPhase>[] = [
+  { at: 0, state: 'rest' },
+  { at: 700, state: 'calendar' },
+  { at: 1500, state: 'mail' },
+  { at: 2300, state: 'files' },
+];
+const HEADER_DOCK_ICONS: readonly { icon: LucideIcon; phase?: Exclude<HeaderDockPhase, 'rest'> }[] = [
+  { icon: MessageSquare },
+  { icon: CalendarDays, phase: 'calendar' },
+  { icon: Mail, phase: 'mail' },
+  { icon: FileText, phase: 'files' },
+  { icon: Globe },
+];
+const HEADER_DOCK_CURSOR: Record<HeaderDockPhase, string> = {
+  rest: 'left-[66%] top-[78%] opacity-0',
+  calendar: 'left-[44%] top-[56%] opacity-100',
+  mail: 'left-[50%] top-[56%] opacity-100',
+  files: 'left-[56%] top-[56%] opacity-100',
+};
+
+/** A dock's wave: the pointed icon swells most, its neighbours a little, the others not at all. */
+function headerDockScale(index: number, pointed: number): string {
+  if (pointed < 0) return 'scale-100';
+  const distance = Math.abs(index - pointed);
+  return distance === 0 ? 'scale-150' : distance === 1 ? 'scale-125' : 'scale-100';
+}
+
+/**
+ * The header's destinations answer a mouse as a dock does: the icons swell around the pointer
+ * and the row names the pointed one; the links never move, so a click reaches what is under it.
+ */
+function HeaderDockScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(HEADER_DOCK_STEPS, { active });
+  const pointed = HEADER_DOCK_ICONS.findIndex(item => item.phase === phase);
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="relative flex items-end gap-3 rounded-lg border border-border bg-background px-3 py-2 shadow-sm">
+        {HEADER_DOCK_ICONS.map(({ icon: Icon, phase: name }, index) => (
+          <span key={Icon.displayName ?? index} className="relative flex h-5 w-5 justify-center">
+            {name && pointed === index && (
+              <span className="absolute -top-6 whitespace-nowrap rounded-md bg-foreground px-1.5 py-0.5 text-px-10 text-background">
+                {labels[name]}
+              </span>
+            )}
+            <Icon
+              className={cn(
+                'h-4 w-4 origin-bottom self-end text-primary transition-transform duration-300 motion-reduce:transition-none',
+                headerDockScale(index, pointed)
+              )}
+              aria-hidden="true"
+            />
+          </span>
+        ))}
+      </div>
+      <Cursor className={HEADER_DOCK_CURSOR[phase]} />
     </div>
   );
 }
@@ -1429,6 +1491,7 @@ export const FIND_SCENES: Readonly<Record<string, SceneComponent>> = {
   mail_label_source: MailLabelSourceScene,
   sync_count: SyncCountScene,
   mobile_logo_nav: MobileLogoNavScene,
+  header_dock: HeaderDockScene,
   relation_star: RelationStarScene,
   relation_sections: RelationSectionsScene,
   relation_debrief: RelationDebriefScene,

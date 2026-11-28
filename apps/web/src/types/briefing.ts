@@ -1,4 +1,14 @@
 import type { LLMUsage } from '@/types/llm-usage';
+import type {
+  CinemaFilm,
+  CinemaPickState,
+  GuideState,
+  KeptState,
+  TonightPool,
+  TvAiring,
+  TvBroadcast,
+  TvChannel,
+} from '@/types/media';
 import type { TicketStatus } from '@/types/workboard';
 
 export type { LLMUsage };
@@ -38,6 +48,7 @@ export const BRIEFING_SECTION_NAMES: readonly BriefingSection[] = [
   'tasks',
   'documents',
   'workboard',
+  'media',
 ];
 
 export interface BriefingPreferences {
@@ -55,6 +66,54 @@ export interface DailyForecastItem {
   temp_max_c: number;
   condition_code: string;
   icon_emoji: string;
+  /** Highest chance of rain of the day's two halves, %. Absent from cards cached before 2026-11-20. */
+  precipitation_percent?: number | null;
+  /** Highest chance of thunderstorm of the day, %. */
+  thunderstorm_percent?: number | null;
+}
+
+/** One hour of the card's 24-hour chart, as the provider forecast it. */
+export interface HourlyForecastPoint {
+  /** Start instant (UTC, ISO 8601). */
+  starts_at: string;
+  /** Start of the hour, 'HH:MM' on the person's clock. */
+  time_local: string;
+  temperature_c: number;
+  /** Chance of rain within the hour, % (null: not given). */
+  precipitation_percent: number | null;
+  /** Condition code, OWM 'main' vocabulary. */
+  condition_code: string;
+}
+
+/** The provider's severity scale. */
+export type OfficialAlertSeverity = 'EXTREME' | 'SEVERE' | 'MODERATE' | 'MINOR' | 'UNKNOWN';
+
+/** What an official alerts reading holds: what kind of nothing an empty list is. */
+export type OfficialAlertsState = 'used' | 'empty' | 'not_covered' | 'unavailable';
+
+/** One official alert: the issuing authority's own words, never translated. */
+export interface OfficialAlertItem {
+  title: string;
+  severity: OfficialAlertSeverity;
+  /** The provider's event code ('WIND'), '' when unset. */
+  event_type: string;
+  starts_at: string;
+  ends_at: string | null;
+  /** Start, 'HH:MM' on the person's clock. */
+  starts_local: string;
+  starts_date_iso: string;
+  ends_local: string | null;
+  ends_date_iso: string | null;
+  /** Started when the card was built (else announced). */
+  in_force: boolean;
+  source_name: string;
+  source_url: string;
+}
+
+export interface OfficialAlertsData {
+  state: OfficialAlertsState;
+  alerts: OfficialAlertItem[];
+  truncated: boolean;
 }
 
 export type ForecastAlertKind = 'rain' | 'thunderstorm' | 'snow' | 'drizzle';
@@ -110,6 +169,20 @@ export interface WeatherData {
   air_quality: AirQuality | null;
   /** In-season pollen types for today (empty when none or not enriched). */
   pollen: PollenItem[];
+  // 2026-11-20 additions: absent from a card cached before them, read defensively.
+  feels_like_c?: number | null;
+  humidity_percent?: number | null;
+  pressure_hpa?: number | null;
+  uv_index?: number | null;
+  /** Today's sunrise and sunset, 'HH:MM' on the person's clock. */
+  sunrise_local?: string | null;
+  sunset_local?: string | null;
+  /** The next hours, one point per hour (24 at most). */
+  hourly_forecast?: HourlyForecastPoint[];
+  /** Official alerts in force or announced within the next 24 hours. */
+  official_alerts?: OfficialAlertsData | null;
+  /** The person's local date when the card was built, 'YYYY-MM-DD'. */
+  today_iso?: string | null;
 }
 
 export interface AgendaEventItem {
@@ -321,6 +394,35 @@ export interface WorkboardPreviews {
   open_total: WorkboardTicketItem[];
 }
 
+/** One of tonight's broadcasts, as the Media card shows it (the section's own pick). */
+export interface MediaTonightPick {
+  broadcast: TvBroadcast;
+  channel: TvChannel;
+}
+
+/**
+ * Tonight on the person's screens (Media, lot I): the section's picks as they are, the cinema's
+ * best-rated film and the airings of their kept films in the guide's evening. Each source says
+ * why it has nothing; hours are on the guide's clock (`zone`).
+ */
+export interface MediaData {
+  country: string;
+  zone: string;
+  /** Tonight's TV day (past 01:00, the evening ahead); `null` until the guide is read. */
+  day: string | null;
+  guide_state: GuideState;
+  pool: TonightPool | null;
+  broadcasts: MediaTonightPick[];
+  cinema_state: CinemaPickState;
+  film: CinemaFilm | null;
+  kept_state: KeptState;
+  kept: TvAiring[];
+  /** How many airings of kept films tonight the read found: the cut is stated from it. */
+  kept_found: number;
+  /** Whether `kept_found` is all of them; else it is « at least » (ADR-185). */
+  kept_exact: boolean;
+}
+
 export interface WorkboardData {
   needs_me: number;
   /** Open tickets the person holds; absent/null in caches predating this count. */
@@ -351,6 +453,7 @@ export type SectionData =
   | TasksData
   | DocumentsData
   | WorkboardData
+  | MediaData
   | null;
 
 export interface CardSection<T extends SectionData = SectionData> {
@@ -426,6 +529,8 @@ export interface CardsBundle {
   tasks: CardSection<TasksData>;
   documents: CardSection<DocumentsData>;
   workboard: CardSection<WorkboardData>;
+  /** Optional for bundles cached before the Media card. */
+  media?: CardSection<MediaData>;
 }
 
 /** GET /briefing/cards/initial — what shows at once; the slow sections follow (spec §5.8). */
@@ -474,7 +579,8 @@ export type BriefingSection =
   | 'for_you'
   | 'tasks'
   | 'documents'
-  | 'workboard';
+  | 'workboard'
+  | 'media';
 
 export type RefreshScope = BriefingSection | 'all';
 

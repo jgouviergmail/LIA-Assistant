@@ -41,7 +41,7 @@ export function PerformedEffects({ effects }: PerformedEffectsProps) {
 
   return (
     <section
-      className="w-full mt-1 rounded-md border border-border/40 bg-muted/20 px-3 py-2"
+      className="w-full mt-1 rounded-lg border border-border/40 bg-muted/20 px-3 py-2"
       aria-label={t('chat.effects.title')}
     >
       <p className="text-px-10 font-semibold uppercase tracking-wide text-muted-foreground">

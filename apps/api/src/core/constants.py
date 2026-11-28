@@ -121,6 +121,316 @@ GOOGLE_WEATHER_API_BASE_URL = "https://weather.googleapis.com"
 GOOGLE_WEATHER_FORECAST_PAGE_SIZE = 24  # API page cap for forecast/hours
 GOOGLE_WEATHER_MAX_FORECAST_HOURS = 240  # 10 days of hourly forecast
 GOOGLE_WEATHER_MAX_FORECAST_DAYS = 10  # forecast/days: up to 10 days, all in one page
+# publicAlerts:lookup states no default or maximum page size; one page holds this
+# many alerts for a point (a handful in practice) and a further page is a stated cut.
+GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE = 20
+# The provider's answers are public and the same for every account at a point:
+# they are cached instance-wide per point (3 decimals, about 100 m) and language.
+WEATHER_DAYS_CACHE_PREFIX = "weather:days"
+WEATHER_ALERTS_CACHE_PREFIX = "weather:alerts"
+WEATHER_ENVIRONMENT_CACHE_PREFIX = "weather:environment"
+# A point the provider publishes no alerts for (404 « not supported for this
+# location », measured 2026-11-20) stays so: it is asked again once a day.
+WEATHER_ALERTS_NOT_COVERED_TTL_SECONDS = 86400
+# An authority's description or instruction, as an answer states it: a
+# Météo-France text is a sentence or two, an NWS one can run past 2 000
+# characters. Longer text is cut here and the cut is stated (``cut``).
+WEATHER_ALERT_TEXT_MAX_CHARS = 600
+# The hourly tool's rolling window (hours from now, published to the planner)
+# and the longest window still stated hour by hour: past it, entries are
+# 3-hour blocks (24 single hours cost about three times the tokens of 8 blocks,
+# measured 2026-11-20).
+WEATHER_HOURLY_WINDOW_MAX_HOURS = 48
+WEATHER_HOURLY_DEFAULT_WINDOW_HOURS = 24
+WEATHER_HOURLY_FINE_MAX_HOURS = 6
+
+# --- Weather alerts (owner request 2026-11-20, after the weather POC's « Alertes ») ---
+# A rule's name and the title a firing keeps (a rule's name, or an authority's alert).
+WEATHER_ALERT_NAME_MAX_LENGTH = 80
+WEATHER_ALERT_FIRING_TITLE_MAX_LENGTH = 300
+# How many rules one person keeps (``WEATHER_ALERTS_MAX_RULES``).
+WEATHER_ALERTS_MAX_RULES_DEFAULT = 20
+WEATHER_ALERTS_MAX_RULES_MAX = 100
+# How often the sweep reads the places' weather (``WEATHER_ALERTS_SWEEP_INTERVAL_MINUTES``):
+# hourly, the provider's own forecast step. A next-24-hours rule sees a change a day
+# ahead, so a shorter interval buys no earlier warning, only more paid reads.
+WEATHER_ALERTS_SWEEP_INTERVAL_MINUTES_DEFAULT = 60
+WEATHER_ALERTS_SWEEP_INTERVAL_MINUTES_MIN = 15
+WEATHER_ALERTS_SWEEP_INTERVAL_MINUTES_MAX = 360
+# How many people one sweep pass reads before it pages to the next ones.
+WEATHER_ALERTS_SWEEP_BATCH_SIZE = 200
+# The hours notifications may arrive in, by default (a CRITICAL rule and an
+# EXTREME official alert arrive at any hour).
+WEATHER_ALERTS_NOTIFY_START_HOUR_DEFAULT = 7
+WEATHER_ALERTS_NOTIFY_END_HOUR_DEFAULT = 22
+# The history a settings page lists, newest first.
+WEATHER_ALERT_HISTORY_PAGE_SIZE = 50
+# A preview reads the places' weather on the instance's paid key: a few a minute.
+RATE_LIMIT_WEATHER_ALERT_PREVIEW_PER_MINUTE = 6
+
+# --- Media: TV guide and cinema (owner request 2026-11-26) ---
+# Design: docs/superpowers/specs/2026-11-26-media-section-design.md.
+# How often the leader's sweep looks for a guide to refresh
+# (``MEDIA_TV_SWEEP_INTERVAL_MINUTES``): the longest a country someone just asked
+# for waits when its first read could not start the refresh itself.
+MEDIA_TV_SWEEP_INTERVAL_MINUTES_DEFAULT = 15
+MEDIA_TV_SWEEP_INTERVAL_MINUTES_MIN = 5
+MEDIA_TV_SWEEP_INTERVAL_MINUTES_MAX = 180
+# How often a guide is asked again (``MEDIA_TV_REFRESH_INTERVAL_MINUTES``),
+# conditionally on its ETag / Last-Modified: the qualified sources publish once to
+# a few times a day (measured 2026-11-26: xmltvfr.fr ~03:22 UTC, epgshare01
+# several times a day, epg.pw ~00:10 UTC).
+MEDIA_TV_REFRESH_INTERVAL_MINUTES_DEFAULT = 180
+MEDIA_TV_REFRESH_INTERVAL_MINUTES_MIN = 30
+MEDIA_TV_REFRESH_INTERVAL_MINUTES_MAX = 1440
+# A guide nobody read for this many days is no longer refreshed; its last
+# generation stays readable.
+MEDIA_TV_REQUESTED_WINDOW_DAYS = 14
+# The claim one refresh holds on a source, renewed between batches.
+MEDIA_TV_CLAIM_LEASE_SECONDS = 600
+# The airing alert of a kept film (lot I): how often the scheduler leader looks
+# (``MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES``: hourly, as the weather alerts; each look
+# is a consultation of the guide filed in the person's register, and a lead of hours needs no
+# finer step), how far ahead an airing is told (``MEDIA_AIRING_ALERT_LEAD_HOURS``: an evening
+# film in the morning), and the hours of the person's own day it may be told in
+# (``MEDIA_AIRING_ALERT_START_HOUR``-``_END_HOUR``). Checked together at boot: a window that
+# holds an hour, a lead covering at least one interval.
+MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_DEFAULT = 60
+# How late the sweep may still run when the scheduler was busy (APScheduler's misfire
+# grace): with its jitter, how far apart two looks can be, which the alert reads to know
+# its last look before a person's hours close.
+MEDIA_AIRING_ALERTS_MISFIRE_GRACE_SECONDS = 300
+MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MIN = 5
+MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MAX = 180
+MEDIA_AIRING_ALERT_LEAD_HOURS_DEFAULT = 12
+MEDIA_AIRING_ALERT_LEAD_HOURS_MIN = 1
+MEDIA_AIRING_ALERT_LEAD_HOURS_MAX = 48
+MEDIA_AIRING_ALERT_START_HOUR_DEFAULT = 8
+MEDIA_AIRING_ALERT_END_HOUR_DEFAULT = 22
+# The opted-in accounts one page of the sweep serves.
+MEDIA_AIRING_ALERTS_SWEEP_BATCH_SIZE = 200
+# The notification's surface: its kind on every channel, and its localised default title.
+MEDIA_AIRING_ALERT_TASK_TYPE = "media_airing"
+# Broadcasts parsed and written per batch while a generation is built: one batch
+# in memory at a time (the largest qualified guide holds 82 475 broadcasts).
+MEDIA_TV_INSERT_BATCH_SIZE = 2000
+# Bounds of what a broadcast stores. The longest description measured is 4 004
+# characters (Italy, 2026-11-26); a title, a category or a name is one line.
+MEDIA_TV_TITLE_MAX_CHARS = 300
+MEDIA_TV_DESCRIPTION_MAX_CHARS = 5000
+MEDIA_TV_CATEGORY_MAX_CHARS = 80
+MEDIA_TV_CATEGORIES_MAX = 6
+MEDIA_TV_COUNTRIES_MAX = 4
+MEDIA_TV_CREDITS_PER_ROLE_MAX = 6
+MEDIA_TV_NAME_MAX_CHARS = 120
+MEDIA_TV_RATING_MAX_CHARS = 24
+MEDIA_TV_URL_MAX_CHARS = 2048
+# A guide's ETag / Last-Modified as its source row keeps them; a longer one is not
+# kept, so the next request is simply unconditional.
+MEDIA_TV_ETAG_MAX_CHARS = 256
+MEDIA_TV_LAST_MODIFIED_MAX_CHARS = 64
+# A broadcast of a day or more is a source defect (epg.pw lists 1 440-minute
+# entries), refused rather than drawn across the whole grid.
+MEDIA_TV_BROADCAST_MAX_MINUTES = 24 * 60
+# The TV day starts at 06:00 in the country's zone; the evening's second part
+# ends at 01:00 the next morning.
+MEDIA_TV_DAY_START_HOUR = 6
+MEDIA_TV_LATE_END_HOUR = 1
+# A prime-time programme lasts at least this long: a bulletin is not one.
+MEDIA_TV_PRIME_MIN_MINUTES = 40
+# A new generation holding fewer than this is refused and the previous one stays.
+MEDIA_TV_MIN_BROADCASTS = 50
+# Byte ceilings of a downloaded guide unless its source declares its own (the
+# largest qualified guide: 6.7 MB compressed, 78 MB decompressed).
+MEDIA_TV_MAX_COMPRESSED_BYTES_DEFAULT = 32 * 1024 * 1024
+MEDIA_TV_MAX_DECOMPRESSED_BYTES_DEFAULT = 128 * 1024 * 1024
+# One guide download, whole (seconds).
+MEDIA_TV_DOWNLOAD_TIMEOUT_SECONDS = 120.0
+# --- Media: the cinema, read from TMDB (non-commercial use, attribution required) ---
+TMDB_API_BASE_URL = "https://api.themoviedb.org/3"
+TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p"
+# The poster, backdrop and logo sizes TMDB's /configuration declares (2026-11-26).
+TMDB_IMAGE_SIZES = ("w45", "w92", "w154", "w185", "w300", "w342", "w500", "w780", "w1280")
+TMDB_TIMEOUT_SECONDS = 10.0
+# The largest answer read: a detail with its credits, videos, release dates and
+# translations appended weighs about 100 KB (measured 2026-11-26), a list page 10 KB.
+TMDB_RESPONSE_MAX_BYTES = 2 * 1024 * 1024
+# The instance's burst shaper (ADR-254): TMDB documents an upper limit « around 40
+# requests per second » that may change; half of it, smoothed on one key.
+TMDB_RATE_PER_SECOND = 20
+TMDB_SLOT_WAIT_SECONDS = 5.0
+# A 429 is answered by its Retry-After, bounded, at most twice; a 5xx once.
+TMDB_RETRY_AFTER_MAX_SECONDS = 5.0
+TMDB_RATE_LIMITED_ATTEMPTS = 2
+# The last page TMDB serves (measured: page 500 answers, 501 is refused, code 22).
+TMDB_PAGE_MAX = 500
+# A region's now-playing set is read whole: 183 films on 10 pages in France (2026-11-26).
+TMDB_NOW_PLAYING_PAGES_MAX = 10
+# Public answers, the same for every account: cached instance-wide.
+MEDIA_TMDB_CACHE_PREFIX = "media:tmdb"
+MEDIA_TMDB_LIST_TTL_SECONDS = 3 * 3600
+MEDIA_TMDB_DETAIL_TTL_SECONDS = 24 * 3600
+MEDIA_TMDB_REFERENCE_TTL_SECONDS = 7 * 86400
+# « No such film » is an answer too, kept shorter than a film (an id TMDB adds back).
+MEDIA_TMDB_NOT_FOUND_TTL_SECONDS = 3600
+# A failure is never an answer: recorded this long for the waiters of the build that
+# met it, so they say it at once instead of asking TMDB again (a new request retries).
+MEDIA_TMDB_FAILURE_TTL_SECONDS = 30
+# How long a worker waits for another worker's build of the same answer before
+# building it itself (a whole list is ten pages read side by side: about a second).
+MEDIA_TMDB_SHARED_WAIT_SECONDS = 10.0
+# A film's countries of origin never change: read once per film (a list gives the original
+# language only), kept a month. The first origin filter over a list asks TMDB for the films
+# nobody asked yet, this many side by side behind the instance's shaper.
+MEDIA_TMDB_ORIGIN_TTL_SECONDS = 30 * 86400
+MEDIA_TMDB_ORIGIN_CONCURRENCY = 8
+# « Best rated » counts a film once enough people rated it; « gems » are rated at
+# least this high, by at least this many people, and less popular than half of what
+# is showing (TMDB's votes are worldwide: a film just out may carry a handful).
+MEDIA_CINEMA_BEST_RATED_MIN_VOTES = 50
+MEDIA_CINEMA_GEMS_MIN_RATING = 7.2
+MEDIA_CINEMA_GEMS_MIN_VOTES = 20
+# What a film's projection keeps of its credits, and of its texts.
+MEDIA_CINEMA_CAST_MAX = 8
+MEDIA_CINEMA_DIRECTORS_MAX = 3
+MEDIA_CINEMA_PRODUCERS_MAX = 3
+# A co-production names several countries; what a film's page lists of them.
+MEDIA_CINEMA_ORIGIN_COUNTRIES_MAX = 6
+MEDIA_CINEMA_TEXT_MAX_CHARS = 300
+MEDIA_CINEMA_OVERVIEW_MAX_CHARS = 3000
+MEDIA_CINEMA_CERTIFICATION_MAX_CHARS = 24
+# An image the proxy serves (a w342 poster weighs 30-60 KB).
+MEDIA_IMAGE_MAX_BYTES = 2 * 1024 * 1024
+MEDIA_IMAGE_TIMEOUT_SECONDS = 10.0
+MEDIA_IMAGE_CACHE_SECONDS = 7 * 86400
+# A picture drawn for its frame (lot N): the page asks a frame by NAME, never a size.
+# Measured on the 231 pictures of one evening of the French guide (2026-11-28): 57 % are
+# 16:9 stills and 43 % 3:4 portraits; a source weighs 106 KB at the median, a card's frame
+# 9.7 KB (23 ms to draw), a page's 23.5 KB, a logo 1.5 KB. Every still frame is 16:9: a still
+# is seen whole, a portrait whole over its own blurred fill. A portrait frame was tried for
+# a card's side: it showed 38 % of a still's width and cut the titles drawn on them, so
+# there is none.
+MEDIA_IMAGE_VARIANT_ROW = "row"
+MEDIA_IMAGE_VARIANT_HERO = "hero"
+MEDIA_IMAGE_VARIANT_LOGO = "logo"
+MEDIA_IMAGE_VARIANTS: Final[dict[str, tuple[int, int]]] = {
+    # A card's picture: 144 px wide on a phone at three device pixels, 240 px on a desk.
+    MEDIA_IMAGE_VARIANT_ROW: (480, 270),
+    MEDIA_IMAGE_VARIANT_HERO: (960, 540),
+    MEDIA_IMAGE_VARIANT_LOGO: (96, 96),
+}
+MEDIA_IMAGE_VARIANT_QUALITY = 74
+# A source decoding past this many pixels is refused (a 1920 x 1080 still is 2 Mpx).
+MEDIA_IMAGE_MAX_PIXELS = 24_000_000
+# A TV film matches a TMDB film when its slot lasts within this share of the runtime
+# (a slot carries ads and credits: measured 190 min for Oppenheimer's 180).
+MEDIA_TV_MATCH_RUNTIME_TOLERANCE = 0.15
+# A guide's year is the production year, TMDB's the release year: one apart is the same film.
+MEDIA_TV_MATCH_YEAR_TOLERANCE = 1
+# Above this many films sharing a title (and no year to tell them apart), nothing is matched.
+MEDIA_TV_MATCH_TIE_CANDIDATES_MAX = 3
+# The search pages read per title (20 results each); past them, only a stated year decides.
+MEDIA_TV_MATCH_SEARCH_PAGES_MAX = 3
+# How many titles one sweep tick resolves (each costs one TMDB search, plus one
+# detail per film sharing its title when the guide states no year).
+MEDIA_TV_MATCH_BATCH_MAX = 400
+# How long a decision holds before the title is searched again (ratings move slowly).
+MEDIA_TV_MATCH_FRESH_SECONDS = 7 * 86400
+# Decisions are written by this many, each batch on a short session of its own.
+MEDIA_TV_MATCH_WRITE_BATCH = 50
+# The key a TV title is matched under: its year, a separator, its folded title.
+MEDIA_TV_MATCH_KEY_MAX_CHARS = MEDIA_TV_TITLE_MAX_CHARS + 8
+# A TMDB image path (``/`` + at most 64 characters + extension).
+MEDIA_TMDB_IMAGE_PATH_MAX_CHARS = 80
+# The API (lot C): a guide is paged by CHANNEL, the cinema by film; a list item's synopsis
+# is cut at a word boundary (the whole text is the broadcast's own read).
+MEDIA_TV_GUIDE_CHANNELS_PAGE_DEFAULT = 20
+MEDIA_TV_GUIDE_CHANNELS_PAGE_MAX = 100
+MEDIA_CINEMA_PAGE_DEFAULT = 40
+MEDIA_CINEMA_PAGE_MAX = 200
+# Bounds of what a read may ask: no guide holds this many channels nor a listing this many
+# films; a TV day (and a broadcast's start) within this many days of today.
+MEDIA_TV_GUIDE_OFFSET_MAX = 10_000
+MEDIA_CINEMA_OFFSET_MAX = 10_000
+MEDIA_TV_DAY_REACH_DAYS = 14
+# A read starts a guide's refresh only when nothing serves, no refresh holds the source
+# and none was attempted this recently (a failing source is never re-downloaded per read;
+# the leader's sweep keeps retrying it at its own cadence).
+MEDIA_TV_ON_DEMAND_RETRY_SECONDS = 300
+# The evenings' selections (prime, late) a worker remembers: a generation never changes,
+# so a page turn never recomputes its evening (bounded: multiplied by the worker count).
+MEDIA_TV_EVENING_MEMO_MAX = 32
+MEDIA_TV_LIST_SYNOPSIS_CHARS = 240
+MEDIA_TV_SEARCH_MAX_CHARS = 100
+MEDIA_TV_FILTER_VALUES_MAX = 100
+MEDIA_FAVORITE_CHANNELS_MAX = 40
+# What one answer of the assistant's Media tools holds (lot F): each bound is published in
+# the tool's manifest AND its schema, and a cut is stated with the exact total (ADR-185).
+MEDIA_TOOL_BROADCASTS_MAX = 60
+MEDIA_TOOL_FILMS_MAX = 20
+MEDIA_TOOL_FILM_SEARCH_MAX = 10
+MEDIA_FILM_SEARCH_MAX_CHARS = 100
+# The films a list or a search reads when the call names no limit.
+MEDIA_TOOL_FILMS_DEFAULT = 10
+MEDIA_TOOL_FILM_SEARCH_DEFAULT = 5
+# A channel's or a genre's name, as the model may send it.
+MEDIA_TOOL_NAME_MAX_CHARS = 120
+# TMDB's ids are 32-bit signed integers (its database's own type).
+MEDIA_TMDB_ID_MAX = 2**31 - 1
+# The watch list (lot G): how many films a person keeps, published and enforced at the insert;
+# a page of it; the upcoming broadcasts of one film read from the guide.
+MEDIA_WATCHLIST_MAX = 200
+MEDIA_WATCHLIST_PAGE_MAX = 100
+MEDIA_AIRINGS_MAX = 20
+# A broadcast reminder rings this long before the broadcast starts (a native reminder).
+MEDIA_REMINDER_LEAD_MINUTES = 5
+# The longest lead a person may choose for « Remind me » (0 rings as the broadcast starts).
+MEDIA_REMINDER_LEAD_MINUTES_MAX = 120
+# How many cinema genres a person may prefer (TMDB lists nineteen).
+MEDIA_FAVORITE_CINEMA_GENRES_MAX = 30
+# How much of a synopsis a Media card reads before its fold (the rest is kept whole).
+MEDIA_CARD_SYNOPSIS_PREVIEW_CHARS = 280
+#: A film card lists its first broadcasts on TV, then says how many more, exactly.
+MEDIA_CARD_AIRINGS_SHOWN = 3
+#: Tonight's picks, read by the AI and by the home card alike (``domains/media/tonight.py``):
+#: this many broadcasts of the prime time, and one film at the cinema.
+MEDIA_TONIGHT_BROADCASTS = 3
+#: The airings of the person's kept films the home card lists tonight; its exact total beside.
+MEDIA_TONIGHT_KEPT_SHOWN = 3
+# The Media section's AI (lot H): four clicks of the person, never a sweep. Two slots:
+# the curator (tonight's reasons, a search's filters, why watch it) and the translation.
+MEDIA_AI_TASK_TYPE: Final = "media_ai"
+MEDIA_CURATOR_LLM_TYPE: Final = "media_curator"
+MEDIA_TRANSLATION_LLM_TYPE: Final = "media_translation"
+#: Each slot's output cap (room left for a model that thinks even when asked not to).
+MEDIA_CURATOR_MAX_OUTPUT_TOKENS: Final = 4000
+MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS: Final = 4000
+#: What the page shows of an answer, bounded where it is asked and where it is checked.
+MEDIA_AI_REASON_MAX_CHARS = 160
+MEDIA_AI_BRIEF_MAX_CHARS = 360
+MEDIA_AI_SEARCH_MAX_CHARS = 200
+#: The synopsis a pick or a brief hands the model: enough to say why, never a whole page.
+MEDIA_AI_FACTS_SYNOPSIS_CHARS = 600
+#: How many names of each credit role a brief is handed (its director, its first actors).
+MEDIA_AI_FACTS_CAST_MAX = 5
+#: The schema's and the messages' framing, reserved in the room check (never billed tokens).
+MEDIA_AI_PROMPT_OVERHEAD_TOKENS = 256
+#: The shortest time an answer about a broadcast is kept: one about to end is still asked once.
+MEDIA_AI_HELD_MIN_SECONDS = 60
+#: Clicks of the section's AI per account and minute (each one may ask a paid model).
+RATE_LIMIT_MEDIA_AI_PER_MINUTE = 10
+#: The answers shared by the instance: one per work (or text) and language.
+MEDIA_AI_SHARED_TTL_SECONDS = 30 * 24 * 3600
+MEDIA_AI_TONIGHT_PREFIX = "media:ai:tonight"
+MEDIA_AI_WHY_PREFIX = "media:ai:why"
+MEDIA_AI_TRANSLATION_PREFIX = "media:ai:translation"
+# The TMDB image sizes the API hands out (declared in TMDB_IMAGE_SIZES).
+MEDIA_TMDB_POSTER_SIZE = "w342"
+MEDIA_TMDB_BACKDROP_SIZE = "w780"
+MEDIA_TMDB_PROFILE_SIZE = "w185"
+# Per account and minute: a page of the guide is one read, its images many.
+RATE_LIMIT_MEDIA_READS_PER_MINUTE = 120
+RATE_LIMIT_MEDIA_IMAGES_PER_MINUTE = 1200
 
 # ============================================================================
 # GOOGLE ENVIRONMENT APIS — AIR QUALITY + POLLEN (lot E, 2026-08)
@@ -174,7 +484,44 @@ SHEETS_READ_DEFAULT_MAX_ROWS = 50
 SHEETS_READ_MAX_ROWS = 200
 SHEETS_READ_MAX_COLUMN = "ZZ"  # generous A1 column bound (702 columns)
 SHEETS_READ_MAX_COLUMNS = 702  # the same bound, for a workbook read from its bytes
-WORKSPACE_DOC_READ_MAX_CHARS = 20000  # LLM token budget guard
+# A document is read by WINDOWS sized to the slot that reads it (owner request 2026-11-26):
+# what a window's JSON envelope (title, offsets) may take beside its text, and the smallest
+# window ever offered, whatever a slot's budget says.
+TEXT_WINDOW_ENVELOPE_TOKENS: Final = 500
+TEXT_WINDOW_MIN_TOKENS: Final = 1_000
+
+# Documents with no text are read by OCR, one door for every reader (owner request 2026-11-26):
+# the slot that reads a page's picture, whether it runs, how many pages one document may send
+# (past it the document is refused, never cut in silence), how many pages are read at once.
+DOCUMENT_OCR_LLM_TYPE: Final = "document_ocr"
+DOCUMENT_OCR_ENABLED_DEFAULT: Final = True
+DOCUMENT_OCR_MAX_PAGES_DEFAULT: Final = 100
+# What ONE reading in a turn sends, someone waiting for the answer: the first pages are read and
+# the others named in the text (a space refuses past the bound above instead: it reads whole).
+DOCUMENT_OCR_TURN_MAX_PAGES_DEFAULT: Final = 8
+DOCUMENT_OCR_CONCURRENCY_DEFAULT: Final = 4
+# A page's picture: rendered at twice its nominal size, then held to the longest edge a vision
+# model reads whole; a PDF page with fewer meaningful characters than this and a picture is a
+# scan; a picture embedded in a document smaller than this edge is an icon, not a page.
+DOCUMENT_OCR_RENDER_MAX_EDGE: Final = 1568
+DOCUMENT_OCR_RENDER_SCALE: Final = 2.0
+DOCUMENT_OCR_MIN_PAGE_TEXT_CHARS: Final = 30
+# ...and whose pictures cover at least this share of the page: a scan fills its page, a logo or a
+# signature on a title page does not (one paid call saved per such page).
+DOCUMENT_OCR_MIN_PICTURE_COVERAGE: Final = 0.4
+# What a files listing shows of a drive file's words: a preview, its cut STATED (the whole
+# is ``read_document_tool``'s, by windows); it used to cut at this length in silence.
+DRIVE_FILE_PREVIEW_MAX_CHARS: Final = 10_000
+DOCUMENT_OCR_MIN_IMAGE_EDGE: Final = 200
+# The picture formats a document may BE (a photographed page, a scan saved as an image), read by
+# OCR whole (comma-separated): what a knowledge space accepts beside the formats it extracts.
+DOCUMENT_OCR_IMAGE_TYPES: Final = (
+    "image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/tiff,image/bmp"
+)
+# The out-of-turn funnel's task types of OCR (the decision register's routes): a knowledge
+# space's indexing, a document joined to a message at its upload.
+SPACE_OCR_TASK_TYPE: Final = "space_ocr"
+ATTACHMENT_OCR_TASK_TYPE: Final = "attachment_ocr"
 # Phase write: cap on rows accepted in one HITL-drafted write — a chat-driven
 # write is a correction or a small addition, never a bulk import.
 SHEETS_WRITE_MAX_ROWS = 50
@@ -191,6 +538,10 @@ GMAIL_HISTORY_ANCHOR_TTL_SECONDS = 7 * 24 * 3600
 # read is cut and resumes after its last record (ADR-185 amendment 2026-11-15).
 GMAIL_HISTORY_PAGE_SIZE: Final = 500
 GMAIL_HISTORY_PAGES_MAX: Final = 10
+# A listing of ids alone (``connectors/clients/mail_refs``) is internal too: a provider's own
+# page — Gmail's documented maximum for a list call, under Graph's and IMAP's —, never the
+# agents' per-request ceiling; its reader drains pages up to its own bound.
+MAIL_REFS_PAGE_MAX: Final = 500
 
 # ============================================================================
 # GOOGLE STREET VIEW STATIC (lot SV, 2026-08)
@@ -408,6 +759,32 @@ ANTHROPIC_MAX_CACHE_BREAKPOINTS = 4
 # field alone is itself a 400).
 ANTHROPIC_THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
 ANTHROPIC_PREFIX_MISMATCH_BEHAVIOR = "drop_block"
+
+# Claude's grammar compiler, shared by JSON output and strict tools (ADR-306 amendment
+# 2026-11-25 b). Of its two published ceilings the admission reads one: the parameters
+# carrying a union, a definition counted once (measured: nine references to a definition of
+# two unions compile). The other, 24 optional parameters, is out of reach — sixteen optional
+# strings alone answer « Schema is too complex » — so the admission takes no optional property.
+ANTHROPIC_SCHEMA_MAX_UNIONS = 16
+# The size past which a grammar is refused (« additional internal limits ») is not published.
+# MEASURED on the API (`scripts/llm/claude_grammar_ceiling.py`, 2026-11-25: 344 requests, 28
+# boundaries each asked twice, one of them on a second model generation): it is linear in
+# what a fixed-shape schema declares — these four weights, a definition counted once however
+# often it is referenced — and a schema compiles up to the limit below. A scalar's type, a
+# format, the length of a name, the values of an enumeration and every description weigh
+# nothing.
+ANTHROPIC_GRAMMAR_WEIGHT_PROPERTY = 2
+ANTHROPIC_GRAMMAR_WEIGHT_ARRAY = 3
+ANTHROPIC_GRAMMAR_WEIGHT_ALTERNATIVE = 1  # each alternative of a union, `null` included
+ANTHROPIC_GRAMMAR_WEIGHT_DEFINITION = 1
+ANTHROPIC_GRAMMAR_MEASURED_LIMIT = 147
+# What the admission keeps under that limit. The weights are the integers the boundaries draw,
+# and each was measured to a range only (an array under 3.104, an alternative under 1.063, a
+# definition under 1.25): on a schema built like the largest ones sent — twelve arrays, ten
+# alternatives, eight definitions — those ranges leave 3.9 open. A schema inside the margin
+# keeps its tool path.
+ANTHROPIC_GRAMMAR_MARGIN = 4
+STRUCTURED_OUTPUT_DIAGNOSTIC_MAX_CHARS = 2000
 
 # A token written to a prompt cache costs this multiple of the input price —
 # the same on both vendors that charge a write (pricing pages read 2026-09-23,
@@ -674,6 +1051,11 @@ EMAILS_URL_SHORTEN_THRESHOLD_DEFAULT = 20  # Characters
 # (`lib/live/delegation.ts`, `lib/markdown-references.ts`), pinned by the shared
 # corpus. Held by `tests/unit/domains/agents/display/test_flatteners_are_linear.py`.
 MARKDOWN_SPAN_MAX_CHARS: Final = 400
+#: The longest unfinished tag the structure normaliser of a streamed HTML answer
+#: holds back (`agents/display/response_structure.py`, ADR-177 amendment
+#: 2026-11-23). A « < » still without its « > » after this many characters is
+#: text: the answer is never withheld from its reader for a tag that will not come.
+HTML_RESPONSE_TAG_MAX_CHARS: Final = 2048
 #: A code span opens with one to this many backticks; a longer run is a fence
 #: (three or more at a line start) or, mid-line, prose. Bounding the opener is
 #: what stops a run of N backticks from being compared N times over.
@@ -895,6 +1277,10 @@ SCHEDULER_JOB_MEMORY_CLEANUP = "memory_cleanup"
 SCHEDULER_JOB_MEMORY_CONSOLIDATION = "memory_consolidation"
 SCHEDULER_JOB_REMINDER_NOTIFICATION = "reminder_notification"
 SCHEDULER_JOB_UNVERIFIED_CLEANUP = "unverified_account_cleanup"
+SCHEDULER_JOB_WEATHER_ALERTS_SWEEP = "weather_alerts_sweep"
+SCHEDULER_JOB_MEDIA_TV_SWEEP = "media_tv_sweep"
+SCHEDULER_JOB_MEDIA_AIRING_ALERTS = "media_airing_alerts"
+SCHEDULER_JOB_MAIL_ANALYSIS_SWEEP = "mail_analysis_sweep"
 SCHEDULER_JOB_TOKEN_REFRESH = "token_refresh"
 # One-shot, leader only: the bot-global Telegram webhook is set once (ADR-304).
 SCHEDULER_JOB_TELEGRAM_WEBHOOK = "telegram_webhook_setup"
@@ -1127,9 +1513,9 @@ PAGE_WATCH_USER_AGENT: Final = "LIA-PageWatch/1.0 (+https://github.com/jgouvierg
 # ============================================================================
 # TELEPHONY (agentic outbound calls)
 # ============================================================================
-# Deployment-wide knobs for the telephony feature. Per-user ElevenLabs
-# key/agent/number live in the ELEVENLABS_TELEPHONY connector (encrypted),
-# never here. See docs/superpowers/specs/2026-07-07-telephony-agentic-calls-design.md
+# Deployment-wide knobs for the telephony feature. The person's own vendor
+# key/agent/number live in their telephony connector (encrypted; one vendor
+# per account, ADR-393), never here. See docs/superpowers/specs/2026-07-07-telephony-agentic-calls-design.md
 TELEPHONY_RINGING_TIMEOUT_SECONDS_DEFAULT = 30
 TELEPHONY_PREFETCH_WINDOW_DAYS_DEFAULT = 10
 TELEPHONY_CALL_RETENTION_DAYS_DEFAULT = 30
@@ -1646,6 +2032,9 @@ STEP_UP_WINDOW_SECONDS_DEFAULT = 300  # freshness window after a successful step
 RATE_LIMIT_STEP_UP_PER_MINUTE = 5  # per-user on step-up verification endpoints
 REDIS_KEY_WEBAUTHN_STEPUP_CHALLENGE_PREFIX = "webauthn:stepup:"  # + user_id
 STEP_UP_ERROR_CODE = "step_up_required"  # typed 403 detail.error (NEVER a plain 401)
+# Coded 503 detail.code: a service this instance has not set up. A retry cannot change
+# the answer, only the operator can, so a page says so and offers no Retry.
+SERVICE_NOT_SET_UP_ERROR_CODE = "service_not_set_up"
 
 # ============================================================================
 # INTERNATIONALIZATION (I18N)
@@ -1729,32 +2118,26 @@ GOOGLE_CONTACTS_LIST_CACHE_TTL = 300  # 5 minutes - contact lists
 GOOGLE_CONTACTS_SEARCH_CACHE_TTL = 180  # 3 minutes - search results
 GOOGLE_CONTACTS_DETAILS_CACHE_TTL = 600  # 10 minutes - contact details
 
-# Cache TTL for Gmail API responses (in seconds)
-EMAILS_CACHE_LIST_TTL_SECONDS = 60  # 1 minute - email lists (volatile)
+# Cache TTL for Gmail API responses (in seconds). Only the search, the details and
+# the labels are cached: a mail LIST, a calendar, a Drive listing and a task list are
+# live reads, so they have no lifetime to configure (settings audit, 2026-11-25).
 EMAILS_CACHE_SEARCH_TTL_SECONDS = 60  # 1 minute - search results (volatile)
 EMAILS_CACHE_DETAILS_TTL_SECONDS = 300  # 5 minutes - email details (stable)
 GMAIL_LABELS_CACHE_TTL = 3600  # 1 hour - labels change rarely
 
-# Cache TTL for Google Calendar API responses (in seconds)
-CALENDAR_CACHE_LIST_TTL = 60  # 1 minute - event lists (volatile)
-CALENDAR_CACHE_SEARCH_TTL = 60  # 1 minute - search results (volatile)
-CALENDAR_CACHE_DETAILS_TTL = 120  # 2 minutes - event details (moderate)
+# Cache TTL of the Google Places search, nearby and details entries (in seconds).
+PLACES_CACHE_TTL_SECONDS_DEFAULT = 300  # 5 minutes
 
-# Cache TTL for Google Drive API responses (in seconds)
-DRIVE_CACHE_LIST_TTL = 60  # 1 minute - file lists (volatile)
-DRIVE_CACHE_SEARCH_TTL = 60  # 1 minute - search results (volatile)
-DRIVE_CACHE_DETAILS_TTL = 300  # 5 minutes - file details (stable)
-
-# Cache TTL for Google Tasks API responses (in seconds)
-TASKS_CACHE_LIST_TTL = 60  # 1 minute - task lists (volatile)
-TASKS_CACHE_DETAILS_TTL = 120  # 2 minutes - task details (moderate)
-
-# Cache TTL for OpenWeatherMap API responses (in seconds)
-WEATHER_CACHE_CURRENT_TTL = 600  # 10 minutes - current weather
+# Cache TTL of Google Weather's daily summaries per point (in seconds)
 WEATHER_CACHE_FORECAST_TTL = 1800  # 30 minutes - weather forecast
+# Official alerts are re-read this often (seconds): an authority's new warning
+# reaches LIA within this delay. Bounded: an alert re-read less often than
+# hourly would reach the person too late to be of use.
+WEATHER_CACHE_ALERTS_TTL = 600  # 10 minutes
+WEATHER_CACHE_ALERTS_TTL_MAX = 3600
 
 # Weather forecast configuration
-WEATHER_FORECAST_MAX_DAYS = 5  # OpenWeatherMap free tier limit (5-day forecast)
+WEATHER_FORECAST_MAX_DAYS = 10  # Google Weather's own daily horizon (forecast/days)
 
 # The companion's weather (ADR-294, follow-up of 2026-11-13). An observation of the
 # present conditions stays the present this long after the provider made it: the
@@ -1762,10 +2145,6 @@ WEATHER_FORECAST_MAX_DAYS = 5  # OpenWeatherMap free tier limit (5-day forecast)
 PRESENT_WEATHER_FRESH_SECONDS = 3600
 # Redis prefix of each account's newest such observation (no place in it).
 COMPANION_WEATHER_CACHE_PREFIX = "companion:weather"
-
-# Cache TTL for Wikipedia API responses (in seconds)
-WIKIPEDIA_CACHE_SEARCH_TTL = 3600  # 1 hour - search results (static content)
-WIKIPEDIA_CACHE_ARTICLE_TTL = 86400  # 24 hours - article content (very stable)
 
 # Cache TTL for Google Routes API responses (in seconds)
 ROUTES_CACHE_TRAFFIC_TTL = 300  # 5 minutes - routes with traffic (volatile)
@@ -1903,7 +2282,7 @@ HTTP_TIMEOUT_GEOCODING_API = 5.0  # Google Geocoding API (reverse geocoding)
 
 # External API providers
 HTTP_TIMEOUT_PERPLEXITY = 60.0  # Perplexity AI (complex queries can be slow)
-HTTP_TIMEOUT_WEATHER = 10.0  # OpenWeatherMap API
+HTTP_TIMEOUT_WEATHER = 10.0  # Google Weather API
 HTTP_TIMEOUT_WIKIPEDIA = 15.0  # Wikipedia API
 HTTP_TIMEOUT_BRAVE_SEARCH = 5.0  # Brave Search API (per request)
 # The instance's SearXNG (lot 18): it waits up to 6 s for its slowest engine
@@ -2243,6 +2622,8 @@ CONVERSATION_RETIRED_TITLE = "retired"
 CONVERSATION_AUTO_TITLE_MAX_LENGTH = 60
 CONVERSATION_HISTORY_CURSOR_MAX_LENGTH = 512
 CONVERSATION_OWNER_LOCK_SCOPE = "conversation_lifecycle"
+LIVE_ADMISSION_LOCK_SCOPE = "live_admission"
+LIVE_CAPACITY_LOCK_SCOPE = "live_capacity"
 CONVERSATION_REVISION_MAX = 9_223_372_036_854_775_807  # PostgreSQL BIGINT.
 CONVERSATION_CLEANUP_INTERVAL_SECONDS = 15
 CONVERSATION_CLEANUP_BATCH_SIZE = 20
@@ -2359,6 +2740,321 @@ CAPABILITY_DISABLED_ERROR_CODE: str = "capability_disabled"
 # switch takes effect while the operator is still watching, long enough that
 # the request path does not query PostgreSQL for every message.
 SYSTEM_SETTING_CACHE_TTL_SECONDS = 300  # 5 minutes
+SYSTEM_SETTING_LOCK_SCOPE = "system_setting_revision"
+
+# Private rehearsal bounds are copied at creation, never extended by a read.
+TRAINING_LOCK_SCOPE = "training_owner"
+# 0 keeps a rehearsal until its owner deletes it (owner rule 2026-11-18): nothing
+# purges it on a clock. A deployment may promise a shorter life, from a minute up
+# to the life of the command receipts that guard its replays.
+TRAINING_RETENTION_SECONDS = 0
+PRIVATE_RETENTION_MIN_SECONDS = 60
+TRAINING_GRANT_SECONDS = 600
+TRAINING_RECEIPT_SECONDS = 604800
+TRAINING_RETENTION_MAX_SECONDS = TRAINING_RECEIPT_SECONDS
+TRAINING_CREATIONS_PER_DAY = 32
+TRAINING_TITLE_MAX_CHARS = 160
+# What a person types may be a text they paste (owner rule 2026-11-24): a vocabulary list, or a
+# written text that sets a conversation's context. A context field holds one document's worth
+# (TRAINING_DOCUMENT_MAX_CHARS, about 2 000 words); an objective, a paragraph or a list of them.
+TRAINING_GOAL_MAX_CHARS = 4000
+TRAINING_CONTEXT_MAX_CHARS = 12000
+TRAINING_DOCUMENTS_MAX_COUNT = 5
+TRAINING_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024
+TRAINING_DOCUMENT_MAX_CHARS = 12000
+TRAINING_DOCUMENTS_MAX_CHARS = 24000
+TRAINING_DOCUMENT_NAME_MAX_CHARS = 255
+TRAINING_DOCUMENT_UPLOADS_PER_MINUTE = 12
+TRAINING_NOTES_MAX_CHARS = 12000
+TRAINING_SAVED_MAX = 500
+TRAINING_SAVED_QUOTE_MAX_CHARS = 400
+TRAINING_MAIL_HANDOFF_SECONDS = 600
+TRAINING_MAIL_HANDOFFS_MAX = 20
+TRAINING_HISTORY_PAGE_SIZE = 20
+TRAINING_CLEANUP_BATCH = 100
+TRAINING_CLEANUP_SECONDS = 300
+TRAINING_CLEANUP_JOB_ID = "training_retention_cleanup"
+TRAINING_PRODUCER_LOCK_SCOPE = "training_instance_producers"
+TRAINING_PRODUCERS_MAX = 2
+TRAINING_RUNS_PER_MINUTE = 8
+TRAINING_TURNS_PER_ATTEMPT = 32
+# The person's own turn (typed, or a caption they confirm) may be a text they paste; the
+# counterpart's reply, a model's line, stays the length of a turn.
+TRAINING_MESSAGE_MAX_CHARS = 12000
+TRAINING_ACTOR_REPLY_MAX_CHARS = 4000
+TRAINING_EVIDENCE_MAX_ITEMS = 128
+TRAINING_LIVE_BATCH_ITEMS = 16
+# Physical persistence bounds, not personal-key usage quotas.
+TRAINING_LIVE_TOKEN_MAX = 2**63 - 1
+TRAINING_LIVE_COST_PRECISION = 20
+TRAINING_LIVE_COST_SCALE = 10
+TRAINING_FEEDBACK_MAX_ITEMS = 6
+# A coach's assessment, a comment, a debrief's summary: a paragraph, stated in its prompt.
+TRAINING_FEEDBACK_MAX_CHARS = 2000
+LANGUAGE_LIVE_MAX_SECONDS: Final = 900
+# Encounters and exercise sets are sessions too: a learner opens more of them a day.
+LANGUAGE_CREATIONS_PER_DAY: Final = 96
+LANGUAGE_PARTNER_SLOT: Final = "language_partner"
+LANGUAGE_COACH_SLOT: Final = "language_coach"
+# Abstain on ambiguous names, short acknowledgements and mixed-language fragments.
+LANGUAGE_PARTNER_MISMATCH_CONFIDENCE: Final = 0.95
+LANGUAGE_PARTNER_MIN_LETTERS: Final = 6
+# Regional variants a person can practise, the default first. A model reads the
+# variant's name (``language_variants.txt``); the browser shows it translated.
+LANGUAGE_VARIANTS: Final[dict[Language, tuple[str, ...]]] = {
+    "fr": ("fr-FR", "fr-CA"),
+    "en": ("en-GB", "en-US"),
+    "es": ("es-ES", "es-MX"),
+    "de": ("de-DE",),
+    "it": ("it-IT",),
+    "zh-CN": ("zh-CN",),
+}
+LANGUAGE_LEARNER_GOALS_MAX_CHARS: Final = TRAINING_GOAL_MAX_CHARS
+LANGUAGE_LEARNING_LOCK_SCOPE: Final = "language_learning_owner"
+LANGUAGE_LEARNING_WRITES_PER_MINUTE: Final = 120
+LANGUAGE_REVIEWS_PER_MINUTE: Final = 240
+# The notebook (ADR-396): bounded words per entry, entries per language, a page, and
+# how many never-reviewed entries enter the review queue each local day.
+LANGUAGE_TERM_MAX_CHARS: Final = 200
+LANGUAGE_GLOSS_MAX_CHARS: Final = 1000
+LANGUAGE_EXAMPLE_MAX_CHARS: Final = 1000
+LANGUAGE_NOTE_MAX_CHARS: Final = 4000
+LANGUAGE_NOTEBOOK_MAX_ENTRIES: Final = 3000
+LANGUAGE_NOTEBOOK_PAGE_SIZE: Final = 30
+LANGUAGE_REVIEW_QUEUE_MAX: Final = 50
+LANGUAGE_NEW_PER_DAY: Final = 15
+# An entry whose memory holds three weeks is « mature », the usual SRS threshold.
+LANGUAGE_MATURE_STABILITY_DAYS: Final = 21.0
+LANGUAGE_REVIEW_TARGETS_MAX: Final = 8
+# Progress (ADR-396): the weeks of the activity series (the last one is the current week), the
+# sessions read on each side of the correction trend, and the consecutive sessions at the
+# declared level that must agree before a level change is suggested.
+LANGUAGE_PROGRESS_WEEKS: Final = 8
+LANGUAGE_CORRECTION_TREND_SESSIONS: Final = 10
+LANGUAGE_LEVEL_ADVICE_SESSIONS: Final = 3
+# What an exercise set works on may be a pasted list or text; a question to the coach, a
+# paragraph to check or to translate.
+LANGUAGE_FOCUS_MAX_CHARS: Final = TRAINING_CONTEXT_MAX_CHARS
+LANGUAGE_HELP_QUESTION_MAX_CHARS: Final = 4000
+# One line a model quotes, corrects or explains in a note, a debrief or an exercise, and one
+# answer to an exercise item (a translation runs longer than its source).
+LANGUAGE_LINE_MAX_CHARS: Final = 1000
+# What a language model writes, bounded ONCE: the JSON schema it reads, the words of its
+# prompt and the local checks read these, and a check never keeps fewer than it can store.
+LANGUAGE_CARD_OBJECTIVES_MIN: Final = 2
+LANGUAGE_CARD_OBJECTIVES_MAX: Final = 4
+LANGUAGE_CARD_VOCABULARY_MIN: Final = 4
+LANGUAGE_CARD_VOCABULARY_MAX: Final = 12
+LANGUAGE_CARD_CULTURE_MAX: Final = 3
+# A card's free-text fields. The partner brief holds every fact the partner plays from
+# (prices, times, what it reveals only when asked, how the scene ends). Measured on 24 Nov
+# 2026 for one custom situation: 1 724 to 1 904 characters with no bound in the prompt (1 200
+# refused each card), 1 755 and 2 161 once 2 400 was stated; the cap keeps ~40 % above that.
+LANGUAGE_CARD_PARTNER_NAME_MAX_CHARS: Final = 60
+LANGUAGE_CARD_PARTNER_ROLE_MAX_CHARS: Final = 120
+LANGUAGE_CARD_SETTING_MAX_CHARS: Final = 600
+LANGUAGE_CARD_STARTER_MAX_CHARS: Final = 200
+LANGUAGE_CARD_BRIEF_MAX_CHARS: Final = 3000
+LANGUAGE_HELP_EXAMPLES_MAX: Final = 3
+# A help answer may translate the partner's longest line or the person's question into a
+# language that runs up to half as long again.
+LANGUAGE_HELP_ANSWER_MAX_CHARS: Final = (
+    max(TRAINING_ACTOR_REPLY_MAX_CHARS, LANGUAGE_HELP_QUESTION_MAX_CHARS) * 3 // 2
+)
+LANGUAGE_GRAMMAR_TITLE_MAX_CHARS: Final = 120
+LANGUAGE_GRAMMAR_EXPLANATION_MAX_CHARS: Final = 2000
+LANGUAGE_GRAMMAR_EXAMPLES_MAX: Final = 4
+LANGUAGE_DEBRIEF_STRENGTHS_MAX: Final = 3
+LANGUAGE_DEBRIEF_CORRECTIONS_MAX: Final = 8
+LANGUAGE_DEBRIEF_UPGRADES_MAX: Final = 3
+LANGUAGE_DEBRIEF_VOCABULARY_MAX: Final = 12
+LANGUAGE_DEBRIEF_NEXT_STEPS_MAX: Final = 3
+# An exercise set's items, a choice item's options, and its translations (each one costs
+# a coach grading).
+LANGUAGE_DRILL_ITEMS_MIN: Final = 6
+LANGUAGE_DRILL_ITEMS_MAX: Final = 12
+LANGUAGE_DRILL_CHOICES_MIN: Final = 3
+LANGUAGE_DRILL_CHOICES_MAX: Final = 4
+LANGUAGE_DRILL_TRANSLATIONS_MAX: Final = 3
+# A set's own words: its title, what it trains (said in a sentence, never the person's pasted
+# text again), an item's instruction, and the accepted answers of an item.
+LANGUAGE_DRILL_TITLE_MAX_CHARS: Final = 120
+LANGUAGE_DRILL_FOCUS_MAX_CHARS: Final = 600
+LANGUAGE_DRILL_PROMPT_MAX_CHARS: Final = 600
+LANGUAGE_DRILL_ANSWERS_MAX: Final = 4
+TRAINING_ACTOR_SLOT: Final = "theatre_actor"
+TRAINING_FEEDBACK_SLOT: Final = "theatre_feedback"
+TRAINING_RESEARCH_SLOT: Final = "theatre_research"
+#: What a private voice connection is filed under in the decision register, after its feature
+#: (``theatre_live``, ``language_live``): the person's own Live key answers it, never one of the
+#: platform slots above, so it must not borrow their names (ADR-263).
+TRAINING_LIVE_ROUTE_SUFFIX: Final = "_live"
+#: How many broken fields a refused training answer logs (names and types, never words).
+TRAINING_INVALID_ANSWER_LOGGED_ERRORS_MAX: Final = 10
+TRAINING_RESEARCH_MAX_OUTPUT_TOKENS = 512
+TRAINING_RESEARCH_TIMEOUT_SECONDS = 30.0
+TRAINING_RESEARCH_NETWORK_MARGIN_SECONDS = 5.0
+TRAINING_RESEARCH_SOURCES_MAX = 5
+TRAINING_RESEARCH_TITLE_MAX_CHARS = 300
+TRAINING_RESEARCH_EXCERPT_MAX_CHARS = 1600
+# The DEFAULT output caps of the training slots (LLM_DEFAULTS; the live value is the slot's,
+# edited by the administrator): a ceiling sized to what each answer's schema holds, a model's
+# thinking counted inside, never a target. A cut answer is a refusal paid in full (ADR-275).
+TRAINING_ACTOR_MAX_OUTPUT_TOKENS = 4000
+TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS = 6000
+# A language debrief holds up to eight corrections and twelve notebook entries with examples,
+# written within the slot's time (TRAINING_MODEL_TIMEOUT_SECONDS).
+LANGUAGE_COACH_MAX_OUTPUT_TOKENS = 8000
+TRAINING_MODEL_TIMEOUT_SECONDS = 60.0
+TRAINING_CANCEL_POLL_SECONDS = 0.5
+TRAINING_PROMPT_OVERHEAD_TOKENS = 512
+# The written context guard counts the reference encoding (``count_external_tokens``); another
+# vendor's tokenizer counts more: measured 24 Nov 2026, Claude Sonnet 5.5 counted 1.56 times the
+# reference on a Spanish and French scene in JSON (6 070 against 3 880), so twice it.
+TRAINING_TOKEN_ESTIMATE_MARGIN: Final = 2.0
+# A written call that outgrows its slot's window leaves its earliest turns out
+# (``training/history_window``), never its latest exchange: the turn a reply answers and the
+# line it answered; a debrief keeps the learner's last words with it.
+TRAINING_HISTORY_KEPT_TURNS: Final = 2
+# A required prose field a model wrote a little past its bound is cut at its last whole
+# sentence within the bound (owner decision, 25 Nov 2026): at most this fraction past it, and
+# only when the cut keeps at least the other fraction of the bound. Beyond, the answer refuses.
+TRAINING_PROSE_OVERFLOW_FRACTION: Final = 0.25
+TRAINING_PROSE_MIN_KEPT_FRACTION: Final = 0.5
+# What a rehearsal's voice reads when it starts: under the smallest documented instruction
+# ceiling (OpenAI Realtime: instructions and tools together, 16 384 tokens) with room for
+# another tokenizer. A resumed exchange drops its oldest turns first; a scene longer than this
+# alone is refused before any provider is asked.
+TRAINING_LIVE_INSTRUCTION_MAX_TOKENS: Final = 12_000
+TRAINING_LINEAGE_MAX_DEPTH = 32
+TRAINING_CHECKPOINTS_PER_ATTEMPT = 32
+TRAINING_HTTP_ALLOWANCE_SECONDS = 20
+# Below the web proxy's 90-second idle timeout; never shorten the model slot itself.
+TRAINING_HTTP_CEILING_SECONDS = 85
+TRAINING_POLL_SECONDS = 15
+
+# Focus bounds are published by its owner view and enforced by its SQL service.
+FOCUS_LOCK_SCOPE = "focus_owner"
+
+# Private writing workspace bounds. Original files and immutable revisions
+# share the same bounded, encrypted database storage envelope per account.
+WRITING_LOCK_SCOPE = "writing_owner"
+WRITING_MAX_DOCUMENTS = 64
+WRITING_MAX_STORAGE_BYTES = 64 * 1024 * 1024
+WRITING_MAX_TEXT_CHARS = 240_000
+WRITING_MAX_PROTECTED_PHRASES = 32
+WRITING_MAX_PROTECTED_PHRASE_CHARS = 600
+WRITING_MAX_IMPORT_BYTES = 8 * 1024 * 1024
+WRITING_SOURCE_REQUESTS_PER_MINUTE = 12
+WRITING_WORD_MAX_PACKAGE_BYTES = 48 * 1024 * 1024
+WRITING_WORD_MAX_XML_BYTES = 6 * 1024 * 1024
+WRITING_WORD_MAX_PARTS = 2048
+WRITING_WORD_MAX_BLOCKS = 1600
+WRITING_WORD_A4_MM = (210, 297)
+WRITING_WORD_MAX_PARAGRAPH_CHARS = 4000
+WRITING_WORD_PROJECTION_VERSION: Final[Literal[1, 2]] = 2
+# Author of the Word revision markup LIA writes into a proposal (w:author).
+WRITING_REVISION_AUTHOR: Final = "LIA"
+# Below this similarity (difflib quick ratio over word tokens) two stretches of a proposal are
+# shown as one deletion and one insertion: a word-by-word redline of a rewrite reads as noise.
+WRITING_REVISION_DIFF_MIN_SIMILARITY: Final[float] = 0.25
+# Word tokens compared pairwise at most in one stretch; beyond, one deletion and one insertion.
+WRITING_REVISION_DIFF_MAX_PAIRS: Final[int] = 1_000_000
+WRITING_MAX_IMAGE_BYTES: Final[int] = 8388608
+WRITING_IMAGE_MAX_PIXELS: Final[int] = 40000000
+WRITING_MAX_TABLE_CELLS: Final[int] = 400
+WRITING_MAX_TITLE_CHARS = 160
+WRITING_PAGE_SIZE = 25
+WRITING_RECEIPT_DAYS = 7
+WRITING_MAX_RECEIPTS = 8192
+WRITING_MAX_PROPOSALS = 128
+WRITING_MAX_REVIEW_NOTE_CHARS = 2400
+WRITING_MAX_SOURCES = 6
+WRITING_ASSIST_SLOT: Final = "writing_assist"
+WRITING_ASSIST_RUN_PREFIX: Final = "writing_"
+WRITING_ASSIST_INPUT_TOKENS = 8_000
+WRITING_ASSIST_OUTPUT_TOKENS = 3_200
+WRITING_ASSIST_FRAMING_TOKENS = 1024
+WRITING_ASSIST_MAX_INSTRUCTIONS = 2000
+WRITING_ASSIST_DAY_REQUESTS = 80
+WRITING_ASSIST_INSTANCE_ACTIVE = 8
+WRITING_ASSIST_ADMISSION_SCOPE = "writing_assist_admission"
+WRITING_ASSIST_USER_EUR_MICROS = 500_000
+WRITING_ASSIST_INSTANCE_EUR_MICROS = 5_000_000
+WRITING_MICROS_PER_EUR: Final = 1_000_000
+WRITING_ASSIST_LEASE_GRACE_SECONDS = 40
+# Provider calls a person withdrew that may still be in flight when their next request is
+# admitted: stopping and correcting works at once, and an account never stacks such calls.
+WRITING_ASSIST_WITHDRAWN_IN_FLIGHT_MAX: Final = 1
+# Latest receipts a workspace reconnects to when it opens on another device.
+WRITING_ASSIST_RECENT_RECEIPTS: Final = 5
+# Prompt room the passage leaves to the rest of the request, then the room context and
+# evidence leave to the request's own structure, in tokens of the reference encoding.
+WRITING_ASSIST_PASSAGE_MARGIN_TOKENS: Final = 500
+WRITING_ASSIST_ENVELOPE_MARGIN_TOKENS: Final = 512
+# A read-only review of a passage longer than its budget reads at most this share of that
+# budget, as (numerator, denominator): integers, so the bound is exact.
+WRITING_ASSIST_SHORTENED_PASSAGE_SHARE: Final = (2, 3)
+# Characters an excerpt first takes per budgeted token, before it is measured and halved.
+WRITING_ASSIST_EXCERPT_CHARS_PER_TOKEN: Final = 3
+# One evidence lookup (public search, knowledge spaces): its wall clock, and the
+# characters of each result the model reads.
+WRITING_RESEARCH_TIMEOUT_SECONDS: Final = 15
+WRITING_RESEARCH_EXCERPT_CHARS: Final = 1500
+WRITING_EXPORT_LEASE_SECONDS = 90
+WRITING_MAX_EXPORTS = 2048
+FOCUS_DURATION_MIN_SECONDS = 300
+FOCUS_DURATION_MAX_SECONDS = 5400
+FOCUS_DURATION_DEFAULT_SECONDS = 1500
+# 0 keeps a session until its owner deletes it; see TRAINING_RETENTION_SECONDS.
+FOCUS_RESUME_SECONDS = 0
+FOCUS_GRANT_SECONDS = 600
+# Creation authorization has a distinct HMAC purpose from exposed content digests.
+FOCUS_CREATION_GRANT_CONTEXT = b"lia:focus:creation-grant:v1:"
+FOCUS_RECEIPT_SECONDS = 604800
+FOCUS_RETENTION_MAX_SECONDS = FOCUS_RECEIPT_SECONDS
+FOCUS_CREATIONS_PER_DAY = 64
+FOCUS_EDITS_PER_RESOURCE = 120
+FOCUS_SAVED_MAX = 200
+FOCUS_INTENTION_MAX_CHARS = 500
+FOCUS_COACH_INPUT_MAX_CHARS = 4000
+FOCUS_NEXT_STEP_MAX_CHARS = 1000
+FOCUS_POLL_SECONDS = 15
+FOCUS_HISTORY_PAGE_SIZE = 20
+FOCUS_SHARED_VALID_SECONDS = 45
+FOCUS_MEMBERS_MAX = 4
+FOCUS_INVITEES_MAX = 8
+FOCUS_ATTEMPTS_PER_INTERVAL = 6
+FOCUS_ATTEMPTS_PER_MINUTE = 3
+FOCUS_PRODUCERS_MAX = 2
+FOCUS_COACH_SLOT: Final = "focus_coach"
+FOCUS_COACH_HTTP_ALLOWANCE_SECONDS = 20
+FOCUS_COACH_HTTP_CEILING_SECONDS = 85
+FOCUS_COACH_MAX_OUTPUT_TOKENS = 1200
+FOCUS_PRODUCER_LOCK_SCOPE = "focus_instance_producers"
+FOCUS_CANCEL_POLL_SECONDS = 1
+FOCUS_CLEANUP_BATCH = 100
+FOCUS_CLEANUP_SECONDS = 300
+FOCUS_CLEANUP_JOB_ID = "focus_retention_cleanup"
+# A coaching request withdrawn by a change of its session loses its words at once;
+# its content-free trace (« this request was cancelled ») stays listed this long.
+FOCUS_WITHDRAWN_TRACE_SECONDS = 86400
+
+# What LIA's own context may know of the private workspaces (Focus sessions,
+# Theatre rehearsals): how many, how long, under which titles — over one week,
+# identical titles told once (owner rule 2026-11-18). Never their words.
+PRIVATE_SESSIONS_WINDOW_DAYS: Final = 7
+#: The most recent sessions a workspace reads to name their titles; the count
+#: itself is exact, and what was not read is stated.
+PRIVATE_SESSIONS_READ_MAX: Final = 200
+#: The distinct titles a summary names; the others are counted.
+PRIVATE_SESSIONS_TITLES_MAX: Final = 8
+#: A title is quoted as one line of at most this many characters.
+PRIVATE_SESSIONS_TITLE_MAX_CHARS: Final = 120
+
+USAGE_BATCH_RECOVERY_JOB_ID = "usage_batch_recovery"
+USAGE_BATCH_RECOVERY_SECONDS = 60
+USAGE_BATCH_RECOVERY_LIMIT = 50
 
 # Gmail cache keys
 REDIS_KEY_GMAIL_SEARCH_PREFIX = "gmail:search:"
@@ -3460,6 +4156,17 @@ TOOL_EMBEDDINGS_CACHE_DIR_DEFAULT = "data/tool_cache"
 # the pre-v1.25.27 behaviour (everyone computes, no crash), whereas one that is
 # too long invents a new alarming state — an unhealthy container on boot.
 TOOL_EMBEDDINGS_CACHE_CLAIM_TIMEOUT_SECONDS_DEFAULT = 40.0
+# A worker whose tool selector failed at boot tries again in the background, the
+# wait doubling from the first value to the cap (measured 2026-11-25: three workers
+# of four ran six hours without semantic scoring after one boot-time refusal). The
+# first retry comes about a minute later (30 to 90 s with the jitter below): a peer
+# still building the cache by then is waited for through its claim (ADR-163), and
+# one that succeeded has written the cache, which the retry reads for free.
+SEMANTIC_TOOL_SELECTOR_RETRY_FIRST_SECONDS_DEFAULT = 60.0
+SEMANTIC_TOOL_SELECTOR_RETRY_MAX_SECONDS_DEFAULT = 900.0
+# Each wait is scaled by a factor drawn in [1 - this, 1 + this]: workers that failed
+# together then retry apart, and one builds the cache the others read.
+SEMANTIC_TOOL_SELECTOR_RETRY_JITTER = 0.5
 SEMANTIC_DOMAIN_HARD_THRESHOLD_DEFAULT = 0.75
 SEMANTIC_DOMAIN_SOFT_THRESHOLD_DEFAULT = 0.65
 SEMANTIC_DOMAIN_MAX_DOMAINS_DEFAULT = 3  # Aligned from .env.prod (was 5)
@@ -3543,7 +4250,6 @@ CLIENT_RATE_LIMIT_BRAVE_SEARCH_PER_SECOND_DEFAULT = 20.0
 # same address, and the public engines SearXNG asks throttle an address.
 CLIENT_RATE_LIMIT_SEARXNG_PER_SECOND_DEFAULT = 3.0
 CLIENT_RATE_LIMIT_MICROSOFT_PER_SECOND_DEFAULT = 4
-CLIENT_RATE_LIMIT_OPENWEATHERMAP_PER_SECOND_DEFAULT = 1
 CLIENT_RATE_LIMIT_WIKIPEDIA_PER_SECOND_DEFAULT = 0.5
 RATE_LIMIT_DEFAULT_READ_CALLS_DEFAULT = 20
 RATE_LIMIT_DEFAULT_READ_WINDOW_DEFAULT = 60
@@ -3622,7 +4328,10 @@ APPLE_EMAIL_MESSAGE_CACHE_TTL_DEFAULT = 60
 OUTLOOK_MAIL_FOLDERS_WALK_MAX_DEFAULT = 500
 
 # --- Database config defaults ---
-LLM_CACHE_TTL_SECONDS_DEFAULT = 60  # Aligned from .env.prod (was 300)
+# The LLM response cache (``cache_llm_response``: the semantic pivot). Five minutes is
+# the lifetime that cache has always run with: the setting it now reads went unread
+# until 2026-11-25, so the 60 s the env files carried had never applied.
+LLM_CACHE_TTL_SECONDS_DEFAULT = 300
 
 # --- Advanced config defaults ---
 # Frankfurter `.dev` host requires the versioned `/v1` path prefix; the code
@@ -3837,8 +4546,16 @@ MCP_USER_OAUTH_STATE_TTL_SECONDS = 300  # 5 min TTL for OAuth state in Redis
 MCP_USER_OAUTH_STATE_REDIS_PREFIX = "mcp_oauth_state:"
 MCP_USER_OAUTH_CALLBACK_PATH = "/api/v1/mcp/servers/oauth/callback"
 MCP_OAUTH_HTTP_TIMEOUT_SECONDS = 10  # Timeout for OAuth HTTP calls (discovery, token exchange)
+# Redirects one request to an MCP authorization server may follow, each hop checked before it
+# is contacted (infrastructure/mcp/oauth_transport.py). An apex answering on ``www`` takes one.
+MCP_OAUTH_MAX_REDIRECTS = 3
+# Decoded discovery/registration/token response ceiling, enforced during streaming.
+MCP_OAUTH_MAX_RESPONSE_BYTES = 1024 * 1024
 MCP_OAUTH_REFRESH_LOCK_TTL_SECONDS = 15  # Redis lock TTL for concurrent token refresh
 MCP_OAUTH_CLIENT_NAME = "LIA"  # Client name for Dynamic Client Registration (RFC 7591)
+# The OpenID Connect scope that asks an authorization server for a refresh token: added to a
+# DISCOVERED scope selection when the server publishes it (SEP-2207, mcp/oauth_scopes.py).
+MCP_OAUTH_OFFLINE_ACCESS_SCOPE = "offline_access"
 MCP_CLIENT_INFO_NAME = "LIA"  # clientInfo.name sent in the MCP handshake
 # httpx2 timeouts for MCP Streamable HTTP transports — mirrors the SDK's
 # recommended defaults (create_mcp_http_client): short connect/write/pool,
@@ -4319,7 +5036,9 @@ V3_DISPLAY_ENABLED = True
 V3_DISPLAY_MAX_ITEMS_PER_DOMAIN = 10
 # The approved invitation presents five participants before its local disclosure.
 HTML_EVENT_VISIBLE_PARTICIPANTS: Final = 5
-HTML_EMAIL_VISIBLE_MESSAGES: Final = 3
+# An e-mail card shows its excerpt whole up to this length; a longer one is cut
+# there and reached whole in the card's fold, never twice (owner, 2026-11-24).
+HTML_EMAIL_SNIPPET_MAX_CHARS: Final = 200
 
 # Viewport breakpoint for responsive formatting (must match .env value)
 V3_DISPLAY_VIEWPORT_MOBILE_MAX_WIDTH = 430  # <= 430px is mobile, > 430px is desktop
@@ -5410,6 +6129,12 @@ WORKBENCH_MAIL_BODY_MAX_CHARS: Final = 100_000
 #: The person's own files one new message may carry (their bytes are bounded by
 #: the provider's own ceiling, ``OUTGOING_FILE_MAX_BYTES``).
 WORKBENCH_MAIL_ATTACHMENTS_MAX: Final = 10
+#: The source of a record (the « Source » badge, 2026-11-25): the records of one screen
+#: whose sources are read at once (a task list's page), and what a badge keeps of the
+#: mail's subject and of who wrote it.
+WORKBENCH_RECORD_SOURCES_LOOKUP_MAX: Final = 200
+WORKBENCH_RECORD_SOURCE_SUBJECT_MAX_CHARS: Final = 300
+WORKBENCH_RECORD_SOURCE_SENDER_MAX_CHARS: Final = 200
 #: A calendar window (published to the page): its days — six weeks, the month
 #: grid —, the calendars read at once, and an event's parts as written there
 #: (a title and a place as long as a task's title, a description as its notes).
@@ -5497,6 +6222,9 @@ WORKBENCH_CONTACT_NAME_MAX_CHARS: Final = 512
 WORKBENCH_CONTACT_NOTES_MAX_CHARS: Final = 8192
 WORKBENCH_CONTACT_VALUE_MAX_CHARS: Final = 320
 WORKBENCH_CONTACT_VALUES_MAX: Final = 20
+#: The groups one save names for a contact, from the form or the assistant (each is one provider
+#: request, owner request 2026-11-26).
+CONTACT_GROUPS_PER_SAVE_MAX: Final = 20
 #: A photo a person picks; what leaves is redrawn smaller (``WORKBENCH_CONTACT_PHOTO_MAX_SIDE``).
 WORKBENCH_CONTACT_PHOTO_MAX_BYTES: Final = 10 * 1024 * 1024
 #: The longest side of a contact's photo as it is written: a card stays a size iCloud takes.
@@ -5537,12 +6265,149 @@ WORKBENCH_DRIVE_DETAIL_FIELDS: Final = (
 )
 
 # ============================================================================
+# INBOX ANALYSIS (« Tools › Mail », 2026-11-24)
+# ============================================================================
+# Every mail of the inbox is SORTED (a short structured call about the mail and the earlier
+# messages of its conversation), then — a mail worth reading about which something is known —
+# BRIEFED with what LIA knows of its sender and of the reader's records. Calibrated on a
+# fictional corpus before any code (``apps/api/scripts/mail_analysis/``).
+
+#: The slot of the sort: one short schema-bound answer about one mail.
+MAIL_ANALYSIS_SORT_LLM_TYPE: Final = "mail_analysis_sort"
+#: The slot of the brief: a mail worth reading, read with what is known around it.
+MAIL_ANALYSIS_BRIEF_LLM_TYPE: Final = "mail_analysis_brief"
+#: The DEFAULT output cap of each slot (LLM_DEFAULTS, and the floor of the migration that starts
+#: them on the e-mail digest's row); the live value is the slot's max_tokens, edited by the
+#: administrator. Measured 2026-11-24 on every answer the bench kept: a sort 142 tokens on
+#: average (p95 251, longest 326), a brief 101 (p95 154, longest 184). A ceiling the model
+#: rarely reaches, never a target: a cut answer is a refusal paid in full (ADR-275).
+MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS: Final = 1_000
+MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS: Final = 1_000
+#: The longest error CODE a row or the mailbox read keeps: a code, never a message.
+MAIL_ANALYSIS_ERROR_CODE_MAX_LENGTH: Final = 64
+#: The newest mails of the inbox the analysis covers (``MAIL_ANALYSIS_TRACKED_MAX``): what
+#: « analyse my whole inbox » reaches, and the ids one read of the mailbox lists (two list
+#: calls of a provider's own page).
+MAIL_ANALYSIS_TRACKED_MAX_DEFAULT: Final = 1_000
+MAIL_ANALYSIS_TRACKED_MAX_MAX: Final = 5_000
+#: The mails the rows do not know yet one read of the mailbox takes in
+#: (``MAIL_ANALYSIS_NEW_PER_SYNC``): each costs one provider read at the metadata level.
+MAIL_ANALYSIS_NEW_PER_SYNC_DEFAULT: Final = 50
+MAIL_ANALYSIS_NEW_PER_SYNC_MAX: Final = 500
+#: The new mails read at once: a provider's patience, not a person's wait.
+MAIL_ANALYSIS_HEADER_READS_CONCURRENCY: Final = 4
+#: The longest subject a row keeps: what the panel shows, never a mail's body.
+MAIL_ANALYSIS_SUBJECT_MAX_CHARS: Final = 300
+#: The frozen purpose of the keyed digest of a sender's address: changing it re-keys every rule.
+MAIL_ANALYSIS_SENDER_DIGEST_PURPOSE: Final = "lia:mail-analysis-sender:v1"
+#: « Urgent » means within this many days of now, at every reading (``rules.pressing``).
+MAIL_ANALYSIS_URGENT_DAYS: Final = 3
+#: How old the earlier start of an appointment a mail moves may be: a call that did not take
+#: place last week is set again; an older date is a slip, and is refused.
+MAIL_ANALYSIS_EVENT_WAS_PAST_DAYS: Final = 7
+#: The bounds the sort's prompt publishes and its answer is held to (measured on the bench).
+MAIL_ANALYSIS_SUMMARY_MAX_CHARS: Final = 220
+MAIL_ANALYSIS_BILL_FIELD_MAX_CHARS: Final = 80
+#: What a mail brings to its reader's calendar and lists (``mail_analysis.items``): at most
+#: this many things, each named in a few words, its place and its person as the mail writes
+#: them. The most useful come first: a mail that brings more is shown its first ones.
+MAIL_ANALYSIS_ITEMS_MAX: Final = 3
+MAIL_ANALYSIS_ITEM_TITLE_MAX_CHARS: Final = 80
+MAIL_ANALYSIS_ITEM_FIELD_MAX_CHARS: Final = 120
+#: Tokens of a mail's body a call reads; a longer body is read by its beginning and its end
+#: (two thirds, one third), cut at paragraphs, and told so.
+MAIL_ANALYSIS_BODY_TOKENS: Final = 600
+#: Tokens read of the text of a document attached to a mail: its beginning.
+MAIL_ANALYSIS_ATTACHMENT_TOKENS: Final = 300
+#: The largest document whose text is read at reception: an invoice, a statement or a form is
+#: far below; a brochure past it is only named. A part the listing says is larger is never
+#: fetched (``connectors/clients/email_attachments.ensure_within_bound``).
+MAIL_ANALYSIS_ATTACHMENT_MAX_BYTES: Final = 5 * 1024 * 1024
+#: What is kept of a document's text once extracted: far past the tokens read in any language
+#: (a Chinese character is a token or more, an English word four letters), so that the cut a
+#: model is told of is the paging door's, at a paragraph.
+MAIL_ANALYSIS_ATTACHMENT_TEXT_MAX_CHARS: Final = 8_000
+#: Attachments named to a model; a mail carrying more names the first ones.
+MAIL_ANALYSIS_ATTACHMENTS_NAMED_MAX: Final = 5
+#: The longest attachment name a model is told.
+MAIL_ANALYSIS_ATTACHMENT_NAME_MAX_CHARS: Final = 80
+#: The reader's records of each kind a brief reads (the events of the appointment's days, the
+#: tasks due and the reminders in the window), the soonest first, the cut said.
+MAIL_ANALYSIS_RECORDS_PER_KIND_MAX: Final = 8
+#: The events one day of the calendar is read for (what an appointment may run into is
+#: counted on all of them, ``truncated`` said past it): no one's day holds that many.
+MAIL_ANALYSIS_EVENTS_PER_DAY_MAX: Final = 50
+#: The longest record title a model is told, and the people a record names at most.
+MAIL_ANALYSIS_RECORD_TITLE_MAX_CHARS: Final = 120
+MAIL_ANALYSIS_RECORD_PEOPLE_MAX: Final = 3
+#: The earlier messages of the mail's conversation the sort and the brief read, the newest, one
+#: line each (read once, before the sort).
+MAIL_ANALYSIS_THREAD_MESSAGES_MAX: Final = 5
+MAIL_ANALYSIS_THREAD_LINE_MAX_CHARS: Final = 160
+#: Items of each section of what is known of the sender (the relationship overview's scope).
+MAIL_ANALYSIS_SENDER_ITEMS_MAX: Final = 3
+#: The bounds the brief's prompt publishes and its answer is held to (measured on the bench):
+#: a summary that brings what is known around the mail says more than the sort's.
+MAIL_ANALYSIS_BRIEF_MAX_CHARS: Final = 300
+MAIL_ANALYSIS_ACTIONS_MAX: Final = 3
+#: How long an appointment a mail sets is taken to last when no listed event says it.
+MAIL_ANALYSIS_DEFAULT_EVENT_MINUTES: Final = 60
+#: The longest proposal a model wrote that is kept, refused, for the record of what it said.
+MAIL_ANALYSIS_REFUSED_PROPOSAL_MAX_CHARS: Final = 48
+#: Mails one run of a person analyses at most, the newest first; the rest wait for the next run.
+MAIL_ANALYSIS_ROWS_PER_RUN: Final = 20
+#: Mails of one run analysed at once, each claimed just before its analysis starts: a
+#: provider's patience and the database pool's, never the person's wait.
+MAIL_ANALYSIS_ROWS_CONCURRENCY: Final = 4
+#: Calls a row's step may take; the last one failing says « failed » (the person may retry).
+MAIL_ANALYSIS_ATTEMPTS_MAX: Final = 4
+#: Minutes before a failed step is tried again, by the number of failures so far: one delay per
+#: attempt after the first, about three and a half hours in all — past a provider's short outage.
+MAIL_ANALYSIS_RETRY_MINUTES: Final = (5, 30, 180)
+#: A claim older than this belongs to a run that died: another run takes the row, or the read,
+#: over. Far above one row's worst case (a mail read, two model calls each bounded by its slot's
+#: timeout, the context's reads by MAIL_ANALYSIS_CONTEXT_TIMEOUT_SECONDS): a row is claimed
+#: when its analysis starts, never while it waits behind others.
+MAIL_ANALYSIS_CLAIM_STALE_MINUTES: Final = 15
+#: Days a row whose mail left the inbox stays (hidden) before it is purged: a provider's glitch
+#: or a mail moved out and back costs no second analysis.
+MAIL_ANALYSIS_LEFT_GRACE_DAYS: Final = 7
+#: People one page of the sweep reads.
+MAIL_ANALYSIS_SWEEP_BATCH_SIZE: Final = 50
+#: The share of the sweep's interval it keeps serving again the people who still have work (a
+#: whole inbox asked for, a long absence): passes one after the other, every person once per
+#: pass; past it the next sweep goes on, so two sweeps never overlap.
+MAIL_ANALYSIS_SWEEP_BUDGET_FRACTION: Final = 0.8
+#: How often the sweep looks for work (``MAIL_ANALYSIS_SWEEP_INTERVAL_MINUTES``) and how old a
+#: read of a mailbox may grow before it is made again without being asked
+#: (``MAIL_ANALYSIS_POLL_MINUTES``): a Gmail push or the screen opened asks sooner.
+MAIL_ANALYSIS_SWEEP_INTERVAL_MINUTES_DEFAULT: Final = 5
+MAIL_ANALYSIS_SWEEP_INTERVAL_MINUTES_MIN: Final = 1
+MAIL_ANALYSIS_SWEEP_INTERVAL_MINUTES_MAX: Final = 60
+MAIL_ANALYSIS_POLL_MINUTES_DEFAULT: Final = 30
+MAIL_ANALYSIS_POLL_MINUTES_MIN: Final = 5
+MAIL_ANALYSIS_POLL_MINUTES_MAX: Final = 1_440
+#: How long one source of a brief's context may take: past it, it could not be read.
+MAIL_ANALYSIS_CONTEXT_TIMEOUT_SECONDS: Final = 20.0
+#: The rows one page of the panel shows, by default and at most (every count stays whole).
+MAIL_ANALYSIS_PANEL_PAGE_DEFAULT: Final = 50
+MAIL_ANALYSIS_PANEL_PAGE_MAX: Final = 200
+#: The rows the assistant's read of the analysis lists at most (``MAIL_ANALYSIS_TOOL_MAX_ROWS``),
+#: the most pressing first; every count stays whole and the cut is said. Bounded by the panel's
+#: page, the one reading both go through.
+MAIL_ANALYSIS_TOOL_MAX_ROWS_DEFAULT: Final = 30
+#: The days of billed sorts and briefs « analyse my whole inbox » prices a mail on: what an
+#: analysed mail COST here lately, never a figure written in the code.
+MAIL_ANALYSIS_ESTIMATE_DAYS: Final = 30
+
+# ============================================================================
 # RAG SPACES (Knowledge Spaces with Document Upload)
 # ============================================================================
 # Phase: evolution — RAG Spaces (User Knowledge Documents)
 
 # Storage
 RAG_SPACES_STORAGE_PATH_DEFAULT = "/app/data/rag_uploads"
+RAG_FILE_SPACE_LOCK_SCOPE = "rag_file_space"
 RAG_SPACES_MAX_FILE_SIZE_MB_DEFAULT = 20
 RAG_SPACES_MAX_SPACES_PER_USER_DEFAULT = 10
 RAG_SPACES_MAX_DOCS_PER_SPACE_DEFAULT = 100
@@ -5574,6 +6439,15 @@ RAG_JOB_REAPER_GRACE_SECONDS_DEFAULT = 60
 RAG_JOB_REAPER_BATCH_SIZE_DEFAULT = 25
 RAG_JOB_REAPER_CONCURRENCY_DEFAULT = 4
 SCHEDULER_JOB_RAG_JOB_REAPER = "rag_job_reaper"
+
+# Bringing lost originals back (ADR-395 §7). ONE restoration at a time across
+# workers: the claim is taken by the request, then held (re-armed) by the run;
+# its TTL is a crash bound, the hold a ceiling on a wedged run. The scan reads
+# the personal documents a page per short session.
+RAG_ORIGINALS_RESTORATION_CLAIM_KEY = "rag:originals:restoration"
+RAG_ORIGINALS_RESTORATION_CLAIM_TTL_SECONDS = 120
+RAG_ORIGINALS_RESTORATION_MAX_HOLD_SECONDS = 6 * 3600
+RAG_ORIGINALS_SCAN_PAGE_SIZE = 500
 
 # Chunking
 RAG_SPACES_CHUNK_SIZE_DEFAULT = 1000
@@ -5609,11 +6483,17 @@ RAG_SPACES_MAX_CONTEXT_TOKENS_DEFAULT = 2000
 RAG_SPACES_BM25_BONUS_WEIGHT_DEFAULT = 0.05
 
 # MIME types (comma-separated) — 15 document formats + text/xml variant
-RAG_SPACES_ALLOWED_TYPES_DEFAULT = EXTRACTABLE_DOCUMENT_TYPES_DEFAULT
+# What a space indexes: every format LIA extracts, and the pictures OCR reads (2026-11-26).
+RAG_SPACES_ALLOWED_TYPES_DEFAULT = (
+    f"{EXTRACTABLE_DOCUMENT_TYPES_DEFAULT},{DOCUMENT_OCR_IMAGE_TYPES}"
+)
 
 # Embedding
 RAG_SPACES_EMBEDDING_MODEL_DEFAULT = "models/gemini-embedding-001"
 RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT = 1536
+RAG_VECTOR_HNSW_MAX_DIMENSIONS = 2000  # pgvector's full-precision HNSW type limit
+RAG_VECTOR_MAX_DIMENSIONS = 16000  # pgvector's full-precision storage limit
+RAG_VECTOR_INDEX_PREFIX = "ix_rag_chunks_embedding_"
 
 # System RAG Spaces (built-in knowledge bases)
 RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT = "lia-faq"
@@ -6400,6 +7280,8 @@ USER_MESSAGE_TRIVIAL_MAX_LENGTH: int = 15  # Max chars for triviality check
 # (single-flight) and avoids re-embedding on retries/repeated queries.
 RAG_QUERY_EMBEDDING_CACHE_TTL_SECONDS: int = 300  # 5 min cache TTL
 RAG_QUERY_EMBEDDING_CACHE_MAX_SIZE: int = 100  # Max cached embeddings
+# A completed embedding may be rebuilt once if its served generation changed.
+RAG_RETRIEVAL_SNAPSHOT_ATTEMPTS = 2
 
 # Per-message token-count memoization for the LangGraph truncation reducer.
 # ~40 bytes/entry; 4096 entries cover many concurrent long conversations.
@@ -7293,6 +8175,38 @@ WORKBOARD_RUN_MAX_ATTEMPTS_DEFAULT = 3
 WORKBOARD_QUOTA_RETRY_MINUTES_DEFAULT = 30
 WORKBOARD_MAX_TICKETS_PER_USER_DEFAULT = 2000
 WORKBOARD_MAX_CHILDREN_PER_TICKET_DEFAULT = 50
+# Tickets one ticket may come after (lot 29a). It also bounds what a run reads
+# of them: each hands over LIA's last result on it, itself bounded by
+# WORKBOARD_COMMENT_MAX_CHARS, so the brief's ceiling stays arithmetic.
+WORKBOARD_MAX_PREDECESSORS_PER_TICKET_DEFAULT = 10
+# The tickets that come AFTER one that a reader is shown, the oldest first (lot
+# 29). Nothing bounds how many tickets may follow one ticket: past this list the
+# rest is counted exactly beside it (ADR-185), and a read of the ticket keeps a
+# bounded size whatever the board.
+WORKBOARD_SUCCESSORS_SHOWN_MAX = 50
+# The contract « Terminé quand… » of a ticket (lot 29b): the owner's acceptance
+# criteria, one per line, each checked after a run against what the ticket holds —
+# the answers LIA filed on it and the acts of the runs that ran it. The two bounds
+# are what the check reads, so they are what keeps its prompt arithmetic.
+WORKBOARD_DONE_WHEN_MAX_CHARS_DEFAULT = 1500
+WORKBOARD_CONTRACT_MAX_CRITERIA_DEFAULT = 10
+# Automatic passes toward a contract still unmet, on top of the run cap: the
+# owner's decision of 2026-11-16 (Q4). Zero turns the passes off, never the check.
+WORKBOARD_CONTRACT_MAX_PASSES_DEFAULT = 2
+# What a verdict keeps of each finding and of the question a blocker asks. The
+# judge's words are CUT to these, never refused: a long note costs no verdict.
+WORKBOARD_CONTRACT_NOTE_MAX_CHARS = 240
+WORKBOARD_CONTRACT_QUESTION_MAX_CHARS = 400
+# The succeeded acts one check reads at most, the latest ones, over every run of
+# the ticket; past it, the cut is stated to it.
+WORKBOARD_CONTRACT_ACTS_MAX = 40
+# The answers LIA filed on the ticket BEFORE the run being checked that the check
+# reads beside that run's own, the latest ones; older ones are counted and said.
+# Each is a comment the write path capped, so the prompt stays arithmetic.
+WORKBOARD_CONTRACT_EARLIER_ANSWERS_MAX = 4
+# The slot the check asks: one short structured call per run that ran to its end.
+WORKBOARD_CONTRACT_JUDGE_LLM_TYPE: Final = "workboard_contract_judge"
+WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS = 1500
 # Categories one account may define: each is a LANE of its board, so the cap
 # bounds how tall a board can grow, not a storage cost. Twenty lanes is already
 # more than one screen reads at a glance.
@@ -7771,9 +8685,29 @@ DISCUSSION_CONTEXT_CALLS_PER_RUN_DEFAULT: int = 3
 DISCUSSION_REBUILD_CONTEXT_CALLS_DEFAULT: int = 8
 #: Facts one context pass interprets, at most: the attention of one call.
 DISCUSSION_CONTEXT_FACTS_PER_PASS_DEFAULT: int = 12
-#: Proposals one context call may return: published to the model as the schema's
-#: maxItems; those beyond it are set aside one by one, never the whole answer.
+#: Proposals one context call may return: stated in the context prompt and as the
+#: schema's maxItems; those beyond it are set aside one by one, never the whole answer.
 DISCUSSION_CONTEXT_PROPOSALS_MAX: int = 16
+#: The other bounds of the three discussion calls' answers, each stated in the prompt
+#: that asks for it (ADR-184: the schema's maxLength is not read by every model).
+#: Contract bounds, never settings. Sensitive-topic labels of one context call: one
+#: per raw evidence it was offered.
+DISCUSSION_CONTEXT_CLASSIFICATIONS_MAX: int = 100
+#: One proposal's summary, and the references it rests on.
+DISCUSSION_PROPOSAL_SUMMARY_MAX_CHARS: int = 1200
+DISCUSSION_PROPOSAL_REFERENCES_MAX: int = 32
+#: An exact first-party quote: a declared recurrence's, or a read restriction's.
+DISCUSSION_QUOTE_MAX_CHARS: int = 400
+#: A ready context's references; a research wave's requests, and one request's query.
+DISCUSSION_READY_REFERENCES_MAX: int = 100
+DISCUSSION_RESEARCH_REQUESTS_MAX: int = 4
+DISCUSSION_RESEARCH_QUERY_MAX_CHARS: int = 400
+#: A short text of the contract: an identifier, a reference, a reason.
+DISCUSSION_SHORT_TEXT_MAX_CHARS: int = 256
+#: A topic: an opening's, and each one the person asked LIA to avoid.
+DISCUSSION_TOPIC_MAX_CHARS: int = 160
+#: The longest delay a decision may defer the run by: one day.
+DISCUSSION_DEFER_MAX_SECONDS: int = 86400
 #: Bounds of one source read: its physical calls and its deadline.
 DISCUSSION_READ_CALL_LIMIT_DEFAULT: int = 8
 DISCUSSION_READ_TIMEOUT_SECONDS_DEFAULT: int = 10
@@ -7902,6 +8836,11 @@ REDIS_KEY_LIVE_TOOL_BUDGET_PREFIX: str = "live_tools:"
 GEMINI_TTS_SAMPLE_MODEL_DEFAULT: str = "gemini-3.8-flash-tts"
 #: The sample rate of the provider's TTS output (16-bit mono PCM).
 GEMINI_TTS_SAMPLE_RATE: int = 24_000
+#: The Gemini API root the Interactions endpoint hangs off (speech and images).
+GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+#: The Interactions API revision the image client is written against (the vendor's
+#: own examples send it; ai.google.dev/gemini-api/docs/image-generation, 2026-11-18).
+GEMINI_INTERACTIONS_API_REVISION: str = "2026-05-20"
 #: OpenAI GPT-Live (wave 2 spec A9): the listing prefix, the default model, the
 #: session endpoints, the sample session's rate and bounds. The voices are
 #: vendored in the provider — no listing endpoint exists, and the speech
@@ -7930,7 +8869,6 @@ OPENAI_LIVE_CLOSE_WAIT_SECONDS: float = 3.0
 #: conversation; the LLM behind the agent is billed by the vendor on top), the
 #: voice a sentinel the form never offers, the input format the one LIA
 #: captures at (the agent's output format is read from the session's metadata).
-ELEVENLABS_LIVE_PORTAL_VOICE: str = "agent"
 ELEVENLABS_LIVE_INPUT_FORMAT: str = "pcm_16000"
 ELEVENLABS_LIVE_OUTPUT_FORMAT_PREFIX: str = "pcm_"
 ELEVENLABS_LIVE_SAMPLE_RATE: int = 16_000
@@ -7963,6 +8901,78 @@ ELEVENLABS_TOOLS_LIST_MAX_PAGES: int = 20
 #: on a refused initiation only afterwards — a probe that returns on the
 #: metadata is a false positive.
 ELEVENLABS_LIVE_PROBE_SETTLE_SECONDS: float = 2.0
+#: The voice stored for a model whose voice is the provider PORTAL's (an agent
+#: stands where a model stands, ADR-300 wave 4 and ADR-393): a sentinel the form
+#: never offers and never samples, one for every agent-bound provider. The
+#: browser holds its own equal (``LIVE_PORTAL_VOICE``, guarded).
+LIVE_PORTAL_VOICE: str = "agent"
+#: Fish Audio Agents (ADR-393): the person's own AGENT stands where a model
+#: stands, on the person's own key. The listing's largest page (documented
+#: 1-100), and a bound on the pages read — a cursor that never ends cannot hold
+#: a settings form or a session start.
+FISHAUDIO_AGENTS_PAGE_SIZE: int = 100
+FISHAUDIO_AGENTS_LIST_MAX_PAGES: int = 10
+FISHAUDIO_AGENTS_HTTP_TIMEOUT_SECONDS: float = 15.0
+#: The one transport a session token may name (documented « ``livekit`` today »):
+#: any other is refused in words rather than opened on a wire nobody speaks.
+FISHAUDIO_AGENTS_TRANSPORT: str = "livekit"
+#: The media host a session token names (measured 2026-11-18: the same LiveKit
+#: Cloud project for every session, on two agents). The browser's content policy
+#: names it EXACTLY (``LIVE_PROVIDER_CONNECT_SRC``, « one exact host per provider,
+#: never a wildcard », held equal by a guard): a token naming another host is
+#: refused in words at the mint rather than blocked in silence by the page.
+FISHAUDIO_AGENTS_LIVEKIT_HOST: str = "fish-agent-dn1z7qaf.livekit.cloud"
+#: The longest wait of a BLOCKING tool (measured 2026-11-18: 422 « timeout_seconds
+#: above 120 requires execution_mode "background" »).
+FISHAUDIO_AGENT_BLOCKING_TOOL_TIMEOUT_MAX_SECONDS: int = 120
+#: How much longer than LIA's own deadline the agent waits for a tool. LIA's
+#: bridge (a delegated chat turn) and its tool door (one lookup) answer AT their
+#: deadline, in LIA's words; an agent giving up at the same instant would say a
+#: vendor timeout instead, and ignore the answer that crossed it.
+FISHAUDIO_AGENT_TOOL_WAIT_MARGIN_SECONDS: int = 5
+#: A BACKGROUND tool (the voice keeps talking while it runs) may wait longer:
+#: the vendor's own bound (documented, and measured 2026-11-18 on a blocking
+#: tool refused past the bound above).
+FISHAUDIO_AGENT_BACKGROUND_TOOL_TIMEOUT_MAX_SECONDS: int = 300
+#: What LIA overrides per session, and so what the agent must allow: the prompt
+#: alone (the greeting is switched OFF in the published configuration — an
+#: override cannot empty it: an empty one is dropped, documented).
+FISHAUDIO_AGENT_SESSION_OVERRIDES: tuple[str, ...] = ("system_prompt",)
+#: What a phone call overrides on the agent LIA provisions: the prompt and the
+#: greeting of an owner or verification mandate — the only two fields opened.
+FISHAUDIO_AGENT_PHONE_OVERRIDES: tuple[str, ...] = ("system_prompt", "first_message")
+#: The route Fish Audio posts a call's events to, under the API prefix. LIA
+#: writes it on the agent it provisions, so the route and the agent share it.
+FISHAUDIO_TELEPHONY_WEBHOOK_PATH: str = "/telephony/webhook/fishaudio"
+#: How many tools of a set are read at once when a session verifies it. A read
+#: is one ``GET`` per tool (a listing row carries no parameters), and what a
+#: start waits on is how many run together: measured 2026-11-18 on a direct
+#: session's 63 tools, 1.8-2.5 s under the provisioning bound of 8, 0.8 s at 32,
+#: nothing gained beyond; a shared connection pool changed nothing.
+FISHAUDIO_AGENT_TOOL_READ_CONCURRENCY: int = 32
+#: The title of the versions LIA publishes on the person's agent, so they read
+#: as LIA's in the agent's own history.
+FISHAUDIO_AGENT_VERSION_TITLE: str = "LIA"
+#: The vendor's OWN author in its voice library (« Fish Official », read
+#: 2026-11-25 on the voice its quickstart names): the voices it designed itself,
+#: each declaring ONE language and tagged with its region (``es-mx``, ``fr-ca``).
+#: A rehearsal in a practised language speaks with one of them — never a voice of
+#: the community shelf, whose most used entries are clones nobody licensed
+#: (ADR-345). An author the vendor no longer serves names no voice: the person's
+#: own voice stays, said as not native.
+FISHAUDIO_OFFICIAL_AUTHOR_ID: str = "d8b0991f96b44e489422ca2ddf0bd31d"
+#: How many of the vendor's own voices of a language are read for a rehearsal,
+#: most used first: the first that can speak is taken.
+FISHAUDIO_LANGUAGE_VOICE_CANDIDATES: int = 10
+#: The pace a voice speaks at when nobody tuned one for it (both agent vendors
+#: document ``1.0``). A rehearsal that speaks with another voice than the
+#: person's does not inherit the pace they tuned for their own.
+VOICE_AGENT_NEUTRAL_SPEED: float = 1.0
+#: The connector metadata keys of the client tools LIA created in the person's
+#: workspace: by fingerprint of the bodies, and which fingerprint each KIND of
+#: set (the delegation function, the direct tools) currently holds.
+FISHAUDIO_LIVE_TOOLS_METADATA_KEY: str = "fishaudio_live_tools"
+FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY: str = "fishaudio_live_tool_kinds"
 #: A vendor settles a conversation's bill AFTER the socket closes: measured
 #: 2026-09-20 on the real API, ``in-progress`` and no cost while the close
 #: frame lands, the bill stated 0.3 s after the close handshake, ``done`` at
@@ -8221,6 +9231,29 @@ SMS_DISPLAY_GRAM_CHARS = 3
 SMS_DISPLAY_MAX_INDEX_TERMS_DEFAULT = 2048
 SMS_DISPLAY_MAX_SENDERS_DEFAULT = 2000
 
+# Sending an SMS through the person's iPhone (spec 2026-11-18): a command e-mail from their
+# own mailbox whose subject is the account's code — 32 ASCII letters and digits, so no header
+# encoding or folding can alter it and a guess is out of reach.
+SMS_SEND_CODE_LENGTH = 32
+SMS_SEND_MAX_BODY_CHARS_DEFAULT = 1000
+SMS_SEND_MAX_RECIPIENTS_DEFAULT = 10
+SMS_SEND_MAX_PER_DAY_DEFAULT = 50
+SMS_SEND_MAX_PER_MINUTE_DEFAULT = 10
+# The longest one hand-off may take: the SMTP road's four socket operations of 30 s each
+# (connect, STARTTLS, login, send); the HTTP roads answer well within it. A ``sending`` row
+# older than this was never settled and may have left; a ``queued`` one older than this times
+# the recipients ahead of it was never attempted.
+SMS_SEND_HAND_OFF_BOUND_SECONDS = 120
+# Another address for the iPhone's commands (one its Mail receives at once) is proven the
+# person's first: a short code their mailbox e-mails to it, typed back in Settings › SMS.
+SMS_DESTINATION_CODE_LENGTH_DEFAULT = 6
+SMS_DESTINATION_CODE_TTL_SECONDS_DEFAULT = 900
+SMS_DESTINATION_MAX_ATTEMPTS_DEFAULT = 5
+SMS_DESTINATION_RESEND_SECONDS_DEFAULT = 60
+# How many of a thread's latest messages the SMS writer reads to answer one (spec § 5.8); the
+# conversation is further bounded in tokens by SMS_CONTEXT_TOKEN_BUDGET, the cut stated.
+SMS_WRITER_THREAD_MESSAGES = 10
+
 # Shared world: opt-in until its launch qualification has passed.
 WORLD_ENABLED_DEFAULT = False
 WORLD_CAPACITY_DEFAULT = 5
@@ -8242,6 +9275,21 @@ WORLD_SEND_TIMEOUT_DEFAULT = 2
 WORLD_AUTHORITY_TIMEOUT_DEFAULT = 2
 WORLD_POLICY_TIMEOUT_DEFAULT = 3
 WORLD_ARCADE_ENABLED_DEFAULT = True
+# LIA's remarks in the world, written by a model slot of their own (ADR-365
+# amendment 2026-11-17). A lot covers LIA's next stops, never the whole map.
+WORLD_REMARKS_ENABLED_DEFAULT = True
+WORLD_REMARKS_LOT_SIZE_DEFAULT = 6
+WORLD_REMARKS_LOT_SIZE_MAX = 8
+#: Lots one account may ask for in a rolling day; beyond it the authored lines speak.
+WORLD_REMARKS_LOTS_PER_DAY_DEFAULT = 12
+WORLD_REMARKS_DAY_SECONDS = 24 * 60 * 60
+#: The longest line the companion's bubble shows whole. Its four lines of 13 px text in a
+#: 236 px column hold about 145 Latin characters, measured on the browser's own layout
+#: (2026-11-18: written lines of 150 characters came back cut), so the model is held to
+#: 130; a wide script such as Chinese holds about half as many. The browser still cuts
+#: anything longer than its own `MUSING_CHARACTERS`.
+WORLD_REMARK_MAX_CHARACTERS = 130
+WORLD_REMARK_MAX_CHARACTERS_WIDE = 64
 WORLD_ARCADE_INPUT_RATE_DEFAULT = 3
 WORLD_ARCADE_WAIT_SECONDS_DEFAULT = 60
 WORLD_ARCADE_REQUEST_SECONDS_DEFAULT = 20
@@ -8298,6 +9346,10 @@ WRITING_STYLE_PROFILE_MAX_CHARS: Final = 1500
 #: Messages read at once where a listing carries previews only (Graph): what one
 #: mailbox bears, the width a move across folders already keeps (``MOVE_CONCURRENCY``).
 WRITING_STYLE_READ_CONCURRENCY: Final = 4
+#: Pages of the Sent folder one learning turns at most. LIA's own SMS command e-mails sit
+#: there too and are never learned from (spec 2026-11-18), so a read pages past them; past
+#: this bound the style is learned from what was found (``WRITING_STYLE_MIN_SENT_MAILS``).
+WRITING_STYLE_SENT_PAGES_MAX: Final = 10
 #: Share of the e-mail slot's output budget a text the agent proposed may fill and still be
 #: written back WHOLE by LIA's writer (ADR-383 amendment 2026-11-16): the rest goes to the
 #: subject, the JSON around them and the thinking that counts inside the cap (ADR-285). A

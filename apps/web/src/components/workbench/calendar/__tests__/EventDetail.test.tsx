@@ -55,6 +55,7 @@ function draw(overrides: Partial<EventDetailProps> = {}) {
     occurrenceEdit: true,
     onClose: vi.fn(),
     onRetry: vi.fn(),
+    retrying: false,
     onEdit: vi.fn(),
     onEditSeries: vi.fn(),
     onDelete: vi.fn(),

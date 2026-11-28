@@ -9,10 +9,13 @@ version — ``package.json`` is their only source — so the claim left to hold 
 list of names: an override added without its reason, or a reason kept for an
 override that is gone, fails here.
 
-An advisory with no published fix cannot be overridden away: it is accepted by its
-GHSA in ``pnpm.auditConfig.ignoreGhsas`` (release v2.4.0, ``braces``). That list
-silences a gate, so it answers to the same rule — every accepted advisory has its
-row (why it is harmless here, when it goes), and no row survives its acceptance.
+What MUTES a gate is held elsewhere, and harder. An advisory accepted by its GHSA in
+``pnpm.auditConfig.ignoreGhsas`` and a peer range allowed in
+``pnpm.peerDependencyRules.allowedVersions`` had their row here until 2026-11-23,
+each with a review date in a table cell no gate read: two ignored advisories had
+muted nothing for a month. They are now dated acceptances of the dependency watch
+(ADR-331), which asks at the source whether each still mutes anything —
+``test_dependency_watch.py::test_every_gate_the_repository_mutes_has_its_dated_acceptance``.
 """
 
 from __future__ import annotations
@@ -30,11 +33,9 @@ pytestmark = pytest.mark.unit
 REPO_ROOT = repo_root_or_skip()
 
 _REGISTER_HEADING = "**Current overrides**"
-_ADVISORY_HEADING = "**Accepted advisories**"
 # A register runs from its bold heading to the next rule, section or register.
 _SECTION_ENDS = ("\n---", "\n### ", "\n**")
 _ROW = re.compile(r"^\|[ \t]+`([^`]+)`[ \t]+\|", re.MULTILINE)
-_ADVISORY_ROW = re.compile(r"^\| `(GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4})`", re.MULTILINE)
 
 
 def _pnpm_settings() -> dict[str, Any]:
@@ -58,15 +59,6 @@ def _registered() -> set[str]:
     return set(_ROW.findall(_register(_REGISTER_HEADING)))
 
 
-def _accepted() -> set[str]:
-    audit_config: dict[str, Any] = _pnpm_settings().get("auditConfig", {})
-    return set(audit_config.get("ignoreGhsas", []))
-
-
-def _accepted_registered() -> set[str]:
-    return set(_ADVISORY_ROW.findall(_register(_ADVISORY_HEADING)))
-
-
 def test_every_override_keeps_its_reason() -> None:
     unexplained = _declared() - _registered()
 
@@ -82,35 +74,4 @@ def test_no_reason_outlives_its_override() -> None:
     assert not stale, (
         "row(s) of the override register for override(s) package.json no longer "
         f"declares (remove them): {sorted(stale)}"
-    )
-
-
-def test_every_accepted_advisory_keeps_its_reason() -> None:
-    unexplained = _accepted() - _accepted_registered()
-
-    assert not unexplained, (
-        "advisory(ies) accepted in pnpm.auditConfig.ignoreGhsas with no row in the "
-        "accepted-advisories register of docs/technical/CI_CD.md (say why it is "
-        f"harmless here and when it goes): {sorted(unexplained)}"
-    )
-    if "GHSA-g3hv-75wg-m249" in _accepted():
-        # npm's <11.0.1 range also flags ESLint's legacy 3.1.5, which has
-        # neither optimizationLevel nor firstPhasePreProcess. The exception
-        # must never silence a copy that actually has the affected optimizer.
-        lock = (REPO_ROOT / "pnpm-lock.yaml").read_text(encoding="utf-8")
-        versions = set(re.findall(r"^  minimatch@(\d+\.\d+\.\d+):", lock, re.MULTILINE))
-        vulnerable = {
-            version
-            for version in versions
-            if version != "3.1.5" and tuple(map(int, version.split("."))) < (11, 0, 1)
-        }
-        assert not vulnerable, f"minimatch exception would hide affected copies: {vulnerable}"
-
-
-def test_no_accepted_advisory_outlives_its_acceptance() -> None:
-    stale = _accepted_registered() - _accepted()
-
-    assert not stale, (
-        "row(s) of the accepted-advisories register for advisory(ies) package.json "
-        f"no longer accepts (remove them): {sorted(stale)}"
     )

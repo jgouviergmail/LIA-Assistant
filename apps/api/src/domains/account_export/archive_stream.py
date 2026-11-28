@@ -12,11 +12,16 @@ from typing import IO, ParamSpec, TypeVar
 from uuid import UUID
 
 from src.core.config import settings
+from src.core.constants import RAG_SPACES_ARCHIVE_MISSING_MEMBER
 from src.core.i18n_treatments import render_chain_attestation
 
 Row = dict[str, object]
 RowStream = Callable[[str, UUID], AsyncGenerator[Row]]
 Markdown = Callable[[str, list[Row], str | None], str | None]
+
+#: The table whose rows promise a knowledge-space original, and where they go.
+_RAG_DOCUMENTS_TABLE = "rag_documents"
+_RAG_FILES_LABEL = "files/rag_documents"
 
 
 class ExportTooLargeError(Exception):
@@ -41,6 +46,9 @@ class StreamingArchive:
         self._table = ""
         self._count = 0
         self._last: Row | None = None
+        # The originals the exported knowledge documents promise, as
+        # ``(relative path in files/rag_documents, display name)``.
+        self._rag_originals: list[tuple[str, str]] = []
 
     def check_size(self) -> None:
         if self.raw.tell() > settings.account_export_max_bytes:
@@ -63,6 +71,13 @@ class StreamingArchive:
         if self._entry is None or self._readable is None:
             raise RuntimeError("export_table_not_open")
         for row in rows:
+            if self._table == _RAG_DOCUMENTS_TABLE:
+                self._rag_originals.append(
+                    (
+                        f"{row.get('space_id')}/{row.get('filename')}",
+                        str(row.get("original_filename")),
+                    )
+                )
             data = json.dumps(row, ensure_ascii=False, default=_scalar).encode("utf-8")
             self._entry.write((b"" if self._first else b",\n") + data)
             if self._table != "ledger_chain":
@@ -97,9 +112,10 @@ class StreamingArchive:
         self.check_size()
 
     def files(self, owner: UUID) -> None:
+        written: dict[str, set[str]] = {}
         for label, base in (
             ("files/attachments", settings.attachments_storage_path),
-            ("files/rag_documents", settings.rag_spaces_storage_path),
+            (_RAG_FILES_LABEL, settings.rag_spaces_storage_path),
         ):
             directory = Path(base) / str(owner)
             if directory.is_symlink() or not directory.is_dir():
@@ -110,11 +126,33 @@ class StreamingArchive:
                     path = Path(current) / filename
                     if path.is_symlink() or not path.is_file():
                         continue
-                    info = zipfile.ZipInfo(f"{label}/{path.relative_to(directory).as_posix()}")
+                    relative = path.relative_to(directory).as_posix()
+                    info = zipfile.ZipInfo(f"{label}/{relative}")
                     info.compress_type = zipfile.ZIP_STORED
                     with path.open("rb") as source, self.archive.open(info, "w") as destination:
                         _copy_chunks(source, destination, self.check_size)
                     self.check_size()
+                    written.setdefault(label, set()).add(relative)
+        self._state_missing_originals(written.get(_RAG_FILES_LABEL, set()))
+
+    def _state_missing_originals(self, written: set[str]) -> None:
+        """Name every listed knowledge document whose original the archive could not hold.
+
+        ``data/rag_documents.json`` lists each document; an original erased from
+        the disk (ADR-395) is said in ``files/rag_documents/_missing.txt`` — the
+        space archive's convention — never silently dropped from a complete export.
+        """
+        missing = [
+            f"{relative}\t{name}"
+            for relative, name in self._rag_originals
+            if relative not in written
+        ]
+        if not missing:
+            return
+        self.archive.writestr(
+            f"{_RAG_FILES_LABEL}/{RAG_SPACES_ARCHIVE_MISSING_MEMBER}", "\n".join(missing) + "\n"
+        )
+        self.check_size()
 
     def close(self) -> None:
         with ExitStack() as stack:

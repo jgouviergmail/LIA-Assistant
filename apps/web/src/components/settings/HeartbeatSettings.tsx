@@ -39,7 +39,7 @@ import type { BaseSettingsProps } from '@/types/settings';
  */
 export function HeartbeatSettings({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
-  const { settings, loading, updating, updateSettings } = useHeartbeatSettings();
+  const { settings, busy, updating, updateSettings } = useHeartbeatSettings();
   const { user } = useAuth();
   const { isCurrent } = useApplicationAccountLifetime(user?.id);
   const intlLocale = getIntlLocale(lng);
@@ -121,7 +121,7 @@ export function HeartbeatSettings({ lng }: BaseSettingsProps) {
           id="heartbeat-enabled"
           checked={settings.heartbeat_enabled}
           onCheckedChange={handleToggleEnabled}
-          busy={updating || loading}
+          busy={busy}
         />
       </div>
 

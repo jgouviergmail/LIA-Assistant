@@ -269,7 +269,7 @@ function SilencePrompt({ lng, recorder }: BannerProps) {
       role="alertdialog"
       aria-labelledby="meeting-silence-title"
       aria-describedby="meeting-silence-body"
-      className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-background/80 p-2"
+      className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-background/80 p-2"
     >
       <span id="meeting-silence-title" className="font-medium">
         {t('meetings.banner.silence_title')}

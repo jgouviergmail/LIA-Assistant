@@ -1,7 +1,9 @@
-"""Generate eight World decor cues once, then normalize offline; key arrives on stdin.
+"""Generate the World decor cues once, then normalize offline; key arrives on stdin.
 
-Never stores or logs credentials. Successful generation receipts are reused to avoid
-charging twice after a later encoding failure. Runtime playback uses only local assets.
+Only the cues the manifest does not hold yet are generated: an installed cue is never
+paid for twice, unless it is named with ``--replace``. Never stores or logs credentials.
+Successful generation receipts are reused to avoid charging twice after a later
+encoding failure. Runtime playback uses only local assets.
 
 The provenance records this script's digest as a fresh clone checks it out (LF, the
 repository's eol for it), so anyone can reproduce it; the manifest's revision moves on
@@ -17,7 +19,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 RATE = 32000
@@ -60,6 +62,55 @@ CUES = {
     "workout-effort": (
         0.65,
         "One very short intense deep human exertion grunt from an adult bodybuilder pushing a heavy bar upward: a powerful chesty hnnngh with a sharp effort onset and short breath release. Athletic effort, not pain or a scream. Single isolated nonverbal grunt, no words, counting, panting loop, music or background sound.",
+    ),
+    # The garden's and the theatre's own turns (g34).
+    "flamingo-spin": (
+        1.6,
+        "A plastic lawn flamingo spun round on its thin metal garden stake: a few quick light squeaky metal creaks and a hollow plastic wobble, ending in a small springy wobbling boing. Playful cartoon garden prop, close and gentle, no voices, music or ambience.",
+    ),
+    "saucer": (
+        3.0,
+        "A small cartoon flying saucer arrives and hovers: a soft warbling retro sci-fi theremin-like tone gliding down, a gentle pulsing electronic hum and a light shimmering tractor-beam sparkle. Whimsical and friendly, restrained volume, no explosion, alarm, voices or music.",
+    ),
+    "raspberry": (
+        1.2,
+        "One cheeky cartoon raspberry: a small animal blowing a wet playful lip trill, a short phhbbbt with a comic flutter, then silence. Close, funny, not crude, no words, laughter, music or background.",
+    ),
+    "bees": (
+        3.0,
+        "A small cloud of angry honeybees takes off from a hive and buzzes around someone's head: agitated overlapping close buzzing that swells, circles left and right, then fades away as the bees fly off. Comic but natural, no human voice, music or other sound.",
+    ),
+    "crow": (
+        2.0,
+        "Two hoarse cheeky crow caws about one second apart, from a single crow perched close by in a quiet garden, with a faint wing ruffle after the second caw. No other birds, ambience, voices or music.",
+    ),
+    "jack-in-the-box": (
+        1.4,
+        "A jack-in-the-box pops open: one quick latch click, then a big bouncy comic coiled-spring boing with a wobbly vibrating tail that settles. Cartoon toy, close and crisp, no music box melody, voices, laughter or ambience.",
+    ),
+    "gnome-tumble": (
+        1.0,
+        "A small ceramic garden gnome tips over onto soft grass: a light hollow ceramic knock, a soft muffled thud on the lawn and a tiny rocking wobble. Close gentle physical sound, nothing breaks, no voices, music or ambience.",
+    ),
+    "spotlight": (
+        1.6,
+        "An old theatre spotlight is switched on: a solid heavy mechanical switch clunk followed by a soft rising electric hum and a faint warm buzz that fades. Close stage equipment, restrained volume, no applause, voices or music.",
+    ),
+    "carrot-crunch": (
+        1.4,
+        "A small animal bites a fresh carrot and chews: two crisp juicy carrot crunches followed by quick busy nibbling. Close, comic and clean, no voices, music or ambience.",
+    ),
+    "poke": (
+        0.6,
+        "A light playful poke: one soft muted wooden tok with a tiny springy wobble after it, like tapping a garden ornament with a finger. Very short, gentle and cartoonish, no voices, music or ambience.",
+    ),
+    "pinwheel": (
+        1.6,
+        "A paper garden pinwheel flicked hard: a quick fluttering paper whirr that spins fast and gradually slows down with soft rhythmic flaps. Close, light and airy, no wind ambience, voices or music.",
+    ),
+    "twinkle": (
+        1.8,
+        "A string of party fairy lights switches into a playful chase: a short bright twinkling chime arpeggio running up and back down, light and sparkly, ending on a soft shimmer. Original, no recognizable tune, no voices, drums or heavy music.",
     ),
 }
 
@@ -118,9 +169,13 @@ def generate(kind: str, key: str, work: Path) -> tuple[Path, dict]:
             + kind
             + "; no automatic paid retry"
         ) from None
-    except URLError:
+    # A lost connection and a read that never ends (2026-11-18) are both OSErrors: a
+    # request may have been billed without an answer, so the account is checked first.
+    except OSError:
         raise SystemExit(
-            "ElevenLabs transport unavailable for " + kind + "; inspect before retry"
+            "ElevenLabs gave no answer for "
+            + kind
+            + "; check the account's usage before any retry"
         ) from None
     source.write_bytes(content)
     receipt.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")
@@ -208,7 +263,8 @@ def merge_manifest(manifest: dict, assets: list[dict]) -> dict:
     replaced it. The licence note covers every asset family of the manifest: it is
     never rewritten, only completed with this script's sentence when it lacks it.
     """
-    prior = [asset for asset in manifest["assets"] if asset["id"] in CUES]
+    generated = {asset["id"] for asset in assets}
+    prior = [asset for asset in manifest["assets"] if asset["id"] in generated]
     revision = manifest["asset_revision"]
     if {asset["id"]: asset["sha256"] for asset in prior} != {
         asset["id"]: asset["sha256"] for asset in assets
@@ -228,7 +284,7 @@ def merge_manifest(manifest: dict, assets: list[dict]) -> dict:
             *replaced,
         ]
     merged["assets"] = [
-        asset for asset in manifest["assets"] if asset["id"] not in CUES
+        asset for asset in manifest["assets"] if asset["id"] not in generated
     ] + assets
     merged["asset_revision"] = revision
     note = manifest.get("license_note", "")
@@ -237,11 +293,34 @@ def merge_manifest(manifest: dict, assets: list[dict]) -> dict:
     return merged
 
 
+def wanted(manifest: dict, replace: list[str]) -> list[str]:
+    """The cues to pay for: those the manifest lacks, and those named to be replaced."""
+    unknown = [kind for kind in replace if kind not in CUES]
+    if unknown:
+        raise SystemExit("Unknown cue: " + ", ".join(unknown))
+    installed = {asset["id"] for asset in manifest["assets"]}
+    return [kind for kind in CUES if kind not in installed or kind in replace]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument(
+        "--replace",
+        default="",
+        help="Comma-separated installed cues to generate again (paid).",
+    )
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
+    manifest_path = TARGET / "provenance.json"
+    kinds = wanted(
+        json.loads(manifest_path.read_text(encoding="utf-8")),
+        [kind for kind in args.replace.split(",") if kind],
+    )
+    if not kinds:
+        print("Every cue is installed; nothing to generate", flush=True)
+        return
+    print("Cues to generate: " + ", ".join(kinds), flush=True)
     print("Ready for one-time credential on stdin", flush=True)
     key = (
         getpass.getpass("One-time credential (not echoed): ")
@@ -252,7 +331,7 @@ def main() -> None:
         raise SystemExit("Missing one-time credential")
     composition = composition_digest(Path(__file__))
     assets = []
-    for kind in CUES:
+    for kind in kinds:
         source, receipt = generate(kind, key, args.work)
         destination = args.work / (kind + ".mp3")
         encode(source, destination)
@@ -284,7 +363,6 @@ def main() -> None:
             flush=True,
         )
     key = ""
-    manifest_path = TARGET / "provenance.json"
     manifest = merge_manifest(
         json.loads(manifest_path.read_text(encoding="utf-8")), assets
     )
@@ -296,7 +374,7 @@ def main() -> None:
         encoding="utf-8",
         newline="\n",
     )
-    print("All eight cues installed; credential discarded", flush=True)
+    print(str(len(assets)) + " cues installed; credential discarded", flush=True)
 
 
 if __name__ == "__main__":

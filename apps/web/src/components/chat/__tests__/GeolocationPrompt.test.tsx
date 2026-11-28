@@ -111,6 +111,27 @@ describe('GeolocationPrompt — actions', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
   });
 
+  it('keeps the focus on its button while the position is read, and asks only once', async () => {
+    const enable = vi.fn().mockResolvedValue(null);
+    useGeolocation.mockReturnValue(geo({ enable }));
+    const { user, rerender } = renderWithProviders(
+      <GeolocationPrompt currentMessage="near LOCPHRASE" />
+    );
+    const button = await screen.findByRole('button', { name: /enable_button/ });
+    button.focus();
+
+    useGeolocation.mockReturnValue(geo({ enable, isLoading: true }));
+    rerender(<GeolocationPrompt currentMessage="near LOCPHRASE" />);
+
+    // Busy, never disabled: a disabled button holding the focus drops it to <body>.
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveFocus();
+    await user.click(button);
+    expect(enable).not.toHaveBeenCalled();
+  });
+
   it('uses refresh (not enable) in retry mode', async () => {
     const refresh = vi.fn().mockResolvedValue({ lat: 1, lon: 2, accuracy: 5, timestamp: 0 });
     useGeolocation.mockReturnValue(geo({ isEnabled: true, coordinates: null, refresh }));

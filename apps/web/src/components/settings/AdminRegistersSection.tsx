@@ -167,11 +167,11 @@ export default function AdminRegistersSection({ lng }: BaseSettingsProps) {
             <ul className="flex flex-wrap gap-2">
               {users.map(user => (
                 <li key={user.id}>
-                  <Badge variant="secondary" className="gap-1 pr-1">
+                  <Badge className="gap-1 pr-1">
                     <span className="max-w-[14rem] truncate">{user.email}</span>
                     <button
                       type="button"
-                      className="rounded p-0.5 hover:bg-muted"
+                      className="rounded-lg p-0.5 hover:bg-muted"
                       aria-label={t('common.remove', { defaultValue: 'Remove' })}
                       onClick={() => setUsers(current => current.filter(one => one.id !== user.id))}
                     >

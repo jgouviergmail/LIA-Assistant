@@ -20,13 +20,14 @@ import { cn } from '@/lib/utils';
  * platform. `UsageStatistics` and the public FAQ already do this; a bespoke
  * toggle would owe all three by hand and get one of them wrong.
  *
- * **Closed means unmounted, not merely hidden.** A `<details>` keeps its
+ * **Closed means unmounted by default.** A `<details>` keeps its
  * content in the DOM, so a hook inside it would still run and still fetch. The
  * children render only while open, which is what lets a collapsed history cost
- * nothing — and what makes `onOpenChange` enough to gate a query.
+ * nothing. An active workflow may retain its draft and in-flight state with
+ * `keepMounted` while the browser hides the closed details.
  */
 export interface DisclosureProps {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   /** Already translated — this shell never resolves a key itself. */
   title: string;
   /** Usually the exact total; rendered inside the summary, next to the title. */
@@ -79,6 +80,10 @@ export interface DisclosureProps {
   /** Notified on every state change, so a caller can enable its query. */
   onOpenChange?: (open: boolean) => void;
   className?: string;
+  /** Hide the summary at a breakpoint where a controlled disclosure is always open. */
+  summaryClassName?: string;
+  /** Preserve a live workflow and its local draft if a person folds it temporarily. */
+  keepMounted?: boolean;
   children: ReactNode;
 }
 
@@ -97,6 +102,8 @@ export function Disclosure({
   surface = 'primary',
   onOpenChange,
   className,
+  summaryClassName,
+  keepMounted,
   children,
 }: DisclosureProps) {
   const [localOpen, setOpen] = useState(defaultOpen);
@@ -118,7 +125,16 @@ export function Disclosure({
       // and the block closes under the reader's finger.
       open={open}
       onToggle={event => {
-        const next = (event.currentTarget as HTMLDetailsElement).open;
+        const element = event.currentTarget as HTMLDetailsElement;
+        const next = element.open;
+        if (controlledOpen !== undefined) {
+          if (next === controlledOpen) return;
+          // Controlled: the browser already toggled the element. It shows the owner's state
+          // until the owner decides (it may ask first, or refuse); its answer re-renders.
+          element.open = controlledOpen;
+          onOpenChange?.(next);
+          return;
+        }
         setOpen(next);
         onOpenChange?.(next);
       }}
@@ -133,10 +149,13 @@ export function Disclosure({
         className={cn(
           'flex cursor-pointer list-none items-center gap-2 py-2.5 text-sm font-medium',
           'text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          'rounded-lg'
+          'rounded-lg',
+          summaryClassName
         )}
       >
-        <Icon className={cn('h-4 w-4 shrink-0 text-primary', iconClassName)} aria-hidden="true" />
+        {Icon && (
+          <Icon className={cn('h-4 w-4 shrink-0 text-primary', iconClassName)} aria-hidden="true" />
+        )}
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate', titleClassName)}>{title}</span>
           {description && (
@@ -164,7 +183,7 @@ export function Disclosure({
           aria-hidden="true"
         />
       </summary>
-      {open && <div className="pb-3">{children}</div>}
+      {(open || keepMounted) && <div className="pb-3">{children}</div>}
     </details>
   );
 }

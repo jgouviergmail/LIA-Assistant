@@ -153,7 +153,6 @@ measures the panels at 14, 16 and 20 px.
 
 ```python
 render_card_top(icon_name, illus_color, title_html, badges_html="", subtitle_html="")
-render_card_hero(image_url, alt_text="")
 render_chip(text, variant="", icon_name="")
 render_chip_stars(rating, count=0)
 render_chip_row(chips_html, separator_pos="")  # "top", "bottom", "both", ""

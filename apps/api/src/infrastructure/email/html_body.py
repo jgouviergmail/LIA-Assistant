@@ -15,7 +15,23 @@ from urllib.parse import urlsplit
 
 #: The marks the composer's editor writes.
 _KEPT_MARKS: Final = frozenset(
-    {"a", "b", "blockquote", "div", "em", "i", "li", "ol", "p", "s", "strong", "u", "ul"}
+    {
+        "a",
+        "b",
+        "blockquote",
+        "div",
+        "em",
+        "h1",
+        "h2",
+        "i",
+        "li",
+        "ol",
+        "p",
+        "s",
+        "strong",
+        "u",
+        "ul",
+    }
 )
 #: What holds code or a page of its own: it goes with everything inside it.
 _DROPPED_WHOLE: Final = frozenset(

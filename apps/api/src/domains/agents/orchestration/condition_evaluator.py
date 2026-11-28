@@ -18,7 +18,27 @@ from typing import Any
 
 import structlog
 
+from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_MESSAGE, FIELD_SUCCESS
+from src.core.tool_outcome import error_code_of, explicit_success
+
 logger = structlog.get_logger(__name__)
+
+
+class StepDependencyError(ValueError):
+    """A reference needs data that its producer explicitly failed to obtain."""
+
+    def __init__(self, step_id: str, result: dict[str, object]) -> None:
+        """Keep the failed producer's identity and bounded code, never its contents.
+
+        Args:
+            step_id: The producer whose data the reference needs.
+            result: The producer's explicit failure envelope.
+        """
+        self.step_id = step_id
+        self.error_code = error_code_of(result)
+        super().__init__(
+            f"Step '{step_id}' failed ({self.error_code or 'unknown'}); its data is unavailable."
+        )
 
 
 # ============================================================================
@@ -126,6 +146,8 @@ class ReferenceResolver:
                         resolved_parts.extend(str(item) for item in resolved)
                     else:
                         resolved_parts.append(str(resolved))
+                except StepDependencyError:
+                    raise
                 except (KeyError, ValueError) as e:
                     # Log and re-raise to let caller handle
                     raise KeyError(
@@ -161,6 +183,7 @@ class ReferenceResolver:
             Resolved value
 
         Raises:
+            StepDependencyError: If the referenced producer explicitly failed.
             ValueError: If reference format invalid, step/domain not found, or index out of bounds
             KeyError: If path doesn't exist in result
         """
@@ -218,12 +241,21 @@ class ReferenceResolver:
                 f"Available: {list(completed_steps.keys())}"
             )
 
-        # Navigate path
-        return self._navigate_path(completed_steps[step_id], path, reference)
+        # Failure fields remain readable by explicit error-handling steps. A
+        # data consumer must stop before navigating a failed producer's output.
+        result = completed_steps[step_id]
+        if not explicit_success(result) and path not in (
+            FIELD_SUCCESS,
+            FIELD_ERROR,
+            FIELD_ERROR_CODE,
+            FIELD_MESSAGE,
+        ):
+            raise StepDependencyError(step_id, result)
+        return self._navigate_path(result, path, reference)
 
     def _resolve_items_reference(
         self,
-        match: re.Match,
+        match: re.Match[str],
         registry: dict[str, dict[str, Any]] | None,
         original_ref: str,
     ) -> Any:
@@ -284,7 +316,7 @@ class ReferenceResolver:
 
     def _resolve_domain_reference(
         self,
-        match: re.Match,
+        match: re.Match[str],
         context: dict[str, Any] | None,
         original_ref: str,
     ) -> Any:
@@ -485,7 +517,7 @@ class ReferenceResolver:
             r"(?:\.[a-zA-Z_][a-zA-Z0-9_]*|\[\d+\]|\[\*\])*)"
         )
 
-        def replace_inline(match: re.Match) -> str:
+        def replace_inline(match: re.Match[str]) -> str:
             reference = match.group(1)
             # Only replace if not at start (already handled by is_reference)
             start_pos = match.start()
@@ -523,6 +555,8 @@ class ReferenceResolver:
                     return "(" + " OR ".join(str(v) for v in flat_values) + ")"
                 return "()"
             return f"({resolved_value})"
+        except StepDependencyError:
+            raise
         except (ValueError, KeyError) as e:
             logger.warning(
                 "embedded_reference_resolution_failed",

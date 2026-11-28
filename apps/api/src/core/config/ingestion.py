@@ -7,14 +7,78 @@ from src.core.constants import (
     SMS_CONTEXT_EXCERPT_CHARS_DEFAULT,
     SMS_CONTEXT_MAX_ITEMS_DEFAULT,
     SMS_CONTEXT_TOKEN_BUDGET_DEFAULT,
+    SMS_DESTINATION_CODE_LENGTH_DEFAULT,
+    SMS_DESTINATION_CODE_TTL_SECONDS_DEFAULT,
+    SMS_DESTINATION_MAX_ATTEMPTS_DEFAULT,
+    SMS_DESTINATION_RESEND_SECONDS_DEFAULT,
     SMS_DISPLAY_MAX_INDEX_TERMS_DEFAULT,
     SMS_DISPLAY_MAX_SENDERS_DEFAULT,
+    SMS_SEND_MAX_BODY_CHARS_DEFAULT,
+    SMS_SEND_MAX_PER_DAY_DEFAULT,
+    SMS_SEND_MAX_PER_MINUTE_DEFAULT,
+    SMS_SEND_MAX_RECIPIENTS_DEFAULT,
     SMS_SUMMARY_WINDOW_HOURS_DEFAULT,
 )
 
 
 class IngestionSettings(BaseSettings):
     sms_enabled: bool = Field(default=True)
+    sms_sending_enabled: bool = Field(
+        default=True,
+        description=(
+            "Deployment ceiling of SMS sending: an SMS handed to the person's iPhone as a "
+            "command e-mail from their own mailbox. Each person still activates it in "
+            "Settings > SMS."
+        ),
+    )
+    sms_destination_code_length: int = Field(
+        default=SMS_DESTINATION_CODE_LENGTH_DEFAULT,
+        ge=4,
+        le=8,
+        description="Digits in the code proving another address for the iPhone's commands.",
+    )
+    sms_destination_code_ttl_seconds: int = Field(
+        default=SMS_DESTINATION_CODE_TTL_SECONDS_DEFAULT,
+        ge=60,
+        le=3600,
+        description="How long that code stays valid.",
+    )
+    sms_destination_max_attempts: int = Field(
+        default=SMS_DESTINATION_MAX_ATTEMPTS_DEFAULT,
+        ge=1,
+        le=20,
+        description="Wrong codes tolerated before the change in flight is void.",
+    )
+    sms_destination_resend_seconds: int = Field(
+        default=SMS_DESTINATION_RESEND_SECONDS_DEFAULT,
+        ge=10,
+        le=600,
+        description="The shortest wait before another code leaves for the same account.",
+    )
+    sms_send_max_body_chars: int = Field(
+        default=SMS_SEND_MAX_BODY_CHARS_DEFAULT,
+        ge=1,
+        le=4000,
+        description="Longest SMS text LIA hands over, in code points.",
+    )
+    sms_send_max_recipients: int = Field(
+        default=SMS_SEND_MAX_RECIPIENTS_DEFAULT,
+        ge=1,
+        le=20,
+        description="Recipients of one submission; each receives the text by its own e-mail.",
+    )
+    sms_send_max_per_day: int = Field(
+        default=SMS_SEND_MAX_PER_DAY_DEFAULT,
+        ge=1,
+        le=1000,
+        description="SMS one account hands over in 24 rolling hours, every recipient counted.",
+    )
+    sms_send_max_per_minute: int = Field(
+        default=SMS_SEND_MAX_PER_MINUTE_DEFAULT,
+        ge=1,
+        le=100,
+        description="SMS one account hands over in one rolling minute, every recipient counted.",
+    )
     sms_summary_window_hours: int = Field(default=SMS_SUMMARY_WINDOW_HOURS_DEFAULT, ge=1, le=168)
     sms_context_max_items: int = Field(default=SMS_CONTEXT_MAX_ITEMS_DEFAULT, ge=1, le=3)
     sms_context_token_budget: int = Field(default=SMS_CONTEXT_TOKEN_BUDGET_DEFAULT, ge=256, le=1500)

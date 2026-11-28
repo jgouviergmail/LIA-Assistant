@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.conversation_execution import ExecutionKind, ExecutionRevoked, RunAdmission, RunBusy
+from src.core.conversation_execution import ExecutionKind, ExecutionRevoked, LiveAdmission, RunBusy
 from src.core.conversation_selection import ConversationSelection
 from src.core.conversation_target import ConversationRef
 from src.core.exceptions import ResourceConflictError
@@ -15,6 +15,7 @@ from src.core.i18n_api_messages import APIMessages
 from src.core.worker_identity import WORKER_BOOT_ID
 from src.domains.conversations.catalogue_service import ConversationCatalogueService
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
+from src.domains.conversations.live_authority import hold_live_admission, native_admission
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.domains.live.errors import raise_live_session_not_found
 from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
@@ -24,23 +25,34 @@ from src.infrastructure.database.session import get_db_context
 
 async def bind_record(
     db: AsyncSession, store: LiveSessionStore, record: LiveSessionRecord, *, language: str
-) -> tuple[LiveSessionRecord, RunAdmission]:
+) -> tuple[LiveSessionRecord, LiveAdmission]:
     """A legacy record binds to Main once; a bound one can never choose a new target."""
+    if record.purpose == "training":
+        admitted = await ConversationReservationRepository(db).load(
+            record.user_id, record.lia_activity_id, record.session_id
+        )
+        if record.training != admitted.destination:
+            raise ExecutionRevoked()
+        await db.commit()
+        return record, admitted
     if record.lia_activity_id is None:
+        await hold_live_admission(db, record.user_id)
         target = await ConversationCatalogueService(db).ensure_primary(record.user_id)
-        admitted = await ConversationExecutionRepository(db).admit(
+        ordinary = await ConversationExecutionRepository(db).admit(
             target,
             run_id=record.run_id,
             stream_id=record.session_id,
             worker_id=WORKER_BOOT_ID,
             kind=ExecutionKind.LIVE,
         )
-        if isinstance(admitted, RunBusy):
+        if isinstance(ordinary, RunBusy):
             # Two workers may bind the same pre-upgrade record. The committed
             # session coordinate is idempotent; another session is never adopted.
             admitted = await ConversationReservationRepository(db).load(
                 record.user_id, None, record.session_id
             )
+        else:
+            admitted = native_admission(ordinary)
         record = replace(
             record,
             lia_conversation_id=target.id,
@@ -63,7 +75,7 @@ async def bind_record(
                 admitted.target.id,
                 admitted.target.revision,
             ):
-                await ConversationExecutionRepository(db).mark_recovering(admitted)
+                await ConversationReservationRepository(db).quarantine(admitted)
                 await db.commit()
                 raise_live_session_not_found(language)
             record = current
@@ -90,6 +102,7 @@ async def delegated_target(
     record = await store.get(owner_id)
     if (
         record is None
+        or record.purpose != "ordinary"
         or record.session_id != session_id
         or record.in_standby
         or record.mode != "delegated"

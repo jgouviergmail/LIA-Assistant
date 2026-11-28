@@ -8,6 +8,7 @@ from src.core.constants import RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT
 from src.core.exceptions import ResourceConflictError
 from src.domains.bookmarks.models import MessageBookmark
 from src.domains.bookmarks.service import BookmarkService
+from src.domains.rag_spaces.file_models import RAGFileIntent, RAGFileStatus
 from src.domains.rag_spaces.models import (
     RAGChunk,
     RAGDocument,
@@ -84,7 +85,15 @@ async def test_saved_answer_removal_preserves_files_until_commit_and_refuses_wro
     service = BookmarkService(async_session)
     if reason == "deferred":
         deferred = await service.remove(actor, identity, commit=False)
-        assert deferred == path and path.exists()
+        assert deferred is not None and path.exists()
+        retirement = await async_session.get(RAGFileIntent, deferred)
+        assert retirement is not None
+        assert (retirement.user_id, retirement.space_id, retirement.filename) == (
+            owner.id,
+            space.id,
+            document.filename,
+        )
+        assert retirement.status == RAGFileStatus.RETIRED
         assert (
             await async_session.scalar(
                 select(MessageBookmark.id).where(MessageBookmark.id == identity)
@@ -96,6 +105,7 @@ async def test_saved_answer_removal_preserves_files_until_commit_and_refuses_wro
             is None
         )
         await async_session.rollback()
+        assert await async_session.get(RAGFileIntent, deferred) is None
     else:
         with pytest.raises(ResourceConflictError):
             await service.remove(actor, identity)

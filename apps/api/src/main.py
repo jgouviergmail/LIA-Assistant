@@ -45,6 +45,7 @@ from src.infrastructure.startup import (
     registries,
     schedulers,
     shutdown,
+    storage,
 )
 
 logger = structlog.get_logger(__name__)
@@ -80,6 +81,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     #    before any query (string-referenced relationships).
     # 2. Metrics server, then fail-fast validations + tool schemas, before
     #    anything touches LLM or tools: die at boot, not at first request.
+    #    The durable storage roots are judged there too, before any file is
+    #    written into a place the next replacement would erase (ADR-395).
     # 3. Redis before the pricing caches, leader election and the cache
     #    invalidation subscriber and disabled-arcade withdrawal (they need the connection).
     # 4. LLM config + model capabilities caches before any get_llm() call
@@ -99,6 +102,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # Startup
     registries.import_domain_models()
     registries.init_conversation_cleanup()
+    registries.init_focus_lifecycle()
+    registries.init_training_lifecycle()
     registries.init_notification_devices()
     registries.init_meeting_deletions()
     registries.init_meeting_reformat()
@@ -131,6 +136,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     observability.start_metrics_server()
     registries.run_failfast_validations()
+    storage.verify_storage_persistence()
 
     # Log rate limiting configuration
     log_rate_limiting_status()
@@ -151,7 +157,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     mcp_manager = await integrations.init_mcp(registry)
     await integrations.init_user_mcp_pool()
     telegram_bot = await integrations.init_telegram_bot()
-    await agents.init_semantic_services(registry)
+    # A selector the boot could not make ready recovers in the background: the
+    # lifespan owns that task and the shutdown stops it (ADR-163 amendment).
+    semantic_selector_recovery = await agents.init_semantic_services(registry)
     await agents.init_agent_graph()
     # ADR-298: after Redis (the live-run registry) — renders the egress
     # ruleset every worker's runs need, never blocks the boot.
@@ -190,6 +198,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             cache_invalidation_task=cache_invalidation_task,
             worker_memory_task=worker_memory_task,
             jev_statistics_flusher=jev_statistics_flusher,
+            semantic_selector_recovery=semantic_selector_recovery,
         )
     )
 
@@ -206,6 +215,15 @@ app = FastAPI(
     redoc_url="/redoc" if not settings.is_production else None,
     openapi_url="/openapi.json" if not settings.is_production else None,
     lifespan=lifespan,
+    # FastAPI traces requests by itself since 0.142, and that door stays shut:
+    # its server span carries `url.path` (the CONCRETE path) and `url.query`,
+    # with none of the redaction `instrument_fastapi` applies (ADR-317). It
+    # stands down while the contrib middleware sits in the stack and would wake
+    # the day `configure_tracing` below fails after it set the provider. A
+    # request's trace has ONE door. The three signals off are what shut it;
+    # `auto_configure` off as well means a signal switched back on one day still
+    # gets no exporter from a stray FASTAPI_OTEL_AUTO_CONFIGURE.
+    telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
 )
 
 # Configure tracing BEFORE adding other middlewares

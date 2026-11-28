@@ -262,12 +262,13 @@ async def _call_provider(
 
 
 async def _save_image(
-    png: bytes, *, caller: _Caller, prompt: str, filename_prefix: str
+    image: bytes, mime_type: str, *, caller: _Caller, prompt: str, filename_prefix: str
 ) -> str | UnifiedToolOutput:
     """Store the image, in the person's format, and queue it for the done card.
 
     Args:
-        png: The image the client returned.
+        image: The encoded image the client returned.
+        mime_type: Its media type, as the client declared it.
         caller: Its owner, conversation and chosen output format.
         prompt: The request, which titles the image in the gallery (ADR-279).
         filename_prefix: ``generated`` or ``edited``.
@@ -287,7 +288,7 @@ async def _save_image(
     from src.infrastructure.database.session import get_db_context
 
     try:
-        image = await encode_for_delivery_async(png, caller.output_format)
+        delivered = await encode_for_delivery_async(image, mime_type, caller.output_format)
         async with get_db_context() as db:
             attachment = (
                 await publish_generated_files(
@@ -296,15 +297,15 @@ async def _save_image(
                     files=[
                         (
                             UploadMetadata(
-                                filename=f"{filename_prefix}_{uuid.uuid4()}.{image.extension}",
-                                mime_type=image.mime_type,
+                                filename=f"{filename_prefix}_{uuid.uuid4()}.{delivered.extension}",
+                                mime_type=delivered.mime_type,
                                 content_type=AttachmentContentType.IMAGE,
-                                suffix=f".{image.extension}",
+                                suffix=f".{delivered.extension}",
                                 origin=AttachmentOrigin.GENERATED_IMAGE,
                                 title=sanitize_alt_text(prompt),
                                 conversation_id=conversation_uuid(caller.conversation_id),
                             ),
-                            image.data,
+                            delivered.data,
                         )
                     ],
                 )
@@ -339,8 +340,8 @@ async def _save_image(
         prefix=filename_prefix,
         attachment_id=attachment_id,
         user_id=str(caller.user_id),
-        mime_type=image.mime_type,
-        file_size=len(image.data),
+        mime_type=delivered.mime_type,
+        file_size=len(delivered.data),
     )
     return image_url
 
@@ -405,7 +406,7 @@ async def generate_image(
         return result
 
     image_url = await _save_image(
-        result.png, caller=caller, prompt=prompt, filename_prefix="generated"
+        result.data, result.mime_type, caller=caller, prompt=prompt, filename_prefix="generated"
     )
     if isinstance(image_url, UnifiedToolOutput):
         return image_url
@@ -617,7 +618,7 @@ async def edit_image(
         return result
 
     image_url = await _save_image(
-        result.png, caller=caller, prompt=prompt, filename_prefix="edited"
+        result.data, result.mime_type, caller=caller, prompt=prompt, filename_prefix="edited"
     )
     if isinstance(image_url, UnifiedToolOutput):
         return image_url

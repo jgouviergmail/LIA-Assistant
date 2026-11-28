@@ -115,11 +115,11 @@ class _FakeClient:
         self.calls.append({"action": "generate", **kwargs})
         if self.error:
             raise self.error
-        return ImageResult(png=_PNG, model=kwargs["model"], provider="fake")
+        return ImageResult(data=_PNG, mime_type="image/png", model=kwargs["model"], provider="fake")
 
     async def edit(self, **kwargs: Any) -> ImageResult:
         self.calls.append({"action": "edit", **kwargs})
-        return ImageResult(png=_PNG, model=kwargs["model"], provider="fake")
+        return ImageResult(data=_PNG, mime_type="image/png", model=kwargs["model"], provider="fake")
 
 
 @pytest.fixture(autouse=True)
@@ -442,7 +442,11 @@ class TestTheImageIsStoredInThePersonSFormat:
             patch("src.domains.image_generation.image_store.store_pending_image"),
         ):
             url = await image_generation_tools._save_image(
-                vendor_png.getvalue(), caller=caller, prompt="a cat", filename_prefix="generated"
+                vendor_png.getvalue(),
+                "image/png",
+                caller=caller,
+                prompt="a cat",
+                filename_prefix="generated",
             )
 
         assert isinstance(url, str) and url.startswith("/api/v1/attachments/")

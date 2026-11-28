@@ -1,6 +1,5 @@
 """Meeting and projection rows share one commit; files are removed only after ACK."""
 
-from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -8,15 +7,11 @@ from uuid import UUID
 from src.domains.meetings.deletion_confirmation import deletion_snapshot
 from src.domains.meetings.models import MeetingStatus
 from src.domains.meetings.repository import LIVE_STATUSES
-from src.domains.rag_spaces.document_access import document_file_path
-from src.domains.rag_spaces.document_deletion_cleanup import (
-    cleanup_deleted_document_file,
-)
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.repository import RAGDocumentRepository
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.repository import UserRepository
 from src.infrastructure.confirmed_commit import commit_confirmed_write
-from src.infrastructure.file_transfer import LocalFileRead
 from src.infrastructure.meeting_deletions import MeetingDeletionConfirmation
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_meetings import (
@@ -36,11 +31,8 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class ProjectionRemoval:
-    space_id: UUID
-    document_id: UUID
-    filename: str
     status: str
-    file_digest: str | None
+    retirement_id: UUID
 
 
 async def remove_projection_rows(
@@ -55,24 +47,10 @@ async def remove_projection_rows(
         from src.domains.meetings.service import raise_meeting_not_found
 
         raise_meeting_not_found(meeting.id)
-    digest = None
-    with suppress(FileNotFoundError):
-        reader = LocalFileRead.open(document_file_path(document))
-        try:
-            digest = reader.identity_digest
-        finally:
-            await reader.close()
-    selected = ProjectionRemoval(
-        space_id=document.space_id,
-        document_id=document.id,
-        filename=document.filename,
-        status=document.status,
-        file_digest=digest,
-    )
-    await RAGSpaceService(service.db).delete_document(
+    retirement = await RAGSpaceService(service.db).delete_document(
         document.space_id, document.id, meeting.user_id, commit=False
     )
-    return selected
+    return ProjectionRemoval(status=document.status, retirement_id=retirement)
 
 
 async def delete_meeting(
@@ -115,9 +93,7 @@ async def delete_meeting(
     )
     projection_cleaned = True
     if projection is not None:
-        projection_cleaned = await cleanup_deleted_document_file(
-            actor_id, projection.space_id, projection.filename, projection.file_digest
-        )
+        projection_cleaned = await cleanup_retired_files(only_ids=(projection.retirement_id,))
         rag_documents_total_count.labels(status=projection.status).dec()
     audio_cleaned = await service.store.purge_meeting(actor_id, meeting_id)
     if confirmation is not None:

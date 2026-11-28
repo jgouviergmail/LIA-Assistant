@@ -348,7 +348,6 @@ export const ICON_GROUPS = [
   ['Store', 'building_store', 'store-1-flat'],
   ['Sunset', null, null],
   ['Table', 'table', 'table-flat'],
-  ['Text', 'document_text', 'text-file-flat'],
   ['TrainFront', null, 'high-speed-train-front-flat'],
   ['TreePine', null, 'pine-tree-flat'],
   ['UserRoundCheck', 'person_available', null],
@@ -368,6 +367,8 @@ SearchX SeparatorHorizontal SkipForward SlashSquare SortAsc Square SquareDashed 
 StepForward StretchHorizontal Underline Wind X ArrowUpLeft CircleMinus CloudMoon
 CornerUpLeft CornerUpRight Ellipsis Merge Split StarHalf
 Star Heart Pin Disc Bookmark
+Text AlignCenter AlignJustify AlignLeft AlignRight Heading1 Heading2 Heading3 Outdent
+RemoveFormatting Strikethrough Subscript Superscript RectangleHorizontal RectangleVertical
 `
   .trim()
   .split(/\s+/);
@@ -376,6 +377,10 @@ export const EXACT_CONTROL_REASONS = {
   Disc: 'Draw the recording indicator itself, a red dot: the caller-owned ring color and pulse distinguish active recording.',
   Bookmark:
     'Preserve the unkept outline; filled vendor artwork would imply a kept answer before BookmarkCheck is selected.',
+  RectangleHorizontal:
+    'The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page lies.',
+  RectangleVertical:
+    'The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page stands.',
 };
 
 /**

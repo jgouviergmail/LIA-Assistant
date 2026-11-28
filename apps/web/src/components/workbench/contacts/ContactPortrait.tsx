@@ -6,9 +6,11 @@
  * The photo is read through the API as a blob, as a file's preview is: no provider address reaches
  * the page. A contact holding none keeps its initials, without a word. The person changes it or
  * takes it off here; the API redraws whatever is picked. A contact met in mail has none to read.
+ * What its screen sets beside it (the contact's groups) stands on the same row, at the right of
+ * those two acts, and falls under them where the row is too narrow (owner request 2026-11-25).
  */
 import { Camera, Trash2 } from '@/lib/icons';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -30,6 +32,8 @@ export interface ContactPortraitProps {
   readOnly: boolean;
   /** The published ceiling of a picture. */
   maxBytes: number;
+  /** What the screen sets on the portrait's row, at its right. */
+  aside?: ReactNode;
 }
 
 /** The blob of a contact's photo, read again whenever `version` moves. */
@@ -62,7 +66,7 @@ function usePhoto(id: string, version: number, enabled: boolean): string | null 
   return shown?.id === id ? shown.url : null;
 }
 
-export function ContactPortrait({ lng, contact, readOnly, maxBytes }: ContactPortraitProps) {
+export function ContactPortrait({ lng, contact, readOnly, maxBytes, aside }: ContactPortraitProps) {
   const { t } = useTranslation(lng);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -111,7 +115,7 @@ export function ContactPortrait({ lng, contact, readOnly, maxBytes }: ContactPor
   };
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- a blob of the API's own answer
         <img src={url} alt={name} className="h-16 w-16 shrink-0 rounded-full object-cover" />
@@ -159,6 +163,7 @@ export function ContactPortrait({ lng, contact, readOnly, maxBytes }: ContactPor
           )}
         </div>
       )}
+      {aside && <div className="min-w-0 flex-1 basis-40">{aside}</div>}
     </div>
   );
 }

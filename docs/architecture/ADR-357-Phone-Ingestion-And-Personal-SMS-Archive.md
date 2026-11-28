@@ -130,6 +130,13 @@ number cannot be looked up under every spelling a text may have arrived under
   its sender, and is `no-store`. It is the person reading their own archive: no model, no
   register row (ADR-369, D5).
 
+**2026-11-18.** Contact history also asks under the contact's saved name. The same sender
+resolution as Relations applies account-declared merges. The read combines these matches with
+saved-number matches before selecting the newest messages, so both spellings of an identity
+can contribute and each message appears once. The preview uses the archive's time and sender
+scan bounds, with `texts_cut` when the scan is partial. The archive and identity generation are
+rechecked before publication.
+
 ## Amendment 2026-11-09 — native display search
 
 The alerts hub's literal name/body search has its own session-only reader and
@@ -141,6 +148,23 @@ publication. No plaintext name index is persisted. Both projection writers share
 storage accounting and preserve the active index through a failed rebuild.
 See [the read/lifecycle contract](../technical/SMS_INGESTION.md#native-alert-search-2026-11-09)
 and [qualification](../technical/SMS_QUALIFICATION.md#native-display-reader-2026-11-09).
+
+## Amendment 2026-11-19 — the archive is a conversation, and an SMS can leave
+
+[ADR-394](ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md) lets the person send
+and answer SMS from LIA: each leaves through their own iPhone, handed over by a command
+e-mail from their own mailbox that a Shortcuts automation turns into a message. What this
+ADR keeps holds for both directions:
+
+- a sent SMS is a row of the same archive (`direction`), read by the same gate, counted in
+  the same budget, exported and erased by the same scopes — a row being handed over
+  (`queued`, `sending`) is left out of every erasure until it settles;
+- a person's thread is a conversation: their spellings and the SMS sent to them, oldest
+  first; the assistant's reads say who wrote each item (`direction="conversation"`);
+- the assistant consent still governs every model read: the assistant's answer and the
+  « Suggest a reply » assist read the thread only with it (`SMS_CONSENT_REQUIRED`, said
+  as `assist_consent` by the assists);
+- LIA never reads its own command e-mails, in any mail reader.
 
 ## References
 

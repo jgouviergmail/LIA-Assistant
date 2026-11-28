@@ -1,0 +1,4 @@
+
+- The person wrote when this ticket is done. Once you finish, each point below is checked against what you answered on this ticket and the actions you actually performed for it: an action you only describe does not count, and a point only the person can settle is a question for them, said in your answer.
+{criteria}
+{review_block}

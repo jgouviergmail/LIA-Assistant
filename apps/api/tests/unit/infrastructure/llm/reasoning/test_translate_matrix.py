@@ -18,6 +18,8 @@ MODELS = [
     ("openai", "gpt-6-sol"),
     ("openai", "gpt-6-astra"),
     ("openai", "gpt-6.1-sol"),
+    ("openai", "gpt-6.2-astra"),
+    ("openai", "gpt-6.2-sol"),
     ("openai", "gpt-4.1"),
     ("anthropic", "claude-opus-4-6"),
     ("anthropic", "claude-opus-4-5"),
@@ -31,6 +33,8 @@ MODELS = [
     ("anthropic", "claude-haiku-5-5"),
     ("deepseek", "deepseek-v4-flash"),
     ("gemini", "gemini-4-argon"),
+    ("gemini", "gemini-4-carbon"),
+    ("gemini", "gemini-4-hydrogen"),
     ("gemini", "gemini-3.5-flash"),
     ("gemini", "gemini-2.5-flash"),
     ("gemini", "gemini-2.5-pro"),
@@ -61,6 +65,18 @@ def test_gpt6_astra_is_never_sent_an_effort_it_refuses() -> None:
     profile = resolve_reasoning_profile("openai", "gpt-6-astra")
     produced = translate(ReasoningIntent(level="none"), profile, "gpt-6-astra", 128_000)
     assert produced == {"reasoning_effort": "low"}
+
+
+@pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol"])
+def test_gpt_6_2_is_never_sent_none(model: str) -> None:
+    """« The API rejects requests that set reasoning effort to none » (both model
+    pages, 2026-11-18): the ``gpt-6`` prefix their names share would send it."""
+    profile = resolve_reasoning_profile("openai", model)
+    produced = translate(ReasoningIntent(level="none"), profile, model, 128_000)
+    assert produced == {"reasoning_effort": "low"}
+    assert translate(ReasoningIntent(level="max"), profile, model, 128_000) == {
+        "reasoning_effort": "max"
+    }
 
 
 def test_a_non_reasoning_model_produces_no_kwarg_whatever_is_asked() -> None:
@@ -127,6 +143,29 @@ def test_gemini_2_5_flash_can_still_stop_thinking() -> None:
 def test_argon_sends_only_supported_thinking_levels(level: Level, expected: str) -> None:
     profile = resolve_reasoning_profile("gemini", "gemini-4-argon")
     produced = translate(ReasoningIntent(level=level), profile, "gemini-4-argon", 65_536)
+    assert produced == {"thinking_level": expected, "include_thoughts": True}
+
+
+@pytest.mark.parametrize("model", ["gemini-4-carbon", "gemini-4-hydrogen"])
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        ("none", "low"),
+        ("minimal", "low"),
+        ("low", "low"),
+        ("medium", "medium"),
+        ("high", "high"),
+        ("xhigh", "high"),
+        ("max", "high"),
+    ],
+)
+def test_carbon_and_hydrogen_send_only_levels_the_sdk_carries(
+    model: str, level: Level, expected: str
+) -> None:
+    """Hydrogen accepts ``xhigh`` too, but the pinned SDK types ``thinking_level``
+    as minimal..high and refuses it when the client is built: sent as ``high``."""
+    profile = resolve_reasoning_profile("gemini", model)
+    produced = translate(ReasoningIntent(level=level), profile, model, 65_536)
     assert produced == {"thinking_level": expected, "include_thoughts": True}
 
 

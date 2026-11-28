@@ -50,6 +50,8 @@ MODEL_CONTEXT_WINDOWS: dict[str, int] = {
     # OpenAI GPT-5.x series (2025-2026) — all 1M, order doesn't matter
     # GPT-6: 1 050 000 window minus the 128 000 output it reserves. Read here
     # while the seeded row stays ``declared`` (see the Qwen series below).
+    "gpt-6.2-astra": 922_000,
+    "gpt-6.2-sol": 922_000,
     "gpt-6.1-terra": 922_000,
     "gpt-6.1-sol": 922_000,
     "gpt-6-astra": 922_000,
@@ -112,6 +114,11 @@ MODEL_CONTEXT_WINDOWS: dict[str, int] = {
     # read HERE (see the Qwen series below).
     # The models the pricing page lists carry their model page's input limit
     # (ai.google.dev/gemini-api/docs/models/<name>, read 2026-09-26).
+    # Gemini 4: one 1 048 576-token window shared by input, thinking and output,
+    # the API capping the output when they overflow it (read 2026-11-18).
+    "gemini-4-hydrogen": 1_048_576,
+    "gemini-4-carbon": 1_048_576,
+    "gemini-4-argon": 1_048_576,
     "gemini-3.8-flash": 1_048_576,
     "gemini-3.7-flash": 1_048_576,
     "gemini-3.6-flash": 1_048_576,
@@ -317,12 +324,6 @@ class LLMSettings(BaseSettings):
     # NOTE: LLM provider API keys (OpenAI, Anthropic, DeepSeek, Perplexity, Gemini, Ollama)
     # are stored encrypted in the database and managed via Admin UI.
     # See: Settings > Administration > LLM Configuration
-
-    # OpenWeatherMap (Weather API)
-    openweathermap_api_key: str = Field(
-        default="",
-        description="OpenWeatherMap API key for weather data (get from https://home.openweathermap.org/api_keys)",
-    )
 
     # Google API Key (Generic - used for Places photos, Drive thumbnails, etc.)
     google_api_key: str = Field(

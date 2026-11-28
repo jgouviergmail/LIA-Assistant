@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 
 // Nested capability controls need a stable instance configuration; this
 // fixture tests the component, not useAppConfig's network/error lifecycle.
@@ -64,6 +64,7 @@ import {
   mcpToolBehaviorFixture,
 } from '@/__tests__/fixtures/mcp-behavior';
 import { userMCPServerFixture as server } from '@/__tests__/fixtures/mcp-servers';
+import { ApiError } from '@/lib/api-client';
 import { MCPServersSettings } from '../MCPServersSettings';
 import type { MCPToolBehavior } from '@/lib/mcp-behavior';
 import type { useUserMCPServers as useUserMCPServersFn } from '@/hooks/useUserMCPServers';
@@ -225,6 +226,49 @@ describe('MCPServersSettings — deletion', () => {
     const { user } = render();
     await confirmDelete(user);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('still in use'));
+  });
+
+  it('keeps the confirmation opened while a deletion runs focusable, refusing, then acting on its own server', async () => {
+    let release: () => void = () => {};
+    const deleteServer = vi.fn(
+      (id: string) =>
+        new Promise<void>(resolve => {
+          if (id === 's1') release = resolve;
+          else resolve();
+        })
+    );
+    const servers = [server(), server({ id: 's2', name: 'Calendar MCP' })];
+    useUserMCPServers.mockReturnValue(hook({ servers, deleteServer }));
+    const { user, rerender } = render();
+    const [first, second] = screen.getAllByRole('button', { name: DELETE });
+    await user.click(first);
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: DELETE })
+    );
+    expect(deleteServer).toHaveBeenCalledWith('s1');
+    // The hook says the first deletion is on its way.
+    useUserMCPServers.mockReturnValue(hook({ servers, deleteServer, deleting: true }));
+    rerender(<MCPServersSettings lng="en" />);
+
+    await user.click(second);
+    const dialog = await screen.findByRole('alertdialog');
+    // Its spinner joins the name while it runs: the confirm is the dialog's button saying delete.
+    const confirm = within(dialog).getByRole('button', { name: /common\.delete/ });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(deleteServer).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // The first deletion lands: the question asked about the other server stays open.
+    await act(async () => release());
+    useUserMCPServers.mockReturnValue(hook({ servers, deleteServer }));
+    rerender(<MCPServersSettings lng="en" />);
+    expect(toast.success).toHaveBeenCalledWith('settings.mcp.server_deleted');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: DELETE }));
+    expect(deleteServer).toHaveBeenLastCalledWith('s2');
   });
 });
 
@@ -404,6 +448,66 @@ describe('MCPServersSettings — the server cards', () => {
     );
     render();
     expect(screen.queryByRole('button', { name: 'settings.mcp.connect_oauth' })).toBeNull();
+  });
+
+  it('states a refused authorization by its reason, in the words of the page', async () => {
+    // 2026-11-18: the toast printed whatever the catch received — in production the
+    // browser's own « Failed to fetch », where the API had named a reason.
+    const initiateOAuth = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError('Request failed', 424, { detail: { code: 'mcp_oauth_metadata_unavailable' } })
+      );
+    useUserMCPServers.mockReturnValue(
+      hook({ servers: [server({ auth_type: 'oauth2', status: 'auth_required' })], initiateOAuth })
+    );
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'settings.mcp.connect_oauth' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('settings.mcp.oauth_failures.metadata_unavailable')
+    );
+  });
+
+  it('never shows the browser’s own text when the authorization request fails', async () => {
+    const initiateOAuth = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    useUserMCPServers.mockReturnValue(
+      hook({ servers: [server({ auth_type: 'oauth2', status: 'auth_required' })], initiateOAuth })
+    );
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'settings.mcp.connect_oauth' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('settings.mcp.oauth_error'));
+    expect(toast.error).not.toHaveBeenCalledWith('Failed to fetch');
+  });
+
+  it('says which other host a server’s authorization goes through', () => {
+    // Owner request 2026-11-18: an authorization server that answers on another host is
+    // followed, and the card names that host.
+    useUserMCPServers.mockReturnValue(
+      hook({
+        servers: [
+          server({
+            id: 'redirected',
+            name: 'Redirected',
+            auth_type: 'oauth2',
+            oauth_redirections: [
+              { asked_host: 'vendor.example', contacted_host: 'www.vendor.example' },
+            ],
+          }),
+          server({ id: 'direct', name: 'Direct', auth_type: 'oauth2' }),
+        ],
+      })
+    );
+    render();
+
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('settings.mcp.oauth_redirection');
+    expect(note.closest('li')).toHaveTextContent('Redirected');
+    // One note for the one server that was redirected: the other card says nothing.
+    expect(screen.getAllByRole('note')).toHaveLength(1);
   });
 
   describe('a description longer than its clamp', () => {

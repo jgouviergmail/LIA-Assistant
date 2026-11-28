@@ -13,7 +13,6 @@ it('bakes finite, non-degenerate authored geometry for each distinct functional 
     'sidetable',
     'tablelamp',
     'waterlily',
-    'rock',
     'reeds',
     'shelf',
     'sink',
@@ -97,9 +96,11 @@ it('keeps checker parity across terrain chunks and distinct icons out of the sha
   for (const x of [0, 7, 8, 15, 16])
     for (const y of [0, 7, 8])
       expect(floorVariant('checker', x + 2, y)).not.toBe(floorVariant('checker', x, y));
+  // The gallery's four easels and the quarter painter's: every canvas differs, so does its texture.
   const easels = WORLD.props.filter(p => p.kind === 'easel');
-  expect(new Set(easels.map(p => propTextureKey(p, false, false))).size).toBe(4);
-  expect(new Set(easels.map(p => JSON.stringify(roomModel(p)))).size).toBe(4);
+  expect(easels).toHaveLength(5);
+  expect(new Set(easels.map(p => propTextureKey(p, false, false))).size).toBe(5);
+  expect(new Set(easels.map(p => JSON.stringify(roomModel(p)))).size).toBe(5);
 });
 
 it('supports every seated avatar at the authoritative seat elevation in every chair orientation', () => {

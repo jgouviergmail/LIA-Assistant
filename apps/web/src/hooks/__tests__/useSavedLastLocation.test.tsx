@@ -34,6 +34,18 @@ describe('saved location read lifetime', () => {
     rerender({ user: makeUser({ id: 'one', use_last_known_location: true }), enabled: true });
     expect(result.current.stored).toBeNull();
   });
+  it('keeps the position through a refreshed profile of the same consent, with no new read', async () => {
+    get.mockResolvedValueOnce(saved);
+    const { result, rerender } = renderHook(({ user }) => useSavedLastLocation(user, true), {
+      initialProps: { user: makeUser({ id: 'one', use_last_known_location: true }) },
+    });
+    await waitFor(() => expect(result.current.stored).toEqual(saved));
+    rerender({ user: makeUser({ id: 'one', use_last_known_location: true }) });
+    expect(result.current.stored).toEqual(saved);
+    await act(async () => {});
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it('never resurrects a position from a read started before its acknowledged deletion', async () => {
     let resolve: ((value: LastLocationView) => void) | undefined;
     get.mockImplementationOnce(

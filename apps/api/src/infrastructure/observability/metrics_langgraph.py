@@ -103,9 +103,23 @@ langgraph_state_updates_total = Counter(
     # Useful for debugging state pollution
 )
 
+response_answer_not_produced_total = Counter(
+    "response_answer_not_produced_total",
+    "Turns whose answering model gave no answer, by why",
+    ["reason"],
+)
+"""A turn whose answering model gave no answer, said instead (ADR-303 amendment 2026-11-24).
+
+``reason`` is the provider's refusal (``output_refusal.REFUSAL_REASONS``: its
+category when the vendor names one), ``empty`` for a reply with no text, or the
+response node's own ``timeout`` or ``error``. Each one is said to the person in
+their language and read by a routine as a failure. Zero is the healthy value; a
+refusal category that keeps returning names what to fix.
+"""
+
 langgraph_history_repairs_total = Counter(
     "langgraph_history_repairs_total",
-    "Checkpointed messages repaired because they carried an unanswered tool call",
+    "Checkpointed messages repaired because a provider would refuse the history they are in",
     ["shape", "action"],
 )
 """Repairs applied to a poisoned conversation history, counted per MESSAGE.
@@ -115,11 +129,20 @@ carrying three unanswered calls is one repair. Counting calls would let a
 single pathological turn dwarf the rate that matters — how often a history
 reaches a provider broken.
 
-``shape`` says WHERE the unanswered call was found — ``tool_calls`` (the
-parsed list) or ``call_block`` (a typed block inside list-shaped content, the
-Responses API / Anthropic form). ``action`` says what it cost: ``replacement``
-kept the message minus the dead call, ``removal`` dropped a message that had
-nothing left to say.
+``shape`` says WHAT poisoned the message — an unanswered call in ``tool_calls``
+(the parsed list) or in a ``call_block`` (a typed block inside list-shaped
+content, the Responses API / Anthropic form), or a ``reasoning_scratchpad``: a
+loop answer carrying the model's reasoning as visible ``<thought>`` text, which
+Claude refuses to read back (``reasoning_extraction``, ADR-310 amendment
+2026-11-24), or an ``empty_answer``: an assistant turn no model wrote — no text,
+no call — kept from before the response node said why instead (ADR-303
+amendment 2026-11-24). ``action`` says what it cost: ``replacement`` kept the
+message minus what poisoned it, ``removal`` dropped a message that had nothing
+left to say.
+
+A ``reasoning_scratchpad`` rate that does not fall to zero after a deploy means a
+writer still leaves the loop's reasoning in the thread: the loop's exit removes it,
+the turn start only mends what an earlier version left.
 
 A steady ``call_block`` rate means turns keep ending with work in flight —
 a budget too tight, not a bug. A spike after a deploy means a history shape

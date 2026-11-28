@@ -8,9 +8,64 @@ import {
 } from '../DashboardNavigation';
 import { CardItemActions } from '../cards/CardItemActions';
 import { NotebookPen } from '@/lib/icons';
+import { dashboardEntry } from '@/features/world/activity-entry';
 const { nativeChat } = vi.hoisted(() => ({ nativeChat: vi.fn() }));
 vi.mock('@/lib/chat-deep-link', () => ({ openChatDeepLink: nativeChat }));
 const id = '10000000-0000-4000-8000-000000000001';
+
+it.each([false, true])(
+  'keeps the selected SMS and reply intent when the dashboard opens it in World (reply=%s)',
+  reply => {
+    const opened = vi.fn();
+    const href = `/fr/dashboard/sms?message=${id}${reply ? '&reply=1' : ''}`;
+    render(
+      <DashboardNavigationProvider
+        onNavigate={destination => {
+          opened(dashboardEntry(destination));
+          return true;
+        }}
+      >
+        <DashboardLink href={href}>{reply ? 'Reply to message' : 'Read message'}</DashboardLink>
+      </DashboardNavigationProvider>
+    );
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', href);
+    expect(opened).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(opened).toHaveBeenCalledExactlyOnceWith({
+      selection: 'world-sms',
+      smsMessageId: id,
+      ...(reply ? { smsReply: true } : {}),
+    });
+  }
+);
+
+it.each([
+  ['focus', 'Concentration'],
+  ['theatre', 'Théâtre'],
+  ['language', 'Quartier des langues'],
+] as const)(
+  'opens the same private %s workspace from a localized dashboard link in World',
+  (kind, label) => {
+    const opened = vi.fn();
+    render(
+      <DashboardNavigationProvider
+        onNavigate={destination => {
+          opened(dashboardEntry(destination));
+          return true;
+        }}
+      >
+        <DashboardLink href={`/fr/dashboard/${kind}`}>{label}</DashboardLink>
+      </DashboardNavigationProvider>
+    );
+    const link = screen.getByRole('link', { name: label });
+    expect(link).toHaveAttribute('href', `/fr/dashboard/${kind}`);
+    expect(opened).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(opened).toHaveBeenCalledExactlyOnceWith({ selection: `world-${kind}` });
+    expect(dashboardDestination(`/en/dashboard/${kind}/unrelated`)).toBeNull();
+  }
+);
 
 it('preserves typed workboard filters/tickets, settings, drafts, messages and meetings', () => {
   expect(
@@ -32,6 +87,11 @@ it('preserves typed workboard filters/tickets, settings, drafts, messages and me
   expect(dashboardDestination('/fr/dashboard/sms?message=' + id)).toEqual({
     kind: 'sms',
     messageId: id,
+  });
+  expect(dashboardDestination(`/fr/dashboard/sms?message=${id}&reply=1`)).toEqual({
+    kind: 'sms',
+    messageId: id,
+    reply: true,
   });
   // A link written before the « SMS » page still names the message.
   expect(dashboardDestination('/dashboard/settings?section=sms&message=' + id)).toEqual({

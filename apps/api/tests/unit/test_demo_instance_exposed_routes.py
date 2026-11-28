@@ -169,6 +169,17 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/briefing/refresh",
         "POST /api/v1/briefing/refresh-cards",
         "GET /api/v1/briefing/synthesis",
+        # The weather page (2026-11-20): the dashboard card's own read of the
+        # visitor's place, in full (session required, accounted and filed like
+        # the cards; a refusal is said by its status).
+        "GET /api/v1/briefing/weather",
+        # The Alerts hub reads just the official warnings for the signed-in
+        # visitor's own weather location, through the same accounted read.
+        "GET /api/v1/briefing/weather/official-alerts",
+        # The provider's days alone (2026-11-26), drawn by the Tools' agenda: the
+        # same session-bound, accounted read of the visitor's own place, with no
+        # call beyond the shared days cache (the Tools are off here; harmless).
+        "GET /api/v1/briefing/weather/days",
         "GET /api/v1/capabilities",
         "GET /api/v1/chat/shortcuts",
         "PUT /api/v1/chat/shortcuts",
@@ -369,6 +380,8 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "GET /api/v1/relations/lookup/person/timeline",
         "GET /api/v1/relations/lookup/person/debrief",
         "POST /api/v1/relations/lookup/person/debrief",
+        # The contact link resolves a name from the session owner's existing relations.
+        "GET /api/v1/relations/lookup/name",
         # The relationship debrief: a visitor reaches their OWN, over their own
         # data, like every other feature of their own account. The build verb is
         # capped per account per day on its own budget, and the read never
@@ -550,6 +563,9 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
 #: "closed by decision", it is closed by omission, and that is how the gallery
 #: and the kept answers shipped to the demonstrator as empty screens.
 HIDDEN_BY_DECISION: dict[str, str] = {
+    "GET /api/v1/writing": "the private document library is closed on the public demonstrator",
+    "POST /api/v1/writing": "the public demonstrator does not create private documents",
+    "/api/v1/writing/*": "private drafts, paid assistance, and external document copies are closed on the public demonstrator",
     "/api/v1/proactive-discussions*": "personal longitudinal context and discretionary paid initiative are not exposed to anonymous demonstrator visitors; owned records stay manageable on ordinary instances",
     "GET /api/v1/avatars/faces": "personal avatar catalogue stays closed on the public demonstrator",
     "PUT /api/v1/avatars/settings": "personal avatar settings stay closed on the public demonstrator",
@@ -573,6 +589,19 @@ HIDDEN_BY_DECISION: dict[str, str] = {
 #: 2026-09-12). Each names the question the decision must answer.
 HIDDEN_PENDING_DECISION: dict[str, str] = {
     "/api/v1/ingest/*": "the mobile health ingestion; nothing on the demonstrator produces samples",
+    "/api/v1/focus*": (
+        "Focus (2026-11-17): its coach bills model calls a visitor triggers at will; "
+        "FOCUS_ENABLED is off in the demonstrator templates until the owner decides"
+    ),
+    "/api/v1/training*": (
+        "Theatre rehearsals (2026-11-17): actors and feedback bill model calls, and Live is "
+        "closed here; THEATRE_ENABLED is off in the demonstrator templates until the owner decides"
+    ),
+    "/api/v1/language/*": (
+        "Language Quarter learning store (2026-11-19): its sessions bill model calls a visitor "
+        "triggers at will; LANGUAGE_QUARTER_ENABLED is off in the demonstrator templates until "
+        "the owner decides"
+    ),
 }
 
 

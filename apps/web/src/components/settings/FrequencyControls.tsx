@@ -102,6 +102,8 @@ export interface HourWindowProps {
    * holds the focus hands it to the page.
    */
   busy?: boolean;
+  /** The window cannot be changed at all (a capability the operator switched off). */
+  disabled?: boolean;
   onChange: (field: 'start' | 'end', value: number) => void;
 }
 
@@ -118,6 +120,7 @@ export function HourWindow({
   startHour,
   endHour,
   busy,
+  disabled,
   onChange,
 }: HourWindowProps) {
   return (
@@ -128,6 +131,7 @@ export function HourWindow({
           value={String(startHour)}
           onValueChange={v => onChange('start', parseInt(v))}
           busy={busy}
+          disabled={disabled}
         >
           <SelectTrigger className="w-24" aria-label={startAriaLabel}>
             <SelectValue />
@@ -147,6 +151,7 @@ export function HourWindow({
           value={String(endHour)}
           onValueChange={v => onChange('end', parseInt(v))}
           busy={busy}
+          disabled={disabled}
         >
           <SelectTrigger className="w-24" aria-label={endAriaLabel}>
             <SelectValue />

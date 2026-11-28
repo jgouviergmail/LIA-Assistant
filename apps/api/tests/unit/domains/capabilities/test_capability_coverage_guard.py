@@ -56,6 +56,9 @@ NODES_LIVING_ON_A_PAGE = {
     # notification (ADR-276, D16); the owner gave the board a header
     # destination and removed that section on 2026-11-11.
     "workboard": "/dashboard/workboard",
+    # The inbox analysis is turned on, read and acted on above the Tools'
+    # mailbox (2026-11-24): the panel IS its place.
+    "mail_analysis": "/dashboard/tools",
 }
 
 #: Nodes the product has nowhere to send the reader for. Empty since

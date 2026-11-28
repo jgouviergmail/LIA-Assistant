@@ -210,9 +210,10 @@ settings, whole series, shared drives): the dated amendments below hold.
   givenName`) sort their pages, iCloud sorts the book it reads whole, and the workbench sorts what
   is answered in one go (a search; a group, read whole — at most
   `GOOGLE_CONTACT_GROUP_MAX_MEMBERS`, one batch — before it is paged), all by ONE key
-  (`normalizers/contact_order.contact_order_key`); typed multi-valued editing; « See the relationship » only
-  when the API folds the contact's name exactly to a relation's (`name_key`, folded once by
-  `fold_name`).
+  (`normalizers/contact_order.contact_order_key`); typed multi-valued editing. « See the relationship »
+  asks `GET /relations/lookup/name` for an exact identity across all relationship records. The lookup
+  applies `fold_name` and the person's declared merges before the overview's recency cap, including
+  relationships whose only activity is SMS.
 - **Files**: My Drive and its folders by cursor, a Drive-wide search by cursor, a breadcrumb walked
   up to My Drive under `WORKBENCH_DRIVE_BREADCRUMB_MAX_DEPTH`, a Google document exported (Docs to PDF
   or DOCX, Sheets to XLSX, Slides to PDF or PPTX), « Open in Drive » only on Google's own https hosts,
@@ -273,7 +274,7 @@ which keep it; the other pages looked cramped on the rail. Its ceiling becomes h
 icons still never move, and its two ends line up with the page. The chat's thread and composer gain the
 same half from `lg` (1536 and 1344 px), and the words of a rendered text keep a 1024 px reading width
 that its tables, code and cards do not have, because the wider thread drew a long answer at 217
-characters a line against 136. FAQ answers and plain-text documents take that width too. Each ceiling
+characters a line against 136. FAQ answers and plain-text documents take that width too. (Withdrawn for chat answers on 2026-11-24, owner: their words run the width of the bubble, « whoever finds a line too long narrows the window »; a composed answer's lead title lost its own 34 em ceiling the same day. FAQ answers and documents keep the reading width.) Each ceiling
 is one theme token (`--container-*`, `styles/globals.css`), read by its `max-w-*` class and by the
 stylesheets. None can act below `lg`, since the root rem never scales; a window of 1920 px or less is
 filled by the rail, behind its 32 px gutter.
@@ -601,10 +602,10 @@ order. A message's answers stand above its text as well, a pane being taller tha
 three views keep a place each on a phone's line, at the start, in the middle and at the end, and
 stand together in the middle from `sm`. On a phone a task list's head stands in the middle of its
 pane, and the calendar's toolbar starts on today, ends on the period, and gives its search all the
-room the calendars leave. A large screen opens the mailbox on the inbox's newest message: nobody
-opened it, so it rides no address and stays unread until the person opens it, since a tool does
-what is clicked and marking read writes to the mailbox; whatever the person does with the reader
-lets go of it for the visit. A room or a lamp that is off stands apart from the page, under it in a
+room the calendars leave. A large screen's reader always shows a message, the list's first while
+none is asked (amendment 2026-11-27 below): nobody opened it, so it rides no address and stays
+unread until the person opens it, since a tool does what is clicked and marking read writes to the
+mailbox. A room or a lamp that is off stands apart from the page, under it in a
 light theme and above it in a dark one, where it never outshines what is lit (`--color-unlit`). The
 calendar stops printing the
 account's zone at every width: the times were never in doubt, and a zone of its own is still said
@@ -695,6 +696,10 @@ gives nothing to look under says `not_requested`, distinct from `disabled` (swit
 record of that kind at all) and from `unavailable`; a contact with numbers alone has exchanges. The
 answer names neither number nor sender, and is `no-store`.
 
+The contact's stored name also resolves SMS through the same identity rules as Relations
+(ADR-357, amendment 2026-11-18). Name and number matches feed a single list of the latest
+messages. A contact with only a name can request this read.
+
 Amendment 2026-11-06 (release review): three things an installation sees and a developer's machine
 does not. A scope added to a connector is a scope every refresh of a grant then holds it to, and a
 row that fails goes to ERROR: `MailboxSettings.ReadWrite` would have stopped every mailbox consented
@@ -763,4 +768,108 @@ the room runs out. An act keeps the words and the icon its row and its reader us
 icon alone cannot mean two things: the bar's own short words (`bar_*`) are gone, and marking
 read is the opened envelope everywhere. Nothing changes in what an act does, nor in D5.
 
+Amendment 2026-11-25 (owner): a record keeps the mail it came from — the « Source » badge. An
+event, a task or a reminder the person creates or changes from a mail (the inbox analysis'
+gestures, the mail tool's bridges) keeps LIA's own provenance, never the provider's: Google
+Tasks takes no link through its API, so a field of the provider would make the badge uneven
+between providers. `record_sources` (`workbench/source_models.py`) names the account, the record
+(its kind, its container, its id at its provider; a reminder's id is also a foreign key, so a
+reminder deleted takes its sources with it), the act (created from the mail, or changed from
+it) and the mail — its provider and the binding of the account that read it, its id there, its
+`Message-ID` and when it arrived; who wrote it and its subject rest encrypted. It is recorded at
+the SAVE, never at the proposal (a change offered then abandoned leaves nothing). The badge finds
+the mail where it is NOW (`GET /workbench/record-sources/{id}/mail`): by its id, else by its
+`Message-ID` once a move gave it another id (`find_by_message_id` on the three clients), in the
+trash said as such; a mail gone, or in a mailbox LIA no longer reads, is said in plain words and
+the badge stays — the record still came from it. A description no longer carries a link to the
+mail. The rows are the person's: purged with the account, exported readable. Nothing of this is
+a register row (D5): the person followed their own badge.
+
 Technical reference: [WORKBENCH.md](../technical/WORKBENCH.md).
+
+## Amendment 2026-11-25 — a Gmail text part is read as Gmail serves it
+
+Read on production: three messages of twenty-five in one mailbox showed « the original
+layout could not be loaded ». Each named `iso-8859-1`; Gmail served its text ALREADY
+transcoded to UTF-8 (valid UTF-8, each accented letter two bytes) while `body.size` still
+counted the bytes of the named charset. Held to that size the HTML was refused (a 502 of
+our own making: 12 reads refused in seven days, beside 41 served), and read in the named charset the card's
+text showed « Ã© » for « é ». `gmail_html_mixin.served_text` reads a text part as UTF-8
+when its bytes are UTF-8, else in the charset it names; the size is no longer compared for
+a text part (`decode_gmail_part_body(..., transcoded=True)`), and stays the proof of an
+attachment's and an inline image's bytes. Not measured: an HTML body too large to travel
+inline, read by its handle, keeps the size check. Guards: `test_message_html_parity.py`
+(the served shape, the shown words, a part that is not base64 still refused).
+
+## Amendment 2026-11-26 — a contact's groups are chosen in its form
+
+Owner request: adding a contact to a group happens when the contact is created or changed, not
+through doors of its own. `POST /contacts` and `PATCH /contacts` carry `groups` — the whole set;
+`None` leaves it unchanged — and one door applies the difference on the three providers
+(`connectors/clients/contact_group_membership.change_contact_groups`): a group is matched by its
+folded name, a name nobody holds makes the group, a provider's own system group is never touched,
+and each group the provider refused is answered in `groups_not_applied` (the contact itself is
+saved: `SavedContact`). `POST /contacts/groups/join` and `/leave` are gone. The form's chooser is
+the application's suggestion list with chips, as every chooser (`ContactGroupsPicker`). The
+assistant names groups the same way: `create_contact_tool` takes `add_to_groups`, the update
+`add_to_groups` and `remove_from_groups`, bounded by `CONTACT_GROUPS_PER_SAVE_MAX` (published in
+the manifest), shown on the confirmation card, and a group refused is said in the result.
+
+## Amendment 2026-11-26 — the calendar shows the place's weather
+
+Owner request: the Day and Week views show, beside each day, a small weather glyph, the low and
+the high and the chance of rain — discreet, auxiliary information that must disturb the main
+content as little as possible, on a phone above all — while reusing the weather already read and
+asking Google as little as possible.
+
+The weather is not one of the person's services: it is the instance's (Google Weather, keyless,
+ADR-307), read at the person's place and paid on the deployment's key. So the Tools open no weather
+client and D5 stays true of every Tools route: the calendar reads `GET /briefing/weather/days`,
+beside the weather page, through the page's own accounted act. Two ways were offered for the
+registers; the owner chose the page's: each reading is billed to the person (`out_of_turn_spend`),
+recorded as a read of the briefing's weather source and filed as an act (route `weather_days`). It
+is the one reading on these screens that LIA makes, and the FAQ says so.
+
+What it asks: one `days:lookup` at most, from the `weather:days` cache every account at the place
+shares (the page, the home card and the assistant's tools read the same days), the place's name
+from the geocoding cache alone (`connectors/geocoding.cached_city_name`, never a request), and no
+current conditions, hours or warnings. The page reads it once a Day or Week view shows today or a
+later day, then never again that day whatever the views, again on Refresh, never on an unasked
+return (`hooks/useWeatherDays.ts`). A provider day is dated on the place's calendar and drawn on the
+agenda day of the same date: no hour is converted.
+
+How it looks (owner requests of the same day): one compact line ABOVE each day's name
+(`components/weather/DayWeather.tsx`); while the reading has days, a day it has none for keeps the
+line's room, so the names and numbers of the week stay aligned. A line wrapping in a phone's 92 px
+column doubled the whole sticky band (measured on the first build), so in a narrow container it
+tightens (a step smaller, no slash, no droplet, the rain keeping its ink as in the weather page's
+list of days) and holds one line even for « -15° -10° 100% » (measured). A phone's Day
+view, which draws no band (owner request 2026-11-24), puts it above the day's name in the toolbar,
+ending where the name ends. Nothing is drawn or said when there is no weather.
+
+Defect fixed in the same change: the weather page told a person with no place « share your position
+or give your home address », but every weather reader opened the proactive cascade, which requires
+a home. The weather's door (`briefing/weather_fetchers._open_weather`) now reads the person's place
+(`UserLocationService.get_effective_location`, the weather alerts' rules: a fresh shared position
+away from home, else home, no home required), for the card, the page, its warnings, a weather
+routine's check and the calendar alike.
+
+## Amendment 2026-11-27 — the mail screen after the owner's adjustments
+
+- **A large screen's reader is never empty.** From `xl`, while no message is asked, it shows the
+  list's first, in every folder and every search (`useFirstLook`); it keeps that message while its
+  listing holds it — a re-read, a mail arriving above it or a sort does not take its place — and
+  takes the new first once it leaves; another folder or search starts on its own first, even one
+  that also holds the message shown. This supersedes « the inbox's newest, once per visit » (2026-11-06): the
+  reader has no close there, Escape gives the shown message's row the keyboard, and a message
+  the person opened closes back to the first, its own row keeping the focus. `lg` keeps its list
+  alone until a message is asked, the folders in reach.
+- **A row of the list** says what it carries (its conversation, its answer, its files, its star)
+  before the sender, and tells when it arrived by its time, then its day unless today
+  (`receivedWhen`). A row narrowed by the reader and a phone's row are drawn alike: the acts fold
+  in a « ⋮ » centred on the first line, the delete kept beside it (`RowActions` `pinned`,
+  ADR-208 amendment of the same day).
+- **The reader of a large screen** (`lg`) lays out « Move to » and « Report spam » before « … »,
+  which keeps them below `lg`; only the pressed control spins.
+- **The inbox analysis** is headed « LIA »; its phone's cards are described in
+  `docs/technical/MAIL_ANALYSIS.md`.

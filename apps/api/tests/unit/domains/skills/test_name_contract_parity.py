@@ -59,6 +59,12 @@ GENERATOR_EXCLUDED_AGENTS = frozenset(
         # setting surface outside generated templates until a bounded permission
         # review deliberately defines its exposure; interactive runtime is unchanged.
         "setting_agent",
+        # Media (ADR-401): a young surface behind MEDIA_ENABLED (off by default), whose
+        # cinema rides the instance's TMDB key and whose watchlist write is a two-way
+        # act. A generated template reaches it once its tools have a deliberate entry
+        # in tool-catalogue.md, as the ticket surface will.
+        "broadcast_agent",
+        "film_agent",
     }
 )
 

@@ -199,8 +199,13 @@ prompts was performed:
   `smart_planner_multi_domain_prompt`, `email_content_generation_prompt`,
   `email_subject_generation_prompt`, `skill_description_translation_prompt`.
 
-The distinction is the parsing mechanism: **manual JSON parse → "output JSON"
-is required; native `get_structured_output` → "output JSON" is a bug.**
+The task prompt describes the result's semantics without choosing its transport.
+For tool-based output, asking for raw JSON conflicts with that tool. Since the
+2026-11-22 amendment to [ADR-306](ADR-306-Claude-Request-Surface-And-Billed-Prompt-Cache.md),
+compatible Claude schemas use native JSON output instead: the central door adds
+the versioned `structured_output_json_directive` to translate references to a
+structured tool into that response format. Manual JSON readers still need their
+explicit JSON instruction.
 
 ## The other four defects (same incident, fixed in the same change)
 

@@ -344,6 +344,13 @@ from src.domains.agents.application.space_create_manifest import SPACE_CREATE_MA
 from src.domains.agents.application.space_delete_manifest import SPACE_DELETE_MANIFEST
 from src.domains.agents.application.space_read_spec import SPACE_UI_READ_MANIFEST
 from src.domains.agents.application.space_update_manifest import SPACE_UPDATE_MANIFEST
+from src.domains.agents.application.weather_alert_catalogue import (
+    WEATHER_ALERT_PREFERENCES_UPDATE_MANIFEST,
+    WEATHER_ALERT_RULE_CREATE_MANIFEST,
+    WEATHER_ALERT_RULE_DELETE_MANIFEST,
+    WEATHER_ALERT_RULE_UPDATE_MANIFEST,
+    WEATHER_ALERTS_READ_MANIFEST,
+)
 from src.domains.agents.application.workboard_read_spec import (
     WORKBOARD_UI_READ_MANIFEST,
 )
@@ -514,6 +521,11 @@ SETTING_MANIFESTS = (
     REMINDER_DELETE_MANIFEST,
     REMINDER_CREATE_MANIFEST,
     REMINDERS_READ_MANIFEST,
+    WEATHER_ALERTS_READ_MANIFEST,
+    WEATHER_ALERT_PREFERENCES_UPDATE_MANIFEST,
+    WEATHER_ALERT_RULE_CREATE_MANIFEST,
+    WEATHER_ALERT_RULE_UPDATE_MANIFEST,
+    WEATHER_ALERT_RULE_DELETE_MANIFEST,
     ROUTINE_RUN_MANIFEST,
     ROUTINE_UPDATE_MANIFEST,
     ROUTINE_DELETE_MANIFEST,

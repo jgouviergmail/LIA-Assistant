@@ -37,9 +37,15 @@ from src.domains.rag_spaces.drive_ingest import IngestResult, is_supported_drive
 from src.infrastructure.observability.metrics_push_channels import (
     rag_drive_push_drains_total,
 )
+from tests.helpers.source_worker_sql import source_worker_sql_stub as source_worker_sql_stub
 from tests.support.structlog_capture import fresh_module_logger
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _source_sql(source_worker_sql_stub: None) -> None:
+    """Source orchestration uses SQL doubles; the real lease has integration coverage."""
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +69,7 @@ class _Sessions:
             db = MagicMock()
             db.commit = AsyncMock()
             db.rollback = AsyncMock()
+            db.refresh = AsyncMock()
             yield db
         finally:
             self.open -= 1
@@ -159,6 +166,8 @@ class _Harness:
             return source
 
         self.source_repo.update = AsyncMock(side_effect=_apply_update)
+        self.documents = MagicMock()
+        self.documents.count_ready_drive_documents = AsyncMock(return_value=3)
         self.channel_repo = MagicMock()
         self.channel_repo.get_for_user = AsyncMock(return_value=self.channel)
         self.channel_repo.advance_page_token = AsyncMock(return_value=True)
@@ -201,6 +210,7 @@ class _Harness:
             patch.object(drive_push, "get_db_context", self.sessions),
             patch.object(drive_push, "DetachedConnectorService", _Detached),
             patch.object(drive_push, "RAGDriveSourceRepository", return_value=self.source_repo),
+            patch.object(drive_push, "RAGDocumentRepository", return_value=self.documents),
             patch.object(drive_push, "PushChannelRepository", return_value=self.channel_repo),
             patch.object(drive_push, "drive_client_of", return_value=self.client),
             patch.object(drive_push, "RAGDriveSyncService", return_value=self.sync_service),
@@ -382,7 +392,9 @@ async def test_a_tree_that_refuses_holds_the_token_even_when_another_took_its_wi
     harness = _Harness(
         sources=[free, busy], pages=[_page([_change("f1", "a"), _change("f2", "b")])]
     )
-    harness.sync_service.try_acquire_sync_lock = AsyncMock(side_effect=lambda sid: sid == free.id)
+    harness.sync_service.try_acquire_sync_lock = AsyncMock(
+        side_effect=lambda sid, *, worker_id: sid == free.id
+    )
     assert await harness.run() == "locked"
     harness.channel_repo.advance_page_token.assert_not_awaited()
     # The tree that took its window applies it; the replay will skip what is unchanged.
@@ -404,6 +416,34 @@ async def test_an_apply_failure_releases_the_source_as_error() -> None:
     assert source.sync_status == "error"
     assert source.lease_expires_at is None
     harness.client.close.assert_awaited()
+
+
+@pytest.mark.parametrize("failure", ["ingestion", "embedding"])
+async def test_an_explicit_item_failure_cannot_complete_a_drive_window(failure: str) -> None:
+    source = _source("root", ["root"])
+    harness = _Harness(sources=[source], pages=[_page([_change("f1", "root")])])
+    if failure == "ingestion":
+        harness.ingest.return_value = IngestResult("failed")
+        harness.process.return_value = (0, 0)
+    else:
+        harness.process.return_value = (0, 1)
+    await harness.run()
+    assert source.sync_status == "error"
+    assert source.lease_expires_at is None
+    assert source.worker_id is None
+
+
+async def test_a_drive_window_counts_the_ready_rows_after_replacements_and_deletions() -> None:
+    source = _source("root", ["root"])
+    source.synced_file_count = 99
+    harness = _Harness(
+        sources=[source],
+        pages=[_page([_change("f1", "root"), _change("gone", "root", removed=True)])],
+    )
+    harness.documents.count_ready_drive_documents.return_value = 2
+    await harness.run()
+    assert source.sync_status == "completed"
+    assert source.synced_file_count == 2
 
 
 async def test_the_apply_ends_its_reads_before_the_embeddings() -> None:
@@ -496,7 +536,7 @@ async def test_a_rebase_reads_the_start_token_before_any_synchronisation_starts(
         lambda: order.append("token") or "fresh"
     )
     harness.sync_service.try_acquire_sync_lock.side_effect = (
-        lambda _sid: order.append("lock") or True
+        lambda _sid, *, worker_id: order.append("lock") or True
     )
     assert await harness.run(user_id) == "rebased"
     assert order == ["token", "lock"]

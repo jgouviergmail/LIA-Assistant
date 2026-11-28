@@ -110,8 +110,10 @@ class FloorCatalogue(BaseModel):
     blocked: list[Literal[0, 1]] = Field(
         description="Row-major collision bitmap; one zero/one entry per authored ground tile."
     )
+    # 137 slots since the language quarter's terraces and benches (ADR-396): the bound keeps a
+    # malformed catalogue out, with room for the World to furnish a little more.
     poses: list[PoseSlot] = Field(
-        max_length=128,
+        max_length=192,
         description="Bounded authored sit/lie slots derived from the same scene as client navigation.",
     )
 

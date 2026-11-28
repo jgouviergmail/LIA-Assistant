@@ -210,6 +210,56 @@ describe('useWorkbenchPage', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('says a retry is on its way while its failure stays, until the answer lands', async () => {
+    const refused = new Error('down');
+    get.mockRejectedValueOnce(refused);
+    const { result } = renderHook(() => useWorkbenchPage<Row>('/workbench/mail/messages', {}));
+    await waitFor(() => expect(result.current.error).toBe(refused));
+    expect(result.current.refreshing).toBe(false);
+    const reread = deferred();
+    get.mockReturnValueOnce(reread.promise);
+
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.refresh();
+    });
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBe(refused);
+
+    await act(async () => {
+      reread.answer(page(['m1']));
+      await done;
+    });
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(ids(result.current.items)).toEqual(['m1']);
+  });
+
+  it('never says a refresh of another listing', async () => {
+    const { result, rerender } = renderHook(
+      ({ folder }) => useWorkbenchPage<Row>('/workbench/mail/messages', { folder }),
+      { initialProps: { folder: 'inbox' } }
+    );
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const reread = deferred();
+    get.mockReturnValueOnce(reread.promise);
+
+    let done: Promise<void> = Promise.resolve();
+    act(() => {
+      done = result.current.refresh();
+    });
+    expect(result.current.refreshing).toBe(true);
+    rerender({ folder: 'sent' });
+    expect(result.current.refreshing).toBe(false);
+
+    await act(async () => {
+      reread.answer(page(['m7']));
+      await done;
+    });
+    expect(result.current.refreshing).toBe(false);
+  });
+
   it('counts what the pages read could not show, a refresh starting over (ADR-185)', async () => {
     get
       .mockResolvedValueOnce({ ...page(['m1'], 't2'), skipped: 2 })

@@ -19,8 +19,9 @@ from src.domains.shared.discussion_sources import (
     semantic_version,
     source_snapshot,
 )
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.read_schemas import SmsQuery, SmsView
-from src.domains.sms.reads import SmsReadService, require_read
+from src.domains.sms.reads import SmsReadService
 from src.domains.sms.relation_reader import source_stamp
 from src.domains.sms.sender_policy import normalize_sender
 from src.infrastructure.database.session import get_db_context
@@ -101,6 +102,7 @@ class SmsDiscussionSource:
                     request.owner_id,
                     _detail_id(request.request.reference),
                     assistant=True,
+                    direction="received",
                     on_read=lambda: mark_read_opened(request.owner_id),
                 )
                 actor = await require_read(db, request.owner_id, assistant=True)
@@ -122,6 +124,7 @@ class SmsDiscussionSource:
                 request.owner_id,
                 query,
                 assistant=True,
+                direction="received",
                 on_read=lambda: mark_read_opened(request.owner_id),
             )
             items = tuple(sms_evidence(row, request) for row in page.items)

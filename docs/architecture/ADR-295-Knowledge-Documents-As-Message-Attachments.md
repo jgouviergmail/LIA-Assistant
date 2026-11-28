@@ -191,3 +191,37 @@ measure now lives in the reader's own door (`rag_spaces/processing.extract_text`
 `ATTACHMENTS_MAX_INFLATED_MB`; a space reads `RAG_SPACES_MAX_INFLATED_MB` (200, ten times its
 default upload) and says its refusal by the code `inflates_too_far`. A copy past its ceiling is kept
 without its text, as an upload is.
+
+## Amendment 2026-11-19 — the picker opens on the spaces
+
+**Owner request.** « + » → « Document from a knowledge space » first presents the knowledge
+spaces, then, once one is chosen, its files to select and add. A flat list of every document of
+every space buried a space's files under the others' — a followed Drive folder or Gmail label
+alone fills it.
+
+- **Two steps, one dialog.** The picker opens on the person's spaces (`GET /rag-spaces`), each
+  with the number of its INDEXED documents (`ready_document_count`), a paused one named and
+  badged, never hidden. That number is exactly the rows the next step lists, a lost original
+  among them (listed with its reason, never ticked): « ready » would have promised an
+  attachability the count cannot vouch for (ADR-185). Choosing one lists ITS documents, searched within it, the focus
+  on « All spaces », which goes back and returns the focus to the space just left. A name typed
+  before choosing searches every space at once, the space named beside each document. The
+  selection is kept from one space to the next, still bounded by the room left in the message.
+- **The narrowing is the server's.** `GET /rag-spaces/documents` takes `space_id`: the same one
+  statement, page and exact total (ADR-185), filtered on the space AND the caller, so a space of
+  another account, or a system space, lists nothing and reveals nothing. The browser never filters
+  a page it was given: a page narrowed client-side would state a total that is not the space's.
+- **One picker, a stage.** `AttachSourcePickerDialog` takes a `stage` (what stands in place of the
+  list before it applies: here, the spaces) and a `searchKey` (the identity of a search, so a page
+  read for one space is never shown under another). The bookmarks' and the generated files'
+  pickers set neither and are unchanged.
+- **A document whose original is lost stays listed, with its reason, without a checkbox**
+  ([ADR-395](ADR-395-Storage-Roots-Declared-And-Mounted.md) §6).
+
+Guards: `tests/unit/domains/rag_spaces/test_documents_router.py`,
+`tests/integration/domains/rag_spaces/test_documents_listing.py` (one's own space alone, another
+account's and a system space listing nothing), on the web `KnowledgeDocumentPickerDialog.test.tsx`
+(the two steps, the focus at each, the search across spaces, the selection kept),
+`useAttachableSpaces.test.ts`, `useAttachableDocuments.test.ts`, and the hermetic journey
+`e2e/smoke/chat-knowledge-attachment.spec.ts` (1280 and 390 px: the spaces first, the paused one
+badged, the documents read for the chosen space alone).

@@ -1,27 +1,27 @@
-"""Google Weather API client, normalized to the OpenWeatherMap shape (lot E).
+"""Google Weather API client — LIA's one weather source (keyless, ADR-307).
 
-Platform-key provider of the "weather" functional category. LIA's internal
-weather shape is the OWM JSON (19 call sites): this client normalizes the
-Google Weather API AT ITS BOUNDARY so every consumer (tools, briefing,
-heartbeat, proactive) works unchanged whichever provider is active.
+LIA's internal weather shape is historically OpenWeatherMap's JSON (19 call
+sites read it): this client normalizes the Google Weather API AT ITS BOUNDARY
+into that shape, so every consumer (tools, briefing, heartbeat, proactive)
+reads one vocabulary — the OWM ``main`` condition codes and icon codes the
+cards draw.
 
-Authentication: global GOOGLE_API_KEY (activation is a user toggle, no
-per-user credentials — same doctrine as GooglePlacesClient). Every call is
-billed $0.15/1000 (10,000 free/month) and tracked for user rebilling.
-
-Icons: Google condition types are mapped to OWM icon codes so the weather
-card renders the SAME visual language for both providers.
+Authentication: the platform GOOGLE_API_KEY (no per-user credentials — same
+doctrine as GooglePlacesClient). Every call is billed and tracked for the
+account it serves.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, TypedDict
 from uuid import UUID
 
 import httpx
 import structlog
+from pydantic import TypeAdapter
 
 from src.core.config import settings
 from src.core.constants import (
@@ -29,125 +29,86 @@ from src.core.constants import (
     GOOGLE_WEATHER_FORECAST_PAGE_SIZE,
     GOOGLE_WEATHER_MAX_FORECAST_DAYS,
     GOOGLE_WEATHER_MAX_FORECAST_HOURS,
+    GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE,
     HTTP_MAX_CONNECTIONS,
     HTTP_MAX_KEEPALIVE_CONNECTIONS,
+    WEATHER_ALERTS_CACHE_PREFIX,
+    WEATHER_ALERTS_NOT_COVERED_TTL_SECONDS,
+    WEATHER_DAYS_CACHE_PREFIX,
 )
 from src.core.exceptions import ConnectorAPIError, ExternalServiceError
 from src.core.i18n import resolve_language
 from src.core.read_budget import source_http_hooks
 from src.core.time_utils import parse_rfc3339
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
-from src.domains.connectors.clients.google_geocoding_helpers import (
-    forward_geocode,
-    google_reverse_city,
+from src.domains.connectors.clients.google_geocoding_helpers import forward_geocode
+from src.domains.connectors.clients.google_weather_alerts import (
+    PublicAlerts,
+    active_alerts,
+    not_covered,
+    public_alerts,
+)
+from src.domains.connectors.clients.google_weather_cache import (
+    point_key,
+    read_point,
+    write_point,
 )
 from src.domains.connectors.clients.google_weather_projection import (
+    condition_entry,
     convert_owm_units,
     daily_summary,
     google_weather_fields,
+    past_day_precipitation,
+    wind_entry,
 )
 from src.domains.connectors.clients.weather_normalization import (
-    aggregate_daily_forecast,
-    canonical_weather_main,
+    BLOCK_HOURS,
+    three_hour_blocks,
 )
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
 
-# Google weatherCondition.type -> OWM icon code (day variant; night swaps d->n).
-# Unknown/future types fall back to scattered clouds — a neutral glyph.
-_ICON_BY_CONDITION_TYPE: dict[str, str] = {
-    "CLEAR": "01",
-    "MOSTLY_CLEAR": "02",
-    "PARTLY_CLOUDY": "02",
-    "MOSTLY_CLOUDY": "03",
-    "CLOUDY": "04",
-    "FOG": "50",
-    "HAZE": "50",
-    "WINDY": "50",
-    "WIND_AND_RAIN": "09",
-    "DRIZZLE": "09",
-    "LIGHT_RAIN_SHOWERS": "09",
-    "CHANCE_OF_SHOWERS": "09",
-    "SCATTERED_SHOWERS": "09",
-    "LIGHT_RAIN": "10",
-    "RAIN": "10",
-    "HEAVY_RAIN": "10",
-    "RAIN_SHOWERS": "09",
-    "HEAVY_RAIN_SHOWERS": "09",
-    "LIGHT_TO_MODERATE_RAIN": "10",
-    "MODERATE_TO_HEAVY_RAIN": "10",
-    "RAIN_PERIODICALLY_HEAVY": "10",
-    "SNOW": "13",
-    "LIGHT_SNOW": "13",
-    "HEAVY_SNOW": "13",
-    "SNOW_SHOWERS": "13",
-    "LIGHT_SNOW_SHOWERS": "13",
-    "CHANCE_OF_SNOW_SHOWERS": "13",
-    "SCATTERED_SNOW_SHOWERS": "13",
-    "HEAVY_SNOW_SHOWERS": "13",
-    "LIGHT_TO_MODERATE_SNOW": "13",
-    "MODERATE_TO_HEAVY_SNOW": "13",
-    "SNOWSTORM": "13",
-    "SNOW_PERIODICALLY_HEAVY": "13",
-    "HEAVY_SNOW_STORM": "13",
-    "BLOWING_SNOW": "13",
-    "RAIN_AND_SNOW": "13",
-    "SLEET": "13",
-    "HAIL": "13",
-    "HAIL_SHOWERS": "13",
-    "THUNDERSTORM": "11",
-    "THUNDERSHOWER": "11",
-    "LIGHT_THUNDERSTORM_RAIN": "11",
-    "SCATTERED_THUNDERSTORMS": "11",
-    "HEAVY_THUNDERSTORM": "11",
-}
-_ICON_FALLBACK = "03"
+
+class _CachedDay(TypedDict):
+    """One provider day as cached: its summary and when its provider interval ends."""
+
+    ends: int | None
+    summary: dict[str, Any]
 
 
-def _owm_icon(condition_type: str, is_daytime: bool) -> str:
-    """OWM icon code for a Google condition type (day/night aware)."""
-    base = _ICON_BY_CONDITION_TYPE.get(condition_type, _ICON_FALLBACK)
-    return f"{base}{'d' if is_daytime else 'n'}"
+class _DaysRecord(TypedDict):
+    days: list[_CachedDay]
 
 
-def _kmh_to_ms(value: float | None) -> float | None:
-    """Google METRIC wind speeds are km/h; the OWM metric unit is m/s."""
-    return round(value / 3.6, 2) if value is not None else None
+_DAYS_RECORD = TypeAdapter(_DaysRecord)
+_ALERTS_ANSWER = TypeAdapter(PublicAlerts)
 
 
-def _condition_entry(payload: dict[str, Any]) -> dict[str, Any]:
-    """OWM `weather[0]` entry from a Google condition block."""
-    condition = payload.get("weatherCondition") or {}
-    condition_type = condition.get("type", "")
-    description = (condition.get("description") or {}).get("text", "")
-    return {
-        "id": 0,
-        "main": canonical_weather_main(condition_type),
-        "description": description,
-        "icon": _owm_icon(condition_type, bool(payload.get("isDaytime", True))),
-    }
+def _days_record(payload: dict[str, Any]) -> _DaysRecord:
+    """A ``forecast/days`` answer as cached: the readable days with their end instant."""
+    days: list[_CachedDay] = []
+    for day in payload.get("forecastDays") or []:
+        summary = daily_summary(day) if isinstance(day, dict) else None
+        if summary is None:
+            continue
+        end = parse_rfc3339((day.get("interval") or {}).get("endTime"))
+        days.append({"ends": int(end.timestamp()) if end else None, "summary": summary})
+    return {"days": days}
 
 
-def _wind_entry(payload: dict[str, Any]) -> dict[str, Any]:
-    """OWM `wind` entry (m/s + degrees) from a Google wind block."""
-    wind = payload.get("wind") or {}
-    speed = _kmh_to_ms((wind.get("speed") or {}).get("value"))
-    entry: dict[str, Any] = {}
-    if speed is not None:
-        entry["speed"] = speed
-    gust = _kmh_to_ms((wind.get("gust") or {}).get("value"))
-    if gust is not None:
-        entry["gust"] = gust
-    degrees = (wind.get("direction") or {}).get("degrees")
-    if degrees is not None:
-        entry["deg"] = degrees
-    return entry
+#: Degree readings of a Google block -> OWM ``main`` keys. The history block
+#: (current conditions only) holds the last 24 hours' range and change.
+_DEGREES = (("dewPoint", "dew_point"), ("heatIndex", "heat_index"), ("windChill", "wind_chill"))
+_HISTORY_DEGREES = (
+    ("minTemperature", "temp_min"),
+    ("maxTemperature", "temp_max"),
+    ("temperatureChange", "temp_change_24h"),
+)
 
 
 def _main_block(payload: dict[str, Any]) -> dict[str, Any]:
     """OWM `main` block (temps, humidity, pressure) from current conditions."""
-    history = payload.get("currentConditionsHistory") or {}
     main: dict[str, Any] = {
         "temp": (payload.get("temperature") or {}).get("degrees"),
         "feels_like": (payload.get("feelsLikeTemperature") or {}).get("degrees"),
@@ -157,17 +118,12 @@ def _main_block(payload: dict[str, Any]) -> dict[str, Any]:
     pressure = (payload.get("airPressure") or {}).get("meanSeaLevelMillibars")
     if pressure is not None:
         main["pressure"] = pressure
-    if (history.get("minTemperature") or {}).get("degrees") is not None:
-        main["temp_min"] = history["minTemperature"]["degrees"]
-    if (history.get("maxTemperature") or {}).get("degrees") is not None:
-        main["temp_max"] = history["maxTemperature"]["degrees"]
-    for key, target in (
-        ("dewPoint", "dew_point"),
-        ("heatIndex", "heat_index"),
-        ("windChill", "wind_chill"),
-    ):
-        if (payload.get(key) or {}).get("degrees") is not None:
-            main[target] = payload[key]["degrees"]
+    history = payload.get("currentConditionsHistory") or {}
+    for source, table in ((payload, _DEGREES), (history, _HISTORY_DEGREES)):
+        for key, target in table:
+            degrees = (source.get(key) or {}).get("degrees")
+            if degrees is not None:
+                main[target] = degrees
     return main
 
 
@@ -181,27 +137,20 @@ def _epoch(iso_time: str | None) -> int:
 
 def _forecast_entry(hour_entry: dict[str, Any]) -> dict[str, Any]:
     """One OWM forecast entry (``dt``, ``main``, ``weather``, ``wind``, ``pop``) from a Google hour."""
-    entry: dict[str, Any] = {
+    return {
         "dt": _epoch((hour_entry.get("interval") or {}).get("startTime")),
         "main": _main_block(hour_entry),
-        "weather": [_condition_entry(hour_entry)],
-        "wind": _wind_entry(hour_entry),
+        "weather": [condition_entry(hour_entry)],
+        "wind": wind_entry(hour_entry),
         **google_weather_fields(hour_entry),
     }
-    percent = ((hour_entry.get("precipitation") or {}).get("probability") or {}).get("percent")
-    if percent is not None:
-        entry["pop"] = round(percent / 100, 2)
-    return entry
 
 
 class GoogleWeatherClient:
-    """Google Weather API client with the OpenWeatherMap-shaped interface."""
+    """Google Weather API client, answering in LIA's internal weather shape."""
 
     connector_type = ConnectorType.GOOGLE_WEATHER
     api_base_url = GOOGLE_WEATHER_API_BASE_URL
-    #: The card reads its daily strip from the provider's own summaries — one request
-    #: for every day, where the hourly pages cap at 24 hours each (spec 2026-10-21 W1b).
-    native_daily_summaries = True
 
     def __init__(self, user_id: UUID, rate_limit_per_second: int = 10) -> None:
         """Initialize with the platform API key (no per-user credentials).
@@ -288,7 +237,7 @@ class GoogleWeatherClient:
         return coords[0], coords[1], coords[2] or (city or ""), coords[3] or (country or "")
 
     # =========================================================================
-    # OWM-SHAPED INTERFACE
+    # LIA'S WEATHER SHAPE
     # =========================================================================
 
     async def close(self) -> None:
@@ -301,29 +250,6 @@ class GoogleWeatherClient:
         http, self._http = self._http, None
         if http is not None:
             await http.aclose()
-
-    async def reverse_geocode(self, lat: float, lon: float, limit: int = 5) -> list[dict[str, Any]]:
-        """Reverse geocode via Google Geocoding, in the OWM geo/1.0 list shape."""
-        resolved = await google_reverse_city(lat, lon)
-        if resolved is None:
-            return []
-        city, country = resolved
-        return [{"name": city, "country": country}]
-
-    async def geocode(
-        self,
-        city: str,
-        country: str | None = None,
-        state: str | None = None,
-        limit: int = 5,
-    ) -> list[dict[str, Any]]:
-        """Geocode via Google Geocoding, in the OWM geo/1.0 list shape."""
-        query = ",".join(part for part in (city, state, country) if part)
-        coords = await forward_geocode(query)
-        if coords is None:
-            return []
-        lat, lon, name, resolved_country = coords
-        return [{"lat": lat, "lon": lon, "name": name, "country": resolved_country}]
 
     async def get_current_weather(
         self,
@@ -349,20 +275,23 @@ class GoogleWeatherClient:
 
         weather: dict[str, Any] = {
             "coord": {"lat": lat, "lon": lon},
-            "weather": [_condition_entry(payload)],
+            "weather": [condition_entry(payload)],
             "main": _main_block(payload),
-            "wind": _wind_entry(payload),
+            "wind": wind_entry(payload),
             "dt": _epoch(payload.get("currentTime") or None),
             "sys": {"country": resolved_country},
             "name": name,
             "source": "google_weather",
             **google_weather_fields(payload),
         }
-        if payload.get("cloudCover") is not None:
-            weather["clouds"] = {"all": payload["cloudCover"]}
-        visibility_km = (payload.get("visibility") or {}).get("distance")
-        if visibility_km is not None:
-            weather["visibility"] = int(visibility_km * 1000)
+        # The PLACE's zone: what « today » means there (its provider day), not
+        # the reader's — a Paris reader asking for Tokyo reads Tokyo's day.
+        place_zone = (payload.get("timeZone") or {}).get("id")
+        if isinstance(place_zone, str) and place_zone:
+            weather["timezone"] = place_zone
+        past_day = past_day_precipitation(payload)
+        if past_day is not None:
+            weather["precipitation_24h"] = past_day
 
         logger.info("google_weather_current_retrieved", user_id=str(self.user_id))
         return convert_owm_units(weather, units)
@@ -376,6 +305,7 @@ class GoogleWeatherClient:
         lang: str | None = None,
         *,
         hours: int,
+        units: str = "metric",
     ) -> dict[str, Any]:
         """Every forecast hour, unsampled, in OWM entries (``{"list", "city"}``).
 
@@ -389,6 +319,7 @@ class GoogleWeatherClient:
             country: Country code, with ``city``.
             lang: Language of the condition descriptions.
             hours: How many hours to read, bounded by the provider's maximum.
+            units: ``metric`` (default) or ``imperial`` (°F, mph).
 
         Returns:
             The OWM-shaped forecast, one entry per hour the provider returned.
@@ -416,7 +347,10 @@ class GoogleWeatherClient:
             if not page_token:
                 break
 
-        entries = [_forecast_entry(hour_entry) for hour_entry in forecast_hours[:hours_needed]]
+        entries = [
+            convert_owm_units(_forecast_entry(hour_entry), units)
+            for hour_entry in forecast_hours[:hours_needed]
+        ]
         logger.info(
             "google_weather_forecast_retrieved",
             user_id=str(self.user_id),
@@ -442,70 +376,123 @@ class GoogleWeatherClient:
         lang: str | None = None,
         cnt: int = 40,
     ) -> dict[str, Any]:
-        """Hourly forecast sampled to OWM 3-hour entries ({"list", "city"})."""
+        """The hourly forecast in 3-hour blocks (``{"list", "city"}``), ``cnt`` at most.
+
+        Each block aggregates its three hours (``three_hour_blocks``): a shower
+        between two sampled hours is no longer read as a dry block.
+        """
+        blocks = max(cnt, 1)
         hourly = await self.get_hourly_forecast(
-            lat=lat, lon=lon, city=city, country=country, lang=lang, hours=max(cnt, 1) * 3
+            lat=lat, lon=lon, city=city, country=country, lang=lang, hours=blocks * BLOCK_HOURS
         )
         return {
-            "list": [convert_owm_units(entry, units) for entry in hourly["list"][::3][:cnt]],
+            "list": [
+                convert_owm_units(block, units)
+                for block in three_hour_blocks(hourly["list"])[:blocks]
+            ],
             "city": hourly["city"],
             "source": "google_weather",
         }
 
-    async def get_daily_forecast(
-        self,
-        lat: float | None = None,
-        lon: float | None = None,
-        city: str | None = None,
-        country: str | None = None,
-        units: str = "metric",
-        days: int = 5,
-        user_timezone: str = "UTC",
-        lang: str | None = None,
-    ) -> dict[str, Any]:
-        """Daily summaries via the shared aggregation (same as OWM)."""
-        forecast = await self.get_forecast(
-            lat=lat,
-            lon=lon,
-            city=city,
-            country=country,
-            units=units,
-            lang=lang or resolve_language(),
-            cnt=min(days, 10) * 8,  # 8 three-hour slots per day, 10-day cap
-        )
-        return aggregate_daily_forecast(forecast, days, user_timezone)
-
     async def get_daily_summaries(
         self, lat: float, lon: float, *, lang: str | None, days: int
     ) -> list[dict[str, Any]]:
-        """The provider's own daily summaries, in ONE billed request.
+        """The provider's own daily summaries: one billed request per point and TTL.
+
+        The provider's ten days are read in ONE request and cached for every
+        account at the point (``weather:days``, ``weather_cache_forecast_ttl_seconds``);
+        a reader of fewer days takes the first ones. A cached day whose provider
+        interval has ended is dropped at read time, as a fresh answer would no
+        longer list it.
 
         Args:
             lat: Latitude.
             lon: Longitude.
-            lang: Language of the request (the summaries carry codes, not words).
+            lang: Language of the request (the halves' descriptions are its words).
             days: How many days from today, bounded by the provider's ten.
 
         Returns:
             One summary per readable day (``daily_summary``), in the provider's order.
         """
-        wanted = min(max(days, 1), GOOGLE_WEATHER_MAX_FORECAST_DAYS)
-        payload = await self._make_request(
-            "/v1/forecast/days:lookup",
-            params={
-                "location.latitude": lat,
-                "location.longitude": lon,
-                "unitsSystem": "METRIC",
-                "languageCode": lang or resolve_language(),
-                "days": wanted,
-                "pageSize": wanted,
-            },
-        )
-        track_google_api_call("weather", "/v1/forecast/days:lookup", cached=False)
-        summaries = (daily_summary(day) for day in payload.get("forecastDays", []))
-        return [summary for summary in summaries if summary is not None][:wanted]
+        language = lang or resolve_language()
+        key = point_key(WEATHER_DAYS_CACHE_PREFIX, lat, lon, language)
+        record = await read_point(key, _DAYS_RECORD)
+        if record is not None:
+            track_google_api_call("weather", "/v1/forecast/days:lookup", cached=True)
+        else:
+            payload = await self._make_request(
+                "/v1/forecast/days:lookup",
+                params={
+                    "location.latitude": lat,
+                    "location.longitude": lon,
+                    "unitsSystem": "METRIC",
+                    "languageCode": language,
+                    "days": GOOGLE_WEATHER_MAX_FORECAST_DAYS,
+                    "pageSize": GOOGLE_WEATHER_MAX_FORECAST_DAYS,
+                },
+            )
+            track_google_api_call("weather", "/v1/forecast/days:lookup", cached=False)
+            record = _days_record(payload)
+            await write_point(key, record, settings.weather_cache_forecast_ttl_seconds)
+        now = int(datetime.now(UTC).timestamp())
+        current = [
+            day["summary"] for day in record["days"] if day["ends"] is None or day["ends"] > now
+        ]
+        return current[: min(max(days, 1), GOOGLE_WEATHER_MAX_FORECAST_DAYS)]
 
-    @staticmethod
-    def get_weather_icon_url(icon_code: str, size: str = "2x") -> str:
-        """OWM icon URL — identical visual language for both providers."""
-        return f"https://openweathermap.org/img/wn/{icon_code}@{size}.png"
+    async def get_public_alerts(self, lat: float, lon: float, *, lang: str | None) -> PublicAlerts:
+        """The official alerts at a point, in force or announced.
+
+        One request per point, language and TTL for every account
+        (``weather:alerts``, ``weather_cache_alerts_ttl_seconds``). A point the
+        provider does not cover answers 404 « not supported for this location »
+        (measured 2026-11-20): that verdict is unbilled, cached for a day and
+        stated (``covered`` false), never read as « no alert ».
+
+        Args:
+            lat: Latitude.
+            lon: Longitude.
+            lang: Language of the alerts' words (the provider falls back to the
+                closest one it holds).
+
+        Returns:
+            The answer (``google_weather_alerts.PublicAlerts``), without the
+            alerts that ended by now.
+
+        Raises:
+            ConnectorAPIError: Any other provider refusal — « could not look ».
+        """
+        language = lang or resolve_language()
+        key = point_key(WEATHER_ALERTS_CACHE_PREFIX, lat, lon, language)
+        now = int(datetime.now(UTC).timestamp())
+        answer = await read_point(key, _ALERTS_ANSWER)
+        if answer is not None:
+            if answer["covered"]:
+                track_google_api_call("weather", "/v1/publicAlerts:lookup", cached=True)
+            return active_alerts(answer, now=now)
+        try:
+            payload = await self._make_request(
+                "/v1/publicAlerts:lookup",
+                params={
+                    "location.latitude": lat,
+                    "location.longitude": lon,
+                    "languageCode": language,
+                    "pageSize": GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE,
+                },
+            )
+        except ConnectorAPIError as exc:
+            if exc.status_code != 404:
+                raise
+            answer = not_covered()
+            await write_point(key, answer, WEATHER_ALERTS_NOT_COVERED_TTL_SECONDS)
+            return answer
+        track_google_api_call("weather", "/v1/publicAlerts:lookup", cached=False)
+        answer = public_alerts(payload)
+        await write_point(key, answer, settings.weather_cache_alerts_ttl_seconds)
+        logger.info(
+            "google_weather_alerts_retrieved",
+            user_id=str(self.user_id),
+            alerts=len(answer["alerts"]),
+            truncated=answer["truncated"],
+        )
+        return active_alerts(answer, now=now)

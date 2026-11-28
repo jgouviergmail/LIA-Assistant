@@ -29,6 +29,7 @@ from src.domains.connectors.mail_reply_states import reply_states_of
 from src.domains.heartbeat.context_sources import resolve_user_tz
 from src.domains.heartbeat.wake_context import wake_or_delta_messages
 from src.domains.push_channels.wake import WakePayload
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 logger = structlog.get_logger(__name__)
 
@@ -139,9 +140,12 @@ async def unread_mail_summaries(
     if not messages:
         return None
     whole = await _whole_messages(client, user_id, messages, cached=searched)
+    # LIA's own SMS command e-mails are never announced (spec 2026-11-18): their subject is
+    # the sending code, and the decision is a model.
+    readable, _commands = without_sms_commands(whole)
     # NEW is not UNREAD: a delta lists every message that reached the inbox, and a cached
     # page may hold one opened since.
-    unread = [message for message in whole if is_unread(message)]
+    unread = [message for message in readable if is_unread(message)]
     states = await reply_states_of(client, unread, user_timezone=user_tz.key)
     waiting = [
         message

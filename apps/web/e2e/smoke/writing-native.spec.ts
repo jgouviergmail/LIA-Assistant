@@ -1,0 +1,1001 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect, type MockRoute } from '../fixtures';
+import { writingConfig } from '../fixtures/app-config';
+import { writingEmptyAssists } from '../fixtures/writing';
+import { writingNativeFixture } from '../fixtures/writing-native';
+import type { ApiNetworkGuard } from '../fixtures/api-network-guard';
+import { installDevHmr } from '../fixtures/dev-hmr';
+import type { Page } from '@playwright/test';
+import type { WritingHistoryPage, WritingSnapshot } from '../../src/types/writing';
+
+interface ProbeParagraph {
+  nodeId: string;
+  text: string;
+  bold: string;
+  heading: string;
+  alignment: string;
+}
+
+const hmrOwners = new WeakMap<Page, () => void>();
+async function ownNativeHmr(page: Page, baseURL: string | undefined, origin: string) {
+  hmrOwners.set(page, await installDevHmr(page, baseURL, origin));
+}
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', error => console.error('Native editor browser exception:', error.message));
+  page.on('response', response => {
+    if (response.status() >= 400 && new URL(response.url()).pathname.startsWith('/word/'))
+      console.error('Native editor asset refused:', response.status(), response.url());
+  });
+});
+
+test.afterEach(async ({ page }, info) => {
+  hmrOwners.get(page)?.();
+  hmrOwners.delete(page);
+  if (info.status === info.expectedStatus || page.isClosed()) return;
+  console.error(
+    'Native editor failure state:',
+    await page.evaluate(() => {
+      const host = window.document.querySelector('.writing-native-host');
+      return {
+        isolated: crossOriginIsolated,
+        host: host && {
+          width: host.clientWidth,
+          height: host.clientHeight,
+          children: host.childElementCount,
+        },
+        alerts: [...window.document.querySelectorAll('[role="alert"]')].map(x => x.textContent),
+      };
+    })
+  );
+});
+function probe(raw: Uint8Array) {
+  const lines = execFileSync('python3', ['fixtures/writing-native-probe.py'], {
+    input: raw,
+    encoding: 'utf8',
+  })
+    .replace(/\n$/, '')
+    .split('\n');
+  const counts = lines.shift()!.split('\t').map(Number);
+  if (counts.length !== 7 || !counts.every(Number.isSafeInteger))
+    throw new Error('Invalid Office inventory');
+  const paragraphs: ProbeParagraph[] = lines.map(line => {
+    const [nodeId, text, bold = '', heading = '', alignment = ''] = line.split('\t');
+    if (!/^[\da-f]{8}$/i.test(nodeId)) throw new Error('Missing native paragraph identity');
+    return {
+      nodeId,
+      text: Buffer.from(text, 'base64').toString('utf8'),
+      bold: Buffer.from(bold, 'base64').toString('utf8'),
+      heading,
+      alignment,
+    };
+  });
+  return {
+    tables: counts[0],
+    images: counts[1],
+    bookmarks: counts[2],
+    behind: counts[3],
+    drawings: counts[4],
+    width: counts[5],
+    height: counts[6],
+    paragraphs,
+  };
+}
+
+function nativeRoutes(
+  guard: ApiNetworkGuard,
+  baseURL: string | undefined,
+  file = writingNativeFixture.native_editor.file_base64,
+  nativeRevisions = false
+) {
+  if (!baseURL) throw new Error('Native Word qualification requires the app origin');
+  const id = writingNativeFixture.document.id;
+  const url = `**/api/v1/writing/${id}`;
+  let snapshot: WritingSnapshot = {
+    ...writingNativeFixture,
+    has_native_revisions: nativeRevisions,
+    native_editor: { ...writingNativeFixture.native_editor, file_base64: file },
+  };
+  const writes: ReturnType<typeof probe>[] = [];
+  const versions = new Map([[1, snapshot]]);
+  const receive = guard.captureMultipartUpload({
+    upstream: new URL(baseURL).origin,
+    pathname: `/api/v1/writing/${id}/native`,
+    method: 'PUT',
+    respond: async upload => {
+      const file = upload.parts.find(part => part.kind === 'file' && part.name === 'file');
+      if (!file || file.kind !== 'file') throw new Error('Expected a native package');
+      const raw = file.bytes;
+      expect(Array.from(raw.slice(0, 4)), 'Uploaded DOCX starts with a ZIP header').toEqual([
+        80, 75, 3, 4,
+      ]);
+      const result = probe(raw);
+      writes.push(result);
+      const revision = snapshot.document.revision + 1;
+      const blocks = result.paragraphs.map((p, id) => ({
+        id,
+        text: p.text,
+        editable: true,
+        heading: null,
+      }));
+      snapshot = {
+        ...snapshot,
+        document: { ...snapshot.document, revision },
+        text: blocks.map(b => b.text).join('\n'),
+        word_blocks: blocks,
+        native_editor: {
+          revision,
+          file_base64: raw.toString('base64'),
+          anchors: result.paragraphs.map((p, id) => ({
+            node_id: p.nodeId.toUpperCase(),
+            block_id: id,
+            start: 0,
+            end: p.text.length,
+          })),
+        },
+      };
+      versions.set(revision, snapshot);
+      return { ...snapshot, native_editor: { ...snapshot.native_editor, file_base64: undefined } };
+    },
+  });
+  const routes: MockRoute[] = [
+    writingConfig(true, true),
+    ...writingEmptyAssists(url),
+    {
+      url: new RegExp(`/api/v1/writing/${id}(?:\\?[^#]*)?$`),
+      method: 'GET',
+      handler: route => {
+        const revision = new URL(route.request().url()).searchParams.get('revision');
+        return route.fulfill({ json: revision ? versions.get(Number(revision)) : snapshot });
+      },
+    },
+    {
+      url: `${url}/native`,
+      method: 'PUT',
+      // Preserve native multipart bytes; WebKit's interception projection omits file data.
+      handler: route => route.continue(),
+    },
+    {
+      url: `${url}/history*`,
+      method: 'GET',
+      handler: route => {
+        const history: WritingHistoryPage = {
+          revisions: Array.from(versions.keys())
+            .reverse()
+            .map(number => ({
+              number,
+              kind: number === 1 ? 'import' : 'edit',
+              created_at: '2026-11-23T10:00:00Z',
+              restored_from: null,
+            })),
+          total: versions.size,
+          page_size: 20,
+        };
+        return route.fulfill({ json: history });
+      },
+    },
+    {
+      url: `${url}/restore`,
+      method: 'POST',
+      handler: route => {
+        const command: unknown = route.request().postDataJSON();
+        if (
+          !command ||
+          typeof command !== 'object' ||
+          !('source_revision' in command) ||
+          typeof command.source_revision !== 'number'
+        )
+          throw new Error('Invalid restore');
+        const source = versions.get(command.source_revision);
+        if (!source?.native_editor) throw new Error('Missing immutable native revision');
+        const revision = snapshot.document.revision + 1;
+        snapshot = {
+          ...source,
+          document: { ...source.document, revision },
+          native_editor: { ...source.native_editor, revision },
+        };
+        versions.set(revision, snapshot);
+        return route.fulfill({ json: { ...snapshot, native_editor: undefined } });
+      },
+    },
+  ];
+  return { routes, writes, id, origin: receive.origin, receive };
+}
+
+test('edits bookmarked Word text with a real caret, retains native Undo after saving and keeps zoom out of history', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await page.waitForTimeout(6000);
+  expect(writes).toHaveLength(0);
+  const originalField = await body.elementHandle();
+  const paper = page.locator('[data-page-index="0"]').first();
+  const box = await paper.boundingBox();
+  expect(box).not.toBeNull();
+  const firstText = paper.getByText('Editable bookmarked paragraph', { exact: true }).first();
+  const textBox = await firstText.boundingBox();
+  expect(textBox).not.toBeNull();
+  await page.mouse.click(textBox!.x + 1, textBox!.y + textBox!.height / 2);
+  if (process.env.WRITING_VISUAL_PROBE === '1') {
+    await page.waitForTimeout(300);
+    console.log(
+      'Native visual measures:',
+      await page.evaluate(() => {
+        const host = window.document.querySelector('.writing-native-host')!.getBoundingClientRect();
+        const paper = window.document
+          .querySelector('[data-page-index="0"]')!
+          .getBoundingClientRect();
+        const caret = window.document
+          .querySelector('.sd-v2-local-selection-caret')
+          ?.getBoundingClientRect();
+        return {
+          centerDelta: paper.x + paper.width / 2 - host.x - host.width / 2,
+          caretWidth: caret?.width,
+          safeCenter: CSS.supports('justify-content', 'safe center'),
+        };
+      })
+    );
+    await page.screenshot({ path: test.info().outputPath('native-desktop-paper.png') });
+  }
+  // One real keystroke has one undo boundary on every engine. A slow multi-key
+  // sequence can legitimately create several native history groups.
+  await page.keyboard.type('X');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  expect(writes[0].paragraphs[0].text).toBe('XEditable bookmarked paragraph');
+  expect(writes[0].bookmarks).toBe(1);
+  expect(writes[0].behind).toBe(1);
+  expect(writes[0].tables).toBe(1);
+  expect(writes[0].images).toBe(1);
+  expect(await originalField!.evaluate(node => node.isConnected)).toBe(true);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(2);
+  expect(writes[1].paragraphs[0].text).toBe('Editable bookmarked paragraph');
+  await page.mouse.move(box!.x + 150, box!.y + 150);
+  const zoom = page.getByRole('combobox', { name: 'Zoom du document' });
+  const before = Number(await zoom.inputValue());
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(before);
+  await page.waitForTimeout(6000);
+  expect(writes).toHaveLength(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => scrollTo(0, 1000));
+  const dock = page.getByRole('navigation', { name: 'Outils du document' });
+  await dock.getByRole('button', { name: 'Format', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Format', exact: true });
+  await expect(panel).toBeVisible();
+  const header = await page.locator('.lia-dashboard-header').boundingBox();
+  expect((await panel.boundingBox())!.y).toBeCloseTo(header!.height, 0);
+  await page.mouse.click(190, 680);
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('native-mobile-paper.png') });
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(scan.violations).toEqual([]);
+});
+
+test('formats only the selected text and paragraph in a native document', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await expect(page.locator('[data-selection-assist-ui][role="toolbar"]')).toHaveCount(0);
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+  await page.getByRole('button', { name: 'Gras', exact: true }).click();
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  expect(writes[0].paragraphs[0].bold.trim()).toBe('Editable');
+  await page.getByRole('combobox', { name: 'Titre de section', exact: true }).selectOption('2');
+  await page.getByRole('button', { name: 'Centrer', exact: true }).click();
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect
+    .poll(() => writes.at(-1)?.paragraphs[0].heading, { timeout: 20000 })
+    .toBe('Heading2');
+  expect(writes.at(-1)?.paragraphs[0].alignment).toBe('center');
+  expect(writes.at(-1)?.paragraphs[1].heading).not.toBe('Heading2');
+});
+
+test('inserts tables and pasted pictures and saves landscape paper without flattening the native document', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  // The document's own commands continue the formatting tools, each as an icon.
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+  await page.getByRole('button', { name: 'Insérer un tableau', exact: true }).click();
+  const insert = page.getByRole('button', { name: 'Insérer', exact: true });
+  await expect(insert).not.toHaveAttribute('aria-disabled', 'true');
+  await insert.click();
+  await expect.poll(() => writes.at(-1)?.tables, { timeout: 20000 }).toBe(2);
+
+  const picture = execFileSync(
+    'python3',
+    [
+      '-c',
+      'import sys,io,zipfile; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); sys.stdout.buffer.write(z.read(next(n for n in z.namelist() if n.startswith("word/media/"))))',
+    ],
+    { input: Buffer.from(writingNativeFixture.native_editor.file_base64, 'base64') }
+  );
+  await page.locator('input[type="file"][accept^="image/png"]').setInputFiles({
+    name: 'pasted.png',
+    mimeType: 'image/png',
+    buffer: picture,
+  });
+  await expect.poll(() => writes.at(-1)?.drawings, { timeout: 20000 }).toBe(2);
+  const pasted = await body.evaluate((element, encoded) => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File([Uint8Array.from(atob(encoded), char => char.charCodeAt(0))], 'clipboard.png', {
+        type: 'image/png',
+      })
+    );
+    const event = new ClipboardEvent('paste', {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    });
+    // Gecko clears files on synthetic ClipboardEvent construction. Supply the same
+    // event payload the browser provides on a real paste, without replacing the handler.
+    if (!event.clipboardData?.files.length)
+      Object.defineProperty(event, 'clipboardData', { value: data });
+    return !element.dispatchEvent(event);
+  }, picture.toString('base64'));
+  expect(pasted).toBe(true);
+  await expect.poll(() => writes.at(-1)?.drawings, { timeout: 20000 }).toBe(3);
+  const layout = page.getByRole('group', { name: 'Mise en page' });
+  const portrait = layout.getByRole('button', { name: 'Portrait', exact: true });
+  const landscape = layout.getByRole('button', { name: 'Paysage', exact: true });
+  // The icons say how the pages stand, read from the pages themselves.
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+  await expect(landscape).toHaveAttribute('aria-pressed', 'false');
+  await landscape.click();
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
+  await expect(portrait).toHaveAttribute('aria-pressed', 'false');
+  await expect
+    .poll(() => (writes.at(-1)?.width ?? 0) > (writes.at(-1)?.height ?? 0), { timeout: 20000 })
+    .toBe(true);
+  // An Undo turns the pages back, and the icons follow the pages, not the command.
+  await page.getByRole('button', { name: 'Annuler la dernière modification' }).click();
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
+  await page.getByRole('button', { name: 'Rétablir la dernière modification' }).click();
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
+  expect(writes.at(-1)?.tables).toBe(2);
+  expect(writes.at(-1)?.bookmarks).toBe(1);
+  expect(writes.at(-1)?.behind).toBe(1);
+});
+
+test('restores an immutable native revision while history is open and edits the restored paper', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('SAVED ');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  await page.getByRole('tab', { name: 'Historique', exact: true }).click();
+  await page.getByRole('button', { name: /^Version 1 ·/ }).click();
+  const restore = page.getByRole('button', { name: 'Restaurer cette version', exact: true });
+  await expect(restore).toBeVisible();
+  await restore.click();
+  await expect(page.getByRole('button', { name: /^Version 3 ·/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Éditer', exact: true }).click();
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('RESTORED ');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(2);
+  expect(writes[1].paragraphs[0].text).toBe('RESTORED Editable bookmarked paragraph');
+  expect(writes[1].behind).toBe(1);
+  expect(writes[1].tables).toBe(1);
+  await page.getByRole('tab', { name: 'Historique', exact: true }).click();
+  await page.getByRole('button', { name: /^Version 2 ·/ }).click();
+  const after = page.getByRole('region', { name: 'Modifications de cette version', exact: true });
+  await expect(after).toContainText('SAVED Editable bookmarked paragraph');
+  await expect(after).not.toContainText('RESTORED');
+});
+
+test('sends the exact native selection to LIA and can explicitly target the whole document', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  const commands: unknown[] = [];
+  await mockApi([
+    ...routes,
+    {
+      url: `**/api/v1/writing/${id}/assists`,
+      method: 'POST',
+      handler: async route => {
+        commands.push(route.request().postDataJSON());
+        await route.fulfill({
+          json: {
+            id: `controlled-${commands.length}`,
+            state: 'cancelled',
+            proposal_id: null,
+            error_code: null,
+          },
+        });
+      },
+    },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+ArrowDown');
+  await page.keyboard.down('Shift');
+  for (let index = 0; index < 'Paragraph'.length; index++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.up('Shift');
+  const scope = page.getByRole('combobox', { name: 'Passage', exact: true });
+  await expect(scope).toHaveValue('selection');
+  await page
+    .getByRole('textbox', { name: 'Consignes, ton ou langue', exact: true })
+    .fill('Reformule ce passage.');
+  const ask = page.getByRole('button', { name: 'Demander à LIA', exact: true });
+  await ask.click();
+  await expect.poll(() => commands.length).toBe(1);
+  expect(commands[0]).toMatchObject({
+    expected_revision: 1,
+    operation: 'custom',
+    instructions: 'Reformule ce passage.',
+    scope: { block_id: 1, start: 0, end: 9 },
+  });
+  await scope.selectOption('document');
+  await ask.click();
+  await expect.poll(() => commands.length).toBe(2);
+  expect(commands[1]).toMatchObject({ expected_revision: 1, scope: {} });
+  expect(writes).toHaveLength(0);
+});
+
+test('binds a newly typed native paragraph to LIA after its own save without replacing the editor', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, receive, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  const commands: unknown[] = [];
+  await mockApi([
+    ...routes,
+    {
+      url: `**/api/v1/writing/${id}/assists`,
+      method: 'POST',
+      handler: route => {
+        commands.push(route.request().postDataJSON());
+        return route.fulfill({
+          json: {
+            id: 'controlled-new-paragraph',
+            state: 'cancelled',
+            proposal_id: null,
+            error_code: null,
+          },
+        });
+      },
+    },
+  ]);
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  const field = await body.elementHandle();
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('PROOF');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  expect(writes[0].paragraphs[1].text).toBe('PROOF');
+  const received = receive.uploads[0].parts.find(part => part.kind === 'file');
+  if (!received || received.kind !== 'file') throw new Error('Expected a native package');
+  writeFileSync(test.info().outputPath('native-new-paragraph.docx'), received.bytes);
+  expect(await field!.evaluate(node => node.isConnected)).toBe(true);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await expect(page.getByRole('combobox', { name: 'Passage', exact: true })).toHaveValue(
+    'selection'
+  );
+  await page
+    .getByRole('textbox', { name: 'Consignes, ton ou langue', exact: true })
+    .fill('Corrige.');
+  await page.getByRole('button', { name: 'Demander à LIA', exact: true }).click();
+  await expect.poll(() => commands.length).toBe(1);
+  expect(commands[0]).toMatchObject({
+    expected_revision: 2,
+    scope: { block_id: 1, start: 0, end: 5 },
+  });
+});
+
+test('retains existing Word insertions and deletions after a native manual edit', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const tracked = execFileSync(
+    'python3',
+    ['fixtures/writing-native-probe.py', '--tracked-source'],
+    {
+      input: Buffer.from(writingNativeFixture.native_editor.file_base64, 'base64'),
+    }
+  );
+  const { routes, writes, receive, id, origin } = nativeRoutes(
+    apiNetworkGuard,
+    baseURL,
+    tracked.toString('base64'),
+    true
+  );
+  await ownNativeHmr(page, baseURL, origin);
+  await authenticate({ language: 'fr' });
+  await mockApi(routes);
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('X');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  const file = receive.uploads[0].parts.find(part => part.kind === 'file');
+  if (!file || file.kind !== 'file') throw new Error('Expected a received native package');
+  const [inserted, deleted, removed] = execFileSync(
+    'python3',
+    ['fixtures/writing-native-probe.py', '--tracked-counts'],
+    { input: file.bytes, encoding: 'utf8' }
+  )
+    .replace(/\n$/, '')
+    .split('\t');
+  expect(Number(inserted)).toBeGreaterThanOrEqual(1);
+  expect(Number(deleted)).toBe(1);
+  expect(Buffer.from(removed, 'base64').toString('utf8')).toBe('Previously removed');
+  expect(writes[0].bookmarks).toBe(1);
+  expect(writes[0].behind).toBe(1);
+});
+
+test('does not fetch an external picture when opening an imported Word document', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  const source = execFileSync(
+    'python3',
+    ['fixtures/writing-native-probe.py', '--external-picture'],
+    {
+      input: Buffer.from(writingNativeFixture.native_editor.file_base64, 'base64'),
+    }
+  );
+  const { routes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL, source.toString('base64'));
+  await ownNativeHmr(page, baseURL, origin);
+  await authenticate({ language: 'fr' });
+  await mockApi(routes);
+  const requests: string[] = [];
+  await page.route('https://doc-image.example.invalid/**', async route => {
+    requests.push(route.request().url());
+    await route.abort();
+  });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: 'Contenu', exact: true })).toBeVisible({
+    timeout: 60000,
+  });
+  await page.waitForTimeout(2000);
+  expect(requests).toEqual([]);
+});
+
+test('scrolls with one finger and pinches the paper without changing browser scale or document history', async ({
+  page,
+  context,
+  browserName,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.skip(
+    browserName !== 'chromium',
+    'Real multi-touch injection uses the Chromium input protocol.'
+  );
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = await context.newCDPSession(page);
+  await input.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: 'Contenu', exact: true })).toBeVisible({
+    timeout: 60000,
+  });
+  const start = await page.evaluate(() => scrollY);
+  await input.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ id: 1, x: 190, y: 650 }],
+  });
+  for (const y of [620, 580, 530, 470, 410]) {
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ id: 1, x: 190, y }],
+    });
+    await page.waitForTimeout(16);
+  }
+  await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(start);
+  const dock = page.getByRole('navigation', { name: 'Outils du document' });
+  await dock.getByRole('button', { name: 'Format', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Format', exact: true });
+  const zoom = panel.getByRole('combobox', { name: 'Zoom du document' });
+  const before = Number(await zoom.inputValue());
+  await panel.getByRole('button', { name: 'Fermer', exact: true }).click();
+  // The pinch is centred on a painted line: that line is what must stay under the fingers.
+  const line = await page.evaluate(() => {
+    const host = window.document.querySelector('.writing-native-host');
+    if (!host) return null;
+    const walker = window.document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const match = /^Paragraph \d+\./.exec(node.textContent ?? '');
+      const box = node.parentElement?.getBoundingClientRect();
+      if (match && box && box.top > 320 && box.top < 560) return match[0];
+    }
+    return null;
+  });
+  if (!line) throw new Error('No painted line to pinch on');
+  // The finger's scroll may still be gliding: the line is measured once it has come to rest.
+  const held = await reached(page, line);
+  const centre = { x: Math.round(held.x + held.width / 2), y: Math.round(held.y) };
+  await input.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [
+      { id: 1, x: centre.x - 50, y: centre.y },
+      { id: 2, x: centre.x + 50, y: centre.y },
+    ],
+  });
+  for (const spread of [10, 20, 30, 40]) {
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { id: 1, x: centre.x - 50 - spread, y: centre.y },
+        { id: 2, x: centre.x + 50 + spread, y: centre.y },
+      ],
+    });
+    await page.waitForTimeout(16);
+  }
+  await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await dock.getByRole('button', { name: 'Format', exact: true }).click();
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(before * 1.2);
+  expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+  await expect
+    .poll(
+      async () => {
+        const now = await painted(page, line);
+        return Math.hypot(now.x + now.width / 2 - centre.x, now.y - centre.y);
+      },
+      { message: 'the pinched line stays under the fingers' }
+    )
+    .toBeLessThan(48);
+  await page.waitForTimeout(6000);
+  expect(writes).toHaveLength(0);
+  await input.detach();
+});
+
+/** Where the pages paint a text of one line, as a mouse or a finger would find it. */
+async function painted(page: Page, line: string, part = line) {
+  const box = await page.evaluate(
+    ([line, part]) => {
+      const host = window.document.querySelector('.writing-native-host');
+      if (!host) return null;
+      const walker = window.document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? '';
+        const at = text.indexOf(line);
+        if (at < 0) continue;
+        const from = text.indexOf(part, at);
+        const range = window.document.createRange();
+        range.setStart(node, from);
+        range.setEnd(node, from + part.length);
+        const rect = range.getBoundingClientRect();
+        if (rect.width) return { x: rect.x, y: rect.y + rect.height / 2, width: rect.width };
+      }
+      return null;
+    },
+    [line, part] as const
+  );
+  if (!box) throw new Error(`The pages do not paint « ${line} »`);
+  return box;
+}
+
+/** The same text once the pages have stopped moving, brought inside the viewport if needed. */
+async function reached(page: Page, line: string, part = line) {
+  const height = page.viewportSize()?.height ?? 900;
+  let previous: { x: number; y: number; width: number } | null = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const box = await painted(page, line, part);
+    const inside = box.y > 160 && box.y < height - 160;
+    if (inside && previous && Math.abs(previous.y - box.y) < 0.5) return box;
+    if (!inside) await page.mouse.wheel(0, box.y - height / 2);
+    previous = box;
+    await page.waitForTimeout(150);
+  }
+  throw new Error(`« ${line} » never settled inside the viewport`);
+}
+
+function scopeRecorder(id: string, scopes: unknown[]): MockRoute {
+  return {
+    url: `**/api/v1/writing/${id}/assists`,
+    method: 'POST',
+    handler: route => {
+      const command: unknown = route.request().postDataJSON();
+      if (!command || typeof command !== 'object' || !('scope' in command))
+        throw new Error('Expected a scoped request');
+      scopes.push(command.scope);
+      return route.fulfill({
+        json: {
+          id: `controlled-${scopes.length}`,
+          state: 'cancelled',
+          proposal_id: null,
+          error_code: null,
+        },
+      });
+    },
+  };
+}
+
+test('binds a selection across paragraphs, keeps the active block to its first one and says when whole cells cannot be sent', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  const scopes: unknown[] = [];
+  await mockApi([...routes, scopeRecorder(id, scopes)]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  const scope = page.getByRole('combobox', { name: 'Passage', exact: true });
+  const ask = page.getByRole('button', { name: 'Demander à LIA', exact: true });
+  const refusal = page.getByText('LIA ne peut pas recevoir cette sélection', { exact: false });
+  const sent = async () => {
+    const count = scopes.length;
+    await ask.click();
+    await expect.poll(() => scopes.length).toBe(count + 1);
+    return scopes[count];
+  };
+  await page
+    .getByRole('textbox', { name: 'Consignes, ton ou langue', exact: true })
+    .fill('Reformule.');
+
+  // A whole paragraph taken through its end, then nine characters of the next one.
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+ArrowDown');
+  await page.keyboard.press('Control+Shift+ArrowDown');
+  for (let index = 0; index < 'Paragraph'.length; index++)
+    await page.keyboard.press('Shift+ArrowRight');
+  await expect(scope).toHaveValue('selection');
+  await expect(refusal).toHaveCount(0);
+  expect(await sent()).toEqual({ block_id: 1, end_block_id: 2, start: 0, end: 9 });
+
+  // « Paragraphe actif » is the paragraph the selection starts in, whatever it reaches.
+  await scope.selectOption('section');
+  expect(await sent()).toEqual({ block_id: 1, start: 0, end: 288 });
+
+  // « Whole document » is kept through a later selection; the range dragged across two
+  // paragraphs is then offered, and sent once chosen.
+  await scope.selectOption('document');
+  expect(await sent()).toEqual({});
+  const first = await painted(page, 'Paragraph 1.');
+  const second = await painted(page, 'Paragraph 2.');
+  await page.mouse.move(first.x + 1, first.y);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 30, first.y, { steps: 3 });
+  await page.mouse.move(second.x + second.width, second.y, { steps: 8 });
+  // The engine follows a drag as its moves arrive, never from the release (measured): end on a
+  // last short move and let it catch up, or a loaded machine releases before it has.
+  await page.mouse.move(second.x + second.width - 2, second.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await expect(scope.locator('option[value="selection"]')).toBeEnabled();
+  await expect(scope).toHaveValue('document');
+  await scope.selectOption('selection');
+  expect(await sent()).toMatchObject({ block_id: 1, end_block_id: 2, start: 0 });
+
+  // Whole cells are no text range: said, and never sent as the range selected before them.
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+End');
+  const last = await reached(page, 'Last cell');
+  const cell = await painted(page, 'A retained table');
+  await page.mouse.move(cell.x + 4, cell.y);
+  await page.mouse.down();
+  await page.mouse.move(cell.x + 30, cell.y, { steps: 3 });
+  await page.mouse.move(last.x + last.width - 2, last.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(refusal).toBeVisible();
+  await expect(scope).toHaveValue('document');
+  await expect(scope.locator('option[value="selection"]')).toBeDisabled();
+
+  // The text of one cell is a range again.
+  await page.mouse.dblclick(last.x + 10, last.y);
+  await expect(scope).toHaveValue('selection');
+  await expect(refusal).toHaveCount(0);
+  expect(await sent()).toEqual({ block_id: 44, start: 0, end: 4 });
+  expect(writes).toHaveLength(0);
+});
+
+test('selects by touch: a long press takes the word, the finger draws whole words and a scroll leaves the selection alone', async ({
+  page,
+  context,
+  browserName,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.skip(browserName !== 'chromium', 'Real touch injection uses the Chromium input protocol.');
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = await context.newCDPSession(page);
+  await input.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  const scopes: unknown[] = [];
+  await mockApi([...routes, scopeRecorder(id, scopes)]);
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: 'Contenu', exact: true })).toBeVisible({
+    timeout: 60000,
+  });
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    points: { x: number; y: number }[]
+  ) =>
+    input.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map((point, index) => ({
+        id: index + 1,
+        x: Math.round(point.x),
+        y: Math.round(point.y),
+      })),
+    });
+  const dock = page.getByRole('navigation', { name: 'Outils du document' });
+  const panel = page.getByRole('dialog', { name: 'LIA', exact: true });
+  /** What LIA is given for the selection as the phone panel shows it. */
+  const sent = async () => {
+    const count = scopes.length;
+    await dock.getByRole('button', { name: 'LIA', exact: true }).click();
+    await expect(panel.getByRole('combobox', { name: 'Passage', exact: true })).toHaveValue(
+      'selection'
+    );
+    await panel
+      .getByRole('textbox', { name: 'Consignes, ton ou langue', exact: true })
+      .fill('Corrige.');
+    await panel.getByRole('button', { name: 'Demander à LIA', exact: true }).click();
+    await expect.poll(() => scopes.length).toBe(count + 1);
+    await panel.getByRole('button', { name: 'Fermer', exact: true }).click();
+    return scopes[count];
+  };
+
+  // A long press that does not move takes the word under the finger, and keeps it once lifted.
+  const word = await painted(page, 'Paragraph 1.');
+  const press = { x: word.x + 20, y: word.y };
+  await touch('touchStart', [press]);
+  await page.waitForTimeout(700);
+  await touch('touchEnd', []);
+  // The editor reads a range back from its own thread before the page knows it.
+  await page.waitForTimeout(700);
+  expect(await sent()).toEqual({ block_id: 1, start: 0, end: 9 });
+
+  // Drawn from the middle of that word to the middle of a word of the next paragraph.
+  const target = await painted(page, 'Paragraph 2. A document', 'document');
+  const end = { x: target.x + target.width / 2, y: target.y };
+  await touch('touchStart', [press]);
+  await page.waitForTimeout(700);
+  // A finger travels as a dense stream of positions and rests before it lifts: the editor
+  // extends its range position by position, never from the lift itself.
+  for (let step = 1; step <= 12; step++) {
+    await touch('touchMove', [
+      {
+        x: press.x + ((end.x - press.x) * step) / 12,
+        y: press.y + ((end.y - press.y) * step) / 12,
+      },
+    ]);
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => scrollY), 'the page stays still under the finger').toBe(0);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(700);
+  const drawn = { block_id: 1, end_block_id: 2, start: 0, end: 23 };
+  expect(await sent()).toEqual(drawn);
+
+  // One finger that scrolls over the text moves the page, never the selection.
+  await touch('touchStart', [{ x: press.x + 60, y: press.y + 200 }]);
+  for (const travel of [20, 60, 120, 180]) {
+    await touch('touchMove', [{ x: press.x + 60, y: press.y + 200 - travel }]);
+    await page.waitForTimeout(16);
+  }
+  await touch('touchEnd', []);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.waitForTimeout(700);
+  expect(await sent()).toEqual(drawn);
+  expect(writes).toHaveLength(0);
+  await input.detach();
+});

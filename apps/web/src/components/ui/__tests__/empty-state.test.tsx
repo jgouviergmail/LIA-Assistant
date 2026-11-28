@@ -101,6 +101,96 @@ describe('EmptyState — the way out', () => {
   });
 });
 
+describe('EmptyState — what the action brings', () => {
+  // A Retry that worked, a search cleared: what it brings replaces the empty state, the button
+  // with it, and the browser leaves the focus on <body> (owner rule 2026-11-26).
+  function Region({ empty }: { empty: boolean }) {
+    return (
+      <section aria-label="results">
+        <button type="button">Filters</button>
+        {empty ? (
+          <EmptyState description="Nothing here" action={{ label: 'Retry', onClick: vi.fn() }} />
+        ) : (
+          <ul>
+            <li>
+              <button type="button">First result</button>
+            </li>
+          </ul>
+        )}
+      </section>
+    );
+  }
+
+  it('hands the keyboard its action held to what replaced it, never to a control above', async () => {
+    const view = renderWithProviders(<Region empty />);
+    screen.getByRole('button', { name: 'Retry' }).focus();
+
+    view.rerender(<Region empty={false} />);
+    await Promise.resolve();
+
+    expect(screen.getByRole('button', { name: 'First result' })).toHaveFocus();
+  });
+
+  it('keeps the keyboard in its region, never past it', async () => {
+    const view = renderWithProviders(
+      <>
+        <section aria-label="results">
+          <EmptyState description="Nothing here" action={{ label: 'Retry', onClick: vi.fn() }} />
+        </section>
+        <button type="button">Outside</button>
+      </>
+    );
+    screen.getByRole('button', { name: 'Retry' }).focus();
+
+    view.rerender(
+      <>
+        <section aria-label="results">
+          <p>Read.</p>
+        </section>
+        <button type="button">Outside</button>
+      </>
+    );
+    await Promise.resolve();
+
+    expect(screen.getByRole('button', { name: 'Outside' })).not.toHaveFocus();
+  });
+
+  it('says an action on its way and refuses another press', async () => {
+    const onClick = vi.fn();
+    const { user } = renderWithProviders(
+      <EmptyState description="Nothing here" action={{ label: 'Retry', onClick, busy: true }} />
+    );
+    const retry = screen.getByRole('button', { name: 'Retry' });
+
+    await user.click(retry);
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(retry).not.toBeDisabled();
+  });
+
+  it('moves nothing when the keyboard was elsewhere', async () => {
+    const view = renderWithProviders(
+      <>
+        <button type="button">Elsewhere</button>
+        <Region empty />
+      </>
+    );
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    elsewhere.focus();
+
+    view.rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        <Region empty={false} />
+      </>
+    );
+    await Promise.resolve();
+
+    expect(elsewhere).toHaveFocus();
+  });
+});
+
 describe('EmptyState — reason', () => {
   it('marks a no-match state so a filter reset can be offered instead', () => {
     renderWithProviders(<EmptyState reason="no-match" description="No result" />);

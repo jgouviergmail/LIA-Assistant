@@ -1,9 +1,9 @@
 """Document operations on a knowledge space (ADR-259): download, archive, move, bulk delete.
 
 The path builder is the only place that turns a row into a file: it refuses a
-filename that escapes the space directory. A move updates the row and its
-chunks, commits, THEN moves the file — a rename that fails reverts both and is
-reported per document, never raised for the batch. The archive names its
+filename that escapes the space directory. Actual publication and retirement
+transactions are covered with PostgreSQL; these units exercise refusals and
+download/archive semantics. The archive names its
 members after the original filenames, deduplicated, and lists what was missing
 instead of failing silently.
 """
@@ -26,7 +26,9 @@ from src.domains.rag_spaces.document_access import raise_document_managed
 from src.domains.rag_spaces.models import RAGDocumentSourceType, RAGDocumentStatus
 from src.domains.rag_spaces.schemas import RAGDocumentMoveRequest
 from src.domains.rag_spaces.service import RAGSpaceService
-from tests.helpers.account_file_writes import account_writer_sql_stub as account_writer_sql_stub
+from tests.helpers.account_file_writes import (
+    account_writer_sql_stub as account_writer_sql_stub,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -206,7 +208,11 @@ async def test_archive_names_members_after_the_originals_and_lists_the_missing(
     try:
         assert name == "Projets.zip"
         with zipfile.ZipFile(path) as archive:
-            assert archive.namelist() == ["report.pdf", "report (2).pdf", "_missing.txt"]
+            assert archive.namelist() == [
+                "report.pdf",
+                "report (2).pdf",
+                "_missing.txt",
+            ]
             assert archive.read("report (2).pdf") == b"two"
             assert "lost.pdf" in archive.read("_missing.txt").decode()
     finally:
@@ -272,7 +278,11 @@ async def test_archive_reserves_missing_manifest_and_case_insensitive_extraction
     )
     try:
         with zipfile.ZipFile(path) as archive:
-            assert archive.namelist() == ["_missing (2).txt", "_MISSING (3).TXT", "_missing.txt"]
+            assert archive.namelist() == [
+                "_missing (2).txt",
+                "_MISSING (3).TXT",
+                "_missing.txt",
+            ]
             assert archive.read("_missing (2).txt") == b"one"
             assert archive.read("_MISSING (3).TXT") == b"two"
             assert archive.read("_missing.txt") == b"lost_.txt\n"
@@ -288,7 +298,9 @@ async def test_archive_reserves_missing_manifest_and_case_insensitive_extraction
 @pytest.fixture
 def no_reindex(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        document_ops, "get_reindex_status", AsyncMock(return_value={"in_progress": False})
+        document_ops.RAGGenerationRepository,
+        "has_unfinished_rebuilds",
+        AsyncMock(return_value=False),
     )
 
 
@@ -300,7 +312,9 @@ async def test_move_refuses_wholesale_during_a_reindex(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        document_ops, "get_reindex_status", AsyncMock(return_value={"in_progress": True})
+        document_ops.RAGGenerationRepository,
+        "has_unfinished_rebuilds",
+        AsyncMock(return_value=True),
     )
     request = RAGDocumentMoveRequest(ids=[uuid.uuid4()], target_space_id=target.id)
     with pytest.raises(BaseAPIException) as exc:
@@ -379,74 +393,6 @@ async def test_move_into_the_same_space_is_a_skip(
     request = RAGDocumentMoveRequest(ids=[doc.id], target_space_id=space.id)
     result = await document_ops.move_documents(service, space.id, user_id, request)
     assert [s.code for s in result.skipped] == ["same_space"]
-
-
-async def test_move_respects_the_target_room_and_deduplicates_ids(
-    no_reindex: None,
-    storage: Path,
-    service: RAGSpaceService,
-    space: MagicMock,
-    target: MagicMock,
-    user_id: uuid.UUID,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(settings, "rag_spaces_max_docs_per_space", 2)
-    service.doc_repo.count_for_space.return_value = 1
-    first, second = document(space, filename="a.pdf"), document(space, filename="b.pdf")
-    write_file(storage, first)
-    write_file(storage, second)
-    index_documents(service, first, second)
-    request = RAGDocumentMoveRequest(ids=[first.id, first.id, second.id], target_space_id=target.id)
-    result = await document_ops.move_documents(service, space.id, user_id, request)
-    assert result.done == [first.id]
-    assert [(s.id, s.code) for s in result.skipped] == [(second.id, "document_limit_exceeded")]
-
-
-async def test_move_updates_row_and_chunks_commits_then_moves_the_file(
-    no_reindex: None,
-    storage: Path,
-    service: RAGSpaceService,
-    space: MagicMock,
-    target: MagicMock,
-    user_id: uuid.UUID,
-) -> None:
-    doc = document(space)
-    old_path = write_file(storage, doc, b"payload")
-    doc.file_size = len(b"payload")
-    index_documents(service, doc)
-    order: list[str] = []
-
-    async def update(row: MagicMock, values: dict) -> MagicMock:
-        row.space_id = values["space_id"]
-        order.append("update")
-        return row
-
-    async def move_to_space(document_id: uuid.UUID, space_id: uuid.UUID) -> int:
-        order.append("chunks")
-        return 3
-
-    async def commit() -> None:
-        prepared = storage / str(user_id) / str(target.id) / doc.filename
-        assert prepared.read_bytes() == b"payload" and old_path.read_bytes() == b"payload"
-        order.append("commit")
-
-    service.doc_repo.update.side_effect = update
-    service.chunk_repo.move_to_space.side_effect = move_to_space
-    service.db.commit.side_effect = commit
-    result = await document_ops.move_documents(
-        service,
-        space.id,
-        user_id,
-        RAGDocumentMoveRequest(ids=[doc.id], target_space_id=target.id),
-    )
-
-    assert result.done == [doc.id] and result.skipped == []
-    assert order == ["update", "chunks", "commit"]
-    service.doc_repo.update.assert_awaited_once_with(doc, {"space_id": target.id})
-    service.chunk_repo.move_to_space.assert_awaited_once_with(doc.id, target.id)
-    assert not old_path.exists()
-    new_path = storage / str(user_id) / str(target.id) / doc.filename
-    assert new_path.read_bytes() == b"payload"
 
 
 async def test_move_reverts_row_and_chunks_when_the_rename_fails(
@@ -563,7 +509,10 @@ async def test_move_relocates_a_row_whose_file_is_already_gone(
 
     service.doc_repo.update.side_effect = update
     result = await document_ops.move_documents(
-        service, space.id, user_id, RAGDocumentMoveRequest(ids=[doc.id], target_space_id=target.id)
+        service,
+        space.id,
+        user_id,
+        RAGDocumentMoveRequest(ids=[doc.id], target_space_id=target.id),
     )
     assert result.done == [doc.id] and result.skipped == []
     service.doc_repo.update.assert_awaited_once_with(doc, {"space_id": target.id})

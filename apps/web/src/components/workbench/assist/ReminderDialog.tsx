@@ -13,6 +13,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { FilterChip } from '@/components/ui/filter-chip';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
@@ -95,17 +96,13 @@ export function ReminderDialog({ lng, words, zone, onClose }: ReminderDialogProp
           />
           <div className="flex flex-wrap gap-1.5">
             {remindChoices(new Date(), zone).map(choice => (
-              <Button
+              <FilterChip
                 key={choice.key}
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 px-2.5 text-xs"
-                aria-pressed={moment === choice.at}
-                onClick={() => setMoment(choice.at)}
-              >
-                {t(`workbench.assist.remind.choices.${choice.key}`)}
-              </Button>
+                size="compact"
+                active={moment === choice.at}
+                label={t(`workbench.assist.remind.choices.${choice.key}`)}
+                onToggle={() => setMoment(choice.at)}
+              />
             ))}
           </div>
           <Input

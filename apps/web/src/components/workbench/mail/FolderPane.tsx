@@ -173,7 +173,7 @@ function FolderLink({
         style={depth > 0 ? { paddingInlineStart: `${FOLDER_PADDING_REM + indent}rem` } : undefined}
         data-folder={folder.id}
         className={cn(
-          'flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           open ? 'bg-primary/10 font-semibold text-primary' : 'text-foreground hover:bg-muted',
           isOver && 'bg-primary/20 ring-2 ring-primary'
         )}
@@ -339,9 +339,15 @@ function FolderOption({
     >
       <span className="flex min-w-0 items-center gap-2">
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span aria-hidden="true" className="min-w-0 flex-1 break-words">
+        <span aria-hidden="true" data-folder-leaf className="min-w-0 flex-1 break-words">
           {name}
         </span>
+        {/* Out of its tree, a nested folder is named whole: drawn by the closed list alone. */}
+        {whole !== name && (
+          <span aria-hidden="true" data-folder-whole className="hidden min-w-0 flex-1 truncate">
+            {whole}
+          </span>
+        )}
         {unread ? (
           <span aria-hidden="true" className="shrink-0 text-xs font-semibold tabular-nums">
             {unread}
@@ -378,9 +384,15 @@ export function FolderSelect({
         {t('workbench.mail.folder')}
       </Label>
       <Select value={known ? openId : ''} onValueChange={onPick}>
+        {/* The open folder's name takes the list's whole width, on one line: it was drawn only
+            as wide as its words, a nested one by its last part alone (owner report 2026-11-25). */}
         <SelectTrigger
           aria-labelledby={`${id}-label`}
-          className="h-11 rounded-md bg-card font-semibold"
+          className={cn(
+            'h-11 bg-card text-left font-semibold [&>span]:min-w-0 [&>span]:flex-1',
+            '[&_[data-folder-leaf]]:truncate [&_[data-folder-whole]]:block',
+            '[&:has([data-folder-whole])_[data-folder-leaf]]:hidden'
+          )}
         >
           <SelectValue placeholder={t('workbench.mail.folder')} />
         </SelectTrigger>

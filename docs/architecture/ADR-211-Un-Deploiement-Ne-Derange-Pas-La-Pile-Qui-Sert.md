@@ -92,3 +92,43 @@ version n'est pas prête.**
   possibilité de corriger un fichier de connaissance sans reconstruire.
 - **Sauvegardes dans un volume nommé** : les rend moins accessibles à la
   synchronisation hors site prévue (ADR-109, phase 2).
+
+## Amendement 2026-11-25 — les collecteurs sont recréés en dernier
+
+**Mesuré.** Entre le 15/11 et le 24/11, les 33 déploiements qui ont atteint l'étape 7 ont tous
+tué Alloy (`lia-promtail-prod`) au bout des 10 s par défaut ; Tempo l'a été 16 fois. Le journal
+du démon Docker nomme chaque conteneur tué par son identifiant, rattaché à son nom par le fichier
+de positions d'Alloy (830 identifiants, aucun conflit). Cause : `up -d --force-recreate --wait`
+recrée dans l'ordre des dépendances, donc Loki (arrêté, nouveau conteneur créé mais pas démarré)
+AVANT d'arrêter Alloy, qui dépend de lui ; Alloy tente alors d'envoyer son dernier lot à un Loki
+absent et dépasse le délai. Le 24/11 : Alloy tué à 02:38:42, nouveau Loki démarré à 02:38:43. Ce
+qui se perdait : le lot en attente de tous les conteneurs, et les dernières lignes des anciens
+conteneurs (l'API s'arrête juste après), c'est-à-dire la fenêtre d'un incident de déploiement.
+
+**Reproduit** avec les mêmes images et les mêmes réglages client, sur un réseau privé : Loki actif,
+arrêt en 0,48 s ; Loki arrêté d'abord, 11,1 s puis code 137 ; Loki arrêté et 30 s de grâce, 15,5 s,
+code 0, mais le lot perdu ; Alloy maintenu pendant la recréation de Loki puis arrêté en dernier,
+0,41 s, code 0, et 406 lignes sur 406 livrées sans trou. Allonger le délai ne sauve rien tant que
+le destinataire est absent : l'ordre est la correction.
+
+**Décision.** L'étape 7 et le retour arrière recréent la pile d'UNE façon,
+`recreate_services_collectors_last` (`scripts/deploy/lib/deploy_readiness_gate.sh`) : tous les
+services des profils actifs (`docker compose config --services`, mesuré égal aux 19 services en
+service) sauf les collecteurs, puis les collecteurs avec `--no-deps`. La liste des collecteurs
+(`DEPLOY_COLLECTOR_SERVICES`, `promtail` aujourd'hui) est tenue par
+`test_deploy_collectors_last_guard.py` contre le compose de production. La bibliothèque devient
+obligatoire (refus avant la construction) et le repli de lecture de `/ready` écrit en dur dans
+`deploy.sh`, devenu inatteignable, est retiré. `stop_grace_period: 20s` pour Alloy : sans Loki
+(un redémarrage manuel), il renonce proprement à 15,5 s, positions enregistrées.
+
+**Tempo, tué 16 fois sur 33, l'est par le même mécanisme, prouvé de la même façon.** Son
+`metrics_generator` envoie à Prometheus (`remote_write`), que compose arrête en même temps que
+lui. Reproduit avec les mêmes images et de vraies traces OTLP : Prometheus actif, arrêt en 5,5 s,
+code 0 ; Prometheus arrêté d'abord, 10,8 s puis code 137 (dernières lignes : `closing WAL`,
+`Stopping remote storage...`) ; Prometheus arrêté et 30 s de grâce, 30,5 s puis code 137 encore.
+Tempo rejoint donc les collecteurs (`DEPLOY_COLLECTOR_SERVICES=promtail tempo`) : il reçoit aussi
+les dernières traces de l'ancienne API. `stop_grace_period: 30s` : son arrêt normal prend déjà
+5,5 s sur un poste de développement, et le Pi est plus lent. Ce qui dépend d'un collecteur passe
+en dernier lui aussi (`grafana`, qui dépend de `tempo`) : listé dans la première vague, il y
+entraînerait un collecteur dont la configuration a changé, recréé alors comme sa dépendance ; la
+garde tient cette fermeture contre le compose de production.

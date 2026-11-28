@@ -73,6 +73,9 @@ from src.core.exceptions_domains import (
     raise_memory_store_error as raise_memory_store_error,
 )
 from src.core.exceptions_domains import (
+    raise_private_refusal as raise_private_refusal,
+)
+from src.core.exceptions_domains import (
     raise_stt_audio_too_long as raise_stt_audio_too_long,
 )
 from src.core.exceptions_domains import (
@@ -1575,6 +1578,34 @@ def raise_connector_validation_errors(
     )
 
 
+def raise_service_not_set_up(service: str, reason: str) -> NoReturn:
+    """
+    Raise the coded 503 of a service this instance has not set up.
+
+    Unlike ``raise_configuration_missing``, whose detail is prose, the refusal names itself
+    (``detail: {"code": "service_not_set_up", "service", "reason"}``): a page can tell it
+    from the service not answering, and says it without a Retry that could never succeed.
+    An expected state of an instance, logged at info.
+
+    Args:
+        service: The service's name (``tmdb``).
+        reason: Why it does not serve: a bounded word, never a value (``no_key``).
+
+    Raises:
+        BaseAPIException: 503 Service Unavailable, coded.
+    """
+    from src.core.constants import SERVICE_NOT_SET_UP_ERROR_CODE
+
+    raise BaseAPIException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"code": SERVICE_NOT_SET_UP_ERROR_CODE, "service": service, "reason": reason},
+        log_level="info",
+        log_event="service_not_set_up",
+        service_name=service,
+        reason=reason,
+    )
+
+
 def raise_configuration_missing(service: str, field: str) -> NoReturn:
     """
     Raise 503 error when required configuration is missing.
@@ -1631,7 +1662,7 @@ def raise_auth_token_missing(service: str) -> NoReturn:
 def raise_external_service_fetch_error(
     service: str,
     resource: str,
-    status_code: int,
+    status_code: int | None = None,
 ) -> NoReturn:
     """
     Raise error when external service fetch fails.
@@ -1639,7 +1670,8 @@ def raise_external_service_fetch_error(
     Args:
         service: Service name (google_drive, google_places, etc.)
         resource: Resource being fetched (thumbnail, photo, etc.)
-        status_code: HTTP status code from external service
+        status_code: HTTP status code from external service, when it answered one
+            (none for a transport failure or an answer refused here: never invented)
 
     Raises:
         ExternalServiceError: 503 Service Unavailable
@@ -1828,38 +1860,6 @@ class GoneError(BaseAPIException):
             # Keep the exact structured JSON body on the wire (same pattern
             # as ConnectorValidationError: str for the base/logging, dict out).
             self.detail = detail  # type: ignore[assignment]
-
-
-class BadGatewayError(BaseAPIException):
-    """502 - Upstream service returned an invalid response or is unreachable.
-
-    Distinct from ``ExternalServiceError`` (503, "try again later"): 502
-    signals that THIS service acted as a gateway and the upstream failed —
-    e.g. a user-configured MCP server that cannot complete an OAuth flow.
-    """
-
-    def __init__(self, detail: str, **log_context: Any) -> None:
-        super().__init__(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=detail,
-            log_level="error",
-            log_event="bad_gateway",
-            **log_context,
-        )
-
-
-def raise_bad_gateway(detail: str, **context: Any) -> NoReturn:
-    """
-    Raise 502 when an upstream dependency fails while acting as a gateway.
-
-    Args:
-        detail: User-facing error message
-        **context: Additional context for logging
-
-    Raises:
-        BadGatewayError: 502 Bad Gateway
-    """
-    raise BadGatewayError(detail=detail, **context)
 
 
 # ============================================================================

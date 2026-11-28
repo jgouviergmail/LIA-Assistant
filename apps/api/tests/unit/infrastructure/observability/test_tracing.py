@@ -19,7 +19,9 @@ OpenTelemetry Integration:
 - OTLP gRPC exporter
 """
 
+import ast
 from collections.abc import AsyncIterator
+from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -38,6 +40,7 @@ from src.infrastructure.observability.tracing import (
     instrument_fastapi,
     trace_node,
 )
+from tests._repo_paths import find_apps_api_root
 
 
 class TestConfigureTracing:
@@ -571,3 +574,86 @@ class TestNestedRouteSpans:
         assert [(s.kind, s.name) for s in exporter.get_finished_spans()] == [
             (SpanKind.SERVER, "GET /api/v1/relations/stream")
         ]
+
+
+def _main_telemetry() -> dict[str, Any]:
+    """The ``telemetry`` the application is built with, read from ``main.py`` itself."""
+    main = find_apps_api_root() / "src" / "main.py"
+    built = [
+        node
+        for node in ast.walk(ast.parse(main.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "FastAPI"
+    ]
+    assert len(built) == 1, "main.py builds one application"
+    values = [keyword.value for keyword in built[0].keywords if keyword.arg == "telemetry"]
+    assert len(values) == 1, "main.py no longer says what FastAPI's own telemetry may do"
+    config: dict[str, Any] = ast.literal_eval(values[0])
+    return config
+
+
+def _native_client(exporter: InMemorySpanExporter, telemetry: dict[str, Any]) -> TestClient:
+    """LIA's shape, traced by FastAPI itself: no contrib middleware in the stack."""
+    provider = SdkTracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    domain = APIRouter(prefix="/relations")
+
+    @domain.get("/favorites/{name}")
+    async def favorite(name: str) -> dict[str, str]:
+        return {"name": name}
+
+    api_router = APIRouter()
+    api_router.include_router(domain)
+    app = FastAPI(telemetry={**telemetry, "tracer_provider": provider})
+    app.include_router(api_router, prefix="/api/v1")
+    return TestClient(app, raise_server_exceptions=False)
+
+
+class TestFastApiNativeTelemetryIsShut:
+    """FastAPI traces requests by itself since 0.142, and LIA does not let it.
+
+    Its server span carries ``url.path`` — the CONCRETE path — and ``url.query``,
+    with none of the redaction ``_redact_request_target`` applies (ADR-317). It
+    stands down while the contrib middleware sits in the stack, and would wake
+    the day that instrumentation fails or leaves: the application is built with
+    it off, so a request's trace keeps ONE door.
+    """
+
+    def test_left_on_it_records_the_path_and_the_query(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # What the shut door keeps out — measured on FastAPI 0.163.2.
+        monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+        exporter = InMemorySpanExporter()
+
+        _native_client(exporter, {}).get("/api/v1/relations/favorites/Jane%20Doe?q=secret-term")
+
+        values = [
+            str(value)
+            for span in exporter.get_finished_spans()
+            for value in (span.attributes or {}).values()
+        ]
+        assert any("Jane" in value for value in values)
+        assert any("secret-term" in value for value in values)
+
+    def test_built_as_main_builds_it_nothing_is_recorded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+        exporter = InMemorySpanExporter()
+
+        response = _native_client(exporter, _main_telemetry()).get(
+            "/api/v1/relations/favorites/Jane%20Doe?q=secret-term"
+        )
+
+        assert response.status_code == 200
+        assert exporter.get_finished_spans() == ()
+
+    def test_main_shuts_every_signal_and_the_environment_setup(self) -> None:
+        assert _main_telemetry() == {
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "auto_configure": False,
+        }

@@ -349,6 +349,14 @@ if [ -n "$PYTHON_FILES" ]; then
         # reads them; a runtime read of the same name is still caught, because
         # the runtime file stays in the scan.
         SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^scripts/audit/' || true)
+        # A QUALIFICATION HARNESS is not configuration either.
+        # `docs/superpowers/qualification/<date>-<subject>/` keeps the scripts a
+        # dated measurement ran, as its evidence: an instance never imports them,
+        # and what they set is their own run's environment (the tokenizer cache
+        # of the 2026-11-25 native-semantics qualification, which aborted the
+        # v6.0.0 commit). A runtime read of the same name is still caught,
+        # because the runtime file stays in the scan.
+        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^docs/superpowers/qualification/' || true)
 
         # Search for os.environ / os.getenv references in those files.
         # Two shapes reach this scan and only one names a variable directly:

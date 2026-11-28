@@ -76,6 +76,7 @@ from src.domains.agents.application.routine_rendering import (
 )
 from src.domains.agents.application.session_bulk_operations import OtherSessionsRevokePatch
 from src.domains.agents.application.session_revocation_schemas import DeviceSessionRevokePatch
+from src.domains.agents.application.weather_alert_rendering import WEATHER_ALERT_PREVIEWS
 from src.domains.agents.application.writing_style_forgetting import (
     canonical_writing_style_forgetting,
 )
@@ -95,6 +96,7 @@ _UNLINK_FIELDS = {
     "memories.delete_all": "memories_to_delete",
     "memories.delete": "memory_to_delete",
     "reminder.delete": "reminder_to_delete",
+    "weather_alert_rule.delete": "weather_alert_rule_to_delete",
     "routine.delete": "routine_to_delete",
     "device_sessions.revoke_others": "other_sessions_to_revoke",
     "device_session.revoke": "session_to_revoke",
@@ -108,6 +110,7 @@ _REMOVAL_NOTES = {
     **MANAGEMENT_PREVIEW_NOTES,
     "habit_settings.update": "application_habit_settings_note",
     "reminder.delete": "application_reminder_removal_note",
+    "weather_alert_preferences.update": "application_weather_alert_preferences_note",
     "routine.delete": "application_routine_removal_note",
     "phone_number.update": "application_phone_number",
     "phone_preferences.update": "application_phone_preferences",
@@ -171,6 +174,7 @@ _STRUCTURED_OPERATIONS = frozenset(
         "reminder.create",
         "reminder.delete",
         "reminder.update",
+        *WEATHER_ALERT_PREVIEWS,
         "routine.update",
         "routine.execute",
         "routine_state.update",
@@ -249,6 +253,7 @@ def render_application_preview(
         "account_export.download": _export_download_preview,
         "reminder.update": _reminder_update_preview,
         "reminder.create": _reminder_creation_preview,
+        **WEATHER_ALERT_PREVIEWS,
         "device_sessions.revoke_others": _other_sessions_preview,
         "routine_state.update": routine_state_preview,
         "routine.create": routine_creation_preview,

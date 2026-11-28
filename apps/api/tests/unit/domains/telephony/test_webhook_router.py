@@ -70,3 +70,52 @@ async def test_webhook_bad_signature_raises(monkeypatch) -> None:
     _patch_auth(monkeypatch, WebhookAuth(WebhookOutcome.BAD_SIGNATURE, call=call))
     with pytest.raises(Exception):  # raise_invalid_webhook_signature → 4xx
         await rt.telephony_webhook(_FakeRequest(), db=object())
+
+
+# --------------------------------------------------------------------------- #
+# One door per vendor (ADR-393)
+# --------------------------------------------------------------------------- #
+
+
+def _capture_auth(monkeypatch) -> dict:
+    """Record what the handler was handed; answer « unknown call »."""
+    seen: dict = {}
+
+    async def _auth(body, signature, _db, *, vendor, tolerance_seconds) -> WebhookAuth:
+        seen.update(body=body, signature=signature, vendor=vendor, tolerance=tolerance_seconds)
+        return WebhookAuth(WebhookOutcome.IGNORED_UNKNOWN)
+
+    monkeypatch.setattr(rt, "authenticate_and_reconcile", _auth)
+    return seen
+
+
+@pytest.mark.unit
+async def test_each_door_hands_its_own_vendor_and_reads_its_own_signature_header(
+    monkeypatch,
+) -> None:
+    from src.domains.connectors.models import ConnectorType
+
+    headers = {"ElevenLabs-Signature": "t=1,v0=eleven", "X-Fish-Webhook-Signature": "t=1,v1=fish"}
+    seen = _capture_auth(monkeypatch)
+
+    await rt.telephony_webhook(_FakeRequest(b'{"a":1}', headers), db=object())
+    assert seen["vendor"].connector_type is ConnectorType.ELEVENLABS_TELEPHONY
+    assert seen["signature"] == "t=1,v0=eleven"
+
+    await rt.fishaudio_telephony_webhook(_FakeRequest(b'{"b":2}', headers), db=object())
+    assert seen["vendor"].connector_type is ConnectorType.FISHAUDIO_TELEPHONY
+    # A signature is read from the header of the vendor whose door it is —
+    # never from another vendor's, whatever the request carries.
+    assert seen["signature"] == "t=1,v1=fish"
+    assert seen["body"] == b'{"b":2}'
+
+
+@pytest.mark.unit
+async def test_an_event_that_reports_no_calls_end_is_acknowledged_and_dropped(monkeypatch) -> None:
+    # A call sends up to three events: the vendor must hear 200 for each, or it retries.
+    fired = _patch_auth(monkeypatch, WebhookAuth(WebhookOutcome.IGNORED_EVENT))
+
+    resp = await rt.fishaudio_telephony_webhook(_FakeRequest(), db=object())
+
+    assert resp == {"ok": True}
+    assert "name" not in fired

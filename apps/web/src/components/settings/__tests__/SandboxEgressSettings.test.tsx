@@ -56,6 +56,7 @@ vi.mock('@/hooks/useSandboxEgress', () => ({
     total: state.total,
     maxPerUser: state.maxPerUser,
     loading: false,
+    refreshing: false,
     unavailable: state.unavailable,
     loadError: state.loadError,
     refetch,

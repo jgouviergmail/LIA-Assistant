@@ -28,7 +28,7 @@ def test_the_corpus_is_built_on_its_own_clock_whatever_day_it_runs() -> None:
     def years_later(tz: tzinfo) -> datetime:
         return datetime(2030, 1, 1, 12, tzinfo=UTC).astimezone(tz)
 
-    with patch("src.domains.agents.display.components.base._now", side_effect=years_later):
+    with patch("src.domains.agents.display.components.base.display_now", side_effect=years_later):
         built_another_day = card_references()
 
     assert built_another_day == card_references()

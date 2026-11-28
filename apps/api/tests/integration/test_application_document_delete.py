@@ -18,6 +18,7 @@ from src.domains.agents.application.document_delete import (
 from src.domains.agents.application.document_delete_schemas import DocumentDeleteInput
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDriveSource, RAGSpace
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from tests.helpers.committed_account_session import async_session as async_session
 from tests.support.file_clock import rewrite_later
 
 pytestmark = pytest.mark.integration
@@ -126,7 +127,7 @@ async def test_selected_document_delete_is_exact_and_rejects_changed_source(
             else AsyncMock(side_effect=asyncio.CancelledError())
         )
         monkeypatch.setattr(
-            "src.domains.agents.application.document_delete.cleanup_deleted_document_file", callback
+            "src.domains.agents.application.document_delete.cleanup_retired_files", callback
         )
     if obstacle in {"renamed", "chunk_changed", "file_changed"}:
         with pytest.raises(ResourceConflictError):

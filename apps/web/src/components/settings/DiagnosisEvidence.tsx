@@ -41,7 +41,7 @@ function SeriesChips({
         return (
           <span
             key={label || 'value'}
-            className="inline-flex items-center gap-1 rounded bg-card px-1.5 py-0.5"
+            className="inline-flex items-center gap-1 rounded-full bg-card px-1.5 py-0.5"
           >
             {label ? <span className="font-mono">{label}</span> : null}
             <span className="tabular-nums">{`${sample.value}${suffix}`}</span>

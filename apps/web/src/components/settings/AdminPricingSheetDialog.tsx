@@ -76,7 +76,7 @@ export interface AdminPricingSheetDialogProps {
 function IssueLine({ issue, label }: { issue: SheetIssue; label: string }) {
   const where = [issue.sheet, issue.cell].filter(Boolean).join(' · ');
   return (
-    <li className="flex flex-col gap-0.5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm sm:flex-row sm:items-baseline sm:gap-2">
+    <li className="flex flex-col gap-0.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm sm:flex-row sm:items-baseline sm:gap-2">
       <span className="font-medium text-destructive">{label}</span>
       {where && <span className="text-xs text-muted-foreground">{where}</span>}
     </li>
@@ -92,7 +92,7 @@ function IssueLine({ issue, label }: { issue: SheetIssue; label: string }) {
  */
 function ChangeLine({ change }: { change: SheetModelChange }) {
   return (
-    <li className="space-y-1 rounded-md border border-border bg-card px-3 py-2">
+    <li className="space-y-1 rounded-lg border border-border bg-card px-3 py-2">
       {/* The group this row sits in is already titled with the action, so the
           row states its identity, not its category. A badge repeating the
           heading on every line is noise the reader has to skip. */}
@@ -178,7 +178,7 @@ function ChangeSection({ plan, t }: { plan: PricingSheetPlan; t: Translate }) {
 /** What the import actually wrote — named, never merely "done". */
 function AppliedSection({ report, t }: { report: PricingSheetImportReport; t: Translate }) {
   return (
-    <section className="space-y-1 rounded-md border border-success/40 bg-success/5 px-3 py-2">
+    <section className="space-y-1 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
       <h3 className="text-sm font-semibold">{t('settings.admin.llm.sheet.applied_title')}</h3>
       <p className="text-sm text-muted-foreground">
         {t('settings.admin.llm.sheet.applied_summary', {

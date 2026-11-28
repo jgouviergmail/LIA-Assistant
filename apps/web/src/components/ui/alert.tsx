@@ -99,7 +99,7 @@ export function Alert({
                 onDismiss?.();
               }}
               className={cn(
-                'inline-flex rounded-md p-1.5 transition-all duration-200 hover:scale-110',
+                'inline-flex rounded-lg p-1.5 transition-all duration-200 hover:scale-110',
                 variant === 'success' && 'text-success hover:bg-success/20',
                 variant === 'error' && 'text-destructive hover:bg-destructive/20',
                 variant === 'warning' && 'text-warning hover:bg-warning/20',

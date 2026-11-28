@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { WorkbenchContact } from '@/lib/workbench/types';
+import type { WorkbenchContact, WorkbenchContactGroup } from '@/lib/workbench/types';
 
 import {
   birthdayLabel,
@@ -23,6 +23,8 @@ import {
   valuesMax,
   contactInitials,
   contactLetters,
+  groupOffers,
+  groupsChanged,
   historyDay,
 } from '../contacts';
 
@@ -309,6 +311,62 @@ describe('newContactBody', () => {
       phones: [],
       addresses: ANA.addresses,
       idempotency_key: KEY,
+    });
+  });
+});
+
+describe('a contact’s groups in its form', () => {
+  const KNOWN: WorkbenchContactGroup[] = [
+    { id: 'g/f', name: 'Famille', count: 3, own: true },
+    { id: 'g/e', name: 'Équipe', count: null, own: true },
+    { id: 'g/s', name: 'Starred', count: 9, own: false },
+  ];
+
+  it('offers every own group to an empty field, never one already chosen', () => {
+    expect(groupOffers(KNOWN, ['famille'], '').map(offer => offer.name)).toEqual(['Équipe']);
+  });
+
+  it('matches a typed word without case or accent, the word itself offered first as new', () => {
+    expect(groupOffers(KNOWN, [], 'equ').map(offer => [offer.name, offer.typed])).toEqual([
+      ['equ', true],
+      ['Équipe', false],
+    ]);
+  });
+
+  it('offers a name nobody holds first, as a new group', () => {
+    expect(groupOffers(KNOWN, [], ' Voisins ')[0]).toEqual({
+      key: 'typed:voisins',
+      name: 'Voisins',
+      count: null,
+      typed: true,
+    });
+  });
+
+  it('never offers as new a name a group of the person already bears', () => {
+    expect(groupOffers(KNOWN, [], 'equipe').some(offer => offer.typed)).toBe(false);
+    expect(groupOffers(KNOWN, ['Voisins'], 'voisins')).toEqual([]);
+  });
+
+  it('offers as new the name of a group the provider keeps for itself', () => {
+    const offers = groupOffers(KNOWN, [], 'Starred');
+    expect(offers.map(offer => [offer.name, offer.typed])).toEqual([['Starred', true]]);
+  });
+
+  it('says a set changed only when it holds other groups', () => {
+    expect(groupsChanged({ held: ['Famille'], chosen: [' famille '] })).toBe(false);
+    expect(groupsChanged({ held: ['Famille'], chosen: [] })).toBe(true);
+    expect(groupsChanged({ held: [], chosen: ['Voisins'] })).toBe(true);
+  });
+
+  it('sends the groups of a new contact, and of a change only when the set changed', () => {
+    const fields = fieldsOfContact(BARE);
+
+    expect(newContactBody(fields, KEY, [' Voisins '])).toMatchObject({ groups: ['Voisins'] });
+    expect(newContactBody(fields, KEY)).not.toHaveProperty('groups');
+    expect(contactChange('people/c1', fields, fields, { held: ['A'], chosen: ['a'] })).toBeNull();
+    expect(contactChange('people/c1', fields, fields, { held: ['A'], chosen: [] })).toEqual({
+      id: 'people/c1',
+      groups: [],
     });
   });
 });

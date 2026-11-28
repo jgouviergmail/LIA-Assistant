@@ -29,6 +29,7 @@ from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.protocols import EmailClientProtocol
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.sms_command_mail import is_sms_command_message, without_sms_commands
 from src.domains.tool_assists.door import AssistRun
 from src.domains.tool_assists.llm import ask_slot, assist_line
 from src.domains.tool_assists.shown_words import words_as_shown
@@ -57,10 +58,19 @@ def _one_line(subject: str) -> str:
 
 
 async def read_message(run: AssistRun, opened: ActiveClient, message_id: str) -> dict[str, Any]:
-    """The message as the mailbox holds it now, in the assistant's vocabulary (ADR-287)."""
+    """The message as the mailbox holds it now, in the assistant's vocabulary (ADR-287).
+
+    LIA's own SMS command e-mails hold nothing for a model to read (spec 2026-11-18): the Tools
+    show the mailbox as it is, but a command e-mail's subject is the sending code.
+
+    Raises:
+        BaseAPIException: ``assist_empty`` for one of LIA's SMS command e-mails.
+    """
     client: EmailClientProtocol = opened.client
     async with run.reading(), provider_call(_TOOL, "read", act=False):
         message: dict[str, Any] = await client.get_message(message_id, use_cache=False)
+    if is_sms_command_message(message):
+        refuse(ASSIST_EMPTY)
     return message
 
 
@@ -307,7 +317,9 @@ async def summarize_conversation(run: AssistRun, message_id: str) -> Conversatio
                 await client.get_message(str(item["id"]), use_cache=False)
                 for item in found["messages"]
             ]
-    said = [_said(message) for message in messages]
+    # LIA's own SMS command e-mails are never read (spec 2026-11-18): the sending code.
+    readable, _commands = without_sms_commands(messages)
+    said = [_said(message) for message in readable]
     if not said:
         refuse(ASSIST_EMPTY)
     kept = _latest_within(said, settings.tool_assist_document_max_chars)

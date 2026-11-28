@@ -30,13 +30,15 @@ it. Three properties make that safe rather than merely clever:
   cannot be created, the caller computes unclaimed — exactly today's behaviour —
   and ``result="miss_unclaimed"`` says so on a dashboard.
 
-Note the failure of ``initialize()`` stays fatal to the worker on purpose. Making
-it non-fatal was considered and rejected: a worker that survives with an
-uninitialised selector skips semantic tool scoring for the rest of its life
-(``router_node_v3`` guards on ``is_initialized()``), whereas a worker that exits
-is respawned and comes back fully functional. Dying is the better degradation
-here — measured in production: 4 successful initialisations, 2 failures, 4 healthy
-workers ~48 s later.
+A failed ``initialize()`` was first left fatal to the worker, on purpose: a worker
+that survived with an uninitialised selector skipped semantic tool scoring for the
+rest of its life, whereas one that exited was respawned whole (4 successful
+initialisations, 2 failures, 4 healthy workers ~48 s later). Since 2026-08-15 the
+boot survives it — a depleted provider quota had made every worker refuse to start —
+and that survival cost three workers of four six hours unranked on 2026-11-25. So a
+worker that survives now recovers in the background
+(``tool_selector_recovery``, ADR-163 amendment 2026-11-26): each attempt starts here,
+reads the cache a peer may have written meanwhile, and claims only on a miss.
 """
 
 from __future__ import annotations
@@ -52,14 +54,11 @@ from typing import Any
 
 from src.core.config import settings
 from src.core.constants import TOOL_EMBEDDINGS_CACHE_FILENAME
+from src.core.storage_roots import APPLICATION_ROOT
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import tool_embeddings_cache_total
 
 logger = get_logger(__name__)
-
-# Application root (apps/api, /app in the image): the anchor for a relative cache
-# directory, so the resolved location never depends on the working directory.
-_APP_ROOT = Path(__file__).resolve().parents[4]
 
 # How often a waiter re-checks. Not a setting: it is bounded by the claim timeout
 # above it, and a second knob would only allow combinations neither value wants.
@@ -87,7 +86,7 @@ def resolve_cache_dir() -> Path:
         creates it, the reader treats its absence as a cache miss.
     """
     configured = Path(settings.tool_embeddings_cache_dir)
-    return configured if configured.is_absolute() else _APP_ROOT / configured
+    return configured if configured.is_absolute() else APPLICATION_ROOT / configured
 
 
 def resolve_cache_path() -> Path:

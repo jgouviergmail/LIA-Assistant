@@ -2,11 +2,13 @@
 
 The agent is provisioned once with the THIRD-PARTY mandate baked in (read-only,
 free/busy only, a stated objective). The owner's own call and the number-
-verification call speak under a DIFFERENT mandate, sent as a per-call
-``conversation_config_override`` the vendor accepts once the agent allows it
-(measured 2026-09-16 on the production workspace: prompt and first message).
+verification call speak under a DIFFERENT mandate, sent as a per-call override
+the vendor accepts once the agent allows it (measured 2026-09-16 on the
+production ElevenLabs workspace: prompt and first message). What is rendered
+here is the mandate's own two fields (:class:`MandateOverride`); the vendor
+whose agent phones writes them on its wire (``telephony/vendor.py``).
 One agent, so the voice, language, model and duration cap stay in one place —
-the ElevenLabs portal (owner decision, 2026-09-16); one override per call, so
+the vendor's portal (owner decision, 2026-09-16); one override per call, so
 nothing of the owner's context is ever baked into an agent that also phones
 strangers. The live tools of an owner call are attached to the AGENT by the
 dial path and named here for the prompt: the vendor refuses ``tool_ids``
@@ -27,7 +29,7 @@ call under the stranger's rules.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
 
@@ -41,6 +43,7 @@ from src.core.i18n_telephony import (
 from src.core.i18n_treatments import render_treatment_domain
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.time_utils import format_datetime_for_display
+from src.domains.telephony.agent_toolbox import AgentToolbox, toolbox_words
 from src.domains.telephony.models import CallKind
 from src.domains.telephony.prompts.loader import TelephonyPromptName, load_telephony_prompt
 from src.domains.voice.cue_prompt import live_cues_block
@@ -90,6 +93,22 @@ class CallMandate:
     rich_context: bool
 
 
+@dataclass(frozen=True, slots=True)
+class MandateOverride:
+    """What a mandate replaces on the provisioned agent, for ONE call.
+
+    The two fields every vendor lets a call override; each vendor writes them
+    on its own wire.
+
+    Attributes:
+        prompt: The rendered system prompt.
+        first_message: The greeting spoken the instant the call connects.
+    """
+
+    prompt: str
+    first_message: str
+
+
 @dataclass(frozen=True)
 class MandateInputs:
     """Everything a rendered override can draw on for one call.
@@ -102,6 +121,9 @@ class MandateInputs:
         availability_summary: The free/busy projection, or "" when not read.
         now: The instant of the dial.
         timezone: The person's IANA zone, for the spoken clock.
+        toolbox: The system tools the vendor's agent holds on the call — what
+            a frame names when it tells the voice to hang up or to handle a
+            voicemail (ADR-393).
         verification_code: The digits to read aloud (verification only).
         live_tool_domains: The domains the live lookups of an owner call may
             read (lot 8), for the prompt — named in words, never fifty tool
@@ -122,6 +144,7 @@ class MandateInputs:
     availability_summary: str
     now: datetime
     timezone: str
+    toolbox: AgentToolbox
     verification_code: str = ""
     live_tool_domains: tuple[str, ...] = ()
     personality: str = ""
@@ -228,10 +251,14 @@ def _self_prompt(inputs: MandateInputs) -> str:
         if inputs.live_tool_domains
         else lines["no_live_tools"]
     )
+    tools = toolbox_words(inputs.toolbox)
     # The placeholders stay EXPLICIT in both owner frames: the AST guard on
     # placeholders reads keyword arguments, and a spread ``**fields`` would
     # blind it to the whole frame.
     return template.format(
+        hang_up_tool=tools.hang_up_tool,
+        voicemail_handling=tools.voicemail_handling,
+        voicemail_tool_line=tools.voicemail_tool_line,
         current_datetime=format_datetime_for_display(inputs.now, inputs.timezone, inputs.language),
         user_name=neutralise_vendor_syntax(inputs.user_name),
         language_name=get_language_name(inputs.language),
@@ -285,7 +312,11 @@ def _self_live_prompt(inputs: MandateInputs) -> str:
             )
         )
     )
+    tools = toolbox_words(inputs.toolbox)
     return template.format(
+        hang_up_tool=tools.hang_up_tool,
+        voicemail_handling=tools.voicemail_handling,
+        voicemail_tool_line=tools.voicemail_tool_line,
         current_datetime=format_datetime_for_display(inputs.now, inputs.timezone, inputs.language),
         user_name=neutralise_vendor_syntax(inputs.user_name),
         language_name=get_language_name(inputs.language),
@@ -300,7 +331,12 @@ def _self_live_prompt(inputs: MandateInputs) -> str:
 
 def _verification_prompt(inputs: MandateInputs) -> str:
     template = load_telephony_prompt("telephony_verification_prompt", "v1")
+    tools = toolbox_words(inputs.toolbox)
     return template.format(
+        hang_up_tool=tools.hang_up_tool,
+        voicemail_handling=tools.voicemail_handling,
+        voicemail_tool_line=tools.voicemail_tool_line,
+        voicemail_example=tools.voicemail_example,
         user_name=neutralise_vendor_syntax(inputs.user_name),
         language_name=get_language_name(inputs.language),
         code_spoken=spoken_digits(inputs.verification_code),
@@ -318,8 +354,8 @@ _RENDERERS: Final[Mapping[TelephonyPromptName, Callable[[MandateInputs], str]]] 
 
 def build_override(
     kind: CallKind, inputs: MandateInputs, *, mode: VoiceSessionMode = "direct"
-) -> dict[str, Any] | None:
-    """The per-call ``conversation_config_override`` of a kind, fully rendered.
+) -> MandateOverride | None:
+    """The per-call override of a kind, fully rendered.
 
     Args:
         kind: The call kind.
@@ -327,32 +363,33 @@ def build_override(
         mode: How the owner's call runs (ADR-301).
 
     Returns:
-        The override body the client sends, or None for the baked mandate.
+        What the call replaces on the agent, or None for the baked mandate.
     """
     mandate = mandate_for(kind, mode=mode)
     if not mandate.overrides_agent or mandate.prompt_name is None:
         return None
-    prompt = _RENDERERS[mandate.prompt_name](inputs)
-    return {
-        "agent": {
-            "prompt": {"prompt": prompt},
-            "first_message": _GREETINGS[kind](inputs.language, inputs.user_name),
-        },
-    }
+    return MandateOverride(
+        prompt=_RENDERERS[mandate.prompt_name](inputs),
+        first_message=_GREETINGS[kind](inputs.language, inputs.user_name),
+    )
 
 
 async def append_owner_portrait(
-    override: dict[str, Any] | None,
+    override: MandateOverride | None,
     *,
     user: Any,
     kind: CallKind,
     user_context: str,
     rich_context_allowed: bool,
-) -> dict[str, Any] | None:
+) -> MandateOverride | None:
     """Add a current portrait only to an owner's private per-call override.
 
     The compiled block is retained whole within the existing dynamic-context
     budget. Third-party and verification calls never open the journal.
+
+    Returns:
+        The override, its prompt followed by the portrait when one is read —
+        a NEW value, the one handed in is never changed.
     """
     if override is None or kind is not CallKind.SELF or user is None:
         return override
@@ -371,15 +408,16 @@ async def append_owner_portrait(
         budget_prefix=user_context,
         require_phone_context=True,
     )
-    if portrait:
-        override["agent"]["prompt"]["prompt"] += "\n\n" + neutralise_vendor_syntax(portrait)
-    return override
+    if not portrait:
+        return override
+    return replace(override, prompt=f"{override.prompt}\n\n{neutralise_vendor_syntax(portrait)}")
 
 
 __all__ = [
     "MANDATES",
     "CallMandate",
     "MandateInputs",
+    "MandateOverride",
     "assert_mandate_completeness",
     "build_override",
     "append_owner_portrait",

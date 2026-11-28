@@ -9,16 +9,20 @@ and that a reprocess replaces chunks atomically (no duplicates, never zero).
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
 from src.domains.rag_spaces import processing
+from src.domains.rag_spaces.generations import EmbeddingGeneration, configured_generation
 from src.domains.rag_spaces.models import RAGDocument, RAGDocumentStatus, RAGSpace
 from tests.fixtures.factories import UserFactory
+from tests.helpers.committed_account_session import async_session as async_session
 
 pytestmark = pytest.mark.integration
 
@@ -26,30 +30,36 @@ _DIM = settings.rag_spaces_embedding_dimensions
 
 
 class _FakeEmbeddings:
-    def __init__(self) -> None:
-        self.model_name = settings.rag_spaces_embedding_model.removeprefix("models/")
+    def __init__(self, generation: EmbeddingGeneration | None = None) -> None:
+        target = generation or configured_generation()
+        self.model_name = target.model.removeprefix("models/")
+        self.output_dimensionality = target.dimensions
 
     async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
-        return [[0.001] * _DIM for _ in texts]
+        return [[0.001] * self.output_dimensionality for _ in texts]
 
 
 @pytest.fixture
-def _patched(monkeypatch, async_session: AsyncSession, tmp_path):
+def _patched(monkeypatch: pytest.MonkeyPatch, async_engine: AsyncEngine, tmp_path: Path) -> Path:
     @asynccontextmanager
-    async def _fake_ctx():
-        yield async_session
+    async def _fake_ctx() -> AsyncIterator[AsyncSession]:
+        async with AsyncSession(async_engine, expire_on_commit=False) as db:
+            try:
+                yield db
+                await db.commit()
+            except BaseException:
+                await db.rollback()
+                raise
 
     monkeypatch.setattr(processing, "get_db_context", _fake_ctx)
-    monkeypatch.setattr(processing, "get_rag_embeddings", lambda: _FakeEmbeddings())
+    monkeypatch.setattr(processing, "get_rag_embeddings", _FakeEmbeddings)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
     return tmp_path
 
 
 async def _make_pending_doc_with_file(
-    db: AsyncSession, storage: object, content: str = "Hello world. This is a test document."
+    db: AsyncSession, storage: Path, content: str = "Hello world. This is a test document."
 ) -> RAGDocument:
-    from pathlib import Path
-
     user = UserFactory.create()
     db.add(user)
     await db.flush()
@@ -69,7 +79,7 @@ async def _make_pending_doc_with_file(
     )
     db.add(doc)
     await db.commit()
-    file_dir = Path(str(storage)) / str(user_id) / str(space.id)
+    file_dir = storage / str(user_id) / str(space.id)
     file_dir.mkdir(parents=True, exist_ok=True)
     (file_dir / filename).write_text(content, encoding="utf-8")
     return doc
@@ -83,9 +93,10 @@ async def _chunk_rows(db: AsyncSession, doc_id: uuid.UUID) -> list[int]:
     return [r[0] for r in res.fetchall()]
 
 
-async def test_pending_document_processed_to_ready(_patched, async_session: AsyncSession) -> None:
-    doc = await _make_pending_doc_with_file(async_session, _patched)
-    ok = await processing.process_document(
+async def _process_saved_document(doc: RAGDocument) -> bool:
+    """Run the production boundary with the persisted document's precise fields."""
+    assert doc.user_id is not None
+    return await processing.process_document(
         document_id=doc.id,
         space_id=doc.space_id,
         user_id=doc.user_id,
@@ -93,6 +104,13 @@ async def test_pending_document_processed_to_ready(_patched, async_session: Asyn
         original_filename=doc.original_filename,
         content_type=doc.content_type,
     )
+
+
+async def test_pending_document_processed_to_ready(
+    _patched: Path, async_session: AsyncSession
+) -> None:
+    doc = await _make_pending_doc_with_file(async_session, _patched)
+    ok = await _process_saved_document(doc)
     assert ok is True
     res = await async_session.execute(
         text(
@@ -109,18 +127,10 @@ async def test_pending_document_processed_to_ready(_patched, async_session: Asyn
 
 
 async def test_reprocess_replaces_chunks_without_duplicates(
-    _patched, async_session: AsyncSession
+    _patched: Path, async_session: AsyncSession
 ) -> None:
     doc = await _make_pending_doc_with_file(async_session, _patched)
-    args = {
-        "document_id": doc.id,
-        "space_id": doc.space_id,
-        "user_id": doc.user_id,
-        "filename": doc.filename,
-        "original_filename": doc.original_filename,
-        "content_type": doc.content_type,
-    }
-    assert await processing.process_document(**args) is True
+    assert await _process_saved_document(doc) is True
     first = await _chunk_rows(async_session, doc.id)
     assert first  # chunks present after first pass
 
@@ -130,7 +140,7 @@ async def test_reprocess_replaces_chunks_without_duplicates(
         {"p": RAGDocumentStatus.PENDING, "id": str(doc.id)},
     )
     await async_session.commit()
-    assert await processing.process_document(**args) is True
+    assert await _process_saved_document(doc) is True
 
     second = await _chunk_rows(async_session, doc.id)
     assert second  # never left at zero chunks

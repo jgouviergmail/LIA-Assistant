@@ -59,12 +59,17 @@ NEED_DOMAINS: Final[Mapping[str, NeedDomain]] = MappingProxyType(
         "activity": _NOTHING,
         "automation": _NOTHING,
         "brave": _NOTHING,
+        # The Media section (lot F): a routine « tonight on TV » is the proactive
+        # lot's decision (its « Tonight » card), and TMDB is the instance's keyless
+        # connector, nothing a person connects.
+        "broadcast": _NOTHING,
         "browser": _NOTHING,
         "calculation": _NOTHING,
         "context": _NOTHING,
         "devops": _NOTHING,
         "document": _NOTHING,
         "document_generation": _NOTHING,
+        "film": _NOTHING,
         "generated_file": _NOTHING,
         "image_generation": _NOTHING,
         "interactive_page": _NOTHING,

@@ -35,6 +35,7 @@ def register_program_manifests(registry: AgentRegistry) -> None:
     )
     from src.domains.agents.documents.catalogue_manifests import (
         DOCUMENT_AGENT_MANIFEST,
+        read_user_document_catalogue_manifest,
         search_user_documents_catalogue_manifest,
     )
     from src.domains.agents.emails.self_send_manifest import (
@@ -57,6 +58,7 @@ def register_program_manifests(registry: AgentRegistry) -> None:
     register_automation_manifests(registry)
     registry.register_agent_manifest(DOCUMENT_AGENT_MANIFEST)
     registry.register_tool_manifest(search_user_documents_catalogue_manifest)
+    registry.register_tool_manifest(read_user_document_catalogue_manifest)
     registry.register_tool_manifest(get_person_overview_catalogue_manifest)
     # Long-term memory as an active lookup (ADR-313). Unflagged: reading the
     # person's memories is gated per account (memory_enabled), like the
@@ -119,6 +121,15 @@ def register_program_manifests(registry: AgentRegistry) -> None:
 
         registry.register_agent_manifest(JOURNAL_AGENT_MANIFEST)
         registry.register_tool_manifest(search_journal_catalogue_manifest)
+
+    # The inbox analysis read for the assistant (L10b): flag-gated like its
+    # router and its sweep — the tool module registers under the same flag.
+    if getattr(settings, "mail_analysis_enabled", False):
+        from src.domains.agents.emails.inbox_analysis_manifest import (
+            get_inbox_analysis_catalogue_manifest,
+        )
+
+        registry.register_tool_manifest(get_inbox_analysis_catalogue_manifest)
 
     # Workboard (ADR-276): flag-gated like its router and its sweep — a
     # disabled instance must not advertise tools whose REST surface is absent.

@@ -10,7 +10,11 @@ prevent the type from shipping without a display configuration.
 The registry encodes four orthogonal concerns per draft type:
 
 1. ``emoji`` — the domain emoji shown in the result header (composite emojis
-   like trash+calendar are preserved to mark destructive variants).
+   like trash+calendar are preserved to mark destructive variants), and
+   ``icon`` — the Material Symbols name the chat's HTML card draws instead
+   (an emoji is not an interface icon: it follows no icon style the person
+   chose; owner request 2026-11-24). A deletion wears ``delete``, a change
+   ``edit``, a creation its family's icon.
 2. ``item_label_fields`` / ``item_secondary_datetime_key`` — fields read from
    ``_draft_content`` to render each item line in a batch result, plus an
    optional datetime field appended for context.
@@ -37,6 +41,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from src.core.text_clip import one_line, spell_unseen
+from src.domains.agents.display.icons import Icons
 from src.domains.agents.drafts.models import DraftType
 
 
@@ -72,7 +77,11 @@ class DraftDisplayConfig:
     See module docstring for the rationale and invariants.
 
     Attributes:
-        emoji: Domain emoji shown in the result header.
+        emoji: Domain emoji shown in the result header of a surface with no
+            markup (a ticket, Telegram, the ``markdown`` rendering).
+        icon: Material Symbols name the chat's HTML confirmation card wears
+            in place of the emoji; a name the frontend's icon facade knows,
+            so it follows the person's icon style.
         item_label_fields: Priority-ordered tuple of keys tried to extract a
             human-readable label for each row in a batch result. The first
             non-empty match wins. Dotted notation is supported for nested
@@ -97,6 +106,7 @@ class DraftDisplayConfig:
     """
 
     emoji: str
+    icon: str
     item_label_fields: tuple[str, ...]
     item_secondary_datetime_key: str | None
     detail_fields: tuple[DraftDisplayField, ...]
@@ -116,6 +126,7 @@ class DraftDisplayConfig:
 DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     DraftType.APPLICATION_ACTION: DraftDisplayConfig(
         emoji="⚙️",
+        icon=Icons.SETTINGS,
         item_label_fields=("title",),
         item_secondary_datetime_key=None,
         detail_fields=(),
@@ -125,6 +136,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # ------------------------------------------------------------------ Email
     DraftType.EMAIL: DraftDisplayConfig(
         emoji="\U0001f4e7",  # 📧
+        icon=Icons.EMAIL,
         item_label_fields=("subject",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -140,6 +152,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EMAIL_REPLY: DraftDisplayConfig(
         emoji="↩️",  # ↩️
+        icon=Icons.REPLY,
         item_label_fields=("subject",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -154,6 +167,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EMAIL_FORWARD: DraftDisplayConfig(
         emoji="↪️",  # ↪️
+        icon=Icons.FORWARD,
         item_label_fields=("subject",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -169,6 +183,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # A draft of the person's mailbox, sent as it stood (ADR-344).
     DraftType.MAILBOX_DRAFT_SEND: DraftDisplayConfig(
         emoji="📤",  # 📤
+        icon=Icons.SEND,
         item_label_fields=("subject",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -184,6 +199,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EMAIL_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f4e7",  # 🗑️📧
+        icon=Icons.DELETE,
         item_label_fields=("subject",),
         item_secondary_datetime_key="date",
         detail_fields=(
@@ -197,6 +213,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # ------------------------------------------------------------------ Event
     DraftType.EVENT: DraftDisplayConfig(
         emoji="\U0001f4c5",  # 📅
+        icon=Icons.EVENT,
         item_label_fields=("summary",),
         item_secondary_datetime_key="start_datetime",
         detail_fields=(
@@ -215,6 +232,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EVENT_UPDATE: DraftDisplayConfig(
         emoji="\U0001f4dd\U0001f4c5",  # 📝📅
+        icon=Icons.EDIT,
         item_label_fields=("summary",),
         item_secondary_datetime_key="start_datetime",
         detail_fields=(
@@ -229,6 +247,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EVENT_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f4c5",  # 🗑️📅
+        icon=Icons.DELETE,
         item_label_fields=("summary", "event.summary"),
         item_secondary_datetime_key="start_datetime",
         detail_fields=(
@@ -240,6 +259,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EVENT_ANSWER: DraftDisplayConfig(
         emoji="\U0001f4e8",  # 📨
+        icon=Icons.EVENT_ANSWER,
         item_label_fields=("summary",),
         item_secondary_datetime_key="start_datetime",
         detail_fields=(
@@ -252,6 +272,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.FILE_SHARE: DraftDisplayConfig(
         emoji="\U0001f517",  # 🔗
+        icon=Icons.SHARE,
         item_label_fields=("name",),
         item_secondary_datetime_key=None,
         detail_fields=(DraftDisplayField("name", "\U0001f4c4", "file"),),
@@ -262,6 +283,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # ---------------------------------------------------------------- Contact
     DraftType.CONTACT: DraftDisplayConfig(
         emoji="\U0001f464",  # 👤
+        icon=Icons.PERSON,
         item_label_fields=("name",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -277,6 +299,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.CONTACT_UPDATE: DraftDisplayConfig(
         emoji="\U0001f4dd\U0001f464",  # 📝👤
+        icon=Icons.EDIT,
         item_label_fields=("name",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -290,6 +313,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.CONTACT_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f464",  # 🗑️👤
+        icon=Icons.DELETE,
         item_label_fields=("name", "contact.names.0.displayName"),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -302,6 +326,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # ------------------------------------------------------------------- Task
     DraftType.TASK: DraftDisplayConfig(
         emoji="✅",  # ✅
+        icon=Icons.TASK,
         item_label_fields=("title",),
         item_secondary_datetime_key="due",
         detail_fields=(
@@ -314,6 +339,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.TASK_UPDATE: DraftDisplayConfig(
         emoji="\U0001f4dd✅",  # 📝✅
+        icon=Icons.EDIT,
         item_label_fields=("title",),
         item_secondary_datetime_key="due",
         detail_fields=(
@@ -326,6 +352,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.TASK_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️✅",  # 🗑️✅
+        icon=Icons.DELETE,
         item_label_fields=("title",),
         item_secondary_datetime_key="due",
         detail_fields=(
@@ -338,6 +365,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # --------------------------------------------------------- File / Label
     DraftType.FILE_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f4c1",  # 🗑️📁
+        icon=Icons.DELETE,
         item_label_fields=("file.name", "name"),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -349,6 +377,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.LABEL_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f3f7️",  # 🗑️🏷️
+        icon=Icons.DELETE,
         item_label_fields=("label_name",),
         item_secondary_datetime_key=None,
         detail_fields=(DraftDisplayField("label_name", "\U0001f3f7️", "label"),),
@@ -358,6 +387,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # --------------------------------------------------------------- Reminder
     DraftType.REMINDER_DELETE: DraftDisplayConfig(
         emoji="\U0001f514",  # 🔔
+        icon=Icons.DELETE,
         item_label_fields=("content",),
         item_secondary_datetime_key="trigger_at",
         detail_fields=(
@@ -372,6 +402,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # preview names it and says how many steps follow it out.
     DraftType.TICKET_DELETE: DraftDisplayConfig(
         emoji="\U0001f5c2\ufe0f",  # 🗂️
+        icon=Icons.DELETE,
         item_label_fields=("title",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -384,6 +415,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # -------------------------------------------------------------- Telephony
     DraftType.PHONE_CALL: DraftDisplayConfig(
         emoji="\U0001f4de",  # 📞
+        icon=Icons.PHONE,
         item_label_fields=("callee_name",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -394,12 +426,24 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
         noun_key="call",
         verb_past_key="placed",
     ),
+    # -------------------------------------------------------------------- SMS
+    # Spec 2026-11-18, § 5.8: handed to the person's iPhone, never « sent ».
+    DraftType.SMS: DraftDisplayConfig(
+        emoji="💬",  # 💬
+        icon=Icons.SMS,
+        item_label_fields=("body",),
+        item_secondary_datetime_key=None,
+        detail_fields=(DraftDisplayField("body", "💬", "body"),),
+        noun_key="sms",
+        verb_past_key="handed",
+    ),
     # ----------------------------------------------------------------- DevOps
     # FN-1: every remote-server task is confirmed before it runs. The draft IS
     # the confirmation — the tool builds it, `execute_devops_task_draft` runs
     # the task only once the user has approved.
     DraftType.DEVOPS_TASK: DraftDisplayConfig(
         emoji="🖥",  # 🖥
+        icon=Icons.CODE,
         item_label_fields=("task",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -415,6 +459,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # card both modes already show, and ``execute_tool_call_draft`` replays it.
     DraftType.TOOL_CALL: DraftDisplayConfig(
         emoji="🛠",  # 🛠
+        icon=Icons.EXTENSION,
         item_label_fields=("tool_label",),
         item_secondary_datetime_key=None,
         detail_fields=(DraftDisplayField("tool_label", "🛠", "tool"),),
@@ -426,6 +471,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # what the run would carry — never the code (admin-only, ADR-249 §8).
     DraftType.SANDBOX_EGRESS: DraftDisplayConfig(
         emoji="🌐",  # 🌐
+        icon=Icons.PUBLIC,
         item_label_fields=("hosts_label",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -444,6 +490,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # once the user has approved.
     DraftType.PEER_MESSAGE: DraftDisplayConfig(
         emoji="🤝",  # 🤝
+        icon=Icons.HANDSHAKE,
         item_label_fields=("recipient_name",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -458,6 +505,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # `execute_vacation_responder_draft` writes only once the user approved.
     DraftType.VACATION_RESPONDER: DraftDisplayConfig(
         emoji="🌴",  # 🌴
+        icon=Icons.FLIGHT,
         item_label_fields=("subject",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -473,6 +521,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # email is handled — the draft IS the confirmation.
     DraftType.EMAIL_FILTER: DraftDisplayConfig(
         emoji="📥",  # 📥
+        icon=Icons.ARCHIVE,
         item_label_fields=("filter_summary",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -484,6 +533,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.EMAIL_FILTER_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f4e5",  # 🗑️📥
+        icon=Icons.DELETE,
         item_label_fields=("filter_summary",),
         item_secondary_datetime_key=None,
         detail_fields=(DraftDisplayField("filter_summary", "\U0001f4e5", "type"),),
@@ -494,6 +544,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     # nothing touches the user's file until they approve.
     DraftType.SPREADSHEET_WRITE: DraftDisplayConfig(
         emoji="📊",  # 📊
+        icon=Icons.SPREADSHEET,
         item_label_fields=("spreadsheet_title",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -505,6 +556,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.DOCUMENT_APPEND: DraftDisplayConfig(
         emoji="📝",  # 📝
+        icon=Icons.NOTE,
         item_label_fields=("document_title",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -516,6 +568,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.DOCUMENT_REPLACE: DraftDisplayConfig(
         emoji="📝",  # 📝
+        icon=Icons.NOTE,
         item_label_fields=("document_title",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -527,6 +580,7 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
     ),
     DraftType.SCHEDULED_ACTION: DraftDisplayConfig(
         emoji="⏰",  # ⏰
+        icon=Icons.ALARM,
         item_label_fields=("title",),
         item_secondary_datetime_key=None,
         detail_fields=(
@@ -588,6 +642,21 @@ def get_draft_emoji(draft_type: str) -> str:
     """
     cfg = get_draft_display_config(draft_type)
     return cfg.emoji if cfg else ""
+
+
+def get_draft_icon(draft_type: str) -> str:
+    """Return the HTML card's icon for a draft type, or ``Icons.INFO`` if unknown.
+
+    Args:
+        draft_type: Draft type identifier.
+
+    Returns:
+        The configured Material Symbols name; ``Icons.INFO`` for an unknown
+        type (unreachable for ``DraftType`` values, which the startup assert
+        keeps complete).
+    """
+    cfg = get_draft_display_config(draft_type)
+    return cfg.icon if cfg else Icons.INFO
 
 
 def resolve_nested_value(content: dict, dotted_key: str) -> object | None:
@@ -668,14 +737,16 @@ def assert_registry_completeness() -> None:
 
     Raises:
         AssertionError: If any ``DraftType`` value is missing from
-            :data:`DRAFT_DISPLAY_REGISTRY`, listing the missing types.
+            :data:`DRAFT_DISPLAY_REGISTRY`, or declares no icon for its HTML
+            card, listing those types.
     """
     missing = {t for t in DraftType if t not in DRAFT_DISPLAY_REGISTRY}
+    missing |= {t for t, cfg in DRAFT_DISPLAY_REGISTRY.items() if not cfg.icon.strip()}
     if missing:
         names = ", ".join(sorted(t.value for t in missing))
         raise AssertionError(
-            f"DRAFT_DISPLAY_REGISTRY is missing {len(missing)} DraftType(s): {names}. "
-            "Every DraftType must declare a DraftDisplayConfig — see "
+            f"DRAFT_DISPLAY_REGISTRY is incomplete for {len(missing)} DraftType(s): {names}. "
+            "Every DraftType must declare a DraftDisplayConfig with an icon — see "
             "src/domains/agents/drafts/display.py."
         )
 
@@ -687,6 +758,7 @@ __all__ = [
     "assert_registry_completeness",
     "get_draft_display_config",
     "get_draft_emoji",
+    "get_draft_icon",
     "item_label",
     "resolve_nested_value",
 ]

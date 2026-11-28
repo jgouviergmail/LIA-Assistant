@@ -62,6 +62,9 @@ async def test_creation_waits_for_the_owner_and_rechecks_after_commit(
         try:
             async with asyncio.timeout(5):
                 async with async_engine.connect() as observer:
+                    # A transaction keeps its first pg_stat_activity snapshot.
+                    # The contenders may connect after the observer's first sample.
+                    await observer.execution_options(isolation_level="AUTOCOMMIT")
                     while True:
                         waiting = await observer.scalar(
                             text(

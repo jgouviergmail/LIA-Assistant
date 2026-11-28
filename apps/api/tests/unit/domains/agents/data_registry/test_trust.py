@@ -51,13 +51,15 @@ EXPECTED_EXTERNAL: dict[RegistryItemType, str] = {
     RegistryItemType.SKILL_APP: "rich output of a URL-imported skill",
     RegistryItemType.PAGE_APP: "title of a page written after reading third-party content",
     RegistryItemType.TICKET: "title/description/comments of a ticket a connected user handed over",
+    RegistryItemType.WEATHER: "official alerts: the issuing authority's title and instructions",
+    RegistryItemType.BROADCAST: "a broadcaster's titles and synopses, relayed by a feed",
+    RegistryItemType.FILM: "TMDB members' overviews, taglines and names",
 }
 
 # Types that are machine-generated or authored by the user / LIA itself.
 EXPECTED_INTERNAL: frozenset[RegistryItemType] = frozenset(
     {
         RegistryItemType.LOCATION,
-        RegistryItemType.WEATHER,
         RegistryItemType.ROUTE,
         RegistryItemType.HUE_LIGHT,
         RegistryItemType.DRAFT,
@@ -129,4 +131,4 @@ class TestFailClosedResolution:
     def test_raw_string_value_resolves_like_the_enum(self) -> None:
         """Checkpoint round-trips hand back plain strings, not enum members."""
         assert is_external("EMAIL") is is_external(RegistryItemType.EMAIL) is True
-        assert is_external("WEATHER") is is_external(RegistryItemType.WEATHER) is False
+        assert is_external("ROUTE") is is_external(RegistryItemType.ROUTE) is False

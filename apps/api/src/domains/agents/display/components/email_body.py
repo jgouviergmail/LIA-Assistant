@@ -25,12 +25,12 @@ def render_email_body(body: str, ctx: RenderContext) -> str:
         max_length=settings.emails_body_max_length,
         preserve_links=True,
     )
-    content = render_desc_block(_body_markup(preview, ctx), with_border=False)
+    content = render_desc_block(_body_markup(preview, ctx))
     if not truncated:
         return content
     full_text, _ = format_email_body(body, max_length=None, preserve_links=True)
     return content + render_collapsible(
         trigger_text=card_label("full_message", ctx.language),
-        content_html=render_desc_block(_body_markup(full_text, ctx), with_border=False),
+        content_html=render_desc_block(_body_markup(full_text, ctx)),
         with_separator=False,
     )

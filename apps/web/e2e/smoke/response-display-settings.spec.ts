@@ -101,10 +101,13 @@ async function assertMode(page: Page, mode: DisplayMode): Promise<void> {
   await expect(option(page, mode)).toHaveAttribute('aria-pressed', 'true');
   await expect(option(page, mode)).toHaveAttribute('aria-disabled', 'false');
   await expect(settings(page).locator('button[aria-pressed="true"]')).toHaveCount(1);
+  // One way to say the choice (owner rule 2026-11-24, `OptionCard`): the chosen card alone
+  // wears the accent's edge and its check, so the choice is never a colour alone.
   await expect(
-    settings(page).locator(
-      'button[aria-pressed] svg[data-icon-name="Check"], button[aria-pressed] svg[data-icon-name="CircleCheck"]'
-    )
+    settings(page).locator('button[aria-pressed="true"] svg[data-icon-name="Check"]')
+  ).toHaveCount(1);
+  await expect(
+    settings(page).locator('button[aria-pressed="false"] svg[data-icon-name="Check"]')
   ).toHaveCount(0);
   const example = preview(page);
   await expect(example).not.toContainText(/\{\{[^}]+\}\}/);

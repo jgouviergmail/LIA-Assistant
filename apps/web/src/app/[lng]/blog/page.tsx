@@ -100,7 +100,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
         <LandingHeader lng={lng} />
 
         {/* pt-24 offsets the fixed header height (h-16 = 64 px) */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12">
+        <main className="max-w-7xl mx-auto gutter-page pt-24 pb-12">
           {/* Hero */}
           <div className="text-center mb-12">
             <h1 className="text-4xl mobile:text-5xl font-bold tracking-tight mb-4">

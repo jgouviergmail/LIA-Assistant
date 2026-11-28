@@ -34,10 +34,9 @@ class PlacesCache:
     """
     Redis-based cache for Google Places queries.
 
-    Cache strategies:
-    - Search places: 5 min TTL (default)
-    - Nearby places: 5 min TTL (default)
-    - Place details: 5 min TTL (default)
+    Cache strategies: search, nearby and details entries live
+    ``settings.places_cache_ttl_seconds`` (default 5 min) unless the caller
+    passes its own lifetime.
 
     Cache invalidation:
     - Automatic TTL expiration
@@ -227,7 +226,7 @@ class PlacesCache:
             detail_level: Search detail level ("full"/"lite").
         """
         if ttl_seconds is None:
-            ttl_seconds = settings.get_connector_cache_ttl("google_places_search")
+            ttl_seconds = settings.places_cache_ttl_seconds
 
         key = self._make_search_key(
             user_id,
@@ -338,7 +337,7 @@ class PlacesCache:
             detail_level: Search detail level ("full"/"lite").
         """
         if ttl_seconds is None:
-            ttl_seconds = settings.get_connector_cache_ttl("google_places_nearby")
+            ttl_seconds = settings.places_cache_ttl_seconds
 
         key = self._make_nearby_key(user_id, lat, lon, radius, detail_level=detail_level)
         try:
@@ -429,7 +428,7 @@ class PlacesCache:
             ttl_seconds: Time-to-live in seconds.
         """
         if ttl_seconds is None:
-            ttl_seconds = settings.get_connector_cache_ttl("google_places_details")
+            ttl_seconds = settings.places_cache_ttl_seconds
 
         key = self._make_details_key(user_id, place_id)
         try:

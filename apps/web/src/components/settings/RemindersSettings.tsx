@@ -59,7 +59,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { useHandoff } from '@/hooks/useHandoff';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
+import { useAppConfig } from '@/hooks/useAppConfig';
+import { useKeepRecordSource, useRecordSources } from '@/hooks/useRecordSources';
+import { workbenchAvailable } from '@/lib/workbench/availability';
+import { RecordSourceBadges } from '@/components/workbench/RecordSourceBadges';
 import { instantToWall } from '@/lib/workbench/calendar/zoned';
+import { takeChange, type MailSourceRef, type RecordSource } from '@/lib/workbench/record-sources';
 import { emptyRecurrence, recurrenceIsComplete } from '@/lib/recurrence';
 import { type Language } from '@/i18n/settings';
 import type { RecurrenceSpec } from '@/types/recurrence';
@@ -120,6 +125,9 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
   } = useReminders();
 
   const [editing, setEditing] = useState<Reminder | null>(null);
+  // The mail a reminder handed from the mail tool is made from: kept once it is saved.
+  const [handedSource, setHandedSource] = useState<MailSourceRef | null>(null);
+  const keep = useKeepRecordSource(lng);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const accountTimezone = user?.timezone ?? browserTimezone();
@@ -135,6 +143,7 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
     !initialLoading,
     handed => {
       setEditing(null);
+      setHandedSource(handed.source ?? null);
       setDraft({
         content: handed.reminder.content,
         recurrence: handed.reminder.recurrence ?? {
@@ -150,6 +159,7 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
 
   const openCreate = useCallback(() => {
     setEditing(null);
+    setHandedSource(null);
     setDraft({
       content: '',
       recurrence: emptyRecurrence(instantToWall(new Date(), accountTimezone).date),
@@ -159,6 +169,7 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
 
   const openEdit = useCallback((reminder: Reminder) => {
     setEditing(reminder);
+    setHandedSource(null);
     setDraft({ content: reminder.content, recurrence: reminder.recurrence });
     setDialogOpen(true);
   }, []);
@@ -168,6 +179,18 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
     [draft]
   );
 
+  // The mail a saved reminder came from: the mail tool's handoff (a creation), or the proposal
+  // that opened it here (a change). Kept after the save, never in its way.
+  const keepSource = useCallback(
+    (saved: Reminder | undefined, made: boolean) => {
+      if (!saved) return;
+      const record = { kind: 'reminder' as const, container: '', id: saved.id };
+      const source = made ? handedSource : user ? takeChange(user.id, record) : null;
+      if (source) void keep(record, made ? 'created' : 'modified', source);
+    },
+    [handedSource, keep, user]
+  );
+
   const handleSave = useCallback(async () => {
     // The guard, not a `disabled` attribute: disabling a focused control blurs
     // it and drops it from the tab order (`apps/web/CLAUDE.md`).
@@ -175,11 +198,12 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
     saving.current = true;
     try {
       if (editing) {
-        await updateReminder(editing.id, {
+        const updated = await updateReminder(editing.id, {
           content: draft.content.trim(),
           recurrence: draft.recurrence,
         });
         toast.success(t('reminders.updated'));
+        keepSource(updated, false);
       } else {
         const payload: ReminderCreate = {
           content: draft.content.trim(),
@@ -192,8 +216,9 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
           // reminder fires, never two.
           recurrence: draft.recurrence,
         };
-        await createReminder(payload);
+        const created = await createReminder(payload);
         toast.success(t('reminders.created'));
+        keepSource(created, true);
       }
       if (isCurrent()) setDialogOpen(false);
     } catch {
@@ -201,7 +226,18 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
     } finally {
       saving.current = false;
     }
-  }, [canSave, busy, editing, draft, updateReminder, createReminder, t, isCurrent, toast]);
+  }, [
+    canSave,
+    busy,
+    editing,
+    draft,
+    updateReminder,
+    createReminder,
+    t,
+    isCurrent,
+    toast,
+    keepSource,
+  ]);
 
   const handleDelete = useCallback(async () => {
     if (!deletingId) return;
@@ -225,6 +261,7 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
       icon={Bell}
     >
       <ReminderList
+        lng={lng}
         reminders={reminders}
         total={total}
         loading={loading}
@@ -266,6 +303,7 @@ function AccountRemindersSettings({ lng }: RemindersSettingsProps) {
  * right to be).
  */
 function ReminderList({
+  lng,
   reminders,
   total,
   loading,
@@ -274,6 +312,7 @@ function ReminderList({
   onEdit,
   onDelete,
 }: {
+  lng: Language;
   reminders: Reminder[];
   total: number;
   loading: boolean;
@@ -283,6 +322,15 @@ function ReminderList({
   onDelete: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const { config } = useAppConfig();
+  // The sources live with the Tools: where they are switched off, nothing is read (ADR-280).
+  const toolsOn = workbenchAvailable(config);
+  // A page of reminders (`REMINDERS_PAGE_SIZE`) is under what one read of sources takes.
+  const sources = useRecordSources(
+    'reminder',
+    '',
+    toolsOn ? reminders.map(reminder => reminder.id) : []
+  );
 
   return (
     <div aria-busy={loading}>
@@ -322,7 +370,9 @@ function ReminderList({
           {reminders.map(reminder => (
             <ReminderRow
               key={reminder.id}
+              lng={lng}
               reminder={reminder}
+              sources={sources.get(reminder.id) ?? []}
               onEdit={onEdit}
               onDelete={onDelete}
             />
@@ -335,11 +385,16 @@ function ReminderList({
 
 /** One reminder: what it says, when it repeats, and the two things to do. */
 function ReminderRow({
+  lng,
   reminder,
+  sources,
   onEdit,
   onDelete,
 }: {
+  lng: Language;
   reminder: Reminder;
+  /** The mails it was created or changed from. */
+  sources: readonly RecordSource[];
   onEdit: (reminder: Reminder) => void;
   onDelete: (id: string) => void;
 }) {
@@ -357,6 +412,7 @@ function ReminderRow({
             {t('recurrence.summary_per_day', { count: reminder.runs_per_day })}
           </p>
         )}
+        <RecordSourceBadges lng={lng} sources={sources} />
       </div>
       <RowActions
         menuLabel={t('common.actions_for', { name: reminder.content })}

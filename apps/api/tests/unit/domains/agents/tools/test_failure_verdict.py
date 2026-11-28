@@ -150,7 +150,7 @@ class _BuggyOAuthTool(ConnectorTool[_Client]):
 
 
 class _BuggyApiKeyTool(APIKeyConnectorTool[_Client]):
-    connector_type = ConnectorType.OPENWEATHERMAP
+    connector_type = ConnectorType.BRAVE_SEARCH
     client_class = _Client
     registry_enabled = True
 

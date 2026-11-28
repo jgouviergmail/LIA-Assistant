@@ -2993,6 +2993,251 @@
      }
     }
    ]
+  },
+  {
+   "id": 77,
+   "type": "row",
+   "title": "Media — TV guides and cinema (2026-11-26)",
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 225
+   }
+  },
+  {
+   "id": 78,
+   "type": "timeseries",
+   "title": "TV guide refreshes (by country and outcome)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 226
+   },
+   "targets": [
+    {
+     "expr": "sum by (country, outcome) (increase(media_tv_refreshes_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{country}} · {{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 79,
+   "type": "timeseries",
+   "title": "TMDB requests of the cinema (by endpoint and outcome)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 234
+   },
+   "targets": [
+    {
+     "expr": "sum by (endpoint, outcome) (increase(media_tmdb_requests_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{endpoint}} · {{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 80,
+   "type": "timeseries",
+   "title": "TV films matched to TMDB (by outcome)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 242
+   },
+   "targets": [
+    {
+     "expr": "sum by (outcome) (increase(media_tv_title_matches_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 81,
+   "type": "timeseries",
+   "title": "Media image proxy fetches (by kind and outcome)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 242
+   },
+   "targets": [
+    {
+     "expr": "sum by (kind, outcome) (increase(media_image_fetches_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{kind}} · {{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 82,
+   "type": "timeseries",
+   "title": "Media AI clicks (by feature and outcome)",
+   "description": "Each click of the Media section's AI: ok = a model answered; held = a kept answer was served, nothing spent; empty = nothing to ask about; quota / paused = a ceiling, no model asked; refused = refused before or without an answer; failed = the model was asked and gave nothing usable; error = a read the click needed failed before any model was asked; abandoned = the person left.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 250
+   },
+   "targets": [
+    {
+     "expr": "sum by (feature, outcome) (increase(media_ai_requests_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{feature}} · {{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 83,
+   "type": "timeseries",
+   "title": "Media airing alert: accounts served (by outcome)",
+   "description": "Each opted-in account a tick of the airing alert served: served = its kept films were read; outside_hours = not its hours, looked at again later; nothing_kept; guide_unread = its country's guide could not be read; not_exact = some of the guide's films are not identified yet, so nothing is told; switched_off; opted_out = the person turned the alert off since the page was listed; inactive; error.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 258
+   },
+   "targets": [
+    {
+     "expr": "sum by (outcome) (increase(media_airing_alert_people_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 84,
+   "type": "timeseries",
+   "title": "Media airing alerts told (by outcome)",
+   "description": "Each airing of a kept film the alert set out to tell: delivered = a channel the person finds later accepted it; failed = claimed, no channel did, never sent again; claim_lost = already told, or the person turned the alert off meanwhile.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 258
+   },
+   "targets": [
+    {
+     "expr": "sum by (outcome) (increase(media_airing_alerts_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
   }
  ]
 }

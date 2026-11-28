@@ -4,6 +4,7 @@
  * leaves the row explainable, with a retry on the same template and a delete.
  */
 
+import { act } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
@@ -66,6 +67,36 @@ describe('MeetingPendingPanel', () => {
     });
     await user.click(screen.getByRole('button', { name: 'meetings.detail.delete' }));
     expect(acts.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once while its retry is on its way, then hands the keyboard on', async () => {
+    const acts = actions();
+    const write = Promise.withResolvers<void>();
+    vi.mocked(acts.reformat).mockReturnValueOnce(write.promise);
+    const failed = pending({ stage: null, last_error_code: 'synthesis_failed' });
+    // As on the meeting page, the panel stands before the page's other controls.
+    const page = (meeting: ReturnType<typeof pending>) => (
+      <main>
+        <MeetingPendingPanel lng="en" meeting={meeting} actions={acts} />
+        <button type="button">meetings.detail.back</button>
+      </main>
+    );
+    const { user, rerender } = renderWithProviders(page(failed));
+    const retry = screen.getByRole('button', { name: 'meetings.detail.try_again' });
+    await user.click(retry);
+    expect(acts.reformat).toHaveBeenCalledTimes(1);
+
+    // Busy, never disabled: the pressed button keeps the keyboard and refuses a second write.
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    await user.click(retry);
+    expect(acts.reformat).toHaveBeenCalledTimes(1);
+
+    // The server writes again: the failure, and its button, leave.
+    rerender(page(pending()));
+    await act(async () => write.resolve());
+    expect(screen.queryByRole('button', { name: 'meetings.detail.try_again' })).toBeNull();
+    expect(document.body).not.toHaveFocus();
   });
 
   it('offers no retry when the row carries no template to retry with', () => {

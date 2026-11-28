@@ -17,6 +17,9 @@
 --     account's choice, and a fresh install starts on the default voices the
 --     code ships for the slot's provider (voice/factory.py);
 --   * a slot production leaves on its code default has no row here either.
+-- The two inbox-analysis slots (2026-11-24) carry the e-mail digest's row, exactly as
+-- their migration gives it to every instance that has one (production included).
+-- The contract check's slot (lot 29b) carries the semantic validator's row, the same way.
 -- Every slot of a fresh install runs on a model with an active tariff
 -- (test_pricing_seed_extraction_guard.py), and the providers the pipeline core
 -- needs a key for are derived from these rows (llm_config/install_contract.py).
@@ -32,6 +35,7 @@ VALUES
     (gen_random_uuid(), 'discussion_decision', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 50000, NULL, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'discussion_message', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 50000, NULL, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'document_generation', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 100000, NULL, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'document_ocr', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 10000, NULL, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'email_digest', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, 30, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'emails_agent', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, NULL, NULL, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'evaluator', NULL, NULL, NULL, NULL, NULL, NULL, 500, NULL, NULL, NULL, NULL, NOW(), NOW()),
@@ -61,6 +65,8 @@ VALUES
     (gen_random_uuid(), 'jev_radio_verification', NULL, 'jev-1.14.0', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'journal_consolidation', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 100000, 600, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'journal_extraction', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 50000, 30, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'mail_analysis_brief', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, 30, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'mail_analysis_sort', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, 30, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'mcp_app_react_agent', NULL, 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 30000, 300, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'mcp_description', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, NULL, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'mcp_react_agent', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 100000, 30, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
@@ -89,9 +95,13 @@ VALUES
     (gen_random_uuid(), 'subagent', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 100000, 300, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'telephony_synthesis', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 100000, 120, '{"level": "medium", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'tool_assist', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 50000, NULL, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'media_curator', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 50000, NULL, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'media_translation', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 50000, NULL, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'vision_analysis', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 10000, NULL, '{"level": "low", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'voice_comment', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, NULL, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'voice_tts', 'fishaudio', 's2.1-pro-free', NULL, NULL, NULL, NULL, 10000, NULL, NULL, '{"latency":"balanced","output_format":"pcm_24000"}', NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'workboard_contract_judge', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 5000, NULL, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
+    (gen_random_uuid(), 'world_companion_remarks', 'anthropic', 'claude-haiku-5-5', NULL, NULL, NULL, NULL, 1000, 15, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW()),
     (gen_random_uuid(), 'world_message_translator', 'anthropic', 'claude-sonnet-5-5', NULL, NULL, NULL, NULL, 50000, 10, '{"level": "none", "budget_tokens": null, "exclude_from_output": true}'::jsonb, NULL, NULL, NOW(), NOW())
 
 ON CONFLICT (llm_type) DO UPDATE SET

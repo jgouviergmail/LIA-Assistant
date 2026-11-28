@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -13,20 +12,9 @@ from sqlalchemy.exc import IntegrityError
 
 from src.core.constants import MEETINGS_SPACE_KIND
 from src.domains.meetings import indexing
-from src.domains.meetings.indexing import _document_path, ensure_meetings_space
+from src.domains.meetings.indexing import ensure_meetings_space
 
 pytestmark = pytest.mark.unit
-
-
-def test_document_path_stays_inside_the_storage_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(indexing.settings, "rag_spaces_storage_path", str(tmp_path))
-    user_id, space_id = uuid.uuid4(), uuid.uuid4()
-    path = _document_path(user_id, space_id, "abc.md")
-    assert path == (tmp_path / str(user_id) / str(space_id) / "abc.md").resolve()
-    with pytest.raises(RuntimeError):
-        _document_path(user_id, space_id, "../../escape.md")
 
 
 def _repo(existing: Any = None) -> AsyncMock:

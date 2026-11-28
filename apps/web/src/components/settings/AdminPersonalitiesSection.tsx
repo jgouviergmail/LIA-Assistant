@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffectRequest } from '@/hooks/useEffectRequest';
+import { usePressedButton } from '@/hooks/usePressedButton';
 
 import { useState, useCallback, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -27,7 +28,6 @@ import {
 } from '@/lib/api/personality';
 import { PersonalityResponse, PersonalityCreate, PersonalityUpdate } from '@/types/personality';
 import { Drama, GripVertical, Languages, Pencil, Plus, Star, Trash2 } from '@/lib/icons';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { logger } from '@/lib/logger';
 import { usePersonalityStore } from '@/stores/personalityStore';
 import { useTranslation } from '@/i18n/client';
@@ -41,6 +41,22 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
   const [personalities, setPersonalities] = useState<PersonalityResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
+  // A row's act on its way says so on the button pressed; the others refuse, focusable.
+  const rowAct = usePressedButton<string>(isPending);
+  /**
+   * Starts `work` as a transition; the promise settles once it is over, so a pressed act that
+   * returns it is forgotten when the act ends, not when it starts.
+   */
+  const runTransition = (work: () => Promise<void>): Promise<void> =>
+    new Promise(settle => {
+      startTransition(async () => {
+        try {
+          await work();
+        } finally {
+          settle();
+        }
+      });
+    });
   // W4b: replaces the native `confirm()` — an OS dialog whose buttons
   // ignore the app's language and theme, on irreversible admin actions.
   const { confirm, confirmDialog } = useConfirm();
@@ -155,6 +171,9 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // The busy submit button cancels its own click, Enter's implicit one included: this
+    // refuses a submit that reaches the form otherwise (`requestSubmit`, a script).
+    if (isPending) return;
 
     startTransition(async () => {
       try {
@@ -219,7 +238,7 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
 
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       try {
         await deletePersonality(personality.id);
         toast.success(t('settings.admin.personalities.success.deleted'));
@@ -258,8 +277,8 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
     });
   };
 
-  const handleTranslate = (personality: PersonalityResponse) => {
-    startTransition(async () => {
+  const handleTranslate = (personality: PersonalityResponse) =>
+    runTransition(async () => {
       try {
         await translatePersonality(personality.id);
         toast.success(t('settings.admin.personalities.success.translated'));
@@ -277,12 +296,11 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
         );
       }
     });
-  };
 
-  const handleSetDefault = (personality: PersonalityResponse) => {
+  const handleSetDefault = async (personality: PersonalityResponse) => {
     if (personality.is_default) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       try {
         await updatePersonality(personality.id, { is_default: true });
         toast.success(t('settings.admin.personalities.success.set_default'));
@@ -386,7 +404,7 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                             {frTranslation?.title || personality.code}
                           </span>
                           {personality.is_default && (
-                            <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+                            <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground line-clamp-1 max-w-xs">
@@ -407,8 +425,9 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleTranslate(personality)}
-                          disabled={isPending}
+                          {...rowAct(`translate:${personality.id}`, () =>
+                            handleTranslate(personality)
+                          )}
                           className="h-7 px-2"
                           title={t('settings.admin.personalities.tooltips.generate_translations')}
                         >
@@ -421,8 +440,8 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                     <span
                       className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                         personality.is_active
-                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border border-green-200 dark:border-green-800'
-                          : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 border border-red-200 dark:border-red-800'
+                          ? 'bg-success/10 text-success border border-success/20'
+                          : 'bg-secondary text-secondary-foreground border border-border'
                       }`}
                     >
                       {personality.is_active
@@ -435,8 +454,11 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEditDialog(personality)}
-                        disabled={isPending}
+                        {...rowAct(`edit:${personality.id}`, () => {
+                          openEditDialog(personality);
+                          // It only opens the editor: no act of the row is on its way.
+                          return false;
+                        })}
                         className="h-8 w-8 p-0"
                         title={t('settings.admin.personalities.tooltips.edit')}
                       >
@@ -466,8 +488,9 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleSetDefault(personality)}
-                            disabled={isPending}
+                            {...rowAct(`default:${personality.id}`, () =>
+                              handleSetDefault(personality)
+                            )}
                             className="h-8 w-8 p-0"
                             title={t('settings.admin.personalities.tooltips.set_default')}
                           >
@@ -476,8 +499,7 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleDelete(personality)}
-                            disabled={isPending}
+                            {...rowAct(`delete:${personality.id}`, () => handleDelete(personality))}
                             className="h-8 w-8 p-0 text-destructive hover:text-destructive"
                             title={t('settings.admin.personalities.tooltips.delete')}
                           >
@@ -601,8 +623,7 @@ export default function AdminPersonalitiesSection({ lng }: BaseSettingsProps) {
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 {t('settings.admin.personalities.dialog.cancel')}
               </Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending && <LoadingSpinner size="default" className="mr-2" />}
+              <Button type="submit" isLoading={isPending}>
                 {editingPersonality
                   ? t('settings.admin.personalities.dialog.save')
                   : t('settings.admin.personalities.dialog.create')}

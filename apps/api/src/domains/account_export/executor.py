@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import structlog
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 
 from src.core.config import settings
 from src.core.i18n import normalize_language
@@ -130,12 +130,6 @@ async def _finish_job(
     error_code: str | None = None,
 ) -> bool:
     """Persist the terminal state of a build."""
-    now = datetime.now(UTC)
-    expires = (
-        now + timedelta(hours=settings.account_export_retention_hours)
-        if status == ExportJobStatus.DONE.value
-        else None
-    )
     async with get_db_context() as db:
         owner_id = await db.scalar(
             select(AccountExportJob.user_id).where(AccountExportJob.id == job_id)
@@ -158,6 +152,19 @@ async def _finish_job(
             return False
         if actor is None or not actor.is_active or actor.is_deleted:
             return False
+        now: datetime = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        expires = (
+            now + timedelta(hours=settings.account_export_retention_hours)
+            if status == ExportJobStatus.DONE.value
+            else None
+        )
+        if expires is not None and job.expires_at is not None:
+            expires = min(expires, job.expires_at)
+            if expires <= now:
+                job.status = ExportJobStatus.EXPIRED.value
+                job.error_code = "source_expired"
+                await db.commit()
+                return False
         job.status, job.file_path, job.file_size_bytes = status, file_path, file_size_bytes
         job.error_code, job.completed_at, job.expires_at = error_code, now, expires
         await db.commit()

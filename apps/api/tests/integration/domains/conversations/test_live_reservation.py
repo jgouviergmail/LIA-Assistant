@@ -18,6 +18,7 @@ from src.core.conversation_execution import (
 from src.core.exceptions import ResourceConflictError
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
 from src.domains.conversations.lifecycle import ConversationLifecycle
+from src.domains.conversations.live_authority import native_admission
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.domains.users.models import User
 from src.infrastructure.streaming.live_recovery import (
@@ -174,10 +175,9 @@ async def test_private_binding_and_reset_of_another_discussion(
     admission = await reserve(async_engine, sources)
     async with AsyncSession(async_engine) as db:
         repo = ConversationReservationRepository(db)
-        assert (
-            await repo.load(sources.annex.owner_id, admission.activity_id, admission.stream_id)
-            == admission
-        )
+        assert await repo.load(
+            sources.annex.owner_id, admission.activity_id, admission.stream_id
+        ) == native_admission(admission)
         with pytest.raises(ExecutionRevoked):
             await repo.load(uuid4(), admission.activity_id, admission.stream_id)
         await db.rollback()
@@ -187,10 +187,9 @@ async def test_private_binding_and_reset_of_another_discussion(
             operation_id=uuid4(),
             expected_revision=sources.main.revision,
         )
-        assert (
-            await repo.load(sources.annex.owner_id, admission.activity_id, admission.stream_id)
-            == admission
-        )
+        assert await repo.load(
+            sources.annex.owner_id, admission.activity_id, admission.stream_id
+        ) == native_admission(admission)
 
 
 async def test_deactivating_the_account_refuses_new_work_but_its_join_can_still_settle(

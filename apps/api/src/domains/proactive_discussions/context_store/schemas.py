@@ -11,6 +11,11 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, StrictBool, StrictInt, model_validator
 
+from src.core.constants import (
+    DISCUSSION_PROPOSAL_REFERENCES_MAX,
+    DISCUSSION_PROPOSAL_SUMMARY_MAX_CHARS,
+    DISCUSSION_QUOTE_MAX_CHARS,
+)
 from src.core.recurrence import RecurrenceSpec
 from src.domains.shared.discussion_sources import (
     CoverageKind,
@@ -27,7 +32,7 @@ ContextKind = Literal["observation", "episode", "pattern"]
 Qualification = Literal[
     "planned", "reported", "observed", "declared", "possible", "contradicted", "unknown"
 ]
-Summary = Annotated[str, Field(min_length=1, max_length=1200)]
+Summary = Annotated[str, Field(min_length=1, max_length=DISCUSSION_PROPOSAL_SUMMARY_MAX_CHARS)]
 #: Why one proposal was set aside, alone: while its answer was read (beyond the
 #: published cap, a shape the contract refuses once its mechanical defects are
 #: repaired), or while it was published (a reference not admitted, a refused topic, a
@@ -52,8 +57,12 @@ class ContextProposal(DiscussionValue):
     qualification: Qualification
     sensitive_topics: tuple[SensitiveTopic, ...] = ()
     anchor: NonEmpty
-    references: Annotated[tuple[NonEmpty, ...], Field(min_length=1, max_length=32)]
-    declaration_quote: Annotated[str | None, Field(min_length=1, max_length=400)] = None
+    references: Annotated[
+        tuple[NonEmpty, ...], Field(min_length=1, max_length=DISCUSSION_PROPOSAL_REFERENCES_MAX)
+    ]
+    declaration_quote: Annotated[
+        str | None, Field(min_length=1, max_length=DISCUSSION_QUOTE_MAX_CHARS)
+    ] = None
 
     @model_validator(mode="after")
     def supported_anchor(self) -> Self:

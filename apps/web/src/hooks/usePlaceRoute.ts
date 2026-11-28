@@ -111,7 +111,20 @@ export function usePlaceRoute(owner: string | null) {
       request.current = abort;
       pending.current = selection;
       const current = () => isCurrent() && own === sequence.current && !abort.signal.aborted;
-      setSnapshot({ lifetime, state: { status: 'loading', ref, result: null, error: null } });
+      // A recompute of the same place keeps its trip on screen until the new one
+      // lands (owner rule 2026-11-26); another place starts with none.
+      setSnapshot(previous => ({
+        lifetime,
+        state: {
+          status: 'loading',
+          ref,
+          result:
+            previous.lifetime === lifetime && previous.state.ref === ref
+              ? previous.state.result
+              : null,
+          error: null,
+        },
+      }));
       try {
         const origin = await currentOrigin(abort.signal);
         if (!current()) return null;

@@ -1,13 +1,24 @@
 """Native LLM entry uses the dedicated slot and refuses before paid work when a prompt cannot fit."""
 
+import re
 from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from src.core.constants import (
+    DISCUSSION_CONTEXT_PROPOSALS_MAX,
+    DISCUSSION_QUOTE_MAX_CHARS,
+    DISCUSSION_TOPIC_MAX_CHARS,
+)
 from src.domains.llm_config.constants import LLM_DEFAULTS
-from src.domains.proactive_discussions.llm_contracts import PromptBudgetExceeded
+from src.domains.proactive_discussions.llm_contracts import (
+    ContextInterpretation,
+    DecisionEnvelope,
+    PromptBudgetExceeded,
+)
+from src.domains.proactive_discussions.rule_controls import RuleCompilation
 from src.infrastructure.proactive.discussion_llm import DiscussionLLM, prepare_call
 
 pytestmark = pytest.mark.unit
@@ -63,6 +74,30 @@ def test_a_call_keeps_its_configured_slot_budget_and_timeout(monkeypatch, phase)
     assert call.slot == slot and call.input_tokens > 8000
     assert call.config.max_tokens == 100_000 and call.config.timeout_seconds == 95
     assert '"max_retries": 0' in call.config.provider_config
+
+
+@pytest.mark.parametrize(
+    ("phase", "prompt_name", "schema", "bound"),
+    [
+        ("context", None, ContextInterpretation, DISCUSSION_CONTEXT_PROPOSALS_MAX),
+        ("decision", None, DecisionEnvelope, DISCUSSION_TOPIC_MAX_CHARS),
+        ("context", "discussion_rules_prompt", RuleCompilation, DISCUSSION_QUOTE_MAX_CHARS),
+        ("message", None, None, None),
+    ],
+)
+def test_each_call_reads_the_bounds_its_answer_is_held_to_and_no_template(
+    monkeypatch, phase, prompt_name, schema, bound
+):
+    # 25 Nov 2026: these bounds lived in the schemas alone, which not every model reads.
+    monkeypatch.setattr(
+        "src.infrastructure.proactive.discussion_llm.get_effective_context_window_for_slot",
+        lambda slot: 1_000_000,
+    )
+    call = prepare_call(phase, "Fictional fact.", schema, prompt_name=prompt_name)
+    system = str(call.messages[0].content)
+    assert not re.search(r"\{\w+\}", system)
+    if bound is not None:
+        assert f"at most {bound}" in system
 
 
 @pytest.mark.parametrize("source", ["proactive", "user"])

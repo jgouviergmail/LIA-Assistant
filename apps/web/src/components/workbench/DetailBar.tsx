@@ -33,6 +33,11 @@ import { DetailClose } from './DetailClose';
 
 /** One press, wherever it is drawn: in the bar, behind « … », or on a line of an act's list. */
 export interface DetailDeed {
+  /**
+   * Its identity in the bar when its words follow a state (« Mark done » / « Reopen »): the
+   * button keeps its node, and the focus it holds, when they change.
+   */
+  id?: string;
   /** What the ear is told, what a pointer reads, and the word of the menu. */
   label: string;
   icon: LucideIcon;
@@ -58,6 +63,8 @@ export interface DetailDeed {
 
 /** An act that must be told where: its icon lists the places, it runs nothing itself. */
 interface DetailChoice {
+  /** As a deed's: its identity when its words follow a state. */
+  id?: string;
   label: string;
   icon: LucideIcon;
   /** Where it can go. */
@@ -273,16 +280,19 @@ export function DetailBar({
       {acts.length > 0 && (
         <span
           data-testid="detail-acts"
-          className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5"
+          // Below 380 px the acts keep the controls' 40 px height and narrow to 36 px: seven
+          // squares of 40 and the back arrow exceed a 360 px card, and a ghost icon has no
+          // edge to show the difference. The owner's line: every act on one line.
+          className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5 max-[379px]:*:w-9"
         >
           {leading.map((act, index) => (
-            <BarAct key={`${act.label}:${index}`} act={act} />
+            <BarAct key={act.id ?? `${act.label}:${index}`} act={act} />
           ))}
           {menu.length > 0 && (
             <ListAct label={t('common.more_actions')} icon={MoreHorizontal} lines={menu} />
           )}
           {ending.map((act, index) => (
-            <BarAct key={`${act.label}:${index}`} act={act} />
+            <BarAct key={act.id ?? `${act.label}:${index}`} act={act} />
           ))}
         </span>
       )}

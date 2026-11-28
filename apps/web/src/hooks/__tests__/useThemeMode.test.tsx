@@ -14,9 +14,12 @@
  *     already left.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
+import { DisplayModeSelector } from '@/components/settings/DisplayModeSelector';
 import { OLED_STORAGE_KEY } from '@/lib/theme-mode';
 
 const { setTheme, themeState } = vi.hoisted(() => ({
@@ -259,6 +262,47 @@ describe('useThemeMode — persistence under rapid changes', () => {
       { theme: 'light' },
       { signal: expect.any(AbortSignal) }
     );
+  });
+});
+
+describe('useThemeMode — a failed save tried again', () => {
+  let restore: () => void = () => {};
+  afterEach(() => restore());
+
+  it('keeps the failure said, its Retry busy under the keyboard, until the retry is answered', async () => {
+    mutate.mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    render(
+      <ThemeModeProvider>
+        <DisplayModeSelector lng="en" />
+      </ThemeModeProvider>
+    );
+    await user.click(screen.getByRole('radio', { name: 'settings.theme.oled' }));
+    const retry = await screen.findByRole('button', { name: 'common.retry' });
+
+    // Chrome blurs a focused node React removes: a Retry gone under the press would show it.
+    restore = emulateChromeBlur();
+    const refused = Promise.withResolvers<void>();
+    mutate.mockReturnValueOnce(refused.promise);
+    await user.click(retry);
+    expect(screen.getByRole('alert')).toHaveTextContent('settings.theme.save_error');
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(retry).toHaveFocus();
+
+    // Refused again: still said, the keyboard still on the Retry, ready.
+    await act(async () => refused.reject(new Error('offline')));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(retry).not.toHaveAttribute('aria-busy');
+    expect(retry).toHaveFocus();
+
+    // Answered: the failure leaves with its Retry. Every attempt wrote the same choice.
+    await user.click(retry);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(mutate.mock.calls.map(call => call[1])).toEqual([
+      { theme: 'oled' },
+      { theme: 'oled' },
+      { theme: 'oled' },
+    ]);
   });
 });
 

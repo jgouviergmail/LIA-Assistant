@@ -28,9 +28,9 @@ describe('TypingIndicator', () => {
     expect(root(container).dataset.variant).toBe(first);
   });
 
-  it('keeps the historical gray tint (no inline color override)', () => {
+  it('keeps the theme’s muted tint (no inline color override)', () => {
     const { container } = render(<TypingIndicator />);
-    expect(root(container).className).toContain('text-gray-400');
+    expect(root(container).className).toContain('text-muted-foreground');
     expect(root(container).style.color).toBe('');
   });
 

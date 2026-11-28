@@ -2005,6 +2005,18 @@ coroutines internes de driver (ex. `Connection._cancel` d'asyncpg au teardown de
 process) ne sont pas des bugs de code de test et sont ignorées explicitement dans
 `pyproject.toml`. Le self-test de la garde vit dans `tests/unit/test_coroutine_leak_guard.py`.
 
+#### Piège : erreur de connexion interdite interceptée (garde F028)
+
+La garde réseau de `tests/unit/conftest.py` bloque les connexions externes et
+compte chaque tentative. Le teardown fait échouer le test même si le code testé
+intercepte `UnitTestNetworkError` puis retourne un résultat de repli. Une trace
+d'erreur accompagnée de « passed » n'est donc plus une preuve d'isolation.
+Les appels SQL et fournisseurs doivent être simulés à leur frontière réelle ;
+les preuves nécessitant ces services appartiennent aux tests d'intégration.
+`test_no_network_guard.py` exécute la garde dans de vrais processus pytest,
+avec et sans interception, pour vérifier le verdict final. La politique existante
+autorisant la boucle locale et les tests explicitement marqués `real_io` demeure.
+
 ### Fixtures Réutilisables
 
 **Patron de conception** : scope approprié pour performance.
@@ -2140,7 +2152,7 @@ l'UTC, les nuits de changement d'heure.
 ```toml
 # pyproject.toml
 [tool.pytest.ini_options]
-addopts = "-ra -q --strict-markers --cov=src --cov-report=term-missing --cov-report=html --cov-fail-under=87"
+addopts = "-ra -q --strict-markers --cov=src --cov-report=term-missing --cov-report=html --cov-fail-under=88"
 ```
 
 **Rapports générés** :
@@ -2208,7 +2220,7 @@ commentaires de `apps/api/pyproject.toml`, de `Taskfile.yml` et de
 Les planchers en vigueur, que `doc_facts` tient à jour (une citation qui
 s'écarte de sa source fait échouer `task lint:docs`) :
 
-- backend : `--cov-fail-under=87` ;
+- backend : `--cov-fail-under=88` ;
 - frontend, plancher global : statements 86 / branches 81 / functions 84 / lines 88.
 
 **Écart de plateforme, mesuré.** Le 2026-10-22, la CI Linux a mesuré 78,67 %
@@ -2232,7 +2244,11 @@ v1.38.3) → 69 % (2026-09-03, v1.39.1) → 70 % (2026-09-05) → 71 % (2026-09-
 v1.43.2) → 72 % (2026-09-11, v1.44.2) → 73 % (2026-09-16, v1.45.0) → 74 %
 (2026-09-24, v1.47.2) → 75 % (2026-09-28, v2.0.0) → 77 % (2026-09-29) → 78 %
 (2026-10-04, réel 80,36 %) → 87 % (2026-11-09, union unitaire + intégration
-mesurée à 89,24 %, marge de 2,24 points).
+mesurée à 89,24 %, marge de 2,24 points) → 88 % (2026-11-22, union unitaire +
+intégration mesurée à 90,53 %, 248 991 lignes couvertes sur 275 039, marge de
+2,53 points ; couverture des 19 248 lignes modifiées : 93,99 %). Les mesures
+Linux et Windows sont réunies après vérification des empreintes de sources ;
+les observations de cinq versions antérieures ont été retirées avant l'union.
 
 - Le 2026-09-28, le palier atteint l'objectif de 75 % que fixait la
   recommandation n° 4 de l'audit 2026-07.
@@ -2244,7 +2260,7 @@ mesurée à 89,24 %, marge de 2,24 points).
 ### Exécuter Coverage
 
 ```bash
-# Coverage complète (applique le gate --cov-fail-under=87)
+# Coverage complète (applique le gate --cov-fail-under=88)
 cd apps/api
 pytest --cov=src --cov-report=term-missing --cov-report=html
 

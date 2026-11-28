@@ -40,6 +40,7 @@ function page(overrides: Partial<WorkbenchPageState<MailDraftSummary>> = {}) {
     items: [] as MailDraftSummary[],
     nextToken: null,
     loading: false,
+    refreshing: false,
     loadingMore: false,
     skipped: 0,
     truncated: false,

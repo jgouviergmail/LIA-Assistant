@@ -37,6 +37,42 @@ def test_an_html_answer_becomes_markdown() -> None:
     assert "<" not in markdown
 
 
+def test_an_icon_name_never_reaches_the_text() -> None:
+    """An icon is a ligature NAME the font turns into a glyph, never a word of
+    the answer: a kept answer read « ## calendar\\_monthAgenda » (2026-11-23)."""
+    answer = (
+        '<div class="lia-response">'
+        '<h2><span class="material-symbols-outlined">calendar_month</span>Agenda</h2>'
+        '<p><span class="lia-chip lia-chip--green">'
+        '<span class="material-symbols-outlined">schedule</span>Soon</span></p></div>'
+    )
+
+    markdown = as_markdown(answer)
+
+    assert "## Agenda" in markdown
+    assert "Soon" in markdown
+    assert "calendar" not in markdown and "schedule" not in markdown
+
+
+def test_a_figure_and_its_label_stay_apart() -> None:
+    """Two spans of the response vocabulary drawn apart on screen (a tile's figure
+    and its label) read « 0.5Felt » once flattened (measured 2026-11-23)."""
+    answer = (
+        '<div class="lia-response"><div class="lia-stats"><div class="lia-stat">'
+        '<span class="lia-stat__value">0.5</span><span class="lia-stat__label">Felt</span>'
+        "</div></div></div>"
+    )
+
+    assert "0.5 Felt" in as_markdown(answer)
+
+
+def test_adjacent_spans_of_another_document_are_left_as_written() -> None:
+    """Highlighted code glues its spans on purpose: only the vocabulary's are parted."""
+    page = '<div><p><span class="k">def</span><span class="p">(</span>x<span>)</span></p></div>'
+
+    assert "def(x)" in html_to_markdown(page)
+
+
 def test_scripts_and_styles_never_reach_the_text() -> None:
     answer = "<div><style>.x{color:red}</style><script>alert(1)</script><p>Hello</p></div>"
 

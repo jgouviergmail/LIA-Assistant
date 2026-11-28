@@ -11,15 +11,16 @@ import { CollapsibleSection, SectionBadge, SectionRow, SectionRows } from './Col
 import { RelationWhen } from './RelationWhen';
 import { SmsMessageCard } from '@/components/sms/SmsMessageList';
 import { smsAvailable } from '@/lib/sms/availability';
+import { accountTimezone } from '@/lib/account-timezone';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
-import type { SmsMessage } from '@/types/sms';
+import type { SmsLine } from '@/types/sms';
 export function RelationSmsSection({
   messages,
   total,
   available,
   lng,
 }: {
-  messages: SmsMessage[];
+  messages: SmsLine[];
   total: number;
   available: boolean;
   lng: string;
@@ -46,7 +47,7 @@ export function RelationSmsSection({
             {messages.map(message => (
               <SectionRow key={message.id} className="py-1.5">
                 <Link
-                  className="-mx-2 block min-w-0 rounded-md transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="-mx-2 block min-w-0 rounded-lg transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   href={`${buildLocalizedPath('/dashboard/sms', language)}?message=${encodeURIComponent(message.id)}`}
                 >
                   {/* Titled like every row of the card — when, no icon (owner
@@ -54,14 +55,21 @@ export function RelationSmsSection({
                   <SmsMessageCard
                     message={message}
                     lng={language}
-                    timezone={user?.timezone || 'Europe/Paris'}
+                    timezone={accountTimezone(user)}
                     className="space-y-1.5 px-2 py-1.5 sm:px-2 sm:py-1.5"
                     title={
-                      // Every SMS here was RECEIVED (the phone relays what it
-                      // got): the direction badge leads, as on the e-mails.
+                      // Both ways since LIA sends SMS too (spec 2026-11-18): the
+                      // direction badge leads, as on the e-mails.
                       <>
-                        <Badge variant={directionTone('received')} size="sm">
-                          {t('relations.peer_message_received')}
+                        <Badge
+                          variant={directionTone(message.direction === 'out' ? 'sent' : 'received')}
+                          size="sm"
+                        >
+                          {t(
+                            message.direction === 'out'
+                              ? 'relations.peer_message_sent'
+                              : 'relations.peer_message_received'
+                          )}
                         </Badge>
                         <RelationWhen start={message.received_at} />
                       </>
@@ -89,7 +97,7 @@ export function RelationSmsSourceNotice({ available }: { available: boolean | un
   return (
     <p
       role="status"
-      className="mb-3 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground"
+      className="mb-3 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground"
     >
       {t('relations.sms_unavailable')}
     </p>

@@ -274,6 +274,8 @@ from src.core.constants import (
     SEMANTIC_LINKING_MAX_SUGGESTIONS_DEFAULT,
     SEMANTIC_PIVOT_ENABLED_DEFAULT,
     SEMANTIC_TOOL_SELECTOR_MAX_TOOLS_DEFAULT,
+    SEMANTIC_TOOL_SELECTOR_RETRY_FIRST_SECONDS_DEFAULT,
+    SEMANTIC_TOOL_SELECTOR_RETRY_MAX_SECONDS_DEFAULT,
     SEMANTIC_VALIDATION_CONFIDENCE_THRESHOLD_DEFAULT,
     SEMANTIC_VALIDATION_FALLBACK_CONFIDENCE_DEFAULT,
     SEMANTIC_VALIDATOR_PROMPT_VERSION_DEFAULT,
@@ -2270,6 +2272,28 @@ class AgentsSettings(BaseSettings):
             "interval, or a crashed holder turns into an unhealthy container. A "
             "claim is presumed abandoned at max(this, 30 s), never at this value "
             "alone: a short timeout must not make a live claim look stale."
+        ),
+    )
+    semantic_tool_selector_retry_first_seconds: float = Field(
+        default=SEMANTIC_TOOL_SELECTOR_RETRY_FIRST_SECONDS_DEFAULT,
+        ge=1.0,
+        le=3600.0,
+        description=(
+            "Wait before a worker whose tool selector failed at boot tries again in "
+            "the background. Each failed attempt doubles it, up to "
+            "semantic_tool_selector_retry_max_seconds, and every wait is scaled by a "
+            "random factor around 1 (SEMANTIC_TOOL_SELECTOR_RETRY_JITTER) so that "
+            "workers which failed together retry apart; attempts go on until the "
+            "selector is ready or the worker stops."
+        ),
+    )
+    semantic_tool_selector_retry_max_seconds: float = Field(
+        default=SEMANTIC_TOOL_SELECTOR_RETRY_MAX_SECONDS_DEFAULT,
+        ge=1.0,
+        le=86400.0,
+        description=(
+            "Longest wait between two background attempts to make the tool selector "
+            "ready. A value below the first wait keeps every wait at this value."
         ),
     )
 

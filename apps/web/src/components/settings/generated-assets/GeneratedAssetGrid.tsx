@@ -28,7 +28,7 @@
  * « Keep <file> » in both states — the state is announced, not the label.
  */
 
-import { Download, Pin, Trash2 } from '@/lib/icons';
+import { Download, FilePenLine, Pin, Trash2 } from '@/lib/icons';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Pagination } from '@/components/ui/pagination';
 import { useConfirm } from '@/components/ui/use-confirm';
 import { useApiMutation } from '@/hooks/useApiMutation';
+import { useOpenGeneratedInWriting } from '@/hooks/useOpenGeneratedInWriting';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { AssetDocumentPreview } from './AssetDocumentPreview';
@@ -119,6 +120,7 @@ export function GeneratedAssetGrid({
 }: GeneratedAssetGridProps) {
   const { t } = useTranslation(lng);
   const { confirm, confirmDialog } = useConfirm();
+  const writing = useOpenGeneratedInWriting(lng);
   const { mutate: remove } = useApiMutation<undefined, undefined>({
     method: 'DELETE',
     componentName: 'GeneratedAssetGrid',
@@ -162,7 +164,7 @@ export function GeneratedAssetGrid({
             <li
               key={asset.id}
               data-testid="generated-asset-card"
-              className={`relative flex flex-col gap-2 rounded-xl border p-3 shadow-sm transition-shadow hover:shadow-md ${isKept(asset) ? 'bg-primary/10 border-primary/25' : 'border-border bg-background'}`}
+              className={`relative flex flex-col gap-2 rounded-surface border p-3 shadow-sm transition-shadow hover:shadow-md ${isKept(asset) ? 'bg-primary/10 border-primary/25' : 'border-border bg-background'}`}
             >
               <div className="flex items-start gap-2">
                 <Checkbox
@@ -214,7 +216,7 @@ export function GeneratedAssetGrid({
               )}
 
               <p className="text-xs text-muted-foreground">
-                {formatFileSize(asset.file_size)} · {formatDate(asset.created_at, lng)}
+                {formatFileSize(asset.file_size, lng)} · {formatDate(asset.created_at, lng)}
               </p>
               <SharedByLine lng={lng} asset={asset} />
               <AssetLifetimeLine lng={lng} asset={asset} />
@@ -231,6 +233,17 @@ export function GeneratedAssetGrid({
                   source={{ kind: 'generated', id: asset.id }}
                   label={t('settings.generated_assets.use_in_chat', { name: label })}
                 />
+                {writing.canOpen(asset.original_filename) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isLoading={writing.loading}
+                    onClick={() => void writing.open(asset.id)}
+                    aria-label={t('writing.openGenerated', { name: label })}
+                  >
+                    <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                )}
                 <Button asChild variant="ghost" size="sm">
                   <a
                     href={apiResourceUrl(`/api/v1/attachments/${asset.id}`)}

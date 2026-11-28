@@ -17,19 +17,20 @@ from typing import Any, Final
 
 import structlog
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings
 from src.core.constants import EMAIL_RECIPIENTS_READ_MAX_CHARS
 from src.core.i18n import get_language_name
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
+from src.core.text_paging import paginate_body
 from src.domains.agents.emails import writing_style
-from src.domains.agents.emails.detail_levels import paginate_body
 from src.domains.agents.emails.previous_reply import PreviousReply
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 
 logger = structlog.get_logger(__name__)
@@ -39,7 +40,7 @@ LLM_TYPE: Final = "email_agent"
 NODE_NAME: Final = "mailbox_reply_draft"
 
 
-class DraftedReply(BaseModel):
+class DraftedReply(OutputSchema):
     """The reply a draft will hold, above the quoted original."""
 
     body: str = Field(

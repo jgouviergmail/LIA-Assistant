@@ -1,0 +1,25 @@
+# What the phone prompts say of the SYSTEM tools the vendor's agent holds on a
+# call (ADR-393). The tools are the vendor's, so their names are too: the four
+# phone prompts take these lines instead of naming a tool themselves.
+# `key|template` per line; blank lines and #-comments are ignored. str.format
+# templates: `hang_up_tool` is the tool that ends the call, `voicemail_tool` the
+# tool that hands an answering machine over to the vendor.
+#
+# Two families, chosen by what the vendor's agent holds:
+#   detection_*  the agent holds a voicemail tool: the VENDOR plays the message
+#                configured on its portal and ends the call;
+#   hang_up_*    the agent holds no such tool: it hangs up, and no message is left.
+# `*_handling_1..3` are the three lines of the `<voicemail_handling>` block,
+# `*_signature` the tool's line in the tool contract (the hang-up family has no
+# tool to sign), `*_example` what the voicemail example shows.
+
+detection_handling_1|When an answering machine is detected, call the `{voicemail_tool}` tool exactly once, with no spoken text before or after it. Its short, non-personal detection reason travels inside the tool call alone: never say it, never write it.
+detection_handling_2|The provider alone plays the voicemail message configured in its portal, if any, and terminates the call. Never compose, paraphrase, repeat, or supplement that message; never disclose the call purpose, personal context, or a verification code on this path.
+detection_handling_3|This rule takes precedence over all greeting, identity-check, recap, farewell, and closing instructions. Do not call `{hang_up_tool}`, retry `{voicemail_tool}`, or invoke another tool on this path.
+detection_signature|- `{voicemail_tool}`, with one parameter, a short reason: delegates voicemail playback and termination to the provider, under `<voicemail_handling>`.
+detection_example|Nothing is spoken: the whole turn is one call to the `{voicemail_tool}` tool, its short reason inside the call.
+
+hang_up_handling_1|When an answering machine or a voicemail greeting answers instead of a person, say nothing and call the `{hang_up_tool}` tool at once. No message is ever left: never speak after the tone.
+hang_up_handling_2|Never compose or leave a voicemail message; never disclose the call purpose, personal context, or a verification code on this path.
+hang_up_handling_3|This rule takes precedence over all greeting, identity-check, recap, farewell, and closing instructions. Call no other tool on this path.
+hang_up_example|Nothing is spoken: the whole turn is one call to the `{hang_up_tool}` tool.

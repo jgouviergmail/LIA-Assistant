@@ -1,6 +1,6 @@
 'use client';
 
-import { Archive, Eye, Mail, MailOpen, Reply, Sparkles } from '@/lib/icons';
+import { Eye, Mail, MailOpen, Reply, Sparkles, Trash2 } from '@/lib/icons';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { BriefingCard } from '../BriefingCard';
@@ -28,7 +28,7 @@ interface MailsCardProps {
 
 /**
  * Unread mail of the day. Where the instance offers the « Tools », a message opens in the mail
- * tool, and it is marked read or archived there in one press — the Tools' own routes, the card
+ * tool, and it is marked read or moved to the trash in one press — the Tools' own routes, the card
  * read again after (owner, 2026-11-07); LIA's acts keep the chat.
  */
 export function MailsCard({
@@ -105,15 +105,11 @@ function MailsContent({
                 void run(id, () => homeActs.markRead(id), 'dashboard.briefing.home_acts_done.read'),
             },
             {
-              icon: Archive,
-              label: t('dashboard.briefing.home_acts.archive'),
+              icon: Trash2,
+              label: t('workbench.mail.trash'),
               busy: busy === id,
               onSelect: () =>
-                void run(
-                  id,
-                  () => homeActs.archive(id),
-                  'dashboard.briefing.home_acts_done.archived'
-                ),
+                void run(id, () => homeActs.trash(id), 'dashboard.briefing.home_acts_done.trashed'),
             },
           ]
         : [];

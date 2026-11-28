@@ -785,6 +785,31 @@ CASES: tuple[PreviewCase, ...] = (
         {"callee_name": "John Smith"},
         language="en",
     ),
+    # --------------------------------------------------------------------- SMS
+    # Spec 2026-11-18, § 5.8: each recipient by name and line, how it leaves, the words last.
+    PreviewCase(
+        "sms_two_recipients_fr",
+        DraftType.SMS,
+        {
+            "recipients": [
+                {"name": "Alice Martin", "line": "+33612345678"},
+                {"name": "+33798765432", "line": "+33798765432"},
+            ],
+            "body": "On se voit à 18 h ?\nJe t’attends devant.",
+            "nonce": "n1",
+        },
+    ),
+    PreviewCase(
+        "sms_answer_en",
+        DraftType.SMS,
+        {
+            "recipients": [{"name": "Paul", "line": "+33611223344"}],
+            "body": "Yes, around 8!",
+            "in_reply_to_id": "8d0c6f2e-1a3b-4c5d-9e7f-0a1b2c3d4e5f",
+            "nonce": "n2",
+        },
+        language="en",
+    ),
     # ------------------------------------------------------------------ DevOps
     # FN-1: the task text is what the user approves, so it is never truncated.
     PreviewCase(
@@ -1124,6 +1149,16 @@ EXPECTED: dict[str, str] = {
     "label_delete_no_sublabels_fr": "- **Label**\xa0: perso",
     "phone_call_full_fr": "- **Correspondant**\xa0: Paul Martin\n- **Téléphone**\xa0: +33612345678\n- **Objectif**\xa0: Vérifier sa disponibilité mardi après-midi",
     "phone_call_minimal_en": "- **Callee**: John Smith",
+    "sms_two_recipients_fr": (
+        "- **Destinataire**\xa0: Alice Martin (+33612345678), +33798765432\n"
+        "- Remis à ton iPhone par un e-mail de ta boîte\xa0; ton iPhone l’envoie depuis ton numéro."
+        "\n\n**Message**\n\nOn se voit à 18 h ?\nJe t’attends devant."
+    ),
+    "sms_answer_en": (
+        "- **To**: Paul (+33611223344)\n"
+        "- Handed to your iPhone by an e-mail from your mailbox; your iPhone sends it from your "
+        "number.\n\n**Message**\n\nYes, around 8!"
+    ),
     "devops_task_full_fr": "- **Serveur**\xa0: prod-rpi5\n- **Tâche**\xa0: Redémarre le conteneur lia-api-prod et vérifie les logs",
     "devops_task_with_context_fr": "- **Serveur**\xa0: prod-rpi5\n- **Tâche**\xa0: Vérifie les logs\n- **Consignes**\xa0: reste en lecture seule",
     "devops_task_minimal_en": "- **Server**: staging",

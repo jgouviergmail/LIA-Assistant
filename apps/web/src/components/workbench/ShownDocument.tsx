@@ -15,6 +15,7 @@ import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ShownRead } from '@/hooks/useShownDocument';
 import { useTranslation } from '@/i18n/client';
@@ -61,7 +62,7 @@ function Sheet({ sheet, name, height }: { sheet: ShownSheet; name: string; heigh
       tabIndex={0}
       role="region"
       aria-label={sheet.name || name}
-      className={cn('overflow-auto rounded-md border', height)}
+      className={cn('overflow-auto rounded-lg border', height)}
     >
       <table className="w-full border-collapse text-xs">
         <tbody>
@@ -144,7 +145,7 @@ function Words({
           <pre
             tabIndex={0}
             className={cn(
-              'overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/30 p-3 text-xs',
+              'overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/30 p-3 text-xs',
               height
             )}
           >
@@ -196,7 +197,12 @@ export interface ShownReadingProps extends Omit<ShownDocumentProps, 'shown'> {
 }
 
 /** What is known of a document so far: nothing yet, nothing to show, a failure, or the document. */
-export function ShownReading({ lng, read: { state, retry }, name, large }: ShownReadingProps) {
+export function ShownReading({
+  lng,
+  read: { state, refreshing, retry },
+  name,
+  large,
+}: ShownReadingProps) {
   const { t } = useTranslation(lng);
   if (state.kind === 'loading') return <Skeleton className={LOADING_CLASS} />;
   if (state.kind === 'none') return <p className="text-sm">{t('workbench.files.reading_none')}</p>;
@@ -207,9 +213,10 @@ export function ShownReading({ lng, read: { state, retry }, name, large }: Shown
         <p className="text-sm">
           {refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.files.reading_failed')}
         </p>
-        <Button variant="outline" size="sm" onClick={retry}>
+        {/* The failure stays while its retry reads; the document it brings takes the keyboard. */}
+        <RetryButton size="sm" busy={refreshing} onRetry={retry}>
           {t('workbench.files.retry')}
-        </Button>
+        </RetryButton>
       </div>
     );
   }

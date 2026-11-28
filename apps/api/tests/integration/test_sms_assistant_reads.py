@@ -68,3 +68,25 @@ async def test_reference_guard_checks_revision_live_rows_and_consent(db_session,
     test_user.sms_preferences = {"assistant_enabled": False}
     await db_session.commit()
     assert not await guard.allows(test_user.id, output.sms_messages)
+
+
+async def test_the_assistant_reads_the_conversation_and_each_message_says_who_wrote_it(
+    db_session, test_user
+):
+    """Spec 2026-11-18, § 5.8: both directions, each item saying who wrote it."""
+    from tests.integration.test_sms_directions import insert_sent
+
+    actor = await authority(db_session, test_user)
+    await SmsIngestionService(db_session).ingest(actor, [message(body="Tu viens ce soir ?")])
+    sent_id = await insert_sent(db_session, test_user, body="Oui, vers 20 h")
+    test_user.sms_preferences = {"assistant_enabled": True}
+    await db_session.commit()
+    reader = SmsToolReader(db_session)
+    page = await reader.list(test_user.id, SmsListRequest(limit=3))
+    by_body = {item.body: item for item in page.sms_messages}
+    received = by_body["Tu viens ce soir ?"]
+    assert (received.direction, received.state, received.author) == ("in", None, None)
+    sent = by_body["Oui, vers 20 h"]
+    assert (sent.direction, sent.state, sent.author) == ("out", "emailed", "person")
+    opened = await reader.get(test_user.id, SmsGetRequest(message_id=sent_id))
+    assert opened.sms_messages[0].direction == "out"

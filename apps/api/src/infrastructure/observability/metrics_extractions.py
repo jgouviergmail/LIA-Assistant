@@ -16,7 +16,31 @@ node. Emission sites wrap the call in ``contextlib.suppress``.
 
 from __future__ import annotations
 
+from typing import Final
+
 from prometheus_client import Counter
+
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
+# The label vocabulary of ``post_response_extraction_scheduled_total``. Not every
+# kind emits every outcome — the guards genuinely differ; which kind emits which
+# outcome is tabled next to the emission sites, in
+# domains/agents/nodes/post_response_extractions.py.
+KIND_MEMORY: Final[str] = "memory"
+KIND_INTERESTS: Final[str] = "interests"
+KIND_OPEN_LOOPS: Final[str] = "open_loops"
+KIND_JOURNAL: Final[str] = "journal"
+KIND_PSYCHE: Final[str] = "psyche"
+KIND_RECURRENCE: Final[str] = "recurrence"
+
+OUTCOME_SCHEDULED: Final[str] = "scheduled"
+OUTCOME_AUTOMATED_SOURCE: Final[str] = "automated_source"
+OUTCOME_USER_DISABLED: Final[str] = "user_disabled"
+OUTCOME_FEATURE_DISABLED: Final[str] = "feature_disabled"
+OUTCOME_TRIVIAL: Final[str] = "trivial"
+OUTCOME_NO_USER: Final[str] = "no_user"
+OUTCOME_NOT_APPLICABLE: Final[str] = "not_applicable"
+OUTCOME_ERROR: Final[str] = "error"
 
 post_response_extraction_scheduled_total = Counter(
     "post_response_extraction_scheduled_total",
@@ -24,12 +48,23 @@ post_response_extraction_scheduled_total = Counter(
     "'trivial', 'user_disabled' or 'no_user' share on a given kind means that "
     "subsystem is silently starving.",
     ["kind", "outcome"],
-    # kind:    memory | interests | open_loops | journal | psyche | recurrence
-    # outcome: scheduled | automated_source | user_disabled | feature_disabled
-    #          | trivial | no_user | not_applicable | error
-    # Not every kind emits every outcome — the guards genuinely differ; the
-    # authoritative per-kind vocabulary lives next to the emission sites in
-    # domains/agents/nodes/post_response_extractions.py.
+)
+# RecurrenceLedgerSilent reads one pair as « nothing happened »: a series born with
+# its first decision would read the same (ADR-119). A pair a kind never emits stays
+# at zero, which is what it is.
+export_at_zero(
+    post_response_extraction_scheduled_total,
+    kind=(KIND_MEMORY, KIND_INTERESTS, KIND_OPEN_LOOPS, KIND_JOURNAL, KIND_PSYCHE, KIND_RECURRENCE),
+    outcome=(
+        OUTCOME_SCHEDULED,
+        OUTCOME_AUTOMATED_SOURCE,
+        OUTCOME_USER_DISABLED,
+        OUTCOME_FEATURE_DISABLED,
+        OUTCOME_TRIVIAL,
+        OUTCOME_NO_USER,
+        OUTCOME_NOT_APPLICABLE,
+        OUTCOME_ERROR,
+    ),
 )
 
 extraction_action_rejected_total = Counter(

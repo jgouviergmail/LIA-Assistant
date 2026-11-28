@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { CONNECTOR_LABELS, CONNECTOR_CATEGORIES } from '@/constants/connectors';
+import en from '../../../../locales/en/translation.json';
 import { ADMIN_CONNECTOR_CATEGORIES } from '../AdminConnectorsSection';
 
 /** Connectors the backend exposes through /connectors/admin/global-config. */
@@ -36,15 +37,17 @@ const BACKEND_ADMINISTRABLE = [
   'microsoft_contacts',
   'microsoft_tasks',
   'microsoft_onedrive',
-  'openweathermap',
   'wikipedia',
   'perplexity',
   'brave_search',
   // The instance's own web search (lot 18): keyless, switchable by the administrator.
   'searxng',
   'browser',
+  // The cinema of the Media section (2026-11-26): keyless, the instance's TMDB key.
+  'tmdb',
   'philips_hue',
   'elevenlabs_telephony',
+  'fishaudio_telephony',
 ] as const;
 
 describe('Admin connectors — coverage of the backend surface', () => {
@@ -73,5 +76,16 @@ describe('Admin connectors — coverage of the backend surface', () => {
     const categorised = new Set(Object.values(CONNECTOR_CATEGORIES).flat());
     const orphans = BACKEND_ADMINISTRABLE.filter(type => !categorised.has(type));
     expect(orphans).toEqual([]);
+  });
+
+  // The board draws `connector_descriptions.<type>` under every row: a type
+  // listed without its sentence shows the raw key (the second telephony
+  // provider shipped that way, 2026-11-18). The reference locale is read; the
+  // five others are held to its keys by the parity gate.
+  it('describes every administrable connector', () => {
+    const descriptions: Record<string, string> =
+      en.settings.admin.connectors.connector_descriptions;
+    const undescribed = BACKEND_ADMINISTRABLE.filter(type => !descriptions[type]?.trim());
+    expect(undescribed).toEqual([]);
   });
 });

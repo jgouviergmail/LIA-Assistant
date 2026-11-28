@@ -73,6 +73,7 @@ class FakeGmail:
 
     def __init__(self) -> None:
         self.drafts: dict[str, dict[str, Any]] = {}
+        self.sent: list[bytes] = []
         self.order: list[str] = []
         self.calls: list[dict[str, Any]] = []
         self.fail_trash_of: dict[str, Exception] = {}
@@ -185,6 +186,7 @@ class FakeGmail:
             if draft_id not in self.drafts:
                 raise self.missing()
             stored = self.drafts.pop(draft_id)
+            self.sent.append(stored["raw"])
             return {"id": "sent-1", "threadId": stored["thread_id"], "labelIds": ["SENT"]}
         raise AssertionError(f"unexpected {method} {endpoint}")
 

@@ -81,6 +81,8 @@ export function useWorldOwnerPreferences<T extends { owner_id: string }, W>(
   return {
     value,
     loading: query.loading,
+    /** A re-read while the value, or its failure, stays on screen (a Retry on its way). */
+    refreshing: query.refreshing,
     failed: enabled && (!!query.error || (query.data !== undefined && !value)),
     saving: loading,
     save,

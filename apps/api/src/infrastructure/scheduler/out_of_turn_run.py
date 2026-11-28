@@ -69,6 +69,8 @@ from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.services.nothing_new import DONE_KEY as NOTHING_NEW_DONE_KEY
 from src.domains.agents.services.nothing_new import quiet_run_scope
 from src.domains.agents.services.streaming.latency_sli import awaited_by_a_person
+from src.domains.agents.services.unanswered import DONE_KEY as UNANSWERED_DONE_KEY
+from src.domains.agents.services.unanswered import FAILURE_CODE as UNANSWERED_FAILURE_CODE
 from src.domains.shared.mcp_preapproval import MCPPreapproval, mcp_preapproval_scope
 
 logger = structlog.get_logger(__name__)
@@ -602,7 +604,7 @@ async def _attempt_until_settled(request: StreamRequest) -> RunResult:
                 error_code=type(fatal).__name__,
             )
 
-        text, interrupt, failure = read.text, read.interrupt, read.failure
+        text, interrupt, failure = read.text, read.interrupt, read.declared_failure
         if interrupt is not None:
             # Nobody answered the question; asking it again is not a retry.
             return _settled(
@@ -786,6 +788,9 @@ class _StreamReader:
         register: The register the ``done`` chunk declared (ADR-253), if any.
         nothing_new: Whether the ``done`` chunk carried the answering model's
             declaration that its answer says nothing new.
+        unanswered: The ``done`` chunk's declaration that no answer was written
+            — a refusal, an empty reply, the node's timeout or error — read as
+            a failure (ADR-303 amendment 2026-11-24).
     """
 
     tokens: list[str] = field(default_factory=list)
@@ -796,6 +801,7 @@ class _StreamReader:
     failure: StreamFailure | None = None
     register: str | None = None
     nothing_new: bool = False
+    unanswered: StreamFailure | None = None
 
     def feed(self, chunk: Any) -> None:
         """Read one chunk.
@@ -829,6 +835,12 @@ class _StreamReader:
         elif chunk.type == "done":
             self.register = _register_of(chunk)
             self.nothing_new = _declares_nothing_new(chunk)
+            self.unanswered = _unanswered_of(chunk)
+
+    @property
+    def declared_failure(self) -> StreamFailure | None:
+        """The failure the stream announced, else the answer it says was not written."""
+        return self.failure if self.failure is not None else self.unanswered
 
     @property
     def text(self) -> str:
@@ -841,6 +853,28 @@ class _StreamReader:
         if self.asked is None and self.question is None:
             return None
         return _interrupt_of(self.asked, self.question or "".join(self.question_tokens))
+
+
+def _unanswered_of(chunk: Any) -> StreamFailure | None:
+    """The ``done`` chunk's declaration that no answer was written, as a failure.
+
+    An apology stands in the chat for an answer the model did not write; with
+    nobody watching, the run that ends on it failed — never a success
+    (ADR-303 amendment 2026-11-24).
+
+    Args:
+        chunk: The ``done`` chunk.
+
+    Returns:
+        The failure, its reason in the message; None when every answer was written.
+    """
+    metadata = getattr(chunk, "metadata", None)
+    reason = metadata.get(UNANSWERED_DONE_KEY) if isinstance(metadata, Mapping) else None
+    if not isinstance(reason, str):
+        return None
+    return StreamFailure(
+        code=UNANSWERED_FAILURE_CODE, message=f"the answering model wrote no answer ({reason})"
+    )
 
 
 def _declares_nothing_new(chunk: Any) -> bool:

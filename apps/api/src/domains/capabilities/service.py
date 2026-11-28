@@ -241,6 +241,19 @@ COUNTED_NODES: tuple[_CountedNode, ...] = (
     _CountedNode(
         "peers", capability=PlatformCapability.PEERS, count_with=lambda uid: _count_peers(uid)
     ),
+    # The thresholds a person set on their places' weather (2026-11-20): what the
+    # alerts' settings list, counted exactly.
+    _CountedNode(
+        "weather_alerts",
+        lambda: _import("weather_alerts.models", "WeatherAlertRule"),
+        capability=PlatformCapability.WEATHER_ALERTS,
+    ),
+    # The Media section (lot G): the films a person keeps to watch, counted exactly.
+    _CountedNode(
+        "media",
+        lambda: _import("media.models", "MediaWatchlistItem"),
+        capability=PlatformCapability.MEDIA,
+    ),
 )
 
 #: Capabilities the account switches on rather than fills: they carry no tally,
@@ -266,6 +279,10 @@ SWITCH_NODE_KEYS: tuple[str, ...] = (
     # set up before the first one — the node is live as soon as the instance
     # offers it, and its destination is the radio's settings.
     "radio",
+    # The inbox analysis (2026-11-24): turned on by the person above the Tools'
+    # mailbox, where the analysed mails are shown — its rows follow the inbox and
+    # leave with it, so a tally would count the mailbox, not a thing set up.
+    "mail_analysis",
 )
 
 #: Every node key the payload can carry. The client must be able to name each.
@@ -305,12 +322,24 @@ PLATFORM_CAPABILITY_NODES: dict[PlatformCapability, str] = {
     PlatformCapability.LIVE: "live",
     PlatformCapability.AVATAR: "avatar",
     PlatformCapability.RADIO: "radio",
+    PlatformCapability.WEATHER_ALERTS: "weather_alerts",
+    PlatformCapability.MAIL_ANALYSIS: "mail_analysis",
+    PlatformCapability.MEDIA: "media",
 }
 
 #: Capabilities deliberately absent from the map, and why. The map's third
 #: column is "the ONE next step"; a capability with no per-account state and
 #: no destination would draw a star that never changes and links nowhere.
 CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
+    PlatformCapability.MEDIA_AI: (
+        "An option of the Media section, whose node counts the watch list: it keeps no "
+        "per-account state of its own to count or set up."
+    ),
+    PlatformCapability.FOCUS: "A person's explicit timer workspace, not an assistant tool.",
+    PlatformCapability.WRITING: "Private document authoring and review in the writing workspace.",
+    PlatformCapability.FOCUS_COACHING: "Private opt-in workspace suggestions, not offered to chat.",
+    PlatformCapability.LANGUAGE_QUARTER: "Private language immersion, outside the assistant catalogue and personal learning.",
+    PlatformCapability.THEATRE: "Private fictional rehearsal workspace, never an assistant tool or personal learning source.",
     PlatformCapability.WORLD: (
         "An alternative presentation of the existing capability nodes, entered "
         "through dashboard navigation. Home layout is cosmetic; it does not "
@@ -351,6 +380,12 @@ CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
         "is configured in the very section the 'proactivity' node already "
         "points at (ADR-281). A second node onto the same settings would tell "
         "the reader there are two things to set up where there is one."
+    ),
+    PlatformCapability.SMS_SENDING: (
+        "A facet of the SMS archive, not a thing of its own: sending is activated in the very "
+        "settings section the 'sms' node points at, and what it sends joins the archive that "
+        "node already counts. A second node onto the same section would tell the reader there "
+        "are two things to set up where there is one."
     ),
     PlatformCapability.EMAIL_SHARE: (
         "An act on a card, not a thing to set up: sending a file or an answer "
@@ -774,7 +809,25 @@ async def resolve_capabilities(user: User) -> list[CapabilityProbe]:
         await _discussion_probe(user_id, disabled),
         await _live_probe(user_id, disabled),
         await _avatar_probe(user_id, disabled),
+        await _mail_analysis_probe(user_id, disabled),
     ]
+
+
+async def _mail_analysis_probe(
+    owner: UUID, disabled: frozenset[PlatformCapability]
+) -> CapabilityProbe:
+    """The inbox analysis' switch node: offered by the instance, turned on by the person."""
+    available = _offers(PlatformCapability.MAIL_ANALYSIS, None, disabled)
+    if not available:
+        return CapabilityProbe("mail_analysis", available=False, active=False)
+    try:
+        model = _import("mail_analysis.models", "MailAnalysisPreferences")
+        async with get_db_context() as db:
+            enabled = bool(await db.scalar(select(model.enabled).where(model.user_id == owner)))
+    except Exception as exc:  # noqa: BLE001 — a probe degrades, it never fails
+        logger.debug("capability_probe_failed", node="mail_analysis", error_type=type(exc).__name__)
+        enabled = False
+    return CapabilityProbe("mail_analysis", available=True, active=enabled)
 
 
 async def _discussion_probe(

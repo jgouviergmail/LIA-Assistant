@@ -23,6 +23,10 @@
 # `#!` script that does not resolve to eol=lf.
 infrastructure/logwatch/cron/* text eol=lf
 infrastructure/logwatch/scripts/** text eol=lf
+# The systemd units deploy.sh installs on the host carry no shebang, so the
+# bundle's LF pass never sees them; a CRLF checkout would end ExecStart's
+# last argument in "\r" (guard: test_tunnel_metrics_wiring_guard.py).
+infrastructure/logwatch/systemd/* text eol=lf
 
 # Container-mounted config templates (rendered by sed/Go templating inside
 # Linux containers — CRLF would corrupt the rendered config)

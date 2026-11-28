@@ -43,7 +43,6 @@ def _ui_functionally_verified(is_valid: bool, connector_type: ConnectorType) -> 
 
 class TestRegistryContract:
     def test_verifier_types_are_registered(self) -> None:
-        assert ConnectorType.OPENWEATHERMAP in API_KEY_FUNCTIONAL_VERIFIERS
         assert ConnectorType.BRAVE_SEARCH in API_KEY_FUNCTIONAL_VERIFIERS
 
     def test_format_only_types_have_no_verifier(self) -> None:
@@ -78,9 +77,9 @@ class TestVerifierGating:
         monkeypatch.setattr(
             verifiers_mod,
             "API_KEY_FUNCTIONAL_VERIFIERS",
-            {ConnectorType.OPENWEATHERMAP: _reject},
+            {ConnectorType.BRAVE_SEARCH: _reject},
         )
-        ok, msg = await _service().validate_api_key(ConnectorType.OPENWEATHERMAP, GOOD_KEY)
+        ok, msg = await _service().validate_api_key(ConnectorType.BRAVE_SEARCH, GOOD_KEY)
         assert ok is False  # never reaches ACTIVE
         assert "rejected" in msg
 
@@ -93,9 +92,9 @@ class TestVerifierGating:
         monkeypatch.setattr(
             verifiers_mod,
             "API_KEY_FUNCTIONAL_VERIFIERS",
-            {ConnectorType.OPENWEATHERMAP: _accept},
+            {ConnectorType.BRAVE_SEARCH: _accept},
         )
-        ok, msg = await _service().validate_api_key(ConnectorType.OPENWEATHERMAP, GOOD_KEY)
+        ok, msg = await _service().validate_api_key(ConnectorType.BRAVE_SEARCH, GOOD_KEY)
         assert ok is True
         assert "verified" in msg
 
@@ -109,14 +108,14 @@ class TestFormatOnlyActivation:
 
 class TestUiFunctionallyVerifiedLabel:
     def test_verifier_type_is_labelled_verified_when_valid(self) -> None:
-        assert _ui_functionally_verified(True, ConnectorType.OPENWEATHERMAP) is True
+        assert _ui_functionally_verified(True, ConnectorType.BRAVE_SEARCH) is True
 
     def test_format_only_type_is_never_labelled_verified(self) -> None:
         # Even a valid (format-passing) key must not be shown as verified.
         assert _ui_functionally_verified(True, ConnectorType.PERPLEXITY) is False
 
     def test_invalid_key_is_never_labelled_verified(self) -> None:
-        assert _ui_functionally_verified(False, ConnectorType.OPENWEATHERMAP) is False
+        assert _ui_functionally_verified(False, ConnectorType.BRAVE_SEARCH) is False
 
 
 class TestDocstringContract:

@@ -34,7 +34,7 @@ export function ScrollToBottomButton({ historyView, count, onClick }: ScrollToBo
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border/40 bg-background/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg backdrop-blur hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-border bg-background/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg backdrop-blur hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ArrowDown className="h-3.5 w-3.5" aria-hidden />
       {historyView && <span>{label}</span>}

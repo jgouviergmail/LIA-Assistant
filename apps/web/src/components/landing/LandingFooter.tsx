@@ -59,7 +59,7 @@ export async function LandingFooter({ lng }: LandingFooterProps) {
         {/* Columns as wide as their links and the block centred: four equal
             columns left the short last one empty and shifted the menu ~95px left
             of the planet's crest (owner, 2026-10-30). */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 gap-8 mobile:grid-cols-[repeat(4,auto)] mobile:justify-center mobile:gap-x-16 lg:gap-x-24">
+        <div className="max-w-7xl mx-auto gutter-page grid grid-cols-2 gap-8 mobile:grid-cols-[repeat(4,auto)] mobile:justify-center mobile:gap-x-16 lg:gap-x-24">
           {columns.map(({ title, links }) => (
             <div key={title}>
               <h3 className="text-sm font-semibold text-foreground mb-3">{title}</h3>
@@ -115,7 +115,7 @@ export async function LandingFooter({ lng }: LandingFooterProps) {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto gutter-page">
         {/* Bottom bar */}
         <div className="border-t border-border pt-6 flex flex-col mobile:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">

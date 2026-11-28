@@ -43,7 +43,9 @@ async def test_withdrawal_wins_before_assistant_publication(
     monkeypatch.setattr("src.domains.sms.identity_resolution.load_identity_book", detached_lookup)
     async with AsyncSession(async_engine, expire_on_commit=False) as reader:
         with pytest.raises(AuthorizationError):
-            await SmsFacade(reader).list(committed_actor, SmsQuery(), assistant=True)
+            await SmsFacade(reader).list(
+                committed_actor, SmsQuery(), assistant=True, direction="conversation"
+            )
 
 
 async def test_erasure_wins_before_a_prepared_page_is_published(
@@ -67,4 +69,6 @@ async def test_erasure_wins_before_a_prepared_page_is_published(
     monkeypatch.setattr("src.domains.sms.identity_resolution.load_identity_book", detached_lookup)
     async with AsyncSession(async_engine, expire_on_commit=False) as reader:
         with pytest.raises(ResourceConflictError):
-            await SmsFacade(reader).list(committed_actor, SmsQuery(), assistant=False)
+            await SmsFacade(reader).list(
+                committed_actor, SmsQuery(), assistant=False, direction="conversation"
+            )

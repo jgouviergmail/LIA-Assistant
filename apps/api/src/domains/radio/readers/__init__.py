@@ -24,6 +24,7 @@ from src.domains.radio.readers.bookmarks import read_bookmarks
 from src.domains.radio.readers.conversation import read_conversation
 from src.domains.radio.readers.meetings import read_meetings
 from src.domains.radio.readers.notifications import read_notifications
+from src.domains.radio.readers.private_sessions import read_focus, read_theatre
 from src.domains.radio.readers.relations import read_relations
 from src.domains.radio.readers.reminders import read_reminders_ahead, read_reminders_done
 from src.domains.radio.readers.sent_mail import read_sent_mail
@@ -78,6 +79,8 @@ OWN_READERS: Final[Mapping[PersonalSource, SourceReader]] = MappingProxyType(
         PersonalSource.SPACES: read_spaces,
         PersonalSource.BOOKMARKS: read_bookmarks,
         PersonalSource.CONVERSATION: read_conversation,
+        PersonalSource.FOCUS: read_focus,
+        PersonalSource.THEATRE: read_theatre,
     }
 )
 

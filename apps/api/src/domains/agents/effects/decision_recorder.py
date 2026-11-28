@@ -173,7 +173,9 @@ async def _write(decision: TurnDecision, *, once: bool = False) -> None:
     from src.domains.agents.effects.decision_repository import DecisionRepository
     from src.infrastructure.database.session import get_db_context
 
-    ended_at = datetime.now(UTC)
+    # The end the closer stated, for a run filed after it ended; else now, which IS
+    # the end of a run filed as it stops.
+    ended_at = decision.ended_at or datetime.now(UTC)
     async with get_db_context() as db:
         repository = DecisionRepository(db)
         if once:

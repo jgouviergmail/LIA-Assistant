@@ -53,6 +53,7 @@ vi.mock('@/hooks/useOpenLoops', async importOriginal => {
     useOpenLoops: () => ({
       loops: state.loops,
       loading: false,
+      refreshing: false,
       unavailable: state.unavailable,
       loadError: state.loadError,
       refetch,

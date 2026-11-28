@@ -2,7 +2,7 @@ import type { ExpressionInputs } from '../../../apps/web/src/components/eyes/exp
 import type { EyeStyleId } from '../../../apps/web/src/components/eyes/eye-styles';
 
 /** Mirrors the selectable registry and its French names. BIP is represented
- * once by the stage mascot, so the gallery renders the other fourteen looks. */
+ * once by the stage mascot, so the gallery renders the other thirteen looks. */
 export const AVATAR_PRESENTATION_CATALOGUE = [
   { id:'cozmo', name:'Cozmo', renderer:'rig' },
   { id:'capsules', name:'Capsules', renderer:'rig' },
@@ -10,7 +10,6 @@ export const AVATAR_PRESENTATION_CATALOGUE = [
   { id:'amande', name:'Amande', renderer:'rig' },
   { id:'traits', name:'Traits', renderer:'rig' },
   { id:'anneaux', name:'Anneaux', renderer:'rig' },
-  { id:'smiley', name:'Smiley', renderer:'character' },
   { id:'spirit', name:'Esprit de LIA', renderer:'character' },
   { id:'moss', name:'Mousse', renderer:'character' },
   { id:'lumen', name:'Lumo', renderer:'character' },

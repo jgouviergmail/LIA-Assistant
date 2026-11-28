@@ -38,6 +38,13 @@ class WeatherForecastItem(BaseModel):
     wind_chill: str | None = None
     observation_time: str | None = None
     timezone: str | None = None
+    # ``openweathermap``: a record written before the provider's retirement (2026-11-20).
     source: Literal["google_weather", "openweathermap"] | None = None
     icon: str | None = None
     weather_main: str | None = None
+    night_description: str | None = None
+    thunderstorm_probability: str | None = None
+    temp_change_24h: str | None = None
+    interval_hours: int | None = None
+    # The authorities' alerts of the period the item covers (``status`` + ``alerts``).
+    official_alerts: dict[str, object] | None = None

@@ -268,9 +268,13 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
     # efforts are not supported », measured 2026-09-30: a 400 on ``none``), and
     # its ``gpt-6`` prefix would otherwise hand it the Sol ladder. GPT-6.1 Terra
     # keeps ``none`` (its model page, 2026-11-06), so that prefix serves it.
+    # GPT-6.2 Astra and Sol refuse it too (« The API rejects requests that set
+    # reasoning effort to none », both model pages, 2026-11-18), and neither
+    # page lists ``minimal``: Astra's ladder, by name, so a later 6.2 variant
+    # that keeps ``none`` is not silently refused it.
     (
         "openai",
-        ("gpt-6-astra", "gpt-6.1-sol"),
+        ("gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"),
         ReasoningProfile(
             "openai", ("low", "medium", "high", "xhigh", "max"), False, None, False, True
         ),
@@ -309,9 +313,11 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
     # 2026-10-25): mandatory reasoning, low/medium/high only, medium by default.
     # ``minimal`` is refused and a token budget is deprecated, so reuse the
     # level renderer without inheriting the Gemini 3 family's broader ladder.
+    # Gemini 4 Carbon has the same ladder and default (its « What's new » page
+    # and the thinking guide, 2026-11-18).
     (
         "gemini",
-        ("gemini-4-argon",),
+        ("gemini-4-argon", "gemini-4-carbon"),
         ReasoningProfile(
             "gemini_level",
             ("low", "medium", "high"),
@@ -320,6 +326,25 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
             False,
             True,
             implicit_level="medium",
+        ),
+    ),
+    # Gemini 4 Hydrogen (same pages, 2026-11-18): no off switch, ``minimal``
+    # refused, and ``high`` unasked. It also accepts ``xhigh``, which this ladder
+    # leaves out: the pinned Gemini client types ``thinking_level`` as
+    # minimal..high and refuses ``xhigh`` when it is built (checked 2026-11-18;
+    # a guard goes red the day it carries it), so an ``xhigh`` or ``max`` intent
+    # is sent as ``high``.
+    (
+        "gemini",
+        ("gemini-4-hydrogen",),
+        ReasoningProfile(
+            "gemini_level",
+            ("low", "medium", "high"),
+            False,
+            None,
+            False,
+            True,
+            implicit_level="high",
         ),
     ),
     (

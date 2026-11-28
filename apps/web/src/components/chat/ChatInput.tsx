@@ -921,7 +921,7 @@ const ChatInputBody: React.FC<
         // is why the effect kept not showing. Its counterpart is the composer
         // being sticky INSIDE the scroll container — blur only renders what
         // actually passes behind it.
-        'border-t border-border/30 bg-card/60 backdrop-blur-xl px-2 py-4 sm:px-6 relative',
+        'border-t border-border/30 bg-card/60 backdrop-blur-xl gutter-chat py-4 relative',
         isDragOver && 'ring-2 ring-primary ring-inset bg-primary/5',
         className
       )}
@@ -988,7 +988,8 @@ const ChatInputBody: React.FC<
             generatedFilesEnabled={generatedFilesEnabled}
             meetingImportEnabled={meetingImportEnabled}
             discussionId={discussionId}
-            disabled={disabled || !apiAvailable || isUploading}
+            disabled={disabled || !apiAvailable}
+            busy={isUploading}
             onPickFile={() => fileInputRef.current?.click()}
             onTakePhoto={() => photoInputRef.current?.click()}
             remaining={Math.max(maxAttachments - attachments.length, 0)}
@@ -1026,7 +1027,7 @@ const ChatInputBody: React.FC<
               // below it — the wrapper grew to 54 px while every control
               // stayed 48 px, and the field sat 6 px above the paperclip and
               // the send button (measured). Nothing else aligned them.
-              className="block w-full resize-none overflow-y-hidden rounded-lg border-0 border-input bg-transparent px-2 py-3 text-base mobile:text-sm transition-colors focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-transparent sm:border sm:bg-background sm:px-4 sm:shadow-sm sm:focus-visible:ring-1 mobile:placeholder:text-muted-foreground"
+              className="block w-full resize-none overflow-y-hidden rounded-lg border-0 border-input bg-transparent px-2 py-3 text-base mobile:text-sm transition-colors focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-transparent sm:border sm:bg-background sm:px-4 sm:shadow-sm sm:focus-visible:ring-2 mobile:placeholder:text-muted-foreground"
               rows={1}
               disabled={disabled || !apiAvailable}
               style={{ minHeight: '48px', maxHeight: `${CHAT_INPUT_MAX_HEIGHT_PX}px` }}

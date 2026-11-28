@@ -10,12 +10,20 @@ A third reader outside telephony uses the same rules rather than a copy: the
 recipient suggestions of « Send by e-mail » (``email_share/recipient_match``)
 find a contact by a number typed however it is spaced.
 
+What a LINE is — a mobile, a landline, a premium-rate number — is decided by the number
+itself, through libphonenumber (``read_line``), never by the label a contact carries: a
+label is typed by hand and often wrong (SMS sending, 2026-11-18). ``mobile_line`` says which
+number a new SMS may go to, ``reply_line`` which number that texted may be answered.
+
 No domain import: the only dependency is the deployment's country code.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from functools import cache, lru_cache
+from typing import Final, Literal
 
 from src.core.config import get_settings
 
@@ -146,10 +154,137 @@ def number_search_variants(number: str) -> list[str]:
     return list(dict.fromkeys(variant for variant in variants if variant))
 
 
+#: What a number reads as, in the words the SMS rules speak.
+LineKind = Literal[
+    "mobile",
+    "mobile_or_fixed",
+    "fixed",
+    "voip",
+    "premium_rate",
+    "shared_cost",
+    "toll_free",
+    "other",
+    "invalid",
+]
+
+#: Lines a new SMS may go to: a mobile, or a line the numbering plan cannot tell from one
+#: (North America).
+_MOBILE_KINDS: Final[frozenset[LineKind]] = frozenset({"mobile", "mobile_or_fixed"})
+#: Lines an answer never goes to: a number that charges whoever writes to it.
+_PAYING_KINDS: Final[frozenset[LineKind]] = frozenset({"premium_rate", "shared_cost"})
+
+
+@dataclass(frozen=True, slots=True)
+class LineReading:
+    """What a typed number is.
+
+    Attributes:
+        e164: The line in E.164, or None when the number is not a valid one.
+        kind: What the line is; ``invalid`` when it is no number the plan knows.
+    """
+
+    e164: str | None
+    kind: LineKind
+
+
+@cache
+def _kinds() -> dict[int, LineKind]:
+    """libphonenumber's types in the SMS rules' words (built once, at first use)."""
+    from phonenumbers import PhoneNumberType  # LAZY_ONLY: measured in its guard
+
+    return {
+        PhoneNumberType.MOBILE: "mobile",
+        PhoneNumberType.FIXED_LINE_OR_MOBILE: "mobile_or_fixed",
+        PhoneNumberType.FIXED_LINE: "fixed",
+        PhoneNumberType.VOIP: "voip",
+        PhoneNumberType.PREMIUM_RATE: "premium_rate",
+        PhoneNumberType.SHARED_COST: "shared_cost",
+        PhoneNumberType.TOLL_FREE: "toll_free",
+    }
+
+
+@lru_cache(maxsize=8)
+def _region_of(country_code: str) -> str | None:
+    """The region a country calling code (``+33``) names, or None for an unknown one."""
+    import phonenumbers  # LAZY_ONLY: measured in its guard
+
+    region = phonenumbers.region_code_for_country_code(int(country_code[1:]))
+    return None if region == phonenumbers.UNKNOWN_REGION else region
+
+
+def deployment_region() -> str | None:
+    """The region national spellings are read in, from ``TELEPHONY_DEFAULT_COUNTRY_CODE``.
+
+    Returns:
+        A region code (``FR``), or None when no country calling code is configured: only
+        international spellings can then be read.
+    """
+    country_code = get_settings().telephony_default_country_code
+    return _region_of(country_code) if country_code else None
+
+
+def read_line(raw: str) -> LineReading:
+    """Read what a typed number is, whatever its spelling.
+
+    Args:
+        raw: The number as typed or received (``06 12…``, ``+33 (0)6…``, ``0033…``).
+
+    Returns:
+        The line in E.164 and its kind; ``invalid`` (no E.164) for anything the numbering
+        plan does not know — a name, a short code, an emergency or truncated number.
+    """
+    import phonenumbers  # LAZY_ONLY: measured in its guard
+
+    text = raw.strip()
+    if not text:
+        return LineReading(None, "invalid")
+    try:
+        number = phonenumbers.parse(text, deployment_region())
+    except phonenumbers.NumberParseException:
+        return LineReading(None, "invalid")
+    if not phonenumbers.is_valid_number(number):
+        return LineReading(None, "invalid")
+    e164 = phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+    return LineReading(e164, _kinds().get(phonenumbers.number_type(number), "other"))
+
+
+def mobile_line(raw: str) -> str | None:
+    """The E.164 line a NEW SMS may go to: a mobile, never a guess from a contact's label.
+
+    Args:
+        raw: The number as typed.
+
+    Returns:
+        The E.164 line, or None for a landline, a paying, toll-free or VoIP number, or an
+        invalid one.
+    """
+    reading = read_line(raw)
+    return reading.e164 if reading.kind in _MOBILE_KINDS else None
+
+
+def reply_line(raw: str) -> str | None:
+    """The E.164 line an ANSWER may go to: the number texted, so it can be texted back.
+
+    Args:
+        raw: The sender as received.
+
+    Returns:
+        The E.164 line, or None for an invalid number or one that charges its writer.
+    """
+    reading = read_line(raw)
+    return reading.e164 if reading.kind not in _PAYING_KINDS else None
+
+
 __all__ = [
+    "LineKind",
+    "LineReading",
+    "deployment_region",
     "looks_like_phone",
+    "mobile_line",
     "normalize_phone",
     "number_search_variants",
+    "read_line",
+    "reply_line",
     "same_line",
     "to_e164",
 ]

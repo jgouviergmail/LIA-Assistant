@@ -152,6 +152,8 @@ log "==> public tables: source=$TABLES_SRC restored=$TABLES_DST"
 # Row counts: strict equality is not required (the source is live and may have
 # moved since the dump) — but a table that is EMPTY in the restore while the
 # source has rows means data loss => FAIL.
+BACKUP_SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+is_transient_table() { grep -Fxq -- "$1" "$BACKUP_SCRIPT_DIR/transient-tables.txt"; }
 log "==> Row counts (source vs restored):"
 for table in $VERIFY_TABLES; do
     SRC_COUNT="$(psql_src "SELECT count(*) FROM \"$table\"" 2>/dev/null | tr -d '[:space:]')" || SRC_COUNT="?"
@@ -159,6 +161,12 @@ for table in $VERIFY_TABLES; do
     STATUS="OK"
     if [ "$DST_COUNT" = "?" ]; then
         STATUS="FAIL (table missing in restore)"; FAIL=1
+    elif is_transient_table "$table"; then
+        if [ "$DST_COUNT" = "0" ]; then
+            STATUS="OK (declared transient data omitted)"
+        else
+            STATUS="FAIL (transient data restored)"; FAIL=1
+        fi
     elif [ "$SRC_COUNT" != "?" ] && [ "$SRC_COUNT" -gt 0 ] && [ "$DST_COUNT" -eq 0 ]; then
         STATUS="FAIL (restored empty, source has rows)"; FAIL=1
     elif [ "$SRC_COUNT" != "$DST_COUNT" ]; then
@@ -168,6 +176,20 @@ for table in $VERIFY_TABLES; do
 done
 
 # --- Verdict --------------------------------------------------------------------
+# Exact declared transient tables must exist with zero restored rows. Their
+# absence is not a successful privacy verdict, and no other table is exempted.
+while IFS= read -r table || [ -n "$table" ]; do
+    case "$table" in ''|\#*) continue ;; esac
+    case "$table" in *[!a-z0-9_]*) log "!! Invalid transient table declaration"; FAIL=1; continue ;; esac
+    DST_COUNT="$(psql_dst "SELECT count(*) FROM \"$table\"" 2>/dev/null | tr -d '[:space:]')" || DST_COUNT="?"
+    if [ "$DST_COUNT" != "0" ]; then
+        log "!! Transient table $table must restore empty (observed $DST_COUNT)"
+        FAIL=1
+    else
+        log "==> Transient table $table: present, empty as declared"
+    fi
+done < "$BACKUP_SCRIPT_DIR/transient-tables.txt"
+
 if [ "$FAIL" -eq 0 ]; then
     log "==> VERIFY PASS — dump is restorable and schema-consistent"
 else

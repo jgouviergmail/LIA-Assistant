@@ -18,11 +18,11 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from src.infrastructure.mcp.oauth_flow import (
-    MCPOAuthFlowHandler,
+from src.infrastructure.mcp.oauth_discovery_documents import (
     authorization_metadata_urls,
     resource_metadata_urls,
 )
+from src.infrastructure.mcp.oauth_flow import MCPOAuthFlowHandler
 
 pytestmark = pytest.mark.unit
 

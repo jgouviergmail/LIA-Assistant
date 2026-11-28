@@ -41,6 +41,7 @@ async function postForm<T>(path: string, body: FormData): Promise<T> {
 
 export interface UseVoiceLibrary {
   library: VoiceLibrary | undefined;
+  /** Any read in flight, a re-read after an act included; the first load is `library === undefined`. */
   loading: boolean;
   error: Error | null;
   refetch: () => Promise<void>;
@@ -53,9 +54,12 @@ export interface UseVoiceLibrary {
 }
 
 export function useVoiceLibrary(): UseVoiceLibrary {
-  const { data, loading, error, refetch } = useApiQuery<VoiceLibrary>(VOICE_LIBRARY_ENDPOINT, {
-    componentName: 'AdminVoiceLibrarySection',
-  });
+  const { data, loading, refreshing, error, refetch } = useApiQuery<VoiceLibrary>(
+    VOICE_LIBRARY_ENDPOINT,
+    {
+      componentName: 'AdminVoiceLibrarySection',
+    }
+  );
 
   const clone = useCallback(
     async (request: CloneRequest): Promise<LibraryVoice> => {
@@ -119,7 +123,7 @@ export function useVoiceLibrary(): UseVoiceLibrary {
 
   return {
     library: data,
-    loading,
+    loading: loading || refreshing,
     error,
     refetch,
     clone,

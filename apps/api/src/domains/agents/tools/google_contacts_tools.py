@@ -49,6 +49,7 @@ from src.domains.agents.context import ContextTypeDefinition, ContextTypeRegistr
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.google_contacts.value_descriptions import (
+    CONTACT_ADD_TO_GROUPS_DESCRIPTION,
     CONTACT_ADDRESS_DESCRIPTION,
     CONTACT_BIRTHDAY_DESCRIPTION,
     CONTACT_CLEAR_BIRTHDAY_DESCRIPTION,
@@ -57,6 +58,7 @@ from src.domains.agents.google_contacts.value_descriptions import (
     CONTACT_GIVEN_NAME_DESCRIPTION,
     CONTACT_JOB_TITLE_DESCRIPTION,
     CONTACT_PHONE_DESCRIPTION,
+    CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
     CONTACT_WEBSITE_DESCRIPTION,
 )
 from src.domains.agents.tools.base import ConnectorTool
@@ -1693,6 +1695,7 @@ async def create_contact_tool(
     job_title: Annotated[str | None, CONTACT_JOB_TITLE_DESCRIPTION] = None,
     website: Annotated[str | None, CONTACT_WEBSITE_DESCRIPTION] = None,
     birthday: Annotated[str | None, CONTACT_BIRTHDAY_DESCRIPTION] = None,
+    add_to_groups: Annotated[list[str] | None, CONTACT_ADD_TO_GROUPS_DESCRIPTION] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
@@ -1719,6 +1722,7 @@ async def create_contact_tool(
         job_title: What they do at work (optional)
         website: Their website (optional)
         birthday: Their birthday, an ISO date (optional)
+        add_to_groups: The groups it is put in, by name; a new name makes the group (optional)
         runtime: Tool runtime (injected)
 
     Returns:
@@ -1741,6 +1745,7 @@ async def create_contact_tool(
         job_title=job_title,
         website=website,
         birthday=birthday,
+        add_to_groups=add_to_groups,
     )
 
 
@@ -1879,6 +1884,8 @@ async def update_contact_tool(
     website: Annotated[str | None, CONTACT_WEBSITE_DESCRIPTION] = None,
     birthday: Annotated[str | None, CONTACT_BIRTHDAY_DESCRIPTION] = None,
     clear_birthday: Annotated[bool, CONTACT_CLEAR_BIRTHDAY_DESCRIPTION] = False,
+    add_to_groups: Annotated[list[str] | None, CONTACT_ADD_TO_GROUPS_DESCRIPTION] = None,
+    remove_from_groups: Annotated[list[str] | None, CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
@@ -1903,6 +1910,8 @@ async def update_contact_tool(
         website: Their website; an empty text removes it (optional)
         birthday: Their birthday, an ISO date (optional)
         clear_birthday: True to remove the birthday (optional)
+        add_to_groups: The groups it is put in, by name; a new name makes the group (optional)
+        remove_from_groups: The groups it is taken out of, by name (optional)
         runtime: Tool runtime (injected)
 
     Returns:
@@ -1923,6 +1932,8 @@ async def update_contact_tool(
         website=website,
         birthday=birthday,
         clear_birthday=clear_birthday,
+        add_to_groups=add_to_groups,
+        remove_from_groups=remove_from_groups,
     )
 
 

@@ -105,6 +105,7 @@ from src.infrastructure.utils.bounded_read import (
     UnsupportedEncodingError,
     read_bounded,
 )
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 logger = structlog.get_logger(__name__)
 
@@ -532,7 +533,7 @@ async def fetch_web_page_tool(
     # contacted and requested on the address the check saw; the client itself
     # follows nothing.
     try:
-        async with httpx.AsyncClient(
+        async with PinnedAsyncClient(
             timeout=settings.web_fetch_timeout_seconds,
             follow_redirects=False,
             headers={"User-Agent": WEB_FETCH_USER_AGENT},

@@ -23,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import type { Skill } from '@/hooks/useSkills';
 import type { SkillsTranslator } from '@/components/settings/SkillDetailModal';
 
@@ -53,7 +52,9 @@ export function ImportFromUrlDialog({
   importing: boolean;
 }) {
   const [url, setUrl] = useState('');
-  const canSubmit = url.trim().toLowerCase().startsWith('https://') && !importing;
+  const isHttpsUrl = url.trim().toLowerCase().startsWith('https://');
+  // Also the Enter key's guard: a field submits while the button is only busy.
+  const canSubmit = isHttpsUrl && !importing;
 
   const handleImport = async () => {
     try {
@@ -95,7 +96,7 @@ export function ImportFromUrlDialog({
         />
 
         {/* A skill from an address is third-party (ADR-327): say what it may do here. */}
-        <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning" aria-hidden />
           <p>{t('settings.skills.library.preview.third_party')}</p>
         </div>
@@ -104,12 +105,8 @@ export function ImportFromUrlDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={importing}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void handleImport()} disabled={!canSubmit}>
-            {importing ? (
-              <LoadingSpinner className="mr-2 h-4 w-4" />
-            ) : (
-              <Link2 className="h-4 w-4 mr-1" />
-            )}
+          <Button onClick={() => void handleImport()} disabled={!isHttpsUrl} isLoading={importing}>
+            <Link2 className="h-4 w-4 mr-1" />
             {t('settings.skills.url_import.confirm')}
           </Button>
         </DialogFooter>

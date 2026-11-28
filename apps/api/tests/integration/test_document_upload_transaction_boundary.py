@@ -11,6 +11,8 @@ from fastapi import UploadFile
 from sqlalchemy import select
 
 from src.core.config import settings
+from src.domains.rag_spaces import upload_storage
+from src.domains.rag_spaces.file_lifecycle import FileWriteReceipt, close_failed_file
 from src.domains.rag_spaces.models import RAGDocument, RAGSpace
 from src.domains.rag_spaces.service import RAGSpaceService
 from tests.helpers.committed_account_session import async_session as async_session
@@ -29,7 +31,7 @@ async def test_failed_file_worker_finishes_and_removes_orphan_before_upload_retu
     await async_session.commit()
     space_id = space.id
     started, release = threading.Event(), threading.Event()
-    original_write = Path.write_bytes
+    original_write = upload_storage._write
 
     def interrupted(path, content):
         started.set()
@@ -40,13 +42,14 @@ async def test_failed_file_worker_finishes_and_removes_orphan_before_upload_retu
             raise OSError("Controlled disk failure")
         return len(content[:2])
 
-    monkeypatch.setattr(Path, "write_bytes", interrupted)
+    monkeypatch.setattr(upload_storage, "_write", interrupted)
     operation = asyncio.create_task(
         RAGSpaceService(async_session).upload_document(
             space_id,
             owner,
             UploadFile(filename="controlled.txt", file=BytesIO(b"data")),
             commit=False,
+            file_receipt=FileWriteReceipt(),
         )
     )
     try:
@@ -82,12 +85,14 @@ async def test_source_upload_can_defer_commit_and_preserves_bytes_through_rollba
     await async_session.commit()
     space_id = space.id
     chosen_id = uuid4()
+    receipt = FileWriteReceipt()
     document = await RAGSpaceService(async_session).upload_document(
         space_id,
         owner,
         UploadFile(filename="controlled.txt", file=BytesIO(b"data")),
         commit=False,
         document_id=chosen_id,
+        file_receipt=receipt,
     )
     identity, filename = document.id, document.filename
     assert identity == chosen_id
@@ -104,6 +109,9 @@ async def test_source_upload_can_defer_commit_and_preserves_bytes_through_rollba
     # The caller owns cleanup after verified rollback; source never deletes
     # bytes merely because it failed to receive a commit acknowledgement.
     assert path.read_bytes() == b"data"
+    assert receipt.ticket is not None
+    await close_failed_file(async_session, receipt.ticket)
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("cancelled", [False, True])

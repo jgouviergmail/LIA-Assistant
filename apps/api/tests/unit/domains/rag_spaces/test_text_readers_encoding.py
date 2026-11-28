@@ -21,7 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.domains.rag_spaces import processing
-from src.domains.rag_spaces.processing import (
+from src.domains.rag_spaces.extraction import (
     extract_text,
     extract_text_csv,
     extract_text_epub,

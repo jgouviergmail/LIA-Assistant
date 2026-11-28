@@ -1,0 +1,4 @@
+no_acts|No action was recorded for this ticket.
+acts_cut|The register holds {count} earlier actions, not listed here.
+answer_head|Answer {number} of {total}:
+answers_cut|LIA filed {count} earlier answers on this ticket, not shown here.

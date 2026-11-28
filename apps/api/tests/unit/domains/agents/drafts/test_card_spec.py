@@ -22,6 +22,7 @@ from src.domains.agents.drafts.card_spec import (
     linkable,
     shown_value,
     to_markdown_lines,
+    without_title_row,
 )
 from src.domains.agents.drafts.markdown_grammar import (
     labelled_block,
@@ -50,11 +51,12 @@ class TestTheDescription:
         spec = build_card_spec(Draft(type=DraftType.EMAIL, content=EMAIL), "fr", "Europe/Paris")
         assert isinstance(spec, CardSpec)
         assert spec.emoji == "📧"
+        assert spec.icon == "mail"
         assert spec.title == "Réunion de lundi"
         kinds = [type(line).__name__ for line in spec.lines]
         assert kinds == ["Row", "Row", "Row", "Block"]
         assert spec.lines[0] == Row(label="Destinataire", value="paul@example.org", key="to")
-        assert spec.lines[-1] == Block(label="Message", text=EMAIL["body"])
+        assert spec.lines[-1] == Block(label="Message", text=EMAIL["body"], key="body")
 
     def test_a_spreadsheet_write_carries_notes(self) -> None:
         content = {
@@ -175,3 +177,25 @@ class TestWhatACardShows:
         card = render_confirmation_card(draft, "fr", "Europe/Paris")
         assert card.startswith("📧 **Réunion de lundi**\n\n- **Destinataire**")
         assert "<" not in card
+
+
+class TestTheTitleIsNotRepeated:
+    """Under its title, a card lists no row only repeating it (2026-11-24)."""
+
+    def test_only_the_first_row_saying_the_title_goes(self) -> None:
+        lines = (
+            Row("Objet", "Réunion de lundi", key="subject"),
+            Row("Note", "Réunion de lundi", key="note"),
+            Note("Réunion de lundi"),
+            Block("Message", "Réunion de lundi"),
+        )
+        kept = without_title_row(lines, "Réunion de lundi")
+        assert kept == lines[1:]
+
+    def test_rows_saying_something_else_all_stay(self) -> None:
+        lines = (Row("Destinataire", "paul@example.org", key="to"), Note("Réunion de lundi"))
+        assert without_title_row(lines, "Réunion de lundi") == lines
+
+    def test_a_ticket_s_preview_titled_by_nothing_keeps_every_row(self) -> None:
+        draft = Draft(type=DraftType.EMAIL, content=EMAIL)
+        assert "Réunion de lundi" in render_detailed_preview(draft, "fr", "Europe/Paris")

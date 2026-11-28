@@ -15,10 +15,16 @@ import pytest
 
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers.gemini import GEMINI_VOICES, GeminiLiveProvider
-from src.domains.live.providers.protocol import LiveSetupInputs
+from src.domains.live.providers.protocol import (
+    ORDINARY_VOICE,
+    LanguageVoice,
+    LanguageVoices,
+    LiveSetupInputs,
+)
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.voice.exceptions import TTSProviderError
 from src.domains.voice.gemini_tts_client import GeminiTTSClient
+from src.domains.voice.voices_catalog import get_gemini_voices
 
 pytestmark = pytest.mark.unit
 
@@ -144,6 +150,42 @@ async def test_voices_are_the_published_list_with_their_provenance() -> None:
     assert listing.voices[0].name == "Zephyr"
     assert GeminiLiveProvider().knows_voice("Kore")
     assert not GeminiLiveProvider().knows_voice("not-a-voice")
+
+
+def test_every_live_voice_has_the_gender_googles_own_table_states() -> None:
+    """One list of names serves the spoken answers and the live sessions: a voice added to
+    one and not the other would be heard in a gender nobody declared."""
+    genders = {voice.voice_id: voice.gender for voice in get_gemini_voices()}
+
+    assert set(genders) == {name for name, _ in GEMINI_VOICES}
+    assert set(genders.values()) == {"female", "male"}
+
+
+@pytest.mark.parametrize(
+    ("ordinary", "gender", "spoken"),
+    [
+        # The session's own voice plays a character of its gender, and one nobody declared.
+        ("Kore", "female", ORDINARY_VOICE),
+        ("Kore", None, ORDINARY_VOICE),
+        ("Puck", "male", ORDINARY_VOICE),
+        # Of the other gender: the first voice of the vendor's list of the character's.
+        ("Kore", "male", LanguageVoice(voice="Puck", native=True)),
+        ("Puck", "female", LanguageVoice(voice="Zephyr", native=True)),
+        # A voice the list does not hold says no gender: it is not presumed wrong.
+        ("not-a-voice", "female", ORDINARY_VOICE),
+    ],
+)
+async def test_a_character_is_heard_in_a_voice_of_its_own_gender(
+    ordinary: str, gender: Any, spoken: LanguageVoice
+) -> None:
+    """No voice has a language here: every variant is answered the same, by the gender alone."""
+    provider = GeminiLiveProvider()
+    assert provider.voice_language == "free" and isinstance(provider, LanguageVoices)
+
+    for variant in ("es-MX", "de-DE", "zh-CN"):
+        answer = await provider.language_voice("", _inputs(voice=ordinary), variant, gender)
+        assert answer == spoken
+    assert spoken.voice is None or provider.knows_voice(spoken.voice)
 
 
 async def test_models_carry_the_thinking_ladder_and_the_capabilities() -> None:
@@ -299,7 +341,9 @@ class TestVoiceSample:
 async def test_mint_constrains_the_model_and_the_setup() -> None:
     created = SimpleNamespace(name="auth_tokens/abc")
     create = AsyncMock(return_value=created)
-    fake_client = SimpleNamespace(aio=SimpleNamespace(auth_tokens=SimpleNamespace(create=create)))
+    fake_client = SimpleNamespace(
+        aio=SimpleNamespace(auth_tokens=SimpleNamespace(create=create), aclose=AsyncMock())
+    )
     now = datetime.now(UTC)
     with patch(f"{MODULE}.gemini_client_of", return_value=fake_client):
         credential = await GeminiLiveProvider().mint(
@@ -309,6 +353,7 @@ async def test_mint_constrains_the_model_and_the_setup() -> None:
             connect_deadline_at=now + timedelta(minutes=1),
         )
     assert credential.name == "auth_tokens/abc"
+    fake_client.aio.aclose.assert_awaited_once()
     config = create.call_args.kwargs["config"]
     assert config.uses == 1
     assert config.live_connect_constraints.model == "gemini-3.8-live"
@@ -320,7 +365,9 @@ async def test_mint_constrains_the_model_and_the_setup() -> None:
 async def test_mint_constraint_carries_the_thinking_level_of_the_setup() -> None:
     created = SimpleNamespace(name="auth_tokens/abc")
     create = AsyncMock(return_value=created)
-    fake_client = SimpleNamespace(aio=SimpleNamespace(auth_tokens=SimpleNamespace(create=create)))
+    fake_client = SimpleNamespace(
+        aio=SimpleNamespace(auth_tokens=SimpleNamespace(create=create), aclose=AsyncMock())
+    )
     now = datetime.now(UTC)
     with patch(f"{MODULE}.gemini_client_of", return_value=fake_client):
         await GeminiLiveProvider().mint(
@@ -344,7 +391,9 @@ async def test_probe_reports_the_providers_refusal_in_its_words() -> None:
             return None
 
     fake_client = SimpleNamespace(
-        aio=SimpleNamespace(live=SimpleNamespace(connect=lambda **_: _Refusing()))
+        aio=SimpleNamespace(
+            live=SimpleNamespace(connect=lambda **_: _Refusing()), aclose=AsyncMock()
+        )
     )
     with patch(f"{MODULE}.gemini_client_of", return_value=fake_client):
         ok, detail = await GeminiLiveProvider().probe("k", _inputs(model="gemini-nope"), timeout=5)
@@ -365,7 +414,9 @@ async def test_probe_accepts_an_opened_session() -> None:
         seen.update(kwargs)
         return _Opening()
 
-    fake_client = SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=_connect)))
+    fake_client = SimpleNamespace(
+        aio=SimpleNamespace(live=SimpleNamespace(connect=_connect), aclose=AsyncMock())
+    )
     with patch(f"{MODULE}.gemini_client_of", return_value=fake_client):
         ok, detail = await GeminiLiveProvider().probe(
             "k",

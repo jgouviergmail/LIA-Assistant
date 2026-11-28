@@ -26,6 +26,7 @@ BUNDLE_FILES: tuple[str, ...] = (
     ".env.min.prod.example",
     "docker-compose.prod.yml",
     "docker-compose.skill-sandbox.yml",
+    "scripts/deploy/lib/deploy_volume_carry.sh",
     "infrastructure/caddy/Caddyfile.template",
     # The ntfy server's site, appended when the operator runs one (ADR-391).
     "infrastructure/caddy/Caddyfile.ntfy.template",

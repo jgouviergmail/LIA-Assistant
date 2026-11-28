@@ -56,6 +56,8 @@ export interface FileDetailProps {
   maxBytes: number;
   onClose: () => void;
   onRetry: () => void;
+  /** The retry's read is on its way: the Retry says so and refuses another press. */
+  retrying?: boolean;
   onTrash: () => void;
   /** The file sits in the drive's trash. */
   inTrash: boolean;
@@ -81,7 +83,17 @@ export interface FileDetailProps {
 }
 
 export function FileDetail(props: FileDetailProps) {
-  const { lng, file, loading, error, onClose, onRetry, closeRef, inTrash } = props;
+  const {
+    lng,
+    file,
+    loading,
+    error,
+    onClose,
+    onRetry,
+    retrying = false,
+    closeRef,
+    inTrash,
+  } = props;
   const { t } = useTranslation(lng);
   const [editing, setEditing] = useState(false);
   let content: ReactNode;
@@ -100,7 +112,7 @@ export function FileDetail(props: FileDetailProps) {
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.files.read_failed')
         }
-        action={{ label: t('workbench.states.retry'), onClick: onRetry }}
+        action={{ label: t('workbench.states.retry'), onClick: onRetry, busy: retrying }}
       />
     );
   }
@@ -222,7 +234,7 @@ function DetailBody({
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       <h2 className="break-words text-lg font-bold">{file.name || t('workbench.files.no_name')}</h2>
       {assistPanel}
-      <FilePreview key={`${file.id}:${file.modified_at}`} lng={lng} file={file} />
+      <FilePreview key={file.id} lng={lng} file={file} />
       <FileFacts lng={lng} provider={provider} file={file} zone={zone} />
       {file.description && (
         <p className="whitespace-pre-wrap break-words text-sm">

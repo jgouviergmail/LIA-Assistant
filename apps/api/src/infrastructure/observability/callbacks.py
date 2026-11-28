@@ -39,6 +39,7 @@ from src.infrastructure.observability.metrics_agents import (
     llm_tokens_consumed_total,
 )
 from src.infrastructure.observability.metrics_prompt_cache import llm_cache_write_tokens_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 from src.infrastructure.observability.token_extractor import TokenExtractor, TokenUsage
 
 logger = get_logger(__name__)
@@ -216,6 +217,10 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
                 msg="LLM call completed without token usage metadata — spend not accounted",
             )
             return
+        # No list names every node: the first accounted call of a node exports its
+        # hole series at zero, so LLMCallsWithoutUsage reads a later hole as a rise
+        # (ADR-119).
+        export_at_zero(llm_calls_without_usage_total, node_name=(node_name,))
 
         model_name = usage.model_name
         if model_name == "unknown":
@@ -470,7 +475,13 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         run_id: LangGraph run ID for logging
     """
 
-    def __init__(self, tracker: TrackingContext, run_id: str) -> None:
+    def __init__(
+        self,
+        tracker: TrackingContext,
+        run_id: str,
+        *,
+        pricing_snapshot: PricingCacheData | None = None,
+    ) -> None:
         """
         Initialize token tracking callback.
 
@@ -481,6 +492,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         super().__init__()
         self.tracker = tracker
         self.run_id = run_id
+        self._fixed_pricing_snapshot = pricing_snapshot
         # Phase 2.1 (RC4 Fix): Store last usage for cache decorator
         # CRITICAL: Cleared on each on_llm_start to prevent memory leaks
         self._last_usage_metadata: dict[str, Any] | None = None
@@ -521,7 +533,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
             # values are unbounded, and it does not map to a slot.
             "llm_type": md.get(FIELD_LLM_TYPE),
             "start_time": time.time(),
-            "pricing_snapshot": capture_pricing_snapshot(),
+            "pricing_snapshot": self._fixed_pricing_snapshot or capture_pricing_snapshot(),
             # ADR-263 lot 7: the parameters actually SENT. LangChain hands them
             # to every callback beside this metadata, so the register needs no
             # plumbing of its own — and reading them HERE is what makes them

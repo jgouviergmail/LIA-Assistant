@@ -40,6 +40,7 @@ import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { useRegistryItem } from '@/lib/registry-context';
 import { useSkillAppBridge } from '@/hooks/useSkillAppBridge';
 import { useFrameLoadWatchdog } from '@/hooks/useFrameLoadWatchdog';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { canEmbedOpaqueCrossOriginFrame, isCrossOriginUrl } from '@/lib/frame-embedding';
 import { useTranslation } from 'react-i18next';
 import type { SkillAppRegistryPayload } from '@/types/skill-apps';
@@ -139,6 +140,10 @@ function SkillFrameFallback({
   onRetry?: () => void;
 }) {
   const { t } = useTranslation();
+  // Pressed, the Retry leaves with this stand-in while the frame loads again: the keyboard it
+  // held goes on to what follows it, never to the page.
+  const retry = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(retry);
   return (
     <div className="lia-skill-app-widget__fallback" role="status">
       <p className="lia-skill-app-widget__fallback-text">
@@ -158,7 +163,12 @@ function SkillFrameFallback({
           </a>
         ) : null}
         {onRetry ? (
-          <button type="button" className="lia-skill-app-widget__fallback-retry" onClick={onRetry}>
+          <button
+            ref={retry}
+            type="button"
+            className="lia-skill-app-widget__fallback-retry"
+            onClick={onRetry}
+          >
             {t('skill_apps.frame_retry')}
           </button>
         ) : null}

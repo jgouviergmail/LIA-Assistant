@@ -1,5 +1,10 @@
 /** An HTTP transport boundary survives Chromium's detached keepalive sends. */
-import { createServer, request as forwardHttp, type ClientRequest } from 'node:http';
+import {
+  createServer,
+  request as forwardHttp,
+  type ClientRequest,
+  type ServerResponse,
+} from 'node:http';
 import type { Socket } from 'node:net';
 import { pipeline, type Duplex } from 'node:stream';
 import {
@@ -12,6 +17,8 @@ import {
 export interface ApiNetworkGuard {
   proxy: { server: string; bypass: string };
   blockedRequests: string[];
+  /** Serve the named same-origin idle stream locally, including its response headers. */
+  openIdleNotifications: (appURL: string) => { url: string; opened: () => number };
   /** Receive one exact native upload on this guard's same-origin front door. */
   captureMultipartUpload: (options: MultipartCaptureOptions) => MultipartCapture;
   quarantine: () => void;
@@ -46,13 +53,24 @@ export async function createApiNetworkGuard(): Promise<ApiNetworkGuard> {
   const sockets = new Set<Socket>();
   let origin = 'http://invalid-proxy-request';
   let upload: OwnedMultipartCapture | undefined;
+  let idleNotifications: string | undefined;
+  let openedStreams = 0;
+  const notificationResponses = new Set<ServerResponse>();
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', origin);
     const owned = upload && url.origin === origin ? upload : undefined;
+    if (!quarantined && request.method === 'GET' && url.href === idleNotifications) {
+      openedStreams++;
+      notificationResponses.add(response);
+      response.once('close', () => notificationResponses.delete(response));
+      response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+      response.write(': connected\n\n');
+      return;
+    }
     if (
       !quarantined &&
       owned &&
-      request.method === 'POST' &&
+      request.method === owned.method &&
       url.pathname === owned.pathname &&
       !url.search
     ) {
@@ -120,11 +138,16 @@ export async function createApiNetworkGuard(): Promise<ApiNetworkGuard> {
   const quarantine = () => {
     quarantined = true;
     for (const forward of forwards) forward.destroy();
+    for (const stream of notificationResponses) stream.destroy();
   };
   return {
     // Chromium bypasses loopback unless the implicit bypass is explicitly removed.
     proxy: { server: origin, bypass: '<-loopback>' },
     blockedRequests,
+    openIdleNotifications: appURL => {
+      idleNotifications = new URL('/api/v1/notifications/stream', appURL).href;
+      return { url: idleNotifications, opened: () => openedStreams };
+    },
     captureMultipartUpload: options => {
       if (quarantined || upload) throw new Error('Upload capture is closed or already registered');
       upload = createMultipartCapture(origin, options);

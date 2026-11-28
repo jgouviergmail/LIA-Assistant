@@ -5,6 +5,7 @@
  * through the real locales, as the frontend contract requires.
  */
 
+import i18next from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
@@ -62,15 +63,26 @@ describe('DocumentRow', () => {
     expect(
       within(row).getByText('spaces.documents.errors.scanned_pdf_no_text_layer')
     ).toBeInTheDocument();
-    // The sentence names the cause AND the remedy — the Google Drive route,
-    // which recognises the text of a scan on the way to a Google Doc.
+    // Written before LIA read scans (2026-11-26): the sentence names the remedy
+    // now that a scan is read — add the file again.
     expect(en.spaces.documents.errors.scanned_pdf_no_text_layer).toBe(
-      'This PDF is a scanned document with no text layer, and character recognition is not available here. To index it, put it on Google Drive, open it with Google Docs (the text is recognised automatically), then add that Google Doc to the space through its Drive source.'
+      'This scanned PDF was added before LIA could read scanned pages. Add it again to have it read.'
     );
     expect(fr.spaces.documents.errors.scanned_pdf_no_text_layer).toBe(
-      "Ce PDF est un document scanné sans couche texte, et la reconnaissance de caractères n'est pas disponible ici. Pour l'indexer, dépose-le sur Google Drive, ouvre-le avec Google Docs (le texte est reconnu automatiquement), puis ajoute ce Google Doc à l'espace via sa source Drive."
+      'Ce PDF scanné a été ajouté avant que LIA sache lire les pages scannées. Ajoute-le de nouveau pour qu\u2019il soit lu.'
     );
   });
+
+  it.each(['ocr_disabled', 'ocr_too_many_pages', 'ocr_unreadable'])(
+    'explains why the pictures of a document were not read (%s)',
+    code => {
+      render({
+        document: document({ status: 'error', error_code: code, error_message: 'technical' }),
+      });
+      const row = screen.getByRole('listitem', { name: 'report.pdf' });
+      expect(within(row).getByText(`spaces.documents.errors.${code}`)).toBeInTheDocument();
+    }
+  );
 
   it('keeps a failure without a code as the badge title alone', () => {
     render({
@@ -149,6 +161,46 @@ describe('DocumentRow', () => {
     );
   });
 
+  it('says an original that is gone, and offers no download that could only fail', async () => {
+    // ADR-395: the passages still serve the search; the file is no longer stored.
+    const { user, onDelete } = render({ document: document({ original_available: false }) });
+    const row = screen.getByRole('listitem', { name: 'report.pdf' });
+
+    expect(within(row).getByText('spaces.documents.original_missing')).toBeInTheDocument();
+    expect(within(row).getByText('spaces.documents.original_missing_hint')).toBeInTheDocument();
+    expect(
+      within(row).queryByRole('link', { name: 'spaces.documents.download' })
+    ).not.toBeInTheDocument();
+    // What does not need the file stays possible.
+    await user.click(within(row).getByRole('button', { name: 'common.delete' }));
+    expect(onDelete).toHaveBeenCalledWith('d1');
+  });
+
+  it('keeps the download when the answer did not look (no fact, no claim)', () => {
+    render({ document: document({ original_available: null }) });
+    expect(screen.getByRole('link', { name: 'spaces.documents.download' })).toBeInTheDocument();
+    expect(screen.queryByText('spaces.documents.original_missing')).not.toBeInTheDocument();
+  });
+
+  it('says a lost original once when the indexing already named it', () => {
+    render({
+      document: document({
+        status: 'error',
+        error_code: 'file_missing',
+        error_message: 'File not found on disk',
+        original_available: false,
+      }),
+    });
+    expect(screen.getByText('spaces.documents.errors.file_missing')).toBeInTheDocument();
+    expect(screen.queryByText('spaces.documents.original_missing_hint')).not.toBeInTheDocument();
+  });
+
+  it('names a lost original in English and in French', () => {
+    expect(en.spaces.documents.original_missing).toBe('Original lost');
+    expect(fr.spaces.documents.original_missing).toBe('Original perdu');
+    expect(fr.chat.knowledge_picker.file_missing).toContain('{{name}}');
+  });
+
   it('names its actions in English and in French', () => {
     const enDocs = en.spaces.documents;
     const frDocs = fr.spaces.documents;
@@ -158,5 +210,86 @@ describe('DocumentRow', () => {
     expect(frDocs.move).toBe('Déplacer vers un autre espace…');
     expect(enDocs.row_actions).toContain('{{name}}');
     expect(frDocs.row_actions).toContain('{{name}}');
+  });
+
+  it("writes its facts in the app's language, never the browser's", () => {
+    render({
+      document: document({
+        file_size: 412_000,
+        embedding_tokens: 1000,
+        embedding_cost_eur: 0.0001,
+      }),
+    });
+    const row = screen.getByRole('listitem', { name: 'report.pdf' });
+    // The stub reads French: French units and decimals, a French date — the
+    // test environment's own locale (en-US) would have written « 9/2/2026 ».
+    const facts = row.textContent ?? '';
+    expect(facts).toMatch(/402\sko/);
+    expect(facts).toContain('(0,000100 €)');
+    expect(facts).toContain('02/09/2026');
+  });
+
+  it('says what reading its pictures read and cost, beside the embedding', () => {
+    render({
+      document: document({ ocr_pages: 12, ocr_tokens: 24_000, ocr_cost_eur: 0.0123 }),
+    });
+    const row = screen.getByRole('listitem', { name: 'report.pdf' });
+    expect(within(row).getByText('spaces.documents.ocr_pages')).toBeInTheDocument();
+    expect(within(row).getByText('spaces.documents.ocr_tokens')).toBeInTheDocument();
+    expect(row.textContent ?? '').toContain('(0,012300 €)');
+    // Every page was read: no unread count, no remedy.
+    expect(within(row).queryByText('spaces.documents.ocr_unread')).toBeNull();
+    expect(within(row).queryByText('spaces.documents.ocr_unread_hint')).toBeNull();
+  });
+
+  it('names the pages it could not read, and what to do', () => {
+    render({ document: document({ ocr_pages: 9, ocr_unread_pages: 2 }) });
+    const row = screen.getByRole('listitem', { name: 'report.pdf' });
+    expect(within(row).getByText('spaces.documents.ocr_unread')).toBeInTheDocument();
+    expect(within(row).getByText('spaces.documents.ocr_unread_hint')).toBeInTheDocument();
+  });
+
+  it('says nothing of OCR for a document whose words were words', () => {
+    render();
+    const row = screen.getByRole('listitem', { name: 'report.pdf' });
+    expect(within(row).queryByText('spaces.documents.ocr_pages')).toBeNull();
+    expect(within(row).queryByText('spaces.documents.ocr_tokens')).toBeNull();
+  });
+
+  it('counts the OCR facts with each language plural', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: 'en',
+      resources: { en: { translation: en }, fr: { translation: fr } },
+      interpolation: { escapeValue: false },
+    });
+    expect(i18n.t('spaces.documents.ocr_pages', { count: 1, formatted: '1' })).toBe(
+      '1 page read by OCR'
+    );
+    expect(i18n.t('spaces.documents.ocr_unread', { count: 3, formatted: '3' })).toBe(
+      '3 pages not read'
+    );
+    expect(i18n.t('spaces.documents.ocr_pages', { lng: 'fr', count: 12, formatted: '12' })).toBe(
+      '12 pages lues par OCR'
+    );
+  });
+
+  it("counts its facts with each language's plural, in the numerals it is given", async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: 'en',
+      resources: { en: { translation: en }, fr: { translation: fr } },
+      interpolation: { escapeValue: false },
+    });
+    expect(i18n.t('spaces.documents.chunk_count', { count: 1, formatted: '1' })).toBe('1 chunk');
+    expect(i18n.t('spaces.documents.embedding_tokens', { count: 1000, formatted: '1,000' })).toBe(
+      '1,000 tokens'
+    );
+    expect(i18n.t('spaces.documents.chunk_count', { lng: 'fr', count: 0, formatted: '0' })).toBe(
+      '0 fragment'
+    );
+    expect(
+      i18n.t('spaces.documents.chunk_count', { lng: 'fr', count: 1234, formatted: '1 234' })
+    ).toBe('1 234 fragments');
   });
 });

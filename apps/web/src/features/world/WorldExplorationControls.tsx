@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Footprints } from '@/lib/icons';
 import { WorldWidgetButton } from './WorldWidgetButton';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { WorldExperienceControl } from './useWorldExperiencePreferences';
@@ -54,9 +55,15 @@ export function WorldExplorationControls({
       {(failed || control.failed) && (
         <p role="status" className="w-full text-sm">
           {t('world.experience.failed')}
-          <Button size="sm" variant="outline" className="min-h-11" onClick={() => void retry()}>
+          {/* The notice stays said while its read is on its way: the Retry says so. */}
+          <RetryButton
+            size="sm"
+            className="min-h-11"
+            busy={control.loading || control.refreshing}
+            onRetry={() => void retry()}
+          >
             {t('world.retry')}
-          </Button>
+          </RetryButton>
         </p>
       )}
       {view?.needs_reset && (

@@ -1,7 +1,12 @@
 import { project, worldToScreen } from './geometry';
-import { ambientLifeAt, catAt, type AmbientAgent } from './world-life';
+import { ambientLifeAt, catAt, gnomeAt, gnomeStation, type AmbientAgent } from './world-life';
 import { CosmeticEffects, type CosmeticFrame } from './cosmetic-effects';
-import { cosmeticPropTarget, type CosmeticTarget } from './cosmetic-interactions';
+import {
+  cosmeticPropTarget,
+  type CosmeticAuthor,
+  type CosmeticTarget,
+} from './cosmetic-interactions';
+import { BRUSHES } from './prop-antics';
 import { reactionAmount } from './art/reactive-decor';
 import {
   nextScreen,
@@ -20,10 +25,28 @@ function inView(target: CosmeticTarget, camera: Camera): boolean {
   screen.y -= target.elevation * 32 * camera.zoom;
   return screen.x >= 0 && screen.x <= camera.width && screen.y >= 0 && screen.y <= camera.height;
 }
+const NO_FRAMES: ReadonlyMap<string, CosmeticFrame> = new Map();
+const NO_SWAY: ReadonlyMap<string, number> = new Map();
+/** How close a passer-by must come for the grass to bend, in tiles. */
+const BRUSH_REACH = 0.8;
+const cell = (point: Point) => Math.floor(point.x) + ':' + Math.floor(point.y);
+const NOBODY = (): readonly Point[] => [];
 /** Owner-local presentation; never writes the simulation or authored world. */
 export class CosmeticScene {
   readonly effects = new CosmeticEffects();
+  /** What bends as somebody walks through it: a pool of its own, so that a meadow in
+   * motion never keeps a poked object from answering. */
+  private readonly brushes = new CosmeticEffects();
+  private readonly brushable = new Map<string, CosmeticTarget[]>();
+  /** Phase of the sway of each object being brushed past, by its id. */
+  brushed: ReadonlyMap<string, number> = NO_SWAY;
   private readonly staticById: ReadonlyMap<string, CosmeticTarget>;
+  /** The molehills, in a stable order: the mole answers from another one each time. */
+  private readonly hills: readonly CosmeticTarget[];
+  /** The hill beside the sign: whoever reads the sign aloud is answered from there. */
+  private readonly signHill: CosmeticTarget | undefined;
+  private moleTurn = 0;
+  private night = 0;
   private near = new Set<string>();
   private nextApproach = 0;
   private decor = new Map<string, DecorPresentation>();
@@ -35,7 +58,36 @@ export class CosmeticScene {
   }
   life: readonly AmbientAgent[] = [];
   cat: WorldProp | null = null;
-  frames: ReadonlyMap<string, CosmeticFrame> = new Map();
+  gnome: WorldProp | null = null;
+  private gnomeStation = -1;
+  /**
+   * Moving decorations in depth order, for insertion among the authored props: ordered
+   * once when the scene is sampled, and read as often as the frame needs.
+   */
+  roaming: readonly WorldProp[] = [];
+  private orderRoaming(): void {
+    this.roaming = [this.cat, this.gnome]
+      .filter((prop): prop is WorldProp => prop !== null)
+      .sort((a, b) => a.x + a.y + a.width + a.depth - (b.x + b.y + b.width + b.depth));
+  }
+  /** The gnome changes station only while neither place is on screen. */
+  private placeGnome(time: number, camera: Camera): void {
+    const wanted = gnomeStation(time);
+    const unseen = (prop: WorldProp | null) => {
+      if (!prop) return false;
+      const at = worldToScreen({ x: prop.x, y: prop.y }, camera);
+      return at.x < -70 || at.x > camera.width + 70 || at.y < -40 || at.y > camera.height + 110;
+    };
+    if (
+      this.gnomeStation < 0 ||
+      (wanted !== this.gnomeStation &&
+        unseen(gnomeAt(this.world, time, this.gnomeStation)) &&
+        unseen(gnomeAt(this.world, time, wanted)))
+    )
+      this.gnomeStation = wanted;
+    this.gnome = gnomeAt(this.world, time, this.gnomeStation);
+  }
+  frames: ReadonlyMap<string, CosmeticFrame> = NO_FRAMES;
   constructor(
     private world: WorldDefinition,
     decor: readonly PhotoDecor[] = []
@@ -47,6 +99,57 @@ export class CosmeticScene {
         return target ? [[target.id, target] as const] : [];
       })
     );
+    const hillIds = new Set(
+      world.props.filter(prop => prop.kind === 'molehill').map(prop => prop.id)
+    );
+    this.hills = [...this.staticById.values()]
+      .filter(target => hillIds.has(target.id))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const sign = world.props.find(prop => prop.kind === 'nomolesign') ?? { x: 0, y: 0 };
+    this.signHill = [...this.hills].sort(
+      (a, b) =>
+        Math.hypot(a.point.x - sign.x, a.point.y - sign.y) -
+        Math.hypot(b.point.x - sign.x, b.point.y - sign.y)
+    )[0];
+    for (const prop of world.props) {
+      if (!BRUSHES[prop.kind]) continue;
+      const point = { x: prop.x + prop.width / 2, y: prop.y + prop.depth / 2 };
+      const key = cell(point);
+      this.brushable.set(key, [
+        ...(this.brushable.get(key) ?? []),
+        { id: prop.id, action: 'nudge', point, elevation: prop.height * 0.5 },
+      ]);
+    }
+  }
+  /** Start the sway of whatever a walker passes within reach of. */
+  private brush(walkers: readonly Point[], now: number, camera: Camera, quality: Quality): void {
+    for (const walker of walkers)
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (const target of this.brushable.get(cell({ x: walker.x + dx, y: walker.y + dy })) ??
+            [])
+            if (
+              Math.hypot(target.point.x - walker.x, target.point.y - walker.y) <= BRUSH_REACH &&
+              inView(target, camera)
+            )
+              this.brushes.activate(target, now, true, quality);
+  }
+  /**
+   * What actually answers a poke. The mole never comes up where it was called: another
+   * hill answers. After dark the flamingo does not spin: something comes for it.
+   */
+  private answering(id: string): CosmeticTarget | null {
+    const target = this.target(id);
+    if (target?.action === 'mole') {
+      const others = this.hills.filter(item => item.id !== id);
+      // What was poked is no hill at all: the sign, answered from the hill beside it.
+      const sign = others.length === this.hills.length;
+      const answer = sign ? this.signHill : others[this.moleTurn++ % Math.max(1, others.length)];
+      // A garden with a single hill has nowhere else to answer from.
+      return answer ?? target;
+    }
+    if (target?.action === 'flamingo' && this.night >= 0.5) return { ...target, action: 'saucer' };
+    return target;
   }
   photoDecor(): readonly PhotoDecor[] {
     return projectPhotoDecor([...this.decor].map(([id, value]) => ({ id, ...value })));
@@ -55,7 +158,13 @@ export class CosmeticScene {
     const prop = this.staticById.get(id);
     if (prop) return prop;
     if (this.cat?.id === id) return cosmeticPropTarget(this.cat);
+    if (this.gnome?.id === id) return cosmeticPropTarget(this.gnome);
     return this.life.find(target => target.id === id && target.action !== 'bird') ?? null;
+  }
+  /** Which response a poke of this object would get now; null when none would. */
+  responseTo(id: string): CosmeticTarget['action'] | null {
+    const action = this.target(id)?.action;
+    return action === 'flamingo' && this.night >= 0.5 ? 'saucer' : (action ?? null);
   }
   cancel(id: string): void {
     this.effects.cancel(id);
@@ -83,10 +192,14 @@ export class CosmeticScene {
     reduced: boolean,
     now: number,
     camera: Camera,
-    player: Point
+    player: Point,
+    /** Where each actor on the move stands; asked only when the brush is due. */
+    walkers: () => readonly Point[] = NOBODY
   ): void {
-    this.naturalLights = nightStrength(atmosphere.phase) > 0;
+    this.night = nightStrength(atmosphere.phase);
+    this.naturalLights = this.night > 0;
     this.cat = catAt(this.world, reduced ? 0 : time);
+    this.placeGnome(time, camera);
     this.life = ambientLifeAt(this.world, atmosphere, time, quality, reduced);
     if (now >= this.nextApproach) {
       this.nextApproach = now + 250;
@@ -101,18 +214,38 @@ export class CosmeticScene {
         if (!this.near.has(agent.id)) this.effects.activate(agent, now, true, quality);
       }
       this.near = near;
+      if (!reduced) this.brush(walkers(), now, camera, quality);
     }
-    const cat = this.cat && cosmeticPropTarget(this.cat);
-    const current = new Map(
-      [...(cat ? [cat] : []), ...this.life].map(target => [target.id, target])
-    );
-    this.frames = new Map(
-      this.effects.frames(now, quality).flatMap(frame => {
+    const swaying = this.brushes.frames(now, quality);
+    this.brushed = swaying.length
+      ? new Map(swaying.map(frame => [frame.id, frame.phase] as const))
+      : NO_SWAY;
+    this.frames = this.playing(now, quality, camera);
+    this.turnCat(reduced);
+    this.orderRoaming();
+  }
+  /** The responses under way, each where its object now is; one shared map when none is. */
+  private playing(
+    now: number,
+    quality: Quality,
+    camera: Camera
+  ): ReadonlyMap<string, CosmeticFrame> {
+    const beats = this.effects.frames(now, quality);
+    if (!beats.length) return NO_FRAMES;
+    const roaming = [this.cat, this.gnome].flatMap(prop => {
+      const target = prop && cosmeticPropTarget(prop);
+      return target ? [target] : [];
+    });
+    const current = new Map([...roaming, ...this.life].map(target => [target.id, target]));
+    return new Map(
+      beats.flatMap(frame => {
         const target = current.get(frame.id) ?? this.staticById.get(frame.id);
-        return target && inView(target, camera) ? [[frame.id, { ...frame, ...target }]] : [];
+        // A moving target carries its response with it; what the response is stays its own.
+        return target && inView(target, camera)
+          ? [[frame.id, { ...frame, point: target.point, elevation: target.elevation }]]
+          : [];
       })
     );
-    this.turnCat(reduced);
   }
   private turnCat(reduced: boolean): void {
     const cat = this.cat;
@@ -128,8 +261,15 @@ export class CosmeticScene {
       y: cat.y + (cat.depth - cat.width) / 2,
     };
   }
-  activate(id: string, camera: Camera, now: number, quality: Quality, origin?: Point): boolean {
-    const target = this.target(id);
+  activate(
+    id: string,
+    camera: Camera,
+    now: number,
+    quality: Quality,
+    origin?: Point,
+    by: CosmeticAuthor = 'player'
+  ): boolean {
+    const target = this.answering(id);
     if (!target || !inView(target, camera)) return false;
     const previous = this.decor.get(id) ?? NO_DECOR;
     if (target.action === 'lamp') {
@@ -141,7 +281,7 @@ export class CosmeticScene {
       return true;
     }
     return this.effects.activate(
-      { ...target, origin: origin ? { ...origin } : undefined },
+      { ...target, origin: origin ? { ...origin } : undefined, by },
       now,
       true,
       quality
@@ -170,9 +310,16 @@ export class CosmeticScene {
     this.naturalLights = false;
     this.decor.clear();
     this.effects.clear();
-    this.frames = new Map();
+    this.brushes.clear();
+    this.brushed = NO_SWAY;
+    this.moleTurn = 0;
+    this.night = 0;
+    this.frames = NO_FRAMES;
+    this.roaming = [];
     this.near.clear();
     this.life = [];
     this.cat = null;
+    this.gnome = null;
+    this.gnomeStation = -1;
   }
 }

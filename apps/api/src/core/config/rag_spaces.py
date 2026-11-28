@@ -157,8 +157,8 @@ class RAGSpacesSettings(BaseSettings):
         le=600.0,
         description=(
             "Total wall-clock budget for retrying the startup FAQ embedding, "
-            "across all batches and attempts. Also caps how long the exclusive "
-            "claim on the space row is held, since retries happen under it."
+            "across all batches and attempts. Ownership is renewed independently "
+            "with the RAG job lease settings; no SQL transaction spans the call."
         ),
     )
 
@@ -171,8 +171,9 @@ class RAGSpacesSettings(BaseSettings):
         ge=30,
         le=21600,
         description=(
-            "How long a worker's claim on a document/sync job stays valid before "
-            "the reaper may reclaim it. Must exceed the slowest single work unit."
+            "How long a worker's claim on a document/sync job or system index "
+            "stays valid without renewal. A system index successor may take "
+            "an expired claim; the reaper handles document/sync jobs."
         ),
     )
     rag_job_heartbeat_interval_seconds: int = Field(

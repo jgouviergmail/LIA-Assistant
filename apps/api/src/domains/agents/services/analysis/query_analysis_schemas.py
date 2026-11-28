@@ -24,6 +24,7 @@ from src.domains.agents.analysis.resolved_references import (
     parse_reference_type,
 )
 from src.domains.agents.services.analysis.skill_suppression import normalize_skill_name
+from src.infrastructure.llm.output_schema import OutputSchema
 
 __all__ = [
     "DESCRIPTIVE_SELECTIONS",
@@ -161,7 +162,7 @@ class ContextReferenceOutput(BaseModel):
         return value if value in DESCRIPTIVE_SELECTIONS else DESCRIPTIVE_SELECTION_ONE
 
 
-class QueryAnalysisOutput(BaseModel):
+class QueryAnalysisOutput(OutputSchema):
     """Structured output from query analysis LLM."""
 
     model_config = ConfigDict(extra="ignore")

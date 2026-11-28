@@ -70,6 +70,8 @@ GOOGLE_SPEND_ROADS: Final[dict[str, SpendRoad]] = {
     "domains/agents/tools/url_screening.py": SpendRoad.TURN,
     "domains/agents/tools/weather_environment_enrichment.py": SpendRoad.TURN,
     "domains/agents/tools/weather_tools.py": SpendRoad.TURN,
+    # Where a weather tool reads: a named place is geocoded by Google.
+    "domains/agents/tools/weather_location.py": SpendRoad.TURN,
     # Relays used by tools only: the ambient tracker is whoever runs the tool.
     "domains/connectors/street_view.py": SpendRoad.TURN,
     "infrastructure/security/web_risk.py": SpendRoad.TURN,
@@ -84,13 +86,22 @@ GOOGLE_SPEND_ROADS: Final[dict[str, SpendRoad]] = {
     "domains/meetings/enrichment.py": SpendRoad.ACCOUNTED,
     # The person's own address, geocoded when they save it.
     "domains/users/geocoding.py": SpendRoad.ACCOUNTED,
+    # The weather alerts (2026-11-20): the sweep and the preview open their run.
+    "infrastructure/scheduler/weather_alerts_runs.py": SpendRoad.ACCOUNTED,
     # --- Reached through a caller that accounts for it ----------------------
     "domains/connectors/discussion_weather.py": SpendRoad.CALLER,
-    "domains/briefing/fetchers.py": SpendRoad.CALLER,
+    "domains/connectors/geocoding.py": SpendRoad.CALLER,
+    "domains/briefing/weather_fetchers.py": SpendRoad.CALLER,
+    # The official alerts' one door (2026-11-20): it reads publicAlerts through
+    # the client its caller opened, inside its caller's accounting.
+    "domains/connectors/official_alerts.py": SpendRoad.CALLER,
     "domains/connectors/router.py": SpendRoad.CALLER,
     "domains/connectors/weather_provider.py": SpendRoad.CALLER,
     "domains/heartbeat/context_aggregator.py": SpendRoad.CALLER,
     "domains/heartbeat/context_sources.py": SpendRoad.CALLER,
+    # A place's weather, read for the alerts inside their runner's accounting.
+    "domains/weather_alerts/evaluation.py": SpendRoad.CALLER,
+    "domains/weather_alerts/place_weather.py": SpendRoad.CALLER,
 }
 
 #: For each ``CALLER`` module, the module(s) that open the tracker its calls
@@ -99,12 +110,29 @@ GOOGLE_SPEND_ROADS: Final[dict[str, SpendRoad]] = {
 #: A relay read from several surfaces names every one of them.
 CALLER_ROAD_ACCOUNTANTS: Final[dict[str, tuple[str, ...]]] = {
     "domains/connectors/discussion_weather.py": ("infrastructure/proactive/discussion_runner.py",),
-    # A condition routine's weather check reads through the fetchers too
+    # The city of the weather's place: the chat, the briefing, the heartbeat and
+    # an interest's local anchor (the latter two run by the proactive runner).
+    "domains/connectors/geocoding.py": (
+        "domains/agents/api/service.py",
+        "domains/briefing/service.py",
+        "infrastructure/proactive/runner.py",
+    ),
+    # A condition routine's weather check reads through the weather fetchers too
     # (ADR-322): two billed Google Weather calls per check, dropped in silence
     # until the check opened the routine's own tracker.
-    "domains/briefing/fetchers.py": (
+    "domains/briefing/weather_fetchers.py": (
         "domains/briefing/service.py",
+        "domains/briefing/weather_page_service.py",
         "infrastructure/scheduler/condition_evaluators.py",
+    ),
+    # The official alerts are read by the weather tools, under the tracker the
+    # chat turn opens, and by the dashboard card and the weather page, under theirs.
+    "domains/connectors/official_alerts.py": (
+        "domains/agents/api/service.py",
+        "domains/briefing/service.py",
+        "domains/briefing/weather_page_service.py",
+        # The weather alerts read them for a person's level, under their run.
+        "infrastructure/scheduler/weather_alerts_runs.py",
     ),
     # The Places photo proxy serves its image through the media router's door.
     "domains/connectors/router.py": ("domains/connectors/media_proxy_router.py",),
@@ -112,9 +140,12 @@ CALLER_ROAD_ACCOUNTANTS: Final[dict[str, tuple[str, ...]]] = {
         "domains/briefing/service.py",
         "infrastructure/proactive/runner.py",
         "infrastructure/scheduler/condition_evaluators.py",
+        "infrastructure/scheduler/weather_alerts_runs.py",
     ),
     "domains/heartbeat/context_aggregator.py": ("infrastructure/proactive/runner.py",),
     "domains/heartbeat/context_sources.py": ("infrastructure/proactive/runner.py",),
+    "domains/weather_alerts/evaluation.py": ("infrastructure/scheduler/weather_alerts_runs.py",),
+    "domains/weather_alerts/place_weather.py": ("infrastructure/scheduler/weather_alerts_runs.py",),
 }
 
 #: The calls that OPEN an accounting: an ``ACCOUNTED`` module, or the

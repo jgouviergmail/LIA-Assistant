@@ -1,13 +1,14 @@
-"""Pure formatters for OpenWeatherMap API payloads.
+"""Pure formatters for the weather client's payloads.
 
-Extracted from ``weather_tools`` (file-size ratchet): these functions shape
-raw OpenWeatherMap responses (current weather, daily and 3-hour forecasts,
-geocoding) into the tool-facing dict contract. They are pure — no I/O, no
-runtime/session state — and therefore unit-testable in isolation.
+Extracted from ``weather_tools`` (file-size ratchet): these functions shape the
+weather client's responses — LIA's internal weather shape, historically
+OpenWeatherMap's JSON — into the tool-facing dict contract. They are pure — no
+I/O, no runtime/session state — and therefore unit-testable in isolation.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -18,39 +19,26 @@ from src.core.time_utils import format_time_only, parse_rfc3339
 from src.domains.agents.display.values import list_values, scalar_text
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.weather_fields import (
+    WEATHER_SOURCE,
+    degrees,
     extra_fields,
     finite_number,
+    in_units,
     mapping,
     measurement,
     observation,
     probability,
+    temperature_unit,
     weather_timezone,
+    wind_speed,
 )
 from src.domains.agents.weather.catalogue_manifests import WEATHER_UNITS
 
 
-def _extract_location_from_geocode(
-    geocode_results: list[dict[str, Any]],
-) -> tuple[float, float, str, str] | None:
-    """
-    Extract coordinates and location info from geocode results.
-
-    Args:
-        geocode_results: List of location dicts from OpenWeatherMap geocoding API
-
-    Returns:
-        Tuple of (lat, lon, name, country) or None if no results
-    """
-    if not geocode_results:
-        return None
-
-    location = geocode_results[0]
-    return (
-        location.get("lat", 0.0),
-        location.get("lon", 0.0),
-        location.get("name", "Unknown"),
-        location.get("country", ""),
-    )
+def _local_time(epoch: object, user_timezone: str) -> str:
+    """An epoch instant as HH:MM on the person's wall clock, or "" when unknown."""
+    instant = observation(finite_number(epoch))
+    return format_time_only(instant, weather_timezone(user_timezone)) if instant else ""
 
 
 def _format_current_weather_response(
@@ -61,20 +49,24 @@ def _format_current_weather_response(
     lon: float,
     units: str,
     user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
+    today: Mapping[str, object] | None = None,
 ) -> dict[str, Any]:
     """Format current weather API response.
 
     Args:
-        weather: Raw weather data from OpenWeatherMap
+        weather: The weather client's current conditions
         resolved_name: Resolved location name
         country: Country code
         lat: Latitude
         lon: Longitude
         units: Temperature units (metric/imperial)
         user_timezone: User's IANA timezone for sunrise/sunset formatting
+        today: The provider's summary of the local today (``today_summary``):
+            its sunrise and sunset, and its low and high, the range the
+            dashboard shows. Without it, the last 24 hours' observed range.
     """
-    temp_unit = "°C" if units == "metric" else "°F"
-    speed_unit = "m/s" if units == "metric" else "mph"
+    temp_unit = temperature_unit(units)
+    day = mapping(today)
 
     main = mapping(weather.get("main"))
     wind = mapping(weather.get("wind"))
@@ -87,36 +79,22 @@ def _format_current_weather_response(
         {},
     )
     visibility = finite_number(weather.get("visibility"))
-
-    # Format sunrise/sunset in user's timezone
     sys_info = mapping(weather.get("sys"))
-    sunrise_ts = finite_number(sys_info.get("sunrise"))
-    sunset_ts = finite_number(sys_info.get("sunset"))
-    sunrise_str = (
-        format_time_only(observation(sunrise_ts), weather_timezone(user_timezone))
-        if observation(sunrise_ts)
-        else ""
-    )
-    sunset_str = (
-        format_time_only(observation(sunset_ts), weather_timezone(user_timezone))
-        if observation(sunset_ts)
-        else ""
-    )
 
     # Use city name from API if resolved_name is empty (auto-resolved without address)
     location_name = resolved_name
     if not resolved_name:
-        # OpenWeatherMap returns city name in "name" field
+        # The client names the place in "name"
         api_city = weather.get("name", "")
         if api_city:
             location_name = api_city
 
+    low = in_units(day.get("temp_min"), "temperature", units)
+    high = in_units(day.get("temp_max"), "temperature", units)
     return {
         "success": True,
         "data": {
-            "source": (
-                "google_weather" if weather.get("source") == "google_weather" else "openweathermap"
-            ),
+            "source": WEATHER_SOURCE,
             "location": {
                 "name": location_name,
                 "country": country or sys_info.get("country", ""),
@@ -126,8 +104,16 @@ def _format_current_weather_response(
             "weather": {
                 "temperature": measurement(main.get("temp"), temp_unit),
                 "feels_like": measurement(main.get("feels_like"), temp_unit),
-                "temp_min": measurement(main.get("temp_min"), temp_unit),
-                "temp_max": measurement(main.get("temp_max"), temp_unit),
+                "temp_min": (
+                    degrees(low, units)
+                    if low is not None
+                    else measurement(main.get("temp_min"), temp_unit)
+                ),
+                "temp_max": (
+                    degrees(high, units)
+                    if high is not None
+                    else measurement(main.get("temp_max"), temp_unit)
+                ),
                 "description": scalar_text(weather_info.get("description")),
                 "icon": scalar_text(weather_info.get("icon")),
                 "weather_main": scalar_text(weather_info.get("main")),
@@ -139,32 +125,78 @@ def _format_current_weather_response(
                     else ""
                 ),
                 "wind": {
-                    "speed": measurement(wind.get("speed"), f" {speed_unit}"),
+                    "speed": wind_speed(wind.get("speed"), units),
                     "direction": measurement(wind.get("deg"), "°"),
-                    "gust": measurement(wind.get("gust"), f" {speed_unit}"),
+                    "gust": wind_speed(wind.get("gust"), units),
                 },
-                "sunrise": sunrise_str,
-                "sunset": sunset_str,
-                **extra_fields(weather, temp_unit, speed_unit),
+                "sunrise": _local_time(day.get("sunrise", sys_info.get("sunrise")), user_timezone),
+                "sunset": _local_time(day.get("sunset", sys_info.get("sunset")), user_timezone),
+                **extra_fields(weather, units),
             },
         },
     }
 
 
+def _highest(halves: list[Mapping[str, object]], key: str) -> float | None:
+    values = [value for half in halves if (value := finite_number(half.get(key))) is not None]
+    return max(values) if values else None
+
+
+def _total(halves: list[Mapping[str, object]], key: str) -> str:
+    values = [value for half in halves if (value := finite_number(half.get(key))) is not None]
+    return f"{round(sum(values), 1):g} mm" if values else ""
+
+
+def _daily_reading(summary: Mapping[str, object], units: str, user_timezone: str) -> dict[str, Any]:
+    """One provider day as the tool states it.
+
+    The condition, its words and its glyph are the DAYTIME half's, kept paired
+    (the night's when the provider gives no day); the night's words ride
+    beside them. Chances and wind are the day's highest, amounts the day's sum.
+    """
+    day, night = mapping(summary.get("day")), mapping(summary.get("night"))
+    shown = day or night
+    halves = [half for half in (day, night) if half]
+    reading: dict[str, Any] = {
+        "date": summary.get("date"),
+        "temp": {
+            "min": degrees(in_units(summary.get("temp_min"), "temperature", units), units),
+            "max": degrees(in_units(summary.get("temp_max"), "temperature", units), units),
+        },
+        "description": scalar_text(shown.get("description")),
+        "icon": scalar_text(shown.get("icon")),
+        "weather_main": scalar_text(shown.get("main")),
+    }
+    extras: dict[str, object] = {
+        "night_description": scalar_text(night.get("description")) if day else "",
+        "precipitation_probability": probability(_highest(halves, "pop")),
+        "thunderstorm_probability": probability(_highest(halves, "thunder_pop")),
+        "rain_amount": _total(halves, "rain_mm"),
+        "snow_amount": _total(halves, "snow_mm"),
+        "wind_speed": wind_speed(in_units(_highest(halves, "wind_speed"), "speed", units), units),
+        "wind_gust": wind_speed(in_units(_highest(halves, "wind_gust"), "speed", units), units),
+        "uv_index": finite_number(day.get("uvi")),
+        "sunrise": _local_time(summary.get("sunrise"), user_timezone),
+        "sunset": _local_time(summary.get("sunset"), user_timezone),
+    }
+    reading.update({key: value for key, value in extras.items() if value not in (None, "")})
+    return reading
+
+
 def _format_forecast_response(
-    daily_data: list[dict[str, Any]],
+    summaries: list[dict[str, Any]],
     resolved_name: str,
     country: str,
     days: int,
     units: str,
     target_date: str,
     requested_days: int | None = None,
+    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
 ) -> dict[str, Any]:
-    """
-    Format daily forecast API response.
+    """Format the provider's daily summaries (``GoogleWeatherClient.get_daily_summaries``).
 
     Args:
-        daily_data: Raw forecast data from OpenWeatherMap API (grouped by date in user's timezone)
+        summaries: The provider's days, dated in the place's local calendar.
         resolved_name: Location name
         country: Country code
         days: Number of days to return (the bounded window)
@@ -172,34 +204,12 @@ def _format_forecast_response(
         target_date: Start date in YYYY-MM-DD format (user's timezone). Filter keeps days >= this date.
         requested_days: The count the caller asked for, stated in the result so a window
             cut by the horizon or the bound is visible; None when omitted.
+        user_timezone: The person's IANA timezone (sunrise and sunset times).
     """
-    temp_unit = "°C" if units == "metric" else "°F"
-    speed_unit = "m/s" if units == "metric" else "mph"
-
-    # Filter by actual date instead of using blind index offset
-    # This correctly handles cases where API data starts later than today
-    # (e.g., when called late in the day, API may not have data for "today")
-    filtered_data = [day for day in daily_data if day.get("date", "") >= target_date]
-
-    # Take only the requested number of days
-    daily_forecasts = []
-    for day in filtered_data[:days]:
-        daily_forecasts.append(
-            {
-                "date": day.get("date"),
-                "temp": {
-                    "min": measurement(day.get("temp_min"), temp_unit),
-                    "max": measurement(day.get("temp_max"), temp_unit),
-                    "avg": measurement(day.get("temp_avg"), temp_unit),
-                },
-                "description": day.get("condition", "N/A"),
-                "icon": scalar_text(day.get("icon")),
-                "weather_main": scalar_text(day.get("weather_main")),
-                "humidity": measurement(day.get("humidity_avg"), "%"),
-                "wind_speed": measurement(day.get("wind_speed_avg"), f" {speed_unit}"),
-            }
-        )
-
+    # Filter by actual date instead of a blind index offset: before 07:00 the
+    # provider's first day is still the previous date.
+    selected = [day for day in summaries if str(day.get("date", "")) >= target_date][:days]
+    daily_forecasts = [_daily_reading(day, units, user_timezone) for day in selected]
     return {
         "success": True,
         "data": {
@@ -301,8 +311,8 @@ def forecast_window_refusal(
 def _entry_local_datetime(entry: dict[str, Any], user_timezone: str) -> datetime | None:
     """Project a 3-hour forecast entry onto the user's local wall clock.
 
-    The OpenWeatherMap ``dt`` field is a UTC unix timestamp and ``dt_txt`` is its
-    UTC rendering; presenting either verbatim misstates the time by the user's
+    The ``dt`` field is a UTC unix timestamp and ``dt_txt`` its UTC rendering;
+    presenting either verbatim misstates the time by the user's
     offset (a slot at 12:00 in Paris reads "10:00"). Everything user-facing must
     go through this projection.
 
@@ -344,9 +354,8 @@ def _entry_local_date(entry: dict[str, Any], user_timezone: str) -> str:
     return local.date().isoformat()
 
 
-def _hourly_reading(
-    entry: dict[str, object], temp_unit: str, speed_unit: str, user_timezone: str
-) -> dict[str, object]:
+def _hourly_reading(entry: dict[str, object], units: str, user_timezone: str) -> dict[str, object]:
+    temp_unit = temperature_unit(units)
     main = mapping(entry.get("main"))
     wind = mapping(entry.get("wind"))
     weather_info = next(
@@ -364,8 +373,8 @@ def _hourly_reading(
         "weather_main": scalar_text(weather_info.get("main")),
         "humidity": measurement(main.get("humidity"), "%"),
         "precipitation_probability": probability(entry.get("pop")),
-        "wind_speed": measurement(wind.get("speed"), f" {speed_unit}"),
-        **extra_fields(entry, temp_unit, speed_unit),
+        "wind_speed": wind_speed(wind.get("speed"), units),
+        **extra_fields(entry, units),
     }
 
 
@@ -377,28 +386,27 @@ def _format_hourly_response(
     units: str,
     target_date: str | None = None,
     user_timezone: str = "UTC",
+    interval_hours: int = 3,
 ) -> dict[str, Any]:
     """Format hourly forecast API response.
 
     Args:
-        forecast_data: Raw 3-hour forecast payload from OpenWeatherMap.
+        forecast_data: The client's forecast payload: hours, or 3-hour blocks.
         resolved_name: Location name (empty triggers API city-name substitution).
         country: Country code.
         entries_needed: Sliding-window size used when no specific day is requested.
         units: Temperature units (metric/imperial).
         target_date: When set (YYYY-MM-DD, user timezone), keep only that day's
-            3-hour slots instead of the rolling ``entries_needed`` window.
-        user_timezone: User's IANA timezone. Used both to map each slot to a local
-            calendar date AND to render ``datetime_text`` on the user's wall clock —
+            entries instead of the rolling ``entries_needed`` window.
+        user_timezone: User's IANA timezone. Used both to map each entry to a local
+            calendar date AND to render ``datetime_text`` on the user's wall clock:
             the raw ``dt_txt`` is UTC and would misstate every hour by the offset.
+        interval_hours: Hours each entry covers (1, or 3 for a block), stated as is.
     """
-    temp_unit = "°C" if units == "metric" else "°F"
-    speed_unit = "m/s" if units == "metric" else "mph"
-
     # Use city name from API if resolved_name is empty (auto-resolved without address)
     location_name = resolved_name
     if not resolved_name:
-        # OpenWeatherMap forecast returns city in "city.name"
+        # The client names the place in "city.name"
         city_data = forecast_data.get("city", {})
         api_city = city_data.get("name", "")
         if api_city:
@@ -410,7 +418,7 @@ def _format_hourly_response(
         entry for entry in list_values(forecast_data.get("list")) if isinstance(entry, dict)
     ]
 
-    # Specific-day request: keep that day's slots (projected to the user's local
+    # Specific-day request: keep that day's entries (projected to the user's local
     # date). Otherwise: rolling near-term window of the first ``entries_needed``.
     if target_date is not None:
         selected_entries = [
@@ -419,9 +427,7 @@ def _format_hourly_response(
     else:
         selected_entries = forecast_list[:entries_needed]
 
-    hourly_forecasts = [
-        _hourly_reading(entry, temp_unit, speed_unit, user_timezone) for entry in selected_entries
-    ]
+    hourly_forecasts = [_hourly_reading(entry, units, user_timezone) for entry in selected_entries]
 
     return {
         "success": True,
@@ -430,14 +436,11 @@ def _format_hourly_response(
                 "name": location_name,
                 "country": country,
             },
-            "interval": "3 hours",  # Free tier gives 3-hour intervals
+            "interval": "1 hour" if interval_hours == 1 else f"{interval_hours} hours",
+            "interval_hours": interval_hours,
             "forecast_entries": len(hourly_forecasts),
             "timezone": weather_timezone(user_timezone),
             "hourly": hourly_forecasts,
-            "source": (
-                "google_weather"
-                if forecast_data.get("source") == "google_weather"
-                else "openweathermap"
-            ),
+            "source": WEATHER_SOURCE,
         },
     }

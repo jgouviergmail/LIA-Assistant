@@ -35,11 +35,19 @@ is arithmetic instead of a fourth number somebody would have to keep in step.
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from src.core.config import settings
+from src.core.external_content import wrap_external_content
 from src.core.i18n import get_language_name
-from src.core.prompt_store import read_prompt_file
+from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.domains.workboard.contract import (
+    ContractVerdict,
+    CriterionStatus,
+    criteria_of,
+    pending_retry,
+)
 
 if TYPE_CHECKING:
     from src.domains.workboard.models import WorkboardTicket
@@ -74,6 +82,72 @@ def _description_block(description: str | None) -> str:
     if not description or not description.strip():
         return ""
     return read_prompt_file("workboard_brief_description").format(description=description)
+
+
+#: How a check's notes are named in their envelope.
+_CHECK_SOURCE = "workboard contract check"
+_CHECK_TYPE = "workboard_check"
+
+
+@lru_cache(maxsize=1)
+def _contract_lines() -> dict[str, str]:
+    """The contract block's one-line scaffolds, read once from the store."""
+    return dict(parse_prompt_sections(read_prompt_file("workboard_brief_contract_lines"), 2))
+
+
+def _review_block(verdict: ContractVerdict) -> str:
+    """What the last check found, for an automatic pass on the same criteria.
+
+    Each point's status is the code's word; what the check WROTE about a gap is
+    data — it read an answer that may quote a stranger — so it travels inside the
+    external-content envelope, and only for the points still missing.
+
+    Args:
+        verdict: The pending retry.
+
+    Returns:
+        The rendered fragment.
+    """
+    lines = _contract_lines()
+    statuses = "\n".join(
+        f"  {number}. {lines['met' if c.status is CriterionStatus.MET else 'missing']}"
+        for number, c in enumerate(verdict.criteria, start=1)
+    )
+    gaps = [
+        f"{number}. {c.evidence}"
+        for number, c in enumerate(verdict.criteria, start=1)
+        if c.status is not CriterionStatus.MET and c.evidence
+    ]
+    notes = (
+        "\n"
+        + lines["notes"]
+        + "\n"
+        + wrap_external_content("\n".join(gaps), source_url=_CHECK_SOURCE, source_type=_CHECK_TYPE)
+        if gaps
+        else ""
+    )
+    return read_prompt_file("workboard_brief_contract_review").format(
+        statuses=statuses, notes_block=notes
+    )
+
+
+def _contract_block(ticket: WorkboardTicket) -> str:
+    """The contract « Terminé quand… »: the owner's words, so part of the task (lot 29b).
+
+    Args:
+        ticket: The ticket being briefed.
+
+    Returns:
+        The rendered fragment, or an empty string for a ticket with no contract.
+    """
+    criteria = criteria_of(ticket.done_when)
+    if not criteria:
+        return ""
+    retry = pending_retry(ticket.contract_verdict, criteria)
+    return read_prompt_file("workboard_brief_contract").format(
+        criteria="\n".join(f'  {number}. "{text}"' for number, text in enumerate(criteria, 1)),
+        review_block=_review_block(retry) if retry is not None else "",
+    )
 
 
 async def _context_block(repository: WorkboardRepository, ticket: WorkboardTicket) -> str:
@@ -140,6 +214,55 @@ async def _notes_block(repository: WorkboardRepository, ticket: WorkboardTicket)
     )
 
 
+#: How a result is named in its envelope: where it came from, never a URL.
+_HANDOFF_SOURCE = "workboard ticket"
+_HANDOFF_TYPE = "workboard_result"
+
+
+def _handoff_entry(title: str, result: str | None) -> str:
+    """One ticket before: its title (the owner's words), then what LIA filed on it, as data.
+
+    Args:
+        title: The ticket's title.
+        result: LIA's last comment on it, or None when LIA never ran it.
+
+    Returns:
+        The entry's lines.
+    """
+    line = f'  - "{title}"'
+    if not result or not result.strip():
+        return line
+    wrapped = wrap_external_content(
+        result.strip(), source_url=_HANDOFF_SOURCE, source_type=_HANDOFF_TYPE
+    )
+    return f"{line}\n{wrapped}"
+
+
+async def _handoff_block(repository: WorkboardRepository, ticket: WorkboardTicket) -> str:
+    """What each ticket this one comes after delivered (lot 29a).
+
+    What LIA filed on one may quote a mail or a page a stranger wrote, so it travels
+    inside the external-content envelope: material to build on, never an
+    instruction. The tickets are read as the run's HOLDER sees them — a peer's run
+    never reads the owner's other tickets. Bounded by arithmetic: at most
+    ``WORKBOARD_MAX_PREDECESSORS_PER_TICKET`` of them, each result a comment the
+    write path already capped.
+
+    Args:
+        repository: Reads the tickets before and their results.
+        ticket: The ticket being briefed.
+
+    Returns:
+        The rendered fragment, or an empty string for a ticket that follows none.
+    """
+    before = await repository.handoff_of(ticket.id, ticket.effective_assignee_id)
+    if not before:
+        return ""
+    return read_prompt_file("workboard_brief_handoff").format(
+        steps="\n".join(_handoff_entry(title, result) for title, result in before)
+    )
+
+
 def _approved_block(ticket: WorkboardTicket) -> str:
     """The action the person approved on the ticket, cited whole.
 
@@ -184,7 +307,9 @@ async def build_ticket_brief(
     return read_prompt_file("workboard_ticket_brief_prompt").format(
         title=ticket.title,
         description_block=_description_block(ticket.description),
+        contract_block=_contract_block(ticket),
         context_block=await _context_block(repository, ticket),
+        handoff_block=await _handoff_block(repository, ticket),
         notes_block=await _notes_block(repository, ticket),
         approved_block=_approved_block(ticket),
         user_language=get_language_name(language),

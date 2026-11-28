@@ -8,14 +8,35 @@ interface Beat {
   target: CosmeticTarget;
   started: number;
 }
+/** How long each response plays, in milliseconds; what is not listed is a short beat. */
+const DURATIONS: Partial<Record<CosmeticTarget['action'], number>> = {
+  pond: 7600,
+  workout: 5200,
+  machine: 3600,
+  fountain: 2400,
+  flamingo: 2800,
+  mole: 4400,
+  hive: 7000,
+  scarecrow: 4600,
+  pinwheel: 3200,
+  birdbath: 2400,
+  boat: 3800,
+  gnome: 3600,
+  frog: 3200,
+  tree: 3000,
+  vegetable: 4200,
+  garland: 5200,
+  trunk: 4600,
+  spotlight: 8000,
+  saucer: 12000,
+  nudge: 1300,
+};
 export function cosmeticDuration(action: CosmeticTarget['action']): number {
-  if (action === 'pond') return 7600;
-  if (action === 'workout') return 5200;
-  if (action === 'machine') return 3600;
-  return action === 'fountain' ? 2400 : 1600;
+  return DURATIONS[action] ?? 1600;
 }
 const limit = (quality: Quality) => (quality === 'low' ? 3 : 8);
 const COOLDOWNS_RETAINED = 128;
+const NONE: readonly CosmeticFrame[] = Object.freeze([]);
 export class CosmeticEffects {
   private beats: Beat[] = [];
   private cooldowns = new Map<string, number>();
@@ -44,8 +65,10 @@ export class CosmeticEffects {
       .slice(-limit(quality));
   }
   frames(now: number, quality: Quality): readonly CosmeticFrame[] {
-    if (!Number.isFinite(now)) return [];
+    // Asked on every frame, and idle on nearly all of them: then nothing is built.
+    if (!this.beats.length || !Number.isFinite(now)) return NONE;
     this.prune(now, quality);
+    if (!this.beats.length) return NONE;
     return this.beats.map(beat => ({
       ...beat.target,
       phase: (now - beat.started) / cosmeticDuration(beat.target.action),

@@ -12,7 +12,7 @@ requests
 httpx
 aiohttp
 beautifulsoup4
-lxml
+lxml>=6.2.0  # security floor GHSA-27mw-m39x-fm32, GHSA-p8vp-2pg3-qf7w, GHSA-23p9-v872-36p9
 xmltodict
 feedparser
 # Data and tables

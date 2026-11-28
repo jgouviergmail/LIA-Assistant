@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,20 +17,23 @@ from src.domains.agents.application.bookmark_delete_schemas import (
     BookmarkDeletePatch,
     canonical_bookmark_deletion,
 )
-from src.domains.agents.application.bookmark_delete_scope import observe_bookmark_deletion
-from src.domains.agents.application.bookmark_delete_spec import BOOKMARK_DELETE_OPERATION
+from src.domains.agents.application.bookmark_delete_scope import (
+    observe_bookmark_deletion,
+)
+from src.domains.agents.application.bookmark_delete_spec import (
+    BOOKMARK_DELETE_OPERATION,
+)
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.bookmarks.models import MessageBookmark
 from src.domains.bookmarks.projection_deletion import require_owned_projection
 from src.domains.bookmarks.service import BookmarkService
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.domains.users.repository import UserRepository
-from src.infrastructure.observability.logging import get_logger
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 async def _access(db: AsyncSession, actor_id: UUID) -> None:
@@ -82,7 +86,7 @@ async def execute_bookmark_deletion(
     await _lock_selection(db, actor_id, service, scope)
     if await observe_bookmark_deletion(db, actor_id, scope.request) != scope:
         raise CommandRejected("STALE_STATE")
-    await service.remove(actor_id, scope.request.bookmark_id, commit=False)
+    retirement = await service.remove(actor_id, scope.request.bookmark_id, commit=False)
     await _verify_removed(db, scope)
     await check()
     try:
@@ -90,20 +94,25 @@ async def execute_bookmark_deletion(
     except (Exception, asyncio.CancelledError) as error:
         raise CommandRejected("COMPLETION_UNKNOWN") from error
     receipt.committed = True
-    public = {**scope.public_scope(after=True), "removed": True, "file_cleanup_pending": False}
+    public = {
+        **scope.public_scope(after=True),
+        "removed": True,
+        "file_cleanup_pending": False,
+    }
     receipt.values = {"saved_answer_to_delete": public}
-    if scope.file is not None and scope.space_id is not None:
+    if retirement is not None:
         public["file_cleanup_pending"] = True
         try:
-            public["file_cleanup_pending"] = not await cleanup_deleted_document_file(
-                actor_id, scope.space_id, scope.file.stored_filename, scope.file.file_digest
-            )
+            public["file_cleanup_pending"] = not await cleanup_retired_files(only_ids=(retirement,))
         except (Exception, asyncio.CancelledError) as error:
             logger.warning("bookmark_file_cleanup_pending", error_type=type(error).__name__)
 
 
 async def _lock_selection(
-    db: AsyncSession, actor_id: UUID, service: BookmarkService, scope: BookmarkDeleteObservation
+    db: AsyncSession,
+    actor_id: UUID,
+    service: BookmarkService,
+    scope: BookmarkDeleteObservation,
 ) -> None:
     row = await service.repository.get_for_user(actor_id, scope.request.bookmark_id)
     if row is None:

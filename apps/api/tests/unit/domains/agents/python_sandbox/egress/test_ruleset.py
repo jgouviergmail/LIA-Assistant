@@ -39,7 +39,7 @@ def _runs() -> list[LiveRun]:
         LiveRun(
             run_id="run-a",
             user_id="user-a",
-            hosts=("api.search.brave.com", "api.openweathermap.org", "example.org"),
+            hosts=("api.search.brave.com", "api.provider.example", "example.org"),
             credentials=(
                 RunCredential(
                     connector="brave_search",
@@ -50,12 +50,12 @@ def _runs() -> list[LiveRun]:
                     secret_path="/etc/lia-egress/config/secrets/run-a/brave_search.key",
                 ),
                 RunCredential(
-                    connector="openweathermap",
-                    host="api.openweathermap.org",
-                    token="sbx_run-a_owm",
+                    connector="provider",
+                    host="api.provider.example",
+                    token="sbx_run-a_provider",
                     auth_method="query",
                     auth_name="appid",
-                    secret_path="/etc/lia-egress/config/secrets/run-a/openweathermap.key",
+                    secret_path="/etc/lia-egress/config/secrets/run-a/provider.key",
                 ),
             ),
         ),
@@ -100,14 +100,14 @@ class TestGoldenRenderings:
         assert allowlist == sorted(set(allowlist))
         assert set(allowlist) == {
             "api.search.brave.com",
-            "api.openweathermap.org",
+            "api.provider.example",
             "example.org",
             "api.perplexity.ai",
         }
         secrets = doc["transforms"][1]["config"]["secrets"]
         assert [s["replace"]["proxy_value"] for s in secrets] == [
             "sbx_run-a_brave",
-            "sbx_run-a_owm",
+            "sbx_run-a_provider",
             "sbx_run-b_pplx",
         ]
         # Every rule binds its token to ITS host alone, and a query credential

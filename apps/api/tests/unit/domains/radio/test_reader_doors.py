@@ -321,3 +321,35 @@ class TestSentMail:
         )
         with pytest.raises(ConnectorAccessError):
             await sent_mail.read_sent_mail(USER, now=NOW, tz=TZ)
+
+
+async def test_lia_s_own_sms_command_email_is_no_mail_the_listener_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-11-18, § 5.5: a « +336… » e-mail to oneself is an SMS handed to the iPhone,
+    never « an e-mail sent today »; its subject is the sending code."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    client = MailClient(
+        [
+            {
+                "id": "command",
+                "from": "Me <me@example.org>",
+                "to": "me@example.org",
+                "subject": mint_code(),
+                "date": "Sat, 26 Sep 2026 10:12:00 +0200",
+            },
+            {
+                "id": "m1",
+                "to": "Sam",
+                "subject": "Quote",
+                "date": "Sat, 26 Sep 2026 10:12:00 +0200",
+            },
+        ]
+    )
+    opened = ActiveClient(client=client, connector_type="google", preferred_name=None)
+    monkeypatch.setattr(sent_mail, "open_active_client", _door(opened))
+
+    drafts = await sent_mail.read_sent_mail(USER, now=NOW, tz=TZ)
+
+    assert [d.key for d in drafts] == ["done:email:m1"]

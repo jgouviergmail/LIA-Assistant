@@ -42,6 +42,7 @@ ApplicationResource = Literal[
     "spaces",
     "generated_assets",
     "writing_style",
+    "weather_alerts",
 ]
 
 GROUP_RESOURCES: dict[str, tuple[ApplicationResource, ...]] = {
@@ -155,6 +156,10 @@ DEDICATED_RESOURCES: dict[str, ApplicationResource] = {
     "reminder.create": "reminders",
     "reminder.update": "reminders",
     "reminder.delete": "reminders",
+    "weather_alert_preferences.update": "weather_alerts",
+    "weather_alert_rule.create": "weather_alerts",
+    "weather_alert_rule.update": "weather_alerts",
+    "weather_alert_rule.delete": "weather_alerts",
     "routine_state.update": "routines",
     "routine.create": "routines",
     "routine.delete": "routines",

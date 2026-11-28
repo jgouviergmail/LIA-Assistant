@@ -98,7 +98,7 @@ export function SelectionToolbar({
             onClick={() => {
               if (!unavailable) onAction(action);
             }}
-            className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-foreground/90 transition-colors hover:bg-muted/70 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
+            className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-foreground/90 transition-colors hover:bg-muted/70 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
           >
             <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             {t(`selectionAssist.actions.${action}`)}
@@ -109,7 +109,7 @@ export function SelectionToolbar({
         type="button"
         aria-label={t('common.close')}
         onClick={onClose}
-        className="flex min-h-9 min-w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

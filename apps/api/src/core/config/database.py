@@ -196,13 +196,16 @@ class DatabaseSettings(BaseSettings):
     # LLM Caching (Phase 3.2.8.2)
     llm_cache_enabled: bool = Field(
         default=True,
-        description="Enable LLM response caching for Router and Planner (reduces latency and cost)",
+        description=(
+            "Cache the LLM calls decorated with cache_llm_response (the semantic pivot), "
+            "read when each call runs"
+        ),
     )
     llm_cache_ttl_seconds: int = Field(
         default=LLM_CACHE_TTL_SECONDS_DEFAULT,
         ge=60,
         le=3600,
-        description="Cache TTL in seconds (default: 300 = 5 minutes)",
+        description="Lifetime of a cached LLM response in seconds, read when each call runs",
     )
 
     # Conversation ID Cache (PERF 2026-01-13)

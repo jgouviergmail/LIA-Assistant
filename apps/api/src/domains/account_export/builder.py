@@ -23,6 +23,7 @@ from sqlalchemy import Select, exists, or_, select
 from src.core.config import settings
 from src.core.i18n import normalize_language, resolve_language
 from src.core.i18n_account_export import render_export_heading, render_export_turn
+from src.core.retention import published_deadline
 from src.core.security.utils import decrypt_data
 from src.domains.account_export.archive_stream import (
     ExportTooLargeError as ExportTooLargeError,
@@ -37,7 +38,9 @@ from src.domains.account_export.publication import (
 from src.domains.account_export.publication import (
     publish_archive,
 )
+from src.domains.focus.export import FOCUS_EXPORT_TABLES, focus_export_query
 from src.domains.shared.markdown_literal import literal_quote, markdown_data_literal
+from src.domains.training.export import TRAINING_EXPORT_TABLES, training_export_query
 from src.domains.users.models import User
 from src.domains.users.user_column_map import USER_COLUMNS, UserColumnClass
 from src.domains.users.user_data_map import TABLE_RULES, ExportPolicy, TableDataClass
@@ -67,6 +70,7 @@ _OWNER_COLUMN_OVERRIDES: dict[str, str] = {
 # Columns stripped from exported rows even on FULL tables: secrets, key
 # material, or server-internal bookkeeping. Asserted by the exclusion test.
 _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
+    "writing_exports": frozenset({"fingerprint"}),
     # Delivery checkpoints are not correspondence; neither side may export them.
     "peer_messages": frozenset(
         {
@@ -80,6 +84,8 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     # Proactive discussions: the server's own fencing, claim and cache tokens.
     "discussion_context_states": frozenset({"ready_context"}),
     "discussion_outbox": frozenset({"attempt_token"}),
+    # A notebook term's keyed identity is owner-keyed material, never data of its own.
+    "language_notebook_entries": frozenset({"fingerprint"}),
     "discussion_preferences": frozenset({"active_run_id", "lease_until", "run_fence"}),
     "discussion_runs": frozenset({"fence"}),
     "peer_capability_transfers": frozenset(
@@ -91,12 +97,31 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     "scheduled_actions": frozenset({"webhook_key", "webhook_secret"}),
     "sms_messages": frozenset({"sender_hash", "receipt_id"}),
     "sms_sender_blocks": frozenset({"sender_hash"}),
+    "sms_outgoing": frozenset({"attempt_token", "idempotency_key"}),
+    # The code the iPhone obeys is a credential; the digest is owner-keyed material.
+    "sms_sending_settings": frozenset({"code_encrypted", "destination_digest"}),
+    # The inbox analysis: a sender's digest is owner-keyed material, a claim is the
+    # server's own fencing.
+    "mail_analysis_items": frozenset({"sender_digest", "claim_token", "claimed_at"}),
+    "mail_analysis_sender_rules": frozenset({"sender_digest"}),
+    "mail_analysis_preferences": frozenset({"sync_claim_token", "sync_claimed_at"}),
 }
 
 # Fernet-encrypted columns that MUST leave the archive decrypted
 # (portability means readable data). Undecryptable values degrade to a
 # marker instead of failing the whole export.
 _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
+    "training_payloads": frozenset({"content_encrypted"}),
+    "training_saved_outcomes": frozenset({"content_encrypted"}),
+    "training_mail_payloads": frozenset({"body_encrypted", "html_encrypted"}),
+    "language_learners": frozenset({"goals_encrypted"}),
+    "language_notebook_entries": frozenset({"content_encrypted"}),
+    "focus_intervals": frozenset({"content_encrypted"}),
+    "focus_attempts": frozenset({"input_encrypted", "result_encrypted"}),
+    "focus_outcomes": frozenset({"content_encrypted", "coach_encrypted"}),
+    "writing_documents": frozenset({"title_encrypted", "original_encrypted"}),
+    "writing_revisions": frozenset({"content_encrypted"}),
+    "writing_proposals": frozenset({"payload_encrypted"}),
     "phone_calls": frozenset({"callee_phone"}),
     "sms_messages": frozenset({"sender_encrypted", "body_encrypted"}),
     "sms_sender_blocks": frozenset({"sender_encrypted"}),
@@ -110,6 +135,12 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "agent_effects": frozenset({"label", "result_payload"}),
     # ADR-383: how the person writes rests encrypted and leaves readable — theirs.
     "writing_styles": frozenset({"profile_encrypted"}),
+    # The inbox analysis: who wrote, the subject and what LIA said of each mail, and the
+    # senders the person gave a category to — theirs, readable.
+    "mail_analysis_items": frozenset({"header_encrypted", "analysis_encrypted"}),
+    "mail_analysis_sender_rules": frozenset({"sender_encrypted"}),
+    # The « Source » badge: who wrote the mail a record came from, and its subject — theirs.
+    "record_sources": frozenset({"mail_words_encrypted"}),
 }
 
 # Tables whose rows resolve through a parent (no owner column of their own).
@@ -117,12 +148,17 @@ _VIA_PARENT: dict[str, tuple[str, str, str]] = {
     "peer_capability_components": ("peer_capability_transfers", "transfer_id", "recipient_id"),
     # table → (parent_table, local_fk_column, parent_owner_column)
     "conversation_messages": ("conversations", "conversation_id", "user_id"),
+    "writing_revisions": ("writing_documents", "document_id", "user_id"),
+    "writing_proposals": ("writing_documents", "document_id", "user_id"),
     # Workboard (ADR-276): a ticket's thread and history reach the archive
     # through the ticket the requester OWNS. What a peer wrote on someone
     # else's ticket belongs to that ticket's owner, and the peer's own archive
     # carries the ticket row itself (two-sided, below).
     "workboard_comments": ("workboard_tickets", "ticket_id", "owner_user_id"),
     "workboard_ticket_events": ("workboard_tickets", "ticket_id", "owner_user_id"),
+    # Both ends of an order are on one owner's board (the link service refuses
+    # any other), so the following ticket alone reaches every link.
+    "workboard_ticket_links": ("workboard_tickets", "successor_id", "owner_user_id"),
     "rag_drive_sources": ("rag_spaces", "space_id", "user_id"),
     "rag_documents": ("rag_spaces", "space_id", "user_id"),
     "skill_library_sources": ("skills", "skill_id", "owner_id"),
@@ -212,6 +248,10 @@ def _row_to_dict(table_name: str, row: Any, user_id: UUID) -> dict[str, Any]:
 
 
 def _table_query(table_name: str, user_id: UUID) -> Select[tuple[object, ...]]:
+    if table_name in TRAINING_EXPORT_TABLES:
+        return training_export_query(table_name, user_id)
+    if table_name in FOCUS_EXPORT_TABLES:
+        return focus_export_query(table_name, user_id)
     table = Base.metadata.tables[table_name]
     if table_name == "peer_capability_transfers":
         components = Base.metadata.tables["peer_capability_components"]
@@ -244,6 +284,29 @@ def _table_query(table_name: str, user_id: UUID) -> Select[tuple[object, ...]]:
     }.get(table_name, "created_at")
     ordering = [table.c[event_column]] if event_column in table.c else []
     return query.order_by(*ordering, *table.primary_key.columns)
+
+
+def export_deadline(table_name: str, row: dict[str, object]) -> datetime | None:
+    """The deadline one exported row sets on its archive, published in the row itself.
+
+    A Focus or Theatre record kept until its owner deletes it has none: the archive
+    states no deadline for it, and it never shortens the archive's own life.
+
+    Args:
+        table_name: The exported table.
+        row: The row about to be written; its ``expires_at`` is rewritten as read.
+
+    Returns:
+        The row's own deadline, or None when it has none.
+    """
+    if table_name not in FOCUS_EXPORT_TABLES | TRAINING_EXPORT_TABLES:
+        return None
+    stored = row.get("expires_at")
+    if not isinstance(stored, datetime):
+        return None
+    deadline = published_deadline(stored)
+    row["expires_at"] = deadline
+    return deadline
 
 
 async def _iter_table_rows(table_name: str, user_id: UUID) -> AsyncGenerator[dict[str, object]]:
@@ -495,13 +558,24 @@ async def build_export_archive(user_id: UUID, job_id: UUID) -> tuple[Path, int]:
     final_path = exports_dir / f"{job_id}.zip"
     tmp_path = exports_dir / f".{job_id}.building.zip"
     published = False
+    content_deadline: datetime | None = None
+
+    async def rows_with_lifetime(table_name: str, owner: UUID) -> AsyncGenerator[dict[str, object]]:
+        """The archive cannot outlive its earliest included transient content."""
+        nonlocal content_deadline
+        async for row in _iter_table_rows(table_name, owner):
+            deadline = export_deadline(table_name, row)
+            if deadline is not None:
+                content_deadline = min(content_deadline, deadline) if content_deadline else deadline
+            yield row
+
     try:
         await write_streaming_archive(
             tmp_path,
             profile,
             user_id,
             tables,
-            _iter_table_rows,
+            rows_with_lifetime,
             _render_markdown,
             normalize_language(profile.get("language")),
         )
@@ -513,6 +587,7 @@ async def build_export_archive(user_id: UUID, job_id: UUID) -> tuple[Path, int]:
                 int(profile.get("extraction_revision") or 0),
                 tmp_path,
                 final_path,
+                content_deadline=content_deadline,
             )
             published = True
     except BaseException:

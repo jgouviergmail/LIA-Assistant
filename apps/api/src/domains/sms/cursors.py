@@ -21,6 +21,9 @@ class SmsCursor(BaseModel):
     as_of: AwareDatetime
     stamp: AwareDatetime | None = None
     id: UUID | None = None
+    #: Keyed digest of the identity map a thread grouping read under; a regrouping
+    #: (contact refresh, relation rename) makes the continuation stale.
+    identities: str | None = None
 
     def encode(self) -> str:
         return encrypt_data(self.model_dump_json())
@@ -55,3 +58,13 @@ def cursor_for(
     ):
         raise ResourceConflictError("sms_cursor", detail={"error_code": "STALE_CURSOR"})
     return cursor
+
+
+def require_same_identities(cursor: SmsCursor, query: SmsQuery, fingerprint: str | None) -> None:
+    """A continuation read under another grouping of the threads is stale.
+
+    Raises:
+        ResourceConflictError: ``STALE_CURSOR`` when the grouping changed since the first page.
+    """
+    if query.cursor is not None and cursor.identities != fingerprint:
+        raise ResourceConflictError("sms_cursor", detail={"error_code": "STALE_CURSOR"})

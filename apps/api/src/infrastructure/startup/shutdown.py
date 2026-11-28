@@ -11,7 +11,8 @@ handling. Order matters:
    World arcade's computer searches that outlived their caller's deadline.
 3. Stop the scheduler (leader lock release), cancelling what still runs,
    before any dependency of its jobs closes — the push relay and Langfuse
-   used to close first, under jobs still firing.
+   used to close first, under jobs still firing. The tool selector's
+   background recovery stops with it, for the same reason.
 4. Flush/stop emitters (Prometheus multiproc, lifetime metrics, Langfuse)
    before their transports disappear.
 5. Close pools and clients; the DB closes near the end and Redis closes
@@ -27,6 +28,9 @@ from typing import TYPE_CHECKING
 import structlog
 
 from src.core.config import settings
+from src.domains.focus.runner import drain_focus_producers
+from src.domains.training.runner import drain_training_producers
+from src.infrastructure.async_utils import cancel_and_join
 from src.infrastructure.cache.redis import close_redis
 from src.infrastructure.database.session import close_db
 
@@ -57,6 +61,8 @@ class StartupHandles:
             (None if it never started).
         worker_memory_task: Per-worker resident memory sampler to cancel
             (None if it never started).
+        semantic_selector_recovery: The background recovery of a tool selector the
+            boot could not make ready, to cancel (None when it was ready).
         jev_statistics_flusher: This worker's JEV statistics writer, stopped after
             its last flush (None if it never started).
     """
@@ -68,6 +74,7 @@ class StartupHandles:
     cache_invalidation_task: asyncio.Task[None] | None
     worker_memory_task: asyncio.Task[None] | None = None
     jev_statistics_flusher: JevStatisticsFlusher | None = None
+    semantic_selector_recovery: asyncio.Task[None] | None = None
 
 
 async def stop_worker_memory_sampler(task: asyncio.Task[None] | None) -> None:
@@ -89,6 +96,29 @@ async def stop_worker_memory_sampler(task: asyncio.Task[None] | None) -> None:
         logger.warning("worker_memory_sampler_shutdown_failed", error=str(exc))
         return
     logger.info("worker_memory_sampler_stopped")
+
+
+async def stop_semantic_selector_recovery(task: asyncio.Task[None] | None) -> None:
+    """Stop the tool selector's background recovery and await its end on this loop.
+
+    An attempt in flight is cancelled with it: the selector releases its cache claim
+    on the way out (ADR-163), and nothing it would have built is still needed.
+
+    Args:
+        task: The recovery ``agents.init_semantic_services`` started, or None.
+    """
+    if task is None:
+        return
+    try:
+        await cancel_and_join(task)
+    except Exception as exc:
+        # A recovery that failed while stopping must not abort the rest of the
+        # shutdown sequence (pools, Langfuse flush).
+        logger.warning(
+            "semantic_tool_selector_recovery_shutdown_failed", error_type=type(exc).__name__
+        )
+        return
+    logger.info("semantic_tool_selector_recovery_stopped")
 
 
 async def stop_jev_statistics_flusher(flusher: JevStatisticsFlusher | None) -> None:
@@ -152,6 +182,8 @@ async def shutdown_application(handles: StartupHandles) -> None:
     """
     # Nothing new starts from here (point 23); running jobs finish during the drain.
     handles.leader_elector.pause_jobs()
+    await drain_focus_producers()
+    await drain_training_producers()
 
     # === Drain in-flight background work (ADR-117) ===
     # Order matters: chat producers need the checkpointer, DB pool and Redis
@@ -191,6 +223,7 @@ async def shutdown_application(handles: StartupHandles) -> None:
     # Stop the scheduler and release the leader lock BEFORE anything its jobs
     # need closes: the push relay and Langfuse below used to close first.
     await handles.leader_elector.shutdown()
+    await stop_semantic_selector_recovery(handles.semantic_selector_recovery)
 
     # The personal radio (ADR-324): cancel this worker's session loops while
     # Redis is still up, so each gives its lease back and the listener's next

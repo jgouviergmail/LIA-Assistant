@@ -9,12 +9,18 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from src.core.constants import OPENAI_LIVE_DEFAULT_MODEL, OPENAI_LIVE_SAMPLE_RATE
+from src.core.constants import (
+    LANGUAGE_VARIANTS,
+    OPENAI_LIVE_DEFAULT_MODEL,
+    OPENAI_LIVE_SAMPLE_RATE,
+)
+from src.core.training import VoiceGender
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers import PROVIDERS, OfferExchanging, provider_by_id
 from src.domains.live.providers.openai_live import OPENAI_LIVE_VOICES, OpenAiLiveProvider
 from src.domains.live.providers.openai_live_socket import OpenAiLiveRefused
-from src.domains.live.providers.protocol import LiveSetupInputs
+from src.domains.live.providers.openai_voices import OPENAI_VOICE_TABLE, voice_for_variant
+from src.domains.live.providers.protocol import LanguageVoice, LanguageVoices, LiveSetupInputs
 
 pytestmark = pytest.mark.unit
 
@@ -81,15 +87,125 @@ def test_capabilities_say_what_the_family_cannot_do() -> None:
     assert OpenAiLiveProvider().thinking_levels_of(OPENAI_LIVE_DEFAULT_MODEL) == ()
 
 
-async def test_voices_are_the_twelve_documented_ones_with_their_provenance() -> None:
+async def test_voices_are_the_documented_ones_with_their_provenance() -> None:
+    """The vendor's table, read and probed on 2026-11-25: 28 voices, each with a language."""
     provider = OpenAiLiveProvider()
     listing = await provider.list_voices("")
     assert listing.provider == "openai"
     assert listing.provenance == "published"
     assert [v.name for v in listing.voices] == [name for name, _ in OPENAI_LIVE_VOICES]
-    assert len(listing.voices) == 12
+    assert len(listing.voices) == 28
+    described = {voice.name: voice.characteristic for voice in listing.voices}
+    assert described["quartz"] == "Australian English, feminine"
+    assert described["luciernaga"] == "Mexican Spanish, feminine"
+    assert described["nuri"] == "German, feminine"
     assert provider.knows_voice("quartz") and not provider.knows_voice("marin")
     assert provider.sample_rate == OPENAI_LIVE_SAMPLE_RATE
+
+
+def test_the_provider_declares_that_its_voices_carry_a_language() -> None:
+    provider = OpenAiLiveProvider()
+    assert provider.voice_language == "bound"
+    assert isinstance(provider, LanguageVoices)
+
+
+@pytest.mark.parametrize(
+    ("ordinary", "variant", "voice", "native"),
+    [
+        # A voice of another language gives way to the vendor's first one of the variant.
+        ("bossa", "es-MX", "luciernaga", True),
+        ("bossa", "de-DE", "nuri", True),
+        ("bossa", "fr-FR", "brise", True),
+        ("bossa", "en-GB", "halo", True),
+        ("bossa", "en-US", "gleam", True),
+        # The vendor has no voice of Spain: any Spanish voice, its first.
+        ("bossa", "es-ES", "calandria", True),
+        # A voice of the right language but another region gives way too.
+        ("compas", "es-MX", "luciernaga", True),
+        ("gleam", "en-GB", "halo", True),
+        # The person's own voice stays wherever the vendor declares it for the variant.
+        ("destello", "es-MX", None, True),
+        ("compas", "es-ES", None, True),
+        ("sillage", "fr-CA", None, True),
+        ("gleam", "en-US", None, True),
+        ("delta", "en-US", None, True),
+        ("juni", "de-DE", None, True),
+        # No voice of the language at this vendor: the ordinary one, said as not native.
+        ("bossa", "it-IT", None, False),
+        ("bossa", "zh-CN", None, False),
+    ],
+)
+async def test_a_practised_language_is_spoken_in_a_voice_the_vendor_declares_for_it(
+    ordinary: str, variant: str, voice: str | None, native: bool
+) -> None:
+    """Heard on 2026-11-25: a voice of another language speaks the practised one with its accent."""
+    spoken = await OpenAiLiveProvider().language_voice("", _inputs(voice=ordinary), variant, None)
+    assert (spoken.voice, spoken.native) == (voice, native)
+    # What is named is a voice the provider serves.
+    assert voice is None or OpenAiLiveProvider().knows_voice(voice)
+
+
+@pytest.mark.parametrize(
+    ("ordinary", "variant", "gender", "voice"),
+    [
+        # A voice of another language: the vendor's first of the variant AND of the gender.
+        ("bossa", "de-DE", "female", "nuri"),
+        ("bossa", "de-DE", "male", "flitz"),
+        ("bossa", "fr-FR", "male", "sillage"),
+        ("bossa", "es-MX", "male", "destello"),
+        ("bossa", "en-GB", "male", "vesper"),
+        ("bossa", "en-US", "male", "meridian"),
+        # The person's own voice of the language gives way when it is of the other gender.
+        ("sillage", "fr-FR", "female", "brise"),
+        ("nuri", "de-DE", "male", "flitz"),
+        ("luciernaga", "es-MX", "male", "destello"),
+        # ... and stays when it is of the character's.
+        ("sillage", "fr-FR", "male", None),
+        ("juni", "de-DE", "female", None),
+        ("destello", "es-MX", "male", None),
+        # No voice of Spain: a Spanish voice of the gender, whatever its region.
+        ("bossa", "es-ES", "female", "calandria"),
+        ("bossa", "es-ES", "male", "compas"),
+    ],
+)
+async def test_a_character_is_heard_in_a_voice_of_its_own_gender(
+    ordinary: str, variant: str, gender: VoiceGender, voice: str | None
+) -> None:
+    """Heard on 2026-11-25: a woman of the quarter spoke in a man's voice."""
+    provider = OpenAiLiveProvider()
+    spoken = await provider.language_voice("", _inputs(voice=ordinary), variant, gender)
+    assert (spoken.voice, spoken.native) == (voice, True)
+    heard = spoken.voice or ordinary
+    assert {row.name: row.gender for row in OPENAI_VOICE_TABLE}[heard] == gender
+
+
+def test_every_practised_variant_has_a_voice_of_each_gender_where_it_has_one() -> None:
+    """Whatever the vendor declares for a variant, a character of either gender finds its voice."""
+    variants = [variant for declared in LANGUAGE_VARIANTS.values() for variant in declared]
+    genders = {row.name: row.gender for row in OPENAI_VOICE_TABLE}
+    answered = 0
+    for variant in variants:
+        for gender in ("female", "male"):
+            spoken = voice_for_variant("bossa", variant, gender)
+            if spoken.native:
+                assert spoken.voice is not None and genders[spoken.voice] == gender, variant
+                answered += 1
+    assert answered, "no variant is answered: this test guards nothing"
+
+
+def test_every_practised_variant_is_answered_by_a_served_voice_or_said_not_native() -> None:
+    """A variant added to LIA names a voice the provider serves, or says it has none."""
+    provider = OpenAiLiveProvider()
+    variants = [variant for declared in LANGUAGE_VARIANTS.values() for variant in declared]
+    assert variants, "no variant is declared: this test guards nothing"
+    for variant in variants:
+        # « bossa » is Portuguese: no practised variant keeps it as its own.
+        spoken = voice_for_variant("bossa", variant, None)
+        if spoken.native:
+            assert spoken.voice is not None and provider.knows_voice(spoken.voice), variant
+        else:
+            assert spoken.voice is None, variant
+    assert voice_for_variant("bossa", "xx-XX", None) == LanguageVoice(voice=None, native=False)
 
 
 async def test_listing_names_every_conversational_live_model_with_its_capabilities() -> None:

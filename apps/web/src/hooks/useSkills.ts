@@ -126,6 +126,7 @@ export function useSkills(adminView = false, enabled = true) {
   const {
     data: listData,
     loading,
+    refreshing,
     error,
     refetch,
     setData,
@@ -491,6 +492,8 @@ export function useSkills(adminView = false, enabled = true) {
     total,
     dormantAfterDays,
     loading,
+    /** A re-read while the list, or its failure, stays on screen (a retry included). */
+    refreshing,
     error,
     refetch,
 

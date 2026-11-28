@@ -60,6 +60,7 @@ from src.infrastructure.observability.metrics_push_channels import (
     push_wake_latency_seconds,
     push_wakes_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
@@ -98,9 +99,7 @@ _SERVED_OUTCOMES: frozenset[str] = frozenset({"notified", "reindexed", "rebased"
 
 def _export_every_wake_series() -> None:
     """Export each provider × outcome series at zero (see ``WAKE_OUTCOMES``)."""
-    for provider in _PROVIDERS:
-        for outcome in WAKE_OUTCOMES:
-            push_wakes_total.labels(provider=provider, outcome=outcome)
+    export_at_zero(push_wakes_total, provider=_PROVIDERS, outcome=WAKE_OUTCOMES)
 
 
 _export_every_wake_series()

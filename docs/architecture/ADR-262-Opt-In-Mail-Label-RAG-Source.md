@@ -132,3 +132,20 @@ Left open: the loop replayed a full sync after every push, so in the seven days 
 the incremental path never once answered `indexed` — nothing had needed it, or it does not work on
 Gmail's real history. The first labelled mail after the fix is the proof
 (`rag_mail_push_index_total{outcome="indexed"}`).
+
+## Amendment 2026-11-21 — partial indexing retains its history cursor
+
+An incremental pass must finish every admitted read and embedding before advancing
+its history anchor. A failed thread does not stop the remaining reads, but the
+source settles `error` and keeps the previous anchor; already published documents
+remain usable. Targeted original restoration follows the same verdict. A failed
+deletion propagates instead of looking like an absent document.
+
+Only an upstream history HTTP 404 means the anchor expired. Authentication,
+permission, quota and server failures propagate to the source's error path; none
+of them initiates a full label read. After rollback, ORM state is explicitly
+refreshed before settlement and before the next label in the same session.
+
+Proof: `test_mail_incremental_failures.py` reproduces partial reads, ingestion,
+embedding and non-expiry refusals. `test_mail_failure_recovery.py` proves on
+PostgreSQL that the failed label keeps its anchor and the next label still runs.

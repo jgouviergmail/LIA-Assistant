@@ -3,7 +3,7 @@ import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
 import { useApplicationAccountQuery } from './useApplicationAccountQuery';
 import { useApplicationResourceSync } from './useApplicationResourceSync';
-import type { MemoryImportReport } from '@/lib/memories/import-summary';
+import type { MemoryImportReport } from '@/types/memory-import';
 
 const releaseMemoryOverride = () => {};
 

@@ -1,10 +1,11 @@
 /** Original voxel garden artwork; all detail is baked into bounded cached sprites. */
 import { project } from '../geometry';
-import type { WorldProp } from '../types';
+import type { Tone, WorldProp } from '../types';
 import { Painter, shade } from './painter';
 import { propStyleVariant } from './prop-style';
 import { seasonalPalette } from './seasonal-palette';
 import { foliage } from './trees';
+import { leafNoise } from './tree-canopy';
 
 function crown(
   p: Painter,
@@ -120,20 +121,134 @@ export function paintGardenPlanter(p: Painter, o: WorldProp): void {
   for (let x = 0.25; x < o.width - 0.1; x += 0.45)
     p.panel(x, o.depth + 0.001, 0.11, 0.015, 0.2, '#8f826f');
 }
+/** What blooms in a patch follows its authored tone: one family of flower, three shades. */
+type BloomForm = 'cup' | 'daisy' | 'spike';
+const BLOOMS: Record<Tone, { petals: readonly string[]; form: BloomForm }> = {
+  clay: { petals: ['#e4572e', '#f0803c', '#d83a4b'], form: 'cup' },
+  amber: { petals: ['#f6cf47', '#f9e07a', '#f2a93b'], form: 'cup' },
+  sage: { petals: ['#fbfaf0', '#ffffff', '#f3efd9'], form: 'daisy' },
+  teal: { petals: ['#5c8fe0', '#7fb0f0', '#4a76c8'], form: 'daisy' },
+  cream: { petals: ['#f29ac0', '#f7bcd6', '#e97aa8'], form: 'daisy' },
+  violet: { petals: ['#8e6fd0', '#a98ae0', '#7359b8'], form: 'spike' },
+};
+interface Bloom {
+  /** Head of the stem in sprite pixels, its sideways lean and its height. */
+  x: number;
+  y: number;
+  lean: number;
+  height: number;
+  petal: string;
+}
+const BLOOM_PAINTERS: Record<BloomForm, (c: CanvasRenderingContext2D, bloom: Bloom) => void> = {
+  // Lavender: florets climb the upper stem and thin towards the tip.
+  spike(c, { x, y, lean, height, petal }) {
+    for (let floret = 0; floret < 6; floret++) {
+      const t = floret / 6;
+      c.fillStyle = shade(petal, floret % 2 ? 12 : -8);
+      c.beginPath();
+      c.ellipse(
+        x - lean * t * 0.3 + (floret % 2 ? 1 : -1),
+        y + t * height * 0.5,
+        1.5 - t * 0.3,
+        1.2,
+        0,
+        0,
+        Math.PI * 2
+      );
+      c.fill();
+    }
+  },
+  // Tulip or poppy: a cup of three petals, the middle one catching the light.
+  cup(c, { x, y, petal }) {
+    for (const [dx, tint] of [
+      [-1.6, -18],
+      [1.6, -6],
+      [0, 14],
+    ] as const) {
+      c.fillStyle = shade(petal, tint);
+      c.beginPath();
+      c.ellipse(x + dx, y - 1.6, 1.7, 3, dx * 0.12, 0, Math.PI * 2);
+      c.fill();
+    }
+  },
+  daisy(c, { x, y, petal }) {
+    for (let ray = 0; ray < 7; ray++) {
+      const turn = (ray / 7) * Math.PI * 2;
+      c.fillStyle = shade(petal, ray < 4 ? 0 : -14);
+      c.beginPath();
+      c.ellipse(x + Math.cos(turn) * 2.3, y + Math.sin(turn) * 1.5, 1.6, 0.9, turn, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = '#f2c94c';
+    c.beginPath();
+    c.ellipse(x, y, 1.2, 0.9, 0, 0, Math.PI * 2);
+    c.fill();
+  },
+};
+function flowerLeaf(season: Painter['season']): string {
+  if (season === 'winter') return '#6f8a78';
+  return season === 'autumn' ? '#8f9a52' : '#4f8a4e';
+}
+/** The low leafy ground every drift is rooted in; alone, it is the patch in winter. */
+function paintFlowerTufts(p: Painter, o: WorldProp, leafTone: string, seed: number): void {
+  const c = p.ctx;
+  for (let tuft = 0; tuft < Math.max(3, Math.round(o.width * o.depth * 5)); tuft++) {
+    const spot = project({
+      x: 0.12 + leafNoise(tuft, seed) * (o.width - 0.24),
+      y: 0.12 + leafNoise(tuft, seed + 4) * (o.depth - 0.24),
+    });
+    c.fillStyle = shade(leafTone, (tuft % 3) * 9 - 12);
+    c.beginPath();
+    c.ellipse(spot.x, spot.y - 1.5, 6.5, 2.8, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+/** One stem with its pair of leaves; returns the head where the bloom opens. */
+function paintFlowerStem(
+  p: Painter,
+  root: { x: number; y: number },
+  index: number,
+  tall: boolean,
+  leafTone: string,
+  seed: number
+): Omit<Bloom, 'petal'> {
+  const c = p.ctx;
+  const height = (tall ? 13 : 9) + leafNoise(index, seed + 23) * 8;
+  const lean = (leafNoise(index, seed + 29) - 0.5) * 5 + p.reaction * 1.5;
+  const tip = { x: root.x + lean, y: root.y - height };
+  c.strokeStyle = shade(leafTone, 10);
+  c.lineWidth = 0.9;
+  c.beginPath();
+  c.moveTo(root.x, root.y);
+  c.quadraticCurveTo(root.x + lean * 0.2, root.y - height * 0.6, tip.x, tip.y);
+  c.stroke();
+  c.fillStyle = shade(leafTone, index % 2 ? 16 : -6);
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(root.x + side * 2.4, root.y - height * 0.3, 2.6, 1, side * 0.7, 0, Math.PI * 2);
+    c.fill();
+  }
+  return { ...tip, lean, height };
+}
+/** A drift of flowers fills its whole authored footprint, rooted in a low leafy tuft. */
 export function paintGardenFlowers(p: Painter, o: WorldProp): void {
-  const variant = propStyleVariant(o);
-  const petals = ['#e86b67', '#f2c14a', '#a782d8'];
-  const palette = seasonalPalette(p.season);
-  for (let i = 0; i < Math.max(1, 3 + variant + palette.flowers); i++) {
-    const x = 0.12 + ((i * 7 + variant * 3) % 11) * 0.056,
-      y = 0.12 + ((i * 3 + variant) % 10) * 0.065;
-    const z = 0.1 + (i % 3) * 0.055;
-    p.surface(x - 0.05, y - 0.04, 0.015, 0.24, 0.16, '#6c895c');
-    p.box(x + 0.055, y + 0.055, 0.02, 0.035, 0.035, z, '#739261');
-    const petal = p.season === 'neutral' ? petals[variant] : palette.petal;
-    const bloom = 1 + Math.max(0, p.reaction) * 0.25;
-    p.surface(x - 0.04, y + 0.02, z, 0.25 * bloom, 0.11, petal);
-    p.surface(x + 0.03, y - 0.05, z + 0.005, 0.11, 0.25 * bloom, petal);
-    p.box(x + 0.05, y + 0.05, z + 0.01, 0.065, 0.065, 0.045, '#f0d793');
+  const { petals, form } = BLOOMS[o.tone];
+  const leafTone = flowerLeaf(p.season);
+  const seed = propStyleVariant(o) * 13 + o.tone.length;
+  paintFlowerTufts(p, o, leafTone, seed);
+  if (p.season === 'winter') return;
+  const density = p.season === 'autumn' ? 4 : form === 'spike' ? 11 : 8;
+  const stems = Array.from(
+    { length: Math.max(3, Math.round(o.width * o.depth * density)) },
+    (_, i) => ({
+      x: 0.1 + leafNoise(i, seed + 11) * (o.width - 0.2),
+      y: 0.1 + leafNoise(i, seed + 17) * (o.depth - 0.2),
+      i,
+    })
+  ).sort((a, b) => a.x + a.y - b.x - b.y);
+  p.ctx.lineCap = 'round';
+  for (const stem of stems) {
+    const head = paintFlowerStem(p, project(stem), stem.i, form === 'spike', leafTone, seed);
+    BLOOM_PAINTERS[form](p.ctx, { ...head, petal: petals[stem.i % petals.length] });
   }
 }

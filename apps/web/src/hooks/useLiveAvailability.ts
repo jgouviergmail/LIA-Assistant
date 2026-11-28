@@ -36,7 +36,7 @@ export function useLiveAvailability(): LiveAvailability {
   const { data } = useApiQuery<LiveConnectorsResponse>('/live/connectors', {
     componentName: 'useLiveAvailability',
     enabled: liveEnabled,
-    deps: [revision],
+    refreshOn: [revision],
   });
   const connectors = data?.connectors ?? [];
   const available = liveEnabled && connectors.some(c => c.status === 'active');

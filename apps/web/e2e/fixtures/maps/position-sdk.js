@@ -23,7 +23,10 @@
       this.id = ++witness.maps;
       this.element = element;
       witness.options.push(options);
-      const box = element.getBoundingClientRect();
+      // The LAYOUT box, as the real SDK sizes a map: the visual box shrinks by a
+      // fraction of a pixel under the message's entrance scale, which a map that
+      // comes by itself may still meet, and says nothing of a collapsed stage.
+      const box = { width: element.offsetWidth, height: element.offsetHeight };
       witness.sizes.push({
         width: box.width,
         height: box.height,

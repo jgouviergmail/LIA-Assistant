@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Date**: 2026-11-14
-**Application**: LIA v5.1.0
+**Application**: LIA v6.0.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -63,13 +63,13 @@ A local model runs with no API cost, entirely in your home. The API runs as seve
 
 A guided installer asks a few questions, creates the administrator account without writing any secret in clear text, checks that the installation really works and can reconfigure it later without asking for the keys again ([installing LIA](/en/faq#faq-self_hosting)).
 
-In orders of magnitude: more than 350 ADRs, hundreds of Prometheus metrics, tens of thousands of automated tests, an interface in six languages (French, English, German, Spanish, Italian, Chinese).
+In orders of magnitude: nearly 400 ADRs, hundreds of Prometheus metrics, tens of thousands of automated tests, an interface in six languages (French, English, German, Spanish, Italian, Chinese).
 
 *Going further: [overall architecture](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/ARCHITECTURE.md) · [self-hosting](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/guides/GUIDE_SELF_HOSTING.md) · [model providers](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/technical/LLM_PROVIDERS.md) · [administrable capabilities](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/architecture/ADR-217-Capacites-Administrables.md)*
 
 ## 2. A backend split by domain
 
-The backend follows Domain-Driven Design. Each business domain (agents, connectors, voice, memory, reminders, conversations…) is an isolated context in `src/domains/`, split the same way: router, service, repository, model, schema. Alongside them, a cross-cutting core (`core`) carries the configuration and the shared rules, and a shared infrastructure layer groups what they all need: the model factory, the cache, the MCP client, the browser, rate limits, the job scheduler, observability.
+The backend follows Domain-Driven Design. Each business domain (agents, connectors, voice, memory, writing, media…) is an isolated context in `src/domains/`, split the same way: router, service, repository, model, schema. Alongside them, a cross-cutting core (`core`) carries the configuration and the shared rules, and a shared infrastructure layer groups what they all need: the model factory, the cache, the MCP client, the browser, rate limits, the job scheduler, observability.
 
 I chose a hexagonal architecture for external services. Tools know only Python protocols (ports), and the Google, Microsoft, Apple or Philips Hue clients implement them (adapters). Adding a provider therefore does not touch the code that calls it.
 
@@ -167,7 +167,7 @@ Tools rest on five composable layers: a common connector base (OAuth, cache, inj
 
 When a step needs a real calculation, ReAct mode can write a short Python script and run it in a disposable container. This script reaches the web only through a single proxy, does not see the person's key (the proxy substitutes it on the one authorized host), and an unknown host is asked about with three possible answers. In both modes, calculations, durations and currency conversions go through exact tools rather than the model. An agent can also drive a browser (Playwright) or convert a page into text.
 
-Documents in **knowledge spaces** are chunked, embedded and stored in PostgreSQL rather than in an external vector database, then retrieved by a hybrid search, semantic and lexical. A space can follow a Google Drive or OneDrive folder with its subfolders, or a Gmail label, without indexing the whole mailbox. There is no character recognition: a scanned PDF is not indexed as is. Data sent from outside (SMS, step count, heart rate, from an iPhone, an Android or any system able to send JSON) comes in through endpoints authenticated by a limited-scope, revocable token, separate from the session.
+Documents in **knowledge spaces** are chunked, embedded and stored in PostgreSQL rather than in an external vector database, then retrieved by a hybrid search, semantic and lexical. A space can follow a Google Drive or OneDrive folder with its subfolders, or a Gmail label, without indexing the whole mailbox. Scans and photos of pages are transcribed by an AI model, whose cost is counted. Data sent from outside (SMS, step count, heart rate, from an iPhone, an Android or any system able to send JSON) comes in through endpoints authenticated by a limited-scope, revocable token, separate from the session.
 
 For a complex task, LIA delegates to ephemeral, read-only sub-agents. She also produces files: documents, images, screenshots, filed in a gallery, kept, sent by email or, for an image, shared with a person connected to the instance.
 
@@ -257,7 +257,7 @@ Two people on the same instance can link their assistants so that they pass mess
 
 Every change passes local gates (before the commit, before the push) and then continuous integration on GitHub Actions, which calls exactly the same commands as a developer. Python dependencies are intent manifests compiled into universal lockfiles that carry each package's hash: the same commit always installs the same verified versions, on every architecture.
 
-The project's rules do not rely on the memory of whoever reviews: automated guards hold them. Several of them recompute the protection from the source of truth (the code itself, the routes actually mounted, the connector registry) instead of pinning a handwritten list, and were deliberately broken to check that they really fail. Elsewhere, reference lists can only shrink, so that no debt grows in silence. Prompts are versioned text files, one per prompt, read by a single loader. More than 350 ADRs record the decisions, the alternatives set aside and the trade-offs accepted, and tens of thousands of tests, continuous integration and strict typing let the system evolve without regressions.
+The project's rules do not rely on the memory of whoever reviews: automated guards hold them. Several of them recompute the protection from the source of truth (the code itself, the routes actually mounted, the connector registry) instead of pinning a handwritten list, and were deliberately broken to check that they really fail. Elsewhere, reference lists can only shrink, so that no debt grows in silence. Prompts are versioned text files, one per prompt, read by a single loader. Nearly 400 ADRs record the decisions, the alternatives set aside and the trade-offs accepted, and tens of thousands of tests, continuous integration and strict typing let the system evolve without regressions.
 
 A full 360-degree technical audit is published in the repository with its protocol, so that anyone can run it again. How this code was written, almost entirely by an AI that was directed and checked, is told in the [field report](/en/story).
 

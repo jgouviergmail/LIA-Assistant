@@ -6,7 +6,8 @@ deterministic plan template of the ``weather-dashboard`` skill. The
 runtime context ``_lang`` is auto-injected by ``run_skill_script`` so the
 day labels and caption follow the user's locale.
 
-Icon / gradient mapping follows the OpenWeatherMap condition groups:
+Icon / gradient mapping follows the condition groups of LIA's weather
+vocabulary (OpenWeatherMap's, which the weather tool normalizes to):
     https://openweathermap.org/weather-conditions
 Keywords match both English standard labels and French translations
 (the tool is called with lang=fr by default when the user speaks French).
@@ -187,14 +188,15 @@ def _render_hero(day: dict, lang: str) -> str:
     label = _weekday_label(day.get("date"), lang, short=False)
     temp_min = _format_temp(day.get("temp_min"))
     temp_max = _format_temp(day.get("temp_max"))
-    temp_avg = _format_temp(day.get("temp_avg") or day.get("temp_day"))
+    # The provider states a day's range, not an average: the headline is its high.
+    temp_avg = _format_temp(day.get("temp_avg") or day.get("temp_day") or day.get("temp_max"))
     desc = day.get("description") or "—"
-    humidity = day.get("humidity")
+    rain_chance = day.get("precipitation_probability")
     wind = day.get("wind_speed")
 
     pills: list[str] = []
-    if humidity not in (None, "", "N/A"):
-        pills.append(f'<span class="pill">💧 {humidity}</span>')
+    if rain_chance not in (None, "", "N/A"):
+        pills.append(f'<span class="pill">☔ {rain_chance}%</span>')
     if wind not in (None, "", "N/A"):
         pills.append(f'<span class="pill">💨 {wind}</span>')
     pills_html = "".join(pills)

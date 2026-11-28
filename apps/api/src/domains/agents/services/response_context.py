@@ -145,17 +145,12 @@ async def fetch_app_knowledge_context(
             from src.domains.rag_spaces.retrieval import (
                 retrieve_rag_context as _sys_retrieve,
             )
-            from src.infrastructure.database.session import (
-                get_db_context as _sys_get_db,
-            )
 
-            async with _sys_get_db() as sys_db:
-                sys_result = await _sys_retrieve(
-                    user_id=None,
-                    query=last_user_message,
-                    db=sys_db,
-                    system_only=True,
-                )
+            sys_result = await _sys_retrieve(
+                user_id=None,
+                query=last_user_message,
+                system_only=True,
+            )
             if sys_result and sys_result.chunks:
                 context = sys_result.to_prompt_context()
                 logger.info(
@@ -200,22 +195,19 @@ async def fetch_user_rag_context(
         from uuid import UUID as _UUID
 
         from src.domains.rag_spaces.retrieval import retrieve_rag_context
-        from src.infrastructure.database.session import get_db_context
 
         user_id_for_rag = runtime_user_id_str(None)
         context = runtime_context_if_running()
         thread_id_for_rag = config.get("configurable", {}).get("thread_id")
         if not (user_id_for_rag and last_user_message):
             return None, None
-        async with get_db_context() as rag_db:
-            rag_result = await retrieve_rag_context(
-                user_id=_UUID(user_id_for_rag),
-                query=last_user_message,
-                db=rag_db,
-                session_id=thread_id_for_rag,
-                conversation_id=runtime_source_conversation_id(context),
-                run_id=run_id,
-            )
+        rag_result = await retrieve_rag_context(
+            user_id=_UUID(user_id_for_rag),
+            query=last_user_message,
+            session_id=thread_id_for_rag,
+            conversation_id=runtime_source_conversation_id(context),
+            run_id=run_id,
+        )
         if rag_result and rag_result.chunks:
             injection_debug = {
                 "spaces_searched": rag_result.spaces_searched,

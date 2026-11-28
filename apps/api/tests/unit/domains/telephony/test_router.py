@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 import src.domains.telephony.router as rmod
+from src.domains.connectors.models import ConnectorType
 from src.domains.telephony.schemas import (
     KeyValidationResult,
     PhoneNumberInfo,
@@ -13,20 +14,28 @@ from src.domains.telephony.schemas import (
     TelephonyKeyValidateRequest,
 )
 
+#: The vendor each wizard step was asked about, in call order.
+_ASKED: list[tuple[str, ConnectorType]] = []
+
 
 class _FakeService:
     def __init__(self, db) -> None:  # noqa: ANN001 — db unused in the fake
         self.db = db
 
-    async def validate_key(self, api_key: str) -> KeyValidationResult:
+    async def validate_key(
+        self, api_key: str, *, connector_type: ConnectorType
+    ) -> KeyValidationResult:
+        _ASKED.append(("validate", connector_type))
         return KeyValidationResult(is_valid=True, message="valid")
 
-    async def list_numbers(self, api_key: str):
+    async def list_numbers(self, api_key: str, *, connector_type: ConnectorType):
+        _ASKED.append(("numbers", connector_type))
         return [
             PhoneNumberInfo(phone_number_id="pn_1", phone_number="+33600000000", provider="twilio")
         ]
 
     async def activate(self, **kwargs):
+        _ASKED.append(("activate", kwargs["connector_type"]))
         return SimpleNamespace(
             connector_metadata={"agent_id": "ag_1", "agent_phone_number_id": "pn_1"}
         )
@@ -41,6 +50,7 @@ def _user():
 
 @pytest.fixture(autouse=True)
 def _patch_service(monkeypatch):
+    _ASKED.clear()
     monkeypatch.setattr(rmod, "TelephonyConnectorService", _FakeService)
 
 
@@ -52,6 +62,25 @@ async def test_validate_key_endpoint_returns_numbers_when_valid():
     assert resp.is_valid is True
     assert len(resp.numbers) == 1
     assert resp.numbers[0].phone_number_id == "pn_1"
+    # A client older than the vendor choice names none: the wizard's first vendor.
+    assert _ASKED == [
+        ("validate", ConnectorType.ELEVENLABS_TELEPHONY),
+        ("numbers", ConnectorType.ELEVENLABS_TELEPHONY),
+    ]
+
+
+@pytest.mark.unit
+def test_a_wizard_request_refuses_a_connector_that_is_no_telephony_vendor():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        TelephonyKeyValidateRequest(api_key="sk-testkey", provider=ConnectorType.GOOGLE_GMAIL)
+    with pytest.raises(ValidationError):
+        TelephonyActivateRequest(
+            api_key="sk-testkey",
+            agent_phone_number_id="pn_1",
+            provider=ConnectorType.ELEVENLABS_LIVE,
+        )
 
 
 @pytest.mark.unit
@@ -66,6 +95,7 @@ async def test_activate_endpoint_maps_metadata_to_response():
     assert resp.status == "active"
     assert resp.agent_id == "ag_1"
     assert resp.agent_phone_number_id == "pn_1"
+    assert _ASKED == [("activate", ConnectorType.ELEVENLABS_TELEPHONY)]
 
 
 @pytest.mark.unit

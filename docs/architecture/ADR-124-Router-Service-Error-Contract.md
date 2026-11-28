@@ -38,7 +38,7 @@ Core extensions (all in `src/core/exceptions.py`):
 | `StructuredValidationError` + raiser | 422, Pydantic-style dict detail (`type/loc/msg/input/ctx`) | reasoning_validation ×7, llm_config service ×2 |
 | `UnprocessableEntityError` + raiser | 422, plain-string detail | heartbeat min>max |
 | `PayloadTooLargeError` + raiser | 413 (no class existed) | ingest batch cap |
-| `BadGatewayError` + raiser | 502 (no class existed; ≠ 503 `ExternalServiceError`) | user_mcp OAuth initiate |
+| `BadGatewayError` + raiser | 502 (no class existed; ≠ 503 `ExternalServiceError`) — **removed 2026-11-18**, see the note below | user_mcp OAuth initiate |
 | `GoneError` | 410, dict-capable detail | auth `/refresh` tombstone |
 | `RateLimitError` | gains `headers` + dict-capable `detail` (raiser gains both, backward-compatible) | ingest / auth deps / HITL 429s with `Retry-After` |
 | `ResourceConflictError` | gains dict-capable `detail` | active-run lock 409 |
@@ -127,3 +127,16 @@ auto-covered by the backend i18n parity AST guard). Full gates: fast unit
 suite green (9138), integration suite green (138), ruff/black/mypy green on
 the whole backend, file-size ratchet green with the lowered caps (928→848,
 784→780), Docker dev boot verified healthy.
+
+## Amendment 2026-11-18 — the 502 of the MCP OAuth door is gone, and `BadGatewayError` with it
+
+The one site `BadGatewayError` served, the start of a personal MCP server's OAuth
+authorization, no longer answers 502 with one English sentence. Measured in production: the
+502 left the API (the tunnel counted it) and reached the browser as a 503 it could not read,
+so the person saw « Failed to fetch » where a reason was written. The door now answers a
+stable code the web app translates, on a status no proxy on the path replaces
+(`domains/user_mcp/authorization_errors.py`, kept in the domain like the skill library's
+raisers; [ADR-224](ADR-224-Conformite-MCP-2026-07-28-SDK-v2.md), amendment of the same day).
+The class and its raiser had no other caller and are deleted; the pin of that site
+(`TestUserMcpOAuthContract`) holds the coded refusal, and the edge parity table loses its
+`bad-gateway` row. The file-size cap of `core/exceptions.py` is lowered accordingly.

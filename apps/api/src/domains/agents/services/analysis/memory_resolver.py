@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 import structlog
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings as app_settings
 from src.core.llm_config_helper import get_llm_config_for_agent, llm_call_timeout_seconds
@@ -45,12 +45,13 @@ from src.domains.agents.services.memory_reference_resolution_service import (
 )
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 
 logger = structlog.get_logger(__name__)
 
 
-class _ReferenceList(BaseModel):
+class _ReferenceList(OutputSchema):
     """Structured output schema for memory reference extraction."""
 
     references: list[str] = Field(

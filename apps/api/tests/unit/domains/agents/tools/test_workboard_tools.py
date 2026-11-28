@@ -53,6 +53,13 @@ from src.domains.agents.tools import workboard_tools
 from src.domains.agents.workboard.category_manifest import categories_managed_from
 from src.domains.users.models import User
 from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER, WorkboardError
+from src.domains.workboard.contract import (
+    ContractOutcome,
+    ContractVerdict,
+    CriterionStatus,
+    CriterionVerdict,
+)
+from src.domains.workboard.schemas import LinkedTicket, TicketLinks
 
 pytestmark = pytest.mark.unit
 
@@ -72,6 +79,9 @@ def _ticket_row(**overrides: Any) -> Any:
         "category_id": None,
         "start_at": None,
         "due_at": None,
+        "done_when": None,
+        "close_when_met": False,
+        "contract_verdict": None,
         "last_run_outcome": None,
         "last_run_at": None,
         "last_run_error": None,
@@ -126,14 +136,38 @@ def _service(**methods: Any) -> Any:
     return service
 
 
+def _links(**sides: Any) -> TicketLinks:
+    """The order around a ticket; a ticket that comes after nothing by default."""
+    values: dict[str, Any] = {
+        "after": [],
+        "after_hidden": 0,
+        "then": [],
+        "then_more": 0,
+        "then_hidden": 0,
+        "max_after": settings.workboard_max_predecessors_per_ticket,
+    }
+    values.update(sides)
+    return TicketLinks(**values)
+
+
 @asynccontextmanager
-async def _running(service: Any) -> Any:
-    """Every boundary replaced: the session, the service and the account row."""
+async def _running(
+    service: Any, *, links: TicketLinks | None = None, waiting: dict[uuid.UUID, int] | None = None
+) -> Any:
+    """Every boundary replaced: the session, the service and the account row.
+
+    Args:
+        service: The stubbed workboard service.
+        links: The order around the ticket read; none by default.
+        waiting: Open tickets each listed ticket waits on; none by default.
+    """
     db = AsyncMock()
     db.get = AsyncMock(return_value=SimpleNamespace(id=USER, is_active=True))
     with (
         patch(f"{MODULE}.get_db_context", lambda: _session(db)),
         patch(f"{MODULE}.WorkboardService", return_value=service),
+        patch(f"{MODULE}.read_ticket_links", AsyncMock(return_value=links or _links())),
+        patch(f"{MODULE}.open_predecessor_counts", AsyncMock(return_value=waiting or {})),
         patch(f"{MODULE}.creation_access", AsyncMock(return_value=User(id=USER, is_active=True))),
         patch(
             f"{MODULE}.validate_runtime_config",
@@ -1422,3 +1456,356 @@ class TestTheManifestsAndTheCategory:
         registered = {call.args[0].name for call in registry.register_tool_manifest.call_args_list}
         assert "list_ticket_categories_tool" in registered
         assert len(registered) == 7
+
+
+class TestTheLegacyWordsOfAnOrder:
+    """`after` is a list of tickets NAMED — by id or exact title — and becomes
+    the ids the source takes. An empty list is « clear the order », which is
+    not « the order was not mentioned »."""
+
+    async def test_each_reference_is_resolved_in_the_ACTORS_sight(self) -> None:
+        """A holder naming a ticket must never learn, from the answer, whether
+        the ticket's OWNER has one called that: the lookup is the actor's."""
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        owner, holder, first, second = (uuid.uuid4() for _ in range(4))
+        service = _service(
+            resolve_reference=AsyncMock(side_effect=[_ticket_row(id=first), _ticket_row(id=second)])
+        )
+
+        values = await normalize_workboard_legacy(
+            service, owner, "UTC", {"after": ["Write the report", str(second)]}, actor_id=holder
+        )
+
+        assert values == {"after": [first, second]}
+        assert [call.args for call in service.resolve_reference.await_args_list] == [
+            (holder, "Write the report"),
+            (holder, str(second)),
+        ]
+
+    async def test_an_empty_list_clears_the_order_and_asks_nothing(self) -> None:
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        service = _service()
+        values = await normalize_workboard_legacy(service, USER, "UTC", {"after": []})
+
+        assert values == {"after": []}
+        service.resolve_reference.assert_not_awaited()
+
+    async def test_a_reference_given_twice_is_looked_up_once(self) -> None:
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        first = uuid.uuid4()
+        service = _service(resolve_reference=AsyncMock(return_value=_ticket_row(id=first)))
+
+        values = await normalize_workboard_legacy(
+            service, USER, "UTC", {"after": ["Write the report", "Write the report"]}
+        )
+
+        assert values == {"after": [first]}
+        service.resolve_reference.assert_awaited_once_with(USER, "Write the report")
+
+    @pytest.mark.parametrize("after", ["Write the report", [7], [None], {"first": "x"}])
+    async def test_an_order_that_is_not_a_list_of_names_is_refused(self, after: Any) -> None:
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        service = _service()
+        with pytest.raises(ValueError):
+            await normalize_workboard_legacy(service, USER, "UTC", {"after": after})
+        service.resolve_reference.assert_not_awaited()
+
+    async def test_more_tickets_than_the_bound_are_refused_before_any_lookup(self) -> None:
+        """The bound is the service's, applied before a model's long list costs
+        one lookup per name."""
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        service = _service()
+        too_many = [
+            f"Ticket {index}" for index in range(settings.workboard_max_predecessors_per_ticket + 1)
+        ]
+
+        with pytest.raises(ValidationError) as refused:
+            await normalize_workboard_legacy(service, USER, "UTC", {"after": too_many})
+
+        assert WorkboardError.TOO_MANY_PREDECESSORS.value in str(refused.value.detail)
+        service.resolve_reference.assert_not_awaited()
+
+    async def test_as_many_tickets_as_the_bound_are_all_looked_up(self) -> None:
+        from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+
+        bound = settings.workboard_max_predecessors_per_ticket
+        service = _service(
+            resolve_reference=AsyncMock(side_effect=lambda _actor, _name: _ticket_row())
+        )
+
+        values = await normalize_workboard_legacy(
+            service, USER, "UTC", {"after": [f"Ticket {index}" for index in range(bound)]}
+        )
+
+        assert len(values["after"]) == bound
+
+
+class TestTheContractAndTheOrderAreSaidFromTheChat:
+    """The three words the screen's form has — « Terminé quand… », « clore quand
+    le contrat est tenu », « vient après » — reach the same confirmed write."""
+
+    def test_both_writing_tools_take_the_three_words(self) -> None:
+        for tool in (workboard_tools.create_ticket_tool, workboard_tools.update_ticket_tool):
+            properties = tool.tool_call_schema.model_json_schema()["properties"]
+            assert {"done_when", "close_when_met", "after"} <= set(properties), tool.name
+
+    async def test_a_ticket_is_created_with_its_contract_and_its_order(self) -> None:
+        first = uuid.uuid4()
+        service = _service(resolve_reference=AsyncMock(return_value=_ticket_row(id=first)))
+        async with _creation_running(service):
+            result = await workboard_tools.create_ticket_tool.coroutine(
+                title="Send the report",
+                assignee="lia",
+                done_when="The report is sent\nThe client confirmed",
+                close_when_met=True,
+                after=["Write the report"],
+                runtime=_runtime(),
+            )
+
+        assert result.success is True
+        request = service.validate_creation.await_args.args[1]
+        assert request.done_when == "The report is sent\nThe client confirmed"
+        assert request.close_when_met is True
+        assert request.after == [first]
+        service.resolve_reference.assert_awaited_once_with(USER, "Write the report")
+
+    async def test_a_ticket_created_with_none_of_them_asks_nothing(self) -> None:
+        service = _service()
+        async with _creation_running(service):
+            await workboard_tools.create_ticket_tool.coroutine(title="x", runtime=_runtime())
+
+        request = service.validate_creation.await_args.args[1]
+        assert request.done_when is None and request.close_when_met is False
+        assert request.after == []
+        service.resolve_reference.assert_not_awaited()
+
+    async def test_creating_after_a_ticket_nobody_has_refuses(self) -> None:
+        service = _service(resolve_reference=AsyncMock(side_effect=ResourceNotFoundError("ticket")))
+        async with _creation_running(service):
+            result = await workboard_tools.create_ticket_tool.coroutine(
+                title="x", after=["No such ticket"], runtime=_runtime()
+            )
+
+        assert result.success is False
+        assert result.error_code == "NOT_FOUND_OR_UNAUTHORIZED"
+        service.validate_creation.assert_not_awaited()
+
+    async def test_an_update_carries_the_three_words_to_the_source(self) -> None:
+        first = uuid.uuid4()
+        target = _ticket_row()
+        service = _service(resolve_reference=AsyncMock(side_effect=[target, _ticket_row(id=first)]))
+        prepared = AsyncMock(side_effect=ValidationError(WorkboardError.LINK_CYCLE.value))
+        async with _update_running(service, prepared=prepared):
+            result = await workboard_tools.update_ticket_tool.coroutine(
+                ticket="Send the report",
+                done_when="The report is sent",
+                close_when_met=False,
+                after=["Write the report"],
+                runtime=_runtime(),
+            )
+
+        selected = prepared.await_args.args[2]
+        assert selected.ticket_id == target.id
+        assert selected.done_when == "The report is sent"
+        assert selected.close_when_met is False
+        assert selected.after == [first]
+        # The source's refusal of an order travels as its stable code.
+        assert result.message == WorkboardError.LINK_CYCLE.value
+
+    async def test_an_empty_list_and_an_empty_text_clear_rather_than_stay_silent(self) -> None:
+        """`None` is « not mentioned »; an empty list clears the order and an
+        empty text clears the contract — the tool must not drop them as falsy."""
+        prepared = AsyncMock(side_effect=ValidationError(WorkboardError.LINK_CYCLE.value))
+        async with _update_running(_service(), prepared=prepared):
+            await workboard_tools.update_ticket_tool.coroutine(
+                ticket="Send the report", done_when="", after=[], runtime=_runtime()
+            )
+
+        selected = prepared.await_args.args[2]
+        assert selected.after == [] and selected.done_when == ""
+
+    async def test_an_update_that_names_none_of_them_leaves_them(self) -> None:
+        prepared = AsyncMock(side_effect=ValidationError(WorkboardError.LINK_CYCLE.value))
+        async with _update_running(_service(), prepared=prepared):
+            await workboard_tools.update_ticket_tool.coroutine(
+                ticket="Send the report", priority="high", runtime=_runtime()
+            )
+
+        selected = prepared.await_args.args[2]
+        assert selected.after is None and selected.done_when is None
+        assert selected.close_when_met is None
+
+
+class TestTheManifestsPublishTheContractAndTheOrder:
+    """ADR-184 again: the two bounds of a contract and the bound of an order are
+    read from the SETTINGS the service enforces, where the planner reads them."""
+
+    @staticmethod
+    def _parameter(tool: str, name: str) -> Any:
+        from src.domains.agents.workboard import catalogue_manifests
+
+        manifest = getattr(catalogue_manifests, f"{tool}_ticket_catalogue_manifest")
+        return next(p for p in manifest.parameters if p.name == name)
+
+    @pytest.mark.parametrize("tool", ["create", "update"])
+    def test_the_contract_bounds_are_the_ones_that_are_enforced(self, tool: str) -> None:
+        parameter = self._parameter(tool, "done_when")
+        bounds = {c.kind: c.value for c in parameter.constraints}
+        assert bounds["max_length"] == settings.workboard_done_when_max_chars
+        assert f"{settings.workboard_contract_max_criteria} " in parameter.description
+
+    @pytest.mark.parametrize("tool", ["create", "update"])
+    def test_the_order_bound_is_the_one_that_is_enforced(self, tool: str) -> None:
+        parameter = self._parameter(tool, "after")
+        assert parameter.type == "array"
+        assert f"{settings.workboard_max_predecessors_per_ticket} " in parameter.description
+
+    @pytest.mark.parametrize("tool", ["create", "update"])
+    def test_closing_alone_is_a_plain_switch(self, tool: str) -> None:
+        assert self._parameter(tool, "close_when_met").type == "boolean"
+
+    def test_the_readers_declare_what_they_now_say(self) -> None:
+        from src.domains.agents.workboard.catalogue_manifests import (
+            get_ticket_catalogue_manifest,
+            list_tickets_catalogue_manifest,
+        )
+
+        read = {output.path for output in get_ticket_catalogue_manifest.outputs}
+        assert {"ticket.done_when", "contract", "order"} <= read
+        listed = {output.path for output in list_tickets_catalogue_manifest.outputs}
+        assert "tickets[].waits_on" in listed
+
+
+class TestAReadSaysTheContractAndTheOrder:
+    """« Where does this ticket stand » includes what it must reach, what the
+    last check found, and what it waits for."""
+
+    @staticmethod
+    def _bundle(ticket: Any) -> AsyncMock:
+        return AsyncMock(
+            return_value=SimpleNamespace(ticket=ticket, children=[], comments=[], events=[])
+        )
+
+    async def test_one_ticket_comes_back_with_its_contract_and_its_last_check(self) -> None:
+        verdict = ContractVerdict(
+            outcome=ContractOutcome.RETRY,
+            criteria=(
+                CriterionVerdict("The report is sent", CriterionStatus.MET, "Sent at 10:02"),
+                CriterionVerdict("The client confirmed", CriterionStatus.MISSING, ""),
+            ),
+            passes=1,
+            run_id="run-1",
+        )
+        ticket = _ticket_row(
+            done_when="The report is sent\nThe client confirmed",
+            close_when_met=True,
+            contract_verdict=verdict.to_payload(),
+        )
+        async with _running(_service(get=self._bundle(ticket))):
+            result = await workboard_tools.get_ticket_tool.coroutine(
+                ticket="Send the report", runtime=_runtime()
+            )
+
+        data = result.structured_data
+        assert data["ticket"]["done_when"] == "The report is sent\nThe client confirmed"
+        assert data["ticket"]["close_when_met"] is True
+        assert data["contract"] == {
+            "outcome": "retry",
+            "criteria": [
+                {"text": "The report is sent", "status": "met", "evidence": "Sent at 10:02"},
+                {"text": "The client confirmed", "status": "missing", "evidence": ""},
+            ],
+            "question": "",
+            "reason": None,
+            "passes": 1,
+        }
+
+    async def test_a_ticket_never_checked_says_no_verdict(self) -> None:
+        ticket = _ticket_row(done_when="The report is sent")
+        async with _running(_service(get=self._bundle(ticket))):
+            result = await workboard_tools.get_ticket_tool.coroutine(
+                ticket="Send the report", runtime=_runtime()
+            )
+
+        assert result.structured_data["contract"] is None
+        assert result.structured_data["ticket"]["done_when"] == "The report is sent"
+
+    async def test_a_verdict_nobody_can_read_is_no_verdict(self) -> None:
+        ticket = _ticket_row(done_when="x", contract_verdict={"outcome": "invented"})
+        async with _running(_service(get=self._bundle(ticket))):
+            result = await workboard_tools.get_ticket_tool.coroutine(
+                ticket="Send the report", runtime=_runtime()
+            )
+
+        assert result.structured_data["contract"] is None
+
+    async def test_one_ticket_comes_back_with_the_tickets_around_it(self) -> None:
+        before, then = uuid.uuid4(), uuid.uuid4()
+        links = _links(
+            after=[LinkedTicket(id=before, title="Write the report", status="done")],
+            after_hidden=1,
+            then=[LinkedTicket(id=then, title="Archive the report", status="todo")],
+            then_more=4,
+        )
+        # Held for somebody else: the order is read as the READER sees it, so
+        # the owner's other tickets are counted for a holder, never named.
+        ticket = _ticket_row(owner_user_id=uuid.uuid4())
+        async with _running(_service(get=self._bundle(ticket)), links=links):
+            result = await workboard_tools.get_ticket_tool.coroutine(
+                ticket="Send the report", runtime=_runtime()
+            )
+            workboard_tools.read_ticket_links.assert_awaited_once()
+            assert workboard_tools.read_ticket_links.await_args.args[1:] == (ticket.id, USER)
+
+        assert result.structured_data["order"] == {
+            "comes_after": [{"id": str(before), "title": "Write the report", "status": "done"}],
+            "comes_after_hidden": 1,
+            "followed_by": [{"id": str(then), "title": "Archive the report", "status": "todo"}],
+            "followed_by_more": 4,
+            "followed_by_hidden": 0,
+        }
+
+    async def test_a_listing_counts_the_open_tickets_each_ticket_waits_on(self) -> None:
+        waiting, free = _ticket_row(title="Send"), _ticket_row(title="Free")
+        service = _service(board=AsyncMock(return_value=([waiting, free], 2, {"todo": 2})))
+        async with _running(service, waiting={waiting.id: 2}):
+            result = await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+            workboard_tools.open_predecessor_counts.assert_awaited_once()
+            assert workboard_tools.open_predecessor_counts.await_args.args[1] == [
+                waiting.id,
+                free.id,
+            ]
+
+        assert [ticket["waits_on"] for ticket in result.structured_data["tickets"]] == [2, 0]
+
+    async def test_the_card_of_a_read_carries_the_contract_and_the_order(self) -> None:
+        """Shown facts live in the item's display, outside what the model
+        re-reads on every reference to the ticket."""
+        before = uuid.uuid4()
+        ticket = _ticket_row(done_when="The report is sent")
+        links = _links(after=[LinkedTicket(id=before, title="Write the report", status="todo")])
+        async with _running(_service(get=self._bundle(ticket)), links=links):
+            result = await workboard_tools.get_ticket_tool.coroutine(
+                ticket="Send the report", runtime=_runtime()
+            )
+
+        item = next(iter(result.registry_updates.values()))
+        assert item.meta.display["done_when"] == "The report is sent"
+        assert item.meta.display["order"]["comes_after"][0]["title"] == "Write the report"
+        assert "done_when" not in item.payload and "order" not in item.payload
+
+    async def test_the_card_of_a_listed_ticket_says_how_many_it_waits_on(self) -> None:
+        waiting, free = _ticket_row(title="Send"), _ticket_row(title="Free")
+        service = _service(board=AsyncMock(return_value=([waiting, free], 2, {"todo": 2})))
+        async with _running(service, waiting={waiting.id: 2}):
+            result = await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+
+        items = result.registry_updates
+        assert items[str(waiting.id)].meta.display == {"waits_on": 2}
+        assert items[str(free.id)].meta.display == {}
+        assert "waits_on" not in items[str(waiting.id)].payload

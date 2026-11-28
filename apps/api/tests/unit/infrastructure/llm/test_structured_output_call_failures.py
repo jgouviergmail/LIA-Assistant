@@ -28,11 +28,12 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import Runnable
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import Field, SecretStr
 from structlog.testing import capture_logs
 
 from src.domains.proactive_discussions.backoff import retry_deadline
 from src.infrastructure.llm import structured_output
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import (
     StructuredOutputCallError,
     StructuredOutputError,
@@ -50,7 +51,7 @@ pytestmark = pytest.mark.unit
 _REQUEST = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
 
 
-class _Verdict(BaseModel):
+class _Verdict(OutputSchema):
     answer: str = Field(description="The answer.")
 
 
@@ -157,7 +158,9 @@ async def test_an_answer_without_a_tool_call_is_still_a_rejection() -> None:
         )
 
     assert not isinstance(caught.value, StructuredOutputCallError)
-    assert "no valid tool call" in str(caught.value)
+    assert caught.value.provider == "anthropic"
+    assert caught.value.schema_name == "_Verdict"
+    assert caught.value.raw_output == "No tool for you."
     assert _outcome("rejected") == rejected + 1
 
 

@@ -41,7 +41,6 @@ from src.domains.agents.tools.telephony_tools import (
     _owner_identity,
     _telephony_connector_active,
 )
-from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.service import ConnectorService
 from src.domains.telephony.connector import TelephonyConnectorService
 from src.domains.telephony.delegation_tool import ensure_vendor_delegation_tool
@@ -157,9 +156,7 @@ async def _live_tools_for(
     connector = await TelephonyConnectorService(db).get_active(user_id)
     if connector is None:
         return ()
-    creds = await ConnectorService(db).get_api_key_credentials(
-        user_id, ConnectorType.ELEVENLABS_TELEPHONY
-    )
+    creds = await ConnectorService(db).get_api_key_credentials(user_id, connector.connector_type)
     if creds is None or not creds.api_secret:
         return ()
     # The reads end before the vendor is asked (ADR-304).
@@ -185,9 +182,7 @@ async def _delegation_tool_for(db: Any, user_id: UUID, *, user_name: str) -> str
     connector = await TelephonyConnectorService(db).get_active(user_id)
     if connector is None:
         return None
-    creds = await ConnectorService(db).get_api_key_credentials(
-        user_id, ConnectorType.ELEVENLABS_TELEPHONY
-    )
+    creds = await ConnectorService(db).get_api_key_credentials(user_id, connector.connector_type)
     if creds is None or not creds.api_secret:
         return None
     # The reads end before the vendor is asked (ADR-304).

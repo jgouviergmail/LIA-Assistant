@@ -146,7 +146,41 @@ function clipboardList({ draw, gradient }) {
   );
 }
 
+/** A warm sun behind a blue cloud, retaining every source contour. */
+function cloudSun({ draw, gradient }) {
+  return (
+    [0, 1, 2, 3].map(index => draw(index, { fill: 'none', stroke: '#CF8B1C' })).join('') +
+    `<circle cx="12" cy="12" r="4" fill="${gradient('sun', '#FFE49A', '#F8C146')}" stroke="none"/>` +
+    draw(4, { fill: 'none', stroke: '#CF8B1C' }) +
+    draw(5, { fill: gradient('cloud', '#CEEFFF', '#79B9E6'), stroke: '#286A9C' })
+  );
+}
+
+/** A filled green leaf and an ochre stem stay legible at navigation sizes. */
+function leaf({ draw, gradient }) {
+  return (
+    draw(0, { fill: gradient('leaf', '#C0EDA2', '#4CA67A'), stroke: '#247657' }) +
+    draw(1, { fill: 'none', stroke: '#A9681E' })
+  );
+}
+
+/** Two filled hemispheres sit behind the brain's original contours and folds. */
+function brain(context) {
+  const { data, gradient } = context;
+  const hemisphere =
+    'M12 5a3 3 0 1 0-5.997.125a4 4 0 0 0-2.526 5.77A4 4 0 0 0 4.033 17.483 4 4 0 1 0 12 18Z';
+  const contours = { ...context, paint: { primary: '#8C3D62', secondary: '#5B4790' } };
+  return (
+    `<path d="${hemisphere}" fill="${gradient('brain-left', '#FFE0EB', '#F0ACC5')}" stroke="none"/>` +
+    `<path d="${hemisphere}" transform="translate(24 0) scale(-1 1)" fill="${gradient('brain-right', '#E5DBFF', '#C0ACEB')}" stroke="none"/>` +
+    data.node.map(entry => splitContour(entry, contours)).join('')
+  );
+}
+
 const OBJECT_RENDERERS = {
+  Brain: brain,
+  CloudSun: cloudSun,
+  Leaf: leaf,
   Star: stateShape,
   Heart: stateShape,
   Circle: stateShape,

@@ -16,27 +16,11 @@
  * their real "empty/nominal" states, never a parse error.
  */
 import type { MockRoute } from './api-mock';
-import type { ExecutionModePreference } from '../../src/hooks/useExecutionModePreference';
+import type { ExecutionModePreference } from '../../src/lib/execution-mode';
 import type { TelephonyCallSummary } from '../../src/types/telephony';
 
-/** Mirrors `AppConfig` (src/hooks/useAppConfig.ts). */
-export const appConfig = {
-  sse: { heartbeat_interval_seconds: 30 },
-  rate_limits: { enabled: false, per_minute: 60, burst: 10 },
-  i18n: { supported_languages: ['en', 'fr', 'de', 'es', 'it', 'zh'], default_language: 'en' },
-  features: {
-    // ADR-276: the board's own gate hides it when this is absent.
-    workboard_enabled: true,
-    // Telephony's sections, its connector group and the in-call band hide
-    // without the flag that mounts its routes (ADR-280).
-    telephony_enabled: true,
-    tool_approval_enabled: false,
-    attachments_enabled: true,
-    rag_spaces_enabled: true,
-    rag_spaces_embedding_model: 'text-embedding-3-small',
-  },
-  api_version: 'v1',
-};
+import { appConfig } from './app-config';
+export { appConfig } from './app-config';
 
 /** Mirrors `PsycheState` (src/types/psyche.ts) — calm nominal state. */
 const psycheState = {
@@ -157,6 +141,17 @@ export const dashboardShellMocks: MockRoute[] = [
   {
     url: '**/api/v1/briefing/companion-context',
     json: { timezone: 'UTC', weather: null },
+  },
+  // The agenda's weather (2026-11-26): none unless a spec says otherwise, so the Day
+  // and Week views keep the band every calendar spec measures.
+  {
+    url: '**/api/v1/briefing/weather/days',
+    json: {
+      status: 'not_configured',
+      error_code: 'location_not_configured',
+      generated_at: '2026-11-26T00:00:00Z',
+      data: null,
+    },
   },
 
   // Usage limits tile (src/types/usage-limits.ts → UserUsageLimitResponse).

@@ -219,4 +219,43 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
             "feature_flag": "workboard_enabled",
         },
     ),
+    # The Media section (lot F, 2026-11-27): the TV guide of the person's country and the
+    # films at its cinema, read by LIA as by the page. The operator's switch removes both
+    # agents from the turn's catalogue (`CapabilitySpec(MEDIA).agents`).
+    "broadcast": DomainConfig(
+        name="broadcast",
+        display_name="TV guide",
+        description=(
+            "The TV guide of the person's country: what airs now, tonight (prime time and "
+            "late evening), tomorrow or on a given day, by channel, genre or part of the day; "
+            "one broadcast in full (synopsis, cast), and the TMDB rating of a film on TV."
+        ),
+        agent_names=["broadcast_agent"],
+        result_key="broadcasts",
+        related_domains=["film"],
+        metadata={
+            "provider": "internal",
+            "requires_oauth": False,
+            "requires_api_key": False,
+            "feature_flag": "media_enabled",
+        },
+    ),
+    "film": DomainConfig(
+        name="film",
+        display_name="Cinema",
+        description=(
+            "Films at the cinema in the person's country (now showing, this week's "
+            "releases, still showing, coming soon, best rated, hidden gems) and any film "
+            "TMDB knows: its synopsis, runtime, cast, rating and trailer."
+        ),
+        agent_names=["film_agent"],
+        result_key="films",
+        related_domains=[],  # Adjacency via reverse (broadcast→film): relations are one-way.
+        metadata={
+            "provider": "tmdb",
+            "requires_oauth": False,
+            "requires_api_key": False,
+            "feature_flag": "media_enabled",
+        },
+    ),
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, waitForHydration } from '../fixtures';
 import { loadedChatRoutes } from '../fixtures/chat';
+import { lookAt } from '../fixtures/reader-scroll';
 import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 
 const sdk = readFileSync(path.join(__dirname, '../fixtures/maps/position-sdk.js'), 'utf8');
@@ -29,7 +30,9 @@ for (const sample of [
   { width: 390, theme: 'dark', retry: false },
   { width: 320, theme: 'oled', retry: true },
 ] as const) {
-  test(`address map ${sample.width}px ${sample.theme}: explicit admission and no route`, async ({
+  // The map comes by itself once looked at (ADR-352 amendment 2026-11-23); the
+  // retry sample refuses its own load, then the first one the person asks for.
+  test(`address map ${sample.width}px ${sample.theme}: comes by itself, asked after a refusal, no route`, async ({
     page,
     authenticate,
     mockApi,
@@ -123,7 +126,7 @@ for (const sample of [
     ]);
     await page.route('https://maps.googleapis.com/**', async route => {
       scripts++;
-      if (sample.retry && scripts === 1) return route.abort('failed');
+      if (sample.retry && scripts <= 2) return route.abort('failed');
       await route.fulfill({
         contentType: 'application/javascript',
         body: sdk,
@@ -138,23 +141,27 @@ for (const sample of [
     await awaitStyledPage(page, 'address map');
     const card = page.locator('.lia-card.lia-location');
     const activate = card.getByRole('button', { name: 'Explorer cette adresse' });
-    await expect(activate).toBeVisible();
     const preview = card.getByRole('img', { name: 'Ouvrir dans Maps' });
-    await expect(preview).toBeVisible();
     await expect(card.getByRole('img', { name: 'Street View', exact: true })).toBeVisible();
-    await card.screenshot({
-      path: test.info().outputPath(`address-preview-${sample.width}-${sample.theme}.png`),
-    });
     await expect(card.locator('.lia-location__label')).toBeVisible();
     await expect(card.getByRole('heading', { name: 'Lyon', exact: true })).toBeVisible();
     for (const fact of ['Place Bellecour, 69002 Lyon', 'France', 'Latitude', 'Longitude'])
       await expect(card).toContainText(fact);
-    expect(admissions).toBe(0);
-    expect(scripts).toBe(0);
+    await expect(card).toContainText('0,006');
     expect(routes).toBe(0);
-    await activate.focus();
-    await activate.press('Enter');
+    // Looking at the map is what asks for it: nobody clicks.
+    await lookAt(page, card.locator('.lia-location-map__content'));
     if (sample.retry) {
+      // Its own load refused: nothing is said, the preview stays, the person is asked.
+      await expect(activate).toBeVisible();
+      await expect(card.getByRole('alert')).toHaveCount(0);
+      await expect(preview).toBeVisible();
+      expect(reports).toBe(0);
+      await card.screenshot({
+        path: test.info().outputPath(`address-preview-${sample.width}-${sample.theme}.png`),
+      });
+      await activate.focus();
+      await activate.press('Enter');
       await expect(card.getByRole('alert')).toContainText('La carte est indisponible');
       await expect(preview).toBeVisible();
       await expect(activate).toBeFocused();
@@ -165,6 +172,9 @@ for (const sample of [
       card.getByRole('region', { name: 'Carte interactive de l’adresse' })
     ).toBeVisible();
     await expect(card).toContainText('LOCAL_POSITION_MAP');
+    // Come by itself, the map leaves nothing to click for; asked for, its control keeps the focus.
+    if (sample.retry) await expect(activate).toBeFocused();
+    else await expect(activate).toHaveCount(0);
     const choice = card.getByRole('button', { name: 'Lyon', exact: true });
     await choice.focus();
     await choice.press('Enter');
@@ -185,7 +195,7 @@ for (const sample of [
     });
     await card.getByRole('button', { name: 'Voir tous les repères' }).click();
     await expect.poll(() => reports).toBe(1);
-    expect(admissions).toBe(sample.retry ? 2 : 1);
+    expect(admissions).toBe(sample.retry ? 3 : 1);
     expect(routes).toBe(0);
     const witness = await page.evaluate(() => Reflect.get(window, '__positionWitness'));
     expect(witness.maps).toBe(1);

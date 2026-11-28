@@ -13,7 +13,19 @@ Phase: evolution — RAG Spaces (User Knowledge Documents)
 Created: 2026-03-14
 """
 
+from typing import Literal, get_args
+
 from prometheus_client import Counter, Gauge, Histogram
+
+from src.core.constants import RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
+#: The durable jobs the reapers recover (``domains/rag_spaces/reapers.py``).
+RecoveredJobType = Literal["document", "sync", "mail_sync"]
+#: What a recovery did with a job.
+RecoveryOutcome = Literal["requeued", "failed"]
+#: How a system space's indexation ended (``domains/rag_spaces/system_indexer.py``).
+SystemIndexationStatus = Literal["success", "error", "skipped"]
 
 # ============================================================================
 # Document Processing Metrics
@@ -35,7 +47,13 @@ rag_document_processing_duration_seconds = Histogram(
 rag_jobs_recovered_total = Counter(
     "rag_jobs_recovered_total",
     "RAG durable jobs handled by the recovery reaper",
-    ["job_type", "outcome"],  # job_type: document|sync ; outcome: requeued|failed
+    ["job_type", "outcome"],
+)
+# RagSourceRecoveryLoop reads a recovery from the first one (ADR-119).
+export_at_zero(
+    rag_jobs_recovered_total,
+    job_type=get_args(RecoveredJobType),
+    outcome=get_args(RecoveryOutcome),
 )
 
 rag_document_chunks_total = Histogram(
@@ -208,7 +226,15 @@ bookmark_index_total = Counter(
 rag_system_indexation_total = Counter(
     "rag_system_indexation_total",
     "Total system RAG space indexations triggered",
-    ["space_name", "status"],  # status: success|error|skipped
+    ["space_name", "status"],
+)
+# The indexation runs at boot, before the first scrape: only a series that already
+# existed in the previous life lets SystemKnowledgeIndexationFailing read a failure
+# as a rise (ADR-119).
+export_at_zero(
+    rag_system_indexation_total,
+    space_name=(RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT,),
+    status=get_args(SystemIndexationStatus),
 )
 
 rag_system_indexation_duration_seconds = Histogram(

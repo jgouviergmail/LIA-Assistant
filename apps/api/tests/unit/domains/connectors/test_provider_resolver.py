@@ -211,7 +211,7 @@ async def test_mixed_statuses_returns_active_only():
     assert result == ConnectorType.APPLE_EMAIL
 
 
-# --- Weather: the person's provider wins, the instance's default answers (ADR-307) ---
+# --- Weather: the instance's Google Weather answers, never a row (ADR-307) ---
 
 
 def _weather_service(connectors: list, *, instance_provides: bool) -> AsyncMock:
@@ -223,20 +223,7 @@ def _weather_service(connectors: list, *, instance_provides: bool) -> AsyncMock:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_weather_the_persons_own_provider_wins_over_the_default():
-    service = _weather_service(
-        [_make_connector(ConnectorType.OPENWEATHERMAP)], instance_provides=True
-    )
-
-    result = await resolve_active_connector(USER_ID, "weather", service)
-
-    assert result == ConnectorType.OPENWEATHERMAP
-    service.is_connector_active.assert_not_awaited()
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_weather_the_instance_default_answers_when_the_person_configured_none():
+async def test_weather_the_instance_answers():
     service = _weather_service([], instance_provides=True)
 
     result = await resolve_active_connector(USER_ID, "weather", service)
@@ -247,11 +234,8 @@ async def test_weather_the_instance_default_answers_when_the_person_configured_n
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_weather_nothing_when_the_instance_withholds_its_default():
-    service = _weather_service(
-        [_make_connector(ConnectorType.OPENWEATHERMAP, status=ConnectorStatus.INACTIVE)],
-        instance_provides=False,
-    )
+async def test_weather_nothing_when_the_instance_withholds_it():
+    service = _weather_service([], instance_provides=False)
 
     assert await resolve_active_connector(USER_ID, "weather", service) is None
 
@@ -259,19 +243,11 @@ async def test_weather_nothing_when_the_instance_withholds_its_default():
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_weather_a_leftover_keyless_row_is_never_read():
-    """A newer Google Weather row can no longer outrank the person's provider,
-    and an old one can no longer switch the default on."""
+    """An old Google Weather row can no longer switch the instance's answer on."""
     leftover = _make_connector(
         ConnectorType.GOOGLE_WEATHER, updated_at=datetime(2026, 9, 1, tzinfo=UTC)
     )
-    owm = _make_connector(ConnectorType.OPENWEATHERMAP)
 
-    assert (
-        await resolve_active_connector(
-            USER_ID, "weather", _weather_service([leftover, owm], instance_provides=True)
-        )
-        == ConnectorType.OPENWEATHERMAP
-    )
     assert (
         await resolve_active_connector(
             USER_ID, "weather", _weather_service([leftover], instance_provides=False)

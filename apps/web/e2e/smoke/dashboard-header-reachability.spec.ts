@@ -31,11 +31,11 @@ import { test, expect, type MockRoute } from '../fixtures';
 import { probeControls, waitForStableControls } from './control-probe';
 import { prepareTheme } from './overflow-report';
 
-/** Widths that matter: the reflow floor, a common phone, and the tablet/split
- *  band where the nav and the control labels are shown SIMULTANEOUSLY, and
- *  `2xl` (1536), where the token counters appear (and the nav labels did,
- *  until the row became icons alone). */
-const WIDTHS = [320, 390, 768, 880, 1024, 1280, 1536] as const;
+/** Widths that matter: the reflow floor, a common phone, the tablet/split band,
+ *  both sides of the width where the row of destinations appears (1064 px,
+ *  owner 2026-11-26), and `2xl` (1536), where the token counters appear (and
+ *  the nav labels did, until the row became icons alone). */
+const WIDTHS = [320, 390, 768, 880, 1024, 1063, 1064, 1280, 1536] as const;
 const LOCALES = ['en', 'fr', 'de', 'es', 'it', 'zh'] as const;
 
 const ROUTES: MockRoute[] = [
@@ -84,9 +84,19 @@ async function assertReachableAtEveryWidth(page: Page, locale: string): Promise<
  * The widest header an instance can serve: the meetings destination and
  * recorder (ADR-258/259), the radio's control (ADR-324), the world, the
  * « Tools » destination (ADR-369), the « SMS » one (ADR-357 amendment
- * 2026-10-31) and the workboard's (owner, 2026-11-11, right after the
- * meetings) all offered — eleven destinations. The shell's own config offers
- * none of them, so the test above measures a narrower row than production shows.
+ * 2026-10-31), the workboard's (owner, 2026-11-11, right after the meetings),
+ * the knowledge spaces and the writing workspace all offered, beside the focus
+ * page every account has since 2026-11-17 and the weather page every account
+ * has since 2026-11-20. The focus page and the health data section stand in the
+ * « Dévelop. personnel » group (owner, 2026-11-20): ONE icon of the row opening
+ * both, so the row draws fourteen links and that group; in the phone menu, ONE
+ * folded entry beside the same fourteen links, which unfolds to two more
+ * (owner, 2026-11-21). The shell's own config offers none of the switched ones,
+ * so the test above measures a narrower row than production shows.
+ *
+ * The spaces and the writing workspace were missing here until 2026-11-26: the
+ * row this spec called the widest drew 13 icons, and nothing saw the widest one
+ * (15) run 24 px under the controls at 1024 px.
  */
 const EVERY_CONTROL: MockRoute = {
   url: '**/api/v1/config',
@@ -101,12 +111,15 @@ const EVERY_CONTROL: MockRoute = {
       workbench_enabled: true,
       world_enabled: true,
       sms_enabled: true,
+      rag_spaces_enabled: true,
+      writing_enabled: true,
     },
     capabilities: {
       radio: { enabled: true, family: 'media' },
       workbench: { enabled: true, family: 'work' },
       world: { enabled: true, family: 'social' },
       sms: { enabled: true, family: 'communication' },
+      writing: { enabled: true, family: 'work' },
     },
     api_version: 'v1',
   },
@@ -133,7 +146,19 @@ test.describe('dashboard header reachability', () => {
           await trigger.click();
           const menu = page.getByRole('menu');
           const destinations = menu.locator('a[role="menuitem"]');
-          await expect(destinations).toHaveCount(11);
+          // The group is ONE folded entry: it exists so that the menu stays
+          // short (owner, 2026-11-21), and it unfolds in place, under itself.
+          const group = menu.getByRole('menuitem', { name: 'Dévelop. personnel', exact: true });
+          await expect(group).toHaveAttribute('aria-expanded', 'false');
+          expect((await group.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+          await expect(destinations).toHaveCount(14);
+          await menu.screenshot({ path: test.info().outputPath(`lia-menu-folded-${theme}.png`) });
+          await group.click();
+          await expect(group).toHaveAttribute('aria-expanded', 'true');
+          const members = menu.getByRole('group', { name: 'Dévelop. personnel', exact: true });
+          await expect(members).toBeVisible();
+          await expect(members.locator('a[role="menuitem"]')).toHaveCount(2);
+          await expect(destinations).toHaveCount(16);
           for (const destination of await destinations.all()) {
             await expect(destination).toHaveAccessibleName(/\S+/);
             await expect(destination.locator('svg[aria-hidden="true"]')).toBeVisible();
@@ -143,6 +168,13 @@ test.describe('dashboard header reachability', () => {
             'href',
             '/dashboard/chat'
           );
+          // The focused entry shows the menu's own highlight and nothing around
+          // it: the links' focus ring framed it in a second ring (owner, 2026-11-20).
+          await page.keyboard.press('ArrowDown');
+          const focused = menu.locator('a[role="menuitem"]:focus-visible');
+          await expect(focused).toHaveCount(1);
+          await expect(focused).toHaveCSS('outline-style', 'none');
+          await expect(focused).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
           const scan = await new AxeBuilder({ page }).include('[role="menu"]').analyze();
           expect(scan.violations).toEqual([]);
           await menu.screenshot({ path: test.info().outputPath(`lia-menu-${theme}.png`) });
@@ -204,9 +236,12 @@ test.describe('dashboard header reachability', () => {
    * both sides. The destinations are icons alone at every width — no label even
    * at `2xl` — and the controls take the destinations' slot and gap, where they
    * kept a 44 px box and a 12 px gap that spread the right side half as wide
-   * again as the left. Every icon names itself on hover (the destinations used
-   * to be the only ones, with five of the controls). The logout is left out of
-   * the pitch: the one destructive act of the row stands a little apart.
+   * again as the left. Every icon names itself on hover: a control by its
+   * tooltip, a destination by the row's own title, drawn under the pointed icon
+   * (owner, 2026-11-26, `dashboard-header-dock.spec.ts`) — so a destination
+   * carries no tooltip, which would double that title a second later. The logout
+   * is left out of the pitch: the one destructive act of the row stands a little
+   * apart.
    */
   test('the header icons stand at one pitch on both sides, each named on hover', async ({
     page,
@@ -218,7 +253,7 @@ test.describe('dashboard header reachability', () => {
     await page.goto('/fr/dashboard/chat');
     await page.locator('header').waitFor({ state: 'visible' });
 
-    for (const width of [1024, 1280, 1536]) {
+    for (const width of [1064, 1280, 1536]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction(w => document.documentElement.clientWidth === w, width);
       await waitForStableControls(page, 'dashboard-header');
@@ -230,7 +265,10 @@ test.describe('dashboard header reachability', () => {
           const box = el.getBoundingClientRect();
           return box.width > 0 && box.height > 0;
         };
-        const links = Array.from(header.querySelectorAll<HTMLElement>('nav a')).filter(drawn);
+        // A group of the row is one of its icons too: a button opening a menu.
+        const links = Array.from(
+          header.querySelectorAll<HTMLElement>('nav > a, nav > button')
+        ).filter(drawn);
         const controls = Array.from(header.querySelectorAll<HTMLElement>('button'))
           .filter(el => drawn(el) && !el.closest('nav'))
           .slice(0, -1);
@@ -243,22 +281,56 @@ test.describe('dashboard header reachability', () => {
         return {
           destinations: links.length,
           labels: links.map(link => link.innerText.trim()).filter(Boolean),
-          untitled: [...links, ...controls]
+          untitled: controls
             .filter(el => !el.title)
             .map(el => el.getAttribute('aria-label') ?? el.tagName),
+          unnamed: links.filter(link => !link.getAttribute('aria-label')).length,
+          tooltipped: links.filter(link => link.title).map(link => link.title),
           left: pitches(links),
           right: pitches(controls),
         };
       });
 
-      expect(row.destinations, `${width}px — destinations drawn`).toBe(11);
+      expect(row.destinations, `${width}px — destinations drawn`).toBe(15);
       expect(row.labels, `${width}px — destinations showing a label`).toEqual([]);
-      expect(row.untitled, `${width}px — icons without a tooltip`).toEqual([]);
+      expect(row.untitled, `${width}px — controls without a tooltip`).toEqual([]);
+      expect(row.unnamed, `${width}px — destinations without a name`).toBe(0);
+      expect(row.tooltipped, `${width}px — destinations doubling the row's title`).toEqual([]);
       expect(
         new Set([...row.left, ...row.right]),
         `${width}px — pitches left ${row.left.join(',')} / right ${row.right.join(',')}`
       ).toEqual(new Set([row.left[0]]));
     }
+  });
+
+  /**
+   * Owner decision, 2026-11-26: the row of destinations shows from 1064 px, the
+   * width where its widest form fits beside the controls with room for the dock
+   * wave; below it, the logo's menu carries the destinations, as on a tablet.
+   * Measured before: at 1024 px the last icons ran 24 px under the controls at
+   * rest, 38 px under the wave.
+   */
+  test('the row of destinations shows from 1064 px, the logo menu below', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await authenticate({ language: 'fr' });
+    await mockApi([...ROUTES, EVERY_CONTROL]);
+    await page.goto('/fr/dashboard/chat');
+    await page.locator('header').waitFor({ state: 'visible' });
+    const header = page.locator('header');
+    const row = header.locator('nav');
+    const menu = header.getByRole('button', { name: 'Menu', exact: true });
+
+    await page.setViewportSize({ width: 1063, height: 800 });
+    await expect(row).toBeHidden();
+    await expect(menu).toBeVisible();
+
+    await page.setViewportSize({ width: 1064, height: 800 });
+    await expect(row).toBeVisible();
+    await expect(menu).toBeHidden();
+    await expect(row.locator('[data-dock-item]')).toHaveCount(15);
   });
 
   /**

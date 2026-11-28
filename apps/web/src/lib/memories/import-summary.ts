@@ -1,22 +1,8 @@
 import type { TFunction } from 'i18next';
 
-/**
- * What became of every entry of an imported export (`POST /memories/import`).
- * The counts are exact and add up to `total`: nothing of the file is silently
- * dropped.
- */
-export interface MemoryImportReport {
-  /** Every entry the file held. */
-  total: number;
-  /** Memories created. */
-  imported: number;
-  /** Entries whose content the account already held. */
-  already_present: number;
-  /** Entries whose content the file itself already held. */
-  duplicates: number;
-  /** Entries the write bounds refuse (too long, unknown category…). */
-  invalid: number;
-}
+import type { MemoryImportReport } from '@/types/memory-import';
+
+export type { MemoryImportReport } from '@/types/memory-import';
 
 /**
  * The one line an import ends on: how many memories were imported — always,

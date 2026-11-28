@@ -40,6 +40,7 @@ export const CAPABILITY_CEILING = {
   image_generation: null,
   journals: 'journals_enabled',
   live: 'live_enabled',
+  mail_analysis: 'mail_analysis_enabled',
   mcp: null,
   open_loops: 'open_loops_enabled',
   psyche: null,
@@ -48,6 +49,7 @@ export const CAPABILITY_CEILING = {
   routine_webhooks: 'routine_webhooks_enabled',
   skills: 'skills_enabled',
   telephony: 'telephony_enabled',
+  weather_alerts: 'weather_alerts_enabled',
 } as const satisfies Record<string, keyof AppConfig['features'] | null>;
 
 /**

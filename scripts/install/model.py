@@ -170,16 +170,26 @@ class PublicAnswers:
     ntfy_server: bool = False
     ntfy_domain: str | None = None
     ntfy_ios_relay: bool = False
+    # Writing (ADR-398): an instance ceiling; each request to LIA is billed to the
+    # person who made it. Older answers and state files keep it disabled.
+    writing: bool = False
+    # Personal growth: Focus (ADR-392), the Theatre and the Language Quarter
+    # (ADR-396), private spaces whose voice runs on each person's own key.
+    personal_growth: bool = False
+    # Media (ADR-401): the TV guide needs no key; its cinema needs the instance's
+    # TMDB key, a separate private answer.
+    media: bool = False
 
 
 @dataclass(frozen=True)
 class SecretAnswers:
-    """Private inputs: LLM keys use stdin; Maps and Turnstile settings enter only private .env."""
+    """Private inputs: LLM keys use stdin; Maps, Turnstile and TMDB settings enter only private .env."""
 
     admin_password: str
     provider_keys: Mapping[str, str]
     maps_settings: Mapping[str, str] = field(default_factory=dict, repr=False)
     turnstile_settings: Mapping[str, str] = field(default_factory=dict, repr=False)
+    media_settings: Mapping[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass

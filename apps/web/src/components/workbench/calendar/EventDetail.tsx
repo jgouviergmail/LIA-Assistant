@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LinkedText } from '@/components/ui/linked-text';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useRecordSources } from '@/hooks/useRecordSources';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -51,6 +52,7 @@ import type {
 } from '@/lib/workbench/types';
 
 import { actIf, askAct, DetailBar, type AssistOffer, type DetailAct } from '../DetailBar';
+import { RecordSourceBadges } from '../RecordSourceBadges';
 import { CalendarSwatch } from './EventChip';
 
 import { callHref } from '@/lib/workbench/calendar/events';
@@ -60,9 +62,9 @@ import type { TextTranslator } from '@/i18n/types';
 
 /** Each answer's icon and colour (statuses are data: their colours are fixed). */
 const RESPONSES: Readonly<Record<AttendeeResponse, { icon: typeof CircleCheck; tone: string }>> = {
-  accepted: { icon: CircleCheck, tone: 'text-emerald-600 dark:text-emerald-400' },
-  declined: { icon: CircleX, tone: 'text-red-600 dark:text-red-400' },
-  tentative: { icon: CircleHelp, tone: 'text-amber-600 dark:text-amber-400' },
+  accepted: { icon: CircleCheck, tone: 'text-success' },
+  declined: { icon: CircleX, tone: 'text-destructive' },
+  tentative: { icon: CircleHelp, tone: 'text-warning' },
   needsAction: { icon: Clock, tone: 'text-muted-foreground' },
 };
 
@@ -77,6 +79,8 @@ export interface EventDetailProps {
   occurrenceEdit: boolean;
   onClose: () => void;
   onRetry: () => void;
+  /** The retry's read is on its way: the Retry says so and refuses another press. */
+  retrying: boolean;
   onEdit: () => void;
   /** Opens the editor on the whole series. */
   onEditSeries: () => void;
@@ -99,7 +103,7 @@ export interface EventDetailProps {
 }
 
 export function EventDetail(props: EventDetailProps) {
-  const { lng, event, loading, error, onClose, onRetry, closeRef } = props;
+  const { lng, event, loading, error, onClose, onRetry, retrying, closeRef } = props;
   const { t } = useTranslation(lng);
   let content: ReactNode;
   if (event) content = <DetailBody {...props} event={event} />;
@@ -111,7 +115,7 @@ export function EventDetail(props: EventDetailProps) {
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.calendar.event_failed')
         }
-        action={{ label: t('workbench.states.retry'), onClick: onRetry }}
+        action={{ label: t('workbench.states.retry'), onClick: onRetry, busy: retrying }}
       />
     );
   }
@@ -186,8 +190,15 @@ function DetailBody(props: EventDetailProps & { event: CalendarEventDetail }) {
       <DetailLinks lng={lng} event={event} occurrenceEdit={occurrenceEdit} />
       <Attendees lng={lng} event={event} />
       <DetailNotes lng={lng} event={event} />
+      <DetailSources lng={lng} event={event} />
     </div>
   );
+}
+
+/** The mails the event was created or changed from: a way back to each, wherever it went. */
+function DetailSources({ lng, event }: { lng: Language; event: CalendarEventDetail }) {
+  const sources = useRecordSources('event', event.calendar_id, [event.id]);
+  return <RecordSourceBadges lng={lng} sources={sources.get(event.id) ?? []} />;
 }
 
 /** When it is on the clock it was set on, where that is not the account's. */

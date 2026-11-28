@@ -153,7 +153,7 @@ export function SkillGallery({
           // fainter card.
           <div
             key={skill.name}
-            className="flex h-full min-w-0 flex-col gap-2 rounded-lg border bg-card p-3"
+            className="flex h-full min-w-0 flex-col gap-2 rounded-surface border bg-card p-3"
           >
             <div className="flex items-start gap-2">
               <button

@@ -1,8 +1,5 @@
 """Populated rollback cannot discard unknown writers or confirmed deletion witnesses."""
 
-import importlib.util
-from pathlib import Path
-from types import ModuleType
 from uuid import uuid4
 
 import pytest
@@ -11,14 +8,16 @@ from alembic.operations import Operations
 from sqlalchemy import Connection, inspect, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from tests.helpers.alembic_migrations import load_migration
+
 pytestmark = pytest.mark.integration
 
 
 async def test_account_fences_and_writers_refuse_populated_rollback(
     async_engine: AsyncEngine,
 ) -> None:
-    fence = _migration("2026_11_10_1845-e36f8a0b2c49_account_cleanup_fence.py")
-    writers = _migration("2026_11_10_1910-f4709b1c3d50_account_file_writers.py")
+    fence = load_migration("2026_11_10_1845-e36f8a0b2c49_account_cleanup_fence.py")
+    writers = load_migration("2026_11_10_1910-f4709b1c3d50_account_file_writers.py")
 
     def exercise(connection: Connection) -> None:
         schema = f"account_io_{uuid4().hex}"
@@ -60,20 +59,11 @@ async def test_account_fences_and_writers_refuse_populated_rollback(
             await transaction.rollback()
 
 
-def _migration(name: str) -> ModuleType:
-    path = Path(__file__).resolve().parents[4] / "alembic" / "versions" / name
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 async def test_populated_io_and_witness_migrations_preserve_pending_work(
     async_engine: AsyncEngine,
 ) -> None:
-    io = _migration("2026_11_10_1630-b03c5d7e9f16_attachment_io_ownership.py")
-    witness = _migration("2026_11_10_1700-c14d6e8f0a27_attachment_removal_witness.py")
+    io = load_migration("2026_11_10_1630-b03c5d7e9f16_attachment_io_ownership.py")
+    witness = load_migration("2026_11_10_1700-c14d6e8f0a27_attachment_removal_witness.py")
 
     def exercise(connection: Connection) -> None:
         schema = f"file_io_{uuid4().hex}"

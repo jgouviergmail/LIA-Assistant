@@ -566,7 +566,7 @@ class TestRemovalAndBlock:
         service.repo.delete_shares_for_connection.assert_awaited_once_with(accepted.id)
         assert [e.kind for e in service.pending_events] == ["connection_removed"]
 
-    async def test_block_severs_connection_silently(self):
+    async def test_block_severs_connection_silently(self, focus_pair_withdrawal):
         """Block: connection removed, shares deleted, NO event (spec A2/§12.2)."""
         service = _service()
         accepted = _pair_row(status=PeerConnectionStatus.ACCEPTED)
@@ -576,6 +576,8 @@ class TestRemovalAndBlock:
         service.repo.create_block.assert_awaited_once_with(REQUESTER, ADDRESSEE)
         service.repo.delete_shares_for_connection.assert_awaited_once_with(accepted.id)
         assert service.pending_events == []
+        # Both sides leave their common Focus rhythms in the block's transaction.
+        focus_pair_withdrawal.assert_awaited_once_with(service.db, REQUESTER, ADDRESSEE)
 
     async def test_block_self_rejected(self):
         service = _service()

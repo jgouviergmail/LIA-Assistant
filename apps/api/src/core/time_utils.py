@@ -1265,43 +1265,6 @@ def convert_file_dates_in_payload(
     return file
 
 
-def convert_weather_dates_in_payload(
-    weather: dict[str, Any],
-    user_timezone: str = "UTC",
-    locale: str | None = None,
-) -> dict[str, Any]:
-    """
-    Convert date fields in weather API payload to user's timezone.
-
-    OpenWeatherMap uses Unix timestamps (seconds).
-
-    Args:
-        weather: Weather data dict
-        user_timezone: User's IANA timezone
-        locale: User's locale; the declared language's when None (ADR-323)
-
-    Returns:
-        The modified weather dict with formatted date fields
-    """
-    # Main timestamp
-    if weather.get("dt"):
-        weather["dt_formatted"] = format_datetime_for_display(
-            weather["dt"],
-            user_timezone,
-            locale,
-            include_time=True,
-        )
-
-    # Sunrise/sunset in sys object
-    sys = weather.get("sys", {})
-    if sys.get("sunrise"):
-        sys["sunrise_formatted"] = format_time_only(sys["sunrise"], user_timezone)
-    if sys.get("sunset"):
-        sys["sunset_formatted"] = format_time_only(sys["sunset"], user_timezone)
-
-    return weather
-
-
 def resolve_user_timezone(user: Any) -> ZoneInfo:
     """The user's display timezone, with the doctrine's safe fallback.
 

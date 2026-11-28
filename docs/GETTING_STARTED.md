@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v5.1.0
+**Compatibility**: LIA v6.0.0
 
 ## Table of Contents
 
@@ -53,9 +53,13 @@ instance credential is needed. The normal boot migrations include World and
 the native model registry supplies its translator slot. A reverse proxy must forward WebSocket upgrades
 for `/api/v1/world/ws`. Configure the `world_message_translator` slot and its
 provider key before offering paid translation, which always requires consent
-and uses native spending limits. Full environment examples explicitly enable
+and uses native spending limits. The companion's remarks are written by the
+`world_companion_remarks` slot (`WORLD_REMARKS_ENABLED`, on by default): give it a
+model the same way, or switch it off and the authored lines speak. Full environment examples explicitly enable
 World; the guided installer and minimal production template keep it off by
 default. See [World activation, architecture and qualification limits](technical/WORLD_PROTOTYPE.md).
+
+**Writing, the personal growth spaces and Media are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, and `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md) and [Media](technical/MEDIA.md).
 
 **Interactive place maps are optional.** At initial setup, the installer can collect a browser Maps API key and a production Cloud map ID together. Leave both empty to skip; the Position card still lists the places. These inputs stay in the private `.env`, outside public installer state and LLM bootstrap data. Restrict the browser key by HTTP referrer and API; enable the required Google Maps services in your own project. Do not use `DEMO_MAP_ID` in production. Later changes are made in that private environment file; the installer preserves existing operator values. Loading the interactive map requires a click after its cost is shown. No additional service or migration is needed. See [HTML cards](technical/HTML_CARDS.md).
 
@@ -71,25 +75,25 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 
 | | |
 |---|---|
-| Tool domains | 20+ |
-| Tools | 311 (tool manifests registered at startup, measured 2026-10-19 on Docker dev) |
+| Tool domains | 27 (routable domains of `DOMAIN_REGISTRY`, measured 2026-11-28) |
+| Tools | 356 (native tool manifests in the catalogue, measured 2026-11-28) |
 | LLM providers (text) | 7 — OpenAI, Anthropic, DeepSeek, Google Gemini, Qwen, Perplexity, Ollama |
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 683 |
+| Prometheus metrics | 706 |
 | Grafana dashboards | 33 |
-| Built-in FAQ knowledge base | 576 questions in six languages; the English help corpus is indexed at startup |
+| Built-in FAQ knowledge base | 637 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
 | Layer | Technologies | Versions |
 |-------|--------------|----------|
-| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.141.1, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.54, Python 3.14 |
+| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.54, Python 3.14 |
 | **Frontend** | Next.js + React + TailwindCSS | Next.js 16.4.5, React 19.3.1 |
 | **Database** | PostgreSQL + pgvector | PostgreSQL 16 (`pgvector/pgvector`, pinned by version and digest) |
 | **Cache/Sessions** | Redis | Redis 7.4 |
-| **Observability** | Prometheus + Grafana + Loki + Tempo (+ Langfuse in dev) | Prometheus 3.15.0, Grafana 12.4.11, Loki 3.7.8, Tempo 2.10.8 |
+| **Observability** | Prometheus + Grafana + Loki + Tempo (+ Langfuse in dev) | Prometheus 3.16.0, Grafana 12.4.11, Loki 3.7.8, Tempo 2.10.8 |
 | **Backups** | pg_dump sidecar with 3-tier rotation | `postgres-backup-local` (its `16-alpine` build, pinned) |
 
 ### Capabilities & Integrations
@@ -103,7 +107,7 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | **Tasks** | Task management | Google Tasks API / Microsoft To Do |
 | **Places** | Location search | Google Places API (New) |
 | **Routes** | Directions and itineraries | Google Routes API |
-| **Weather** | Real-time weather & forecast | OpenWeatherMap (per-user API key connector) |
+| **Weather** | Real-time weather, forecast, air quality, pollen, official alerts | Google Weather, Air Quality and Pollen APIs on the instance's `GOOGLE_API_KEY` (no per-user key) |
 | **Wikipedia** | Encyclopedia search | Wikipedia API |
 | **Perplexity** | AI-powered web search | Perplexity API |
 | **Brave Search** | Web search | Per-user API key connector |
@@ -114,7 +118,7 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | **Smart Home** | Philips Hue lights | Local press-link or remote OAuth2 |
 | **Telegram** | Bidirectional chat channel (text, voice, HITL) | Telegram Bot API |
 | **Health Metrics** | iPhone Shortcuts ingestion + insights | Token-authenticated API |
-| **Image Generation** | AI image creation/editing | OpenAI GPT Image, Qwen Image 3.0 (admin catalogue) |
+| **Image Generation** | AI image creation/editing | OpenAI GPT Image, Qwen Image 3.0, Gemini Nano Banana 2.1 (admin catalogue) |
 | **MCP** | External tool servers (admin + per-user, OAuth 2.1) | Model Context Protocol |
 | **Sandboxed Python** | Short scripts the autonomous mode writes and runs to compute, diagnose, fill a gap or transform | Skills sandbox (Docker; offline, or the web through one egress proxy the person's grants and connectors permit — ADR-298) |
 
@@ -171,13 +175,12 @@ Production reference platform: Raspberry Pi 5 (linux/arm64) — all images are m
 
 | Service | Usage | Sign Up |
 |---------|-------|---------|
-| **Google Cloud** | Google OAuth login + Google connectors + Places/Routes | [console.cloud.google.com](https://console.cloud.google.com/) |
+| **Google Cloud** | Google OAuth login + Google connectors + Places/Routes/Weather | [console.cloud.google.com](https://console.cloud.google.com/) |
 | **Microsoft Azure** | Microsoft 365 connectors (Outlook, Calendar, Contacts, To Do, OneDrive) | [portal.azure.com](https://portal.azure.com/) |
 | **Firebase** | Push notifications (FCM) | [console.firebase.google.com](https://console.firebase.google.com/) |
 | **ElevenLabs** | Premium STT (Scribe) + TTS | [elevenlabs.io](https://elevenlabs.io/) |
 | **Fish Audio** | Premium TTS (S2, drama-3) + STT + voice cloning and design | [fish.audio](https://fish.audio/) |
 | **Perplexity** | AI-powered web search | [perplexity.ai/settings/api](https://www.perplexity.ai/settings/api) |
-| **OpenWeatherMap** | Weather (free tier) — connected per user in Settings > Connectors | [openweathermap.org/api](https://openweathermap.org/api) |
 | **Telegram** | Multi-channel chat (bot via @BotFather) | [t.me/BotFather](https://t.me/BotFather) |
 | **Simli** | Speaking avatar — each person connects their own key and opts in in Settings | [simli.com](https://www.simli.com/) |
 
@@ -669,7 +672,7 @@ Search my contacts named Jean
 Show me my last 5 emails
 What are my events for this week?
 
-# Weather (once the OpenWeatherMap connector is set in Settings > Connectors)
+# Weather (Google Weather, on the instance's GOOGLE_API_KEY)
 What's the weather like in Paris?
 
 # Knowledge & web
@@ -723,7 +726,7 @@ LIA integrates with Google, Microsoft, Apple, Firebase and Philips Hue. Follow t
 
 ### 1. Google Cloud Platform
 
-> **Required for**: Google OAuth login, Gmail, Calendar, Contacts, Drive, Tasks, Places, Routes, Geocoding.
+> **Required for**: Google OAuth login, Gmail, Calendar, Contacts, Drive (with Docs and Sheets), Tasks, Places, Routes, Geocoding, Weather, Street View and map images.
 
 #### 1.1 Create a Project
 
@@ -741,18 +744,25 @@ LIA integrates with Google, Microsoft, Apple, Firebase and Philips Hue. Follow t
    | `https://www.googleapis.com/auth/gmail.readonly` | Read emails |
    | `https://www.googleapis.com/auth/gmail.send` | Send emails |
    | `https://www.googleapis.com/auth/gmail.modify` | Labels, trash |
+   | `https://www.googleapis.com/auth/gmail.settings.basic` | Auto-reply, filters, send-as addresses |
    | `https://www.googleapis.com/auth/contacts` + `contacts.readonly` + `contacts.other.readonly` | Contacts |
    | `https://www.googleapis.com/auth/calendar` + `calendar.readonly` + `calendar.events` | Calendar |
-   | `https://www.googleapis.com/auth/drive.readonly` + `drive.file` + `drive` + `drive.metadata.readonly` | Drive |
+   | `https://www.googleapis.com/auth/drive.readonly` + `drive.file` + `drive` + `drive.metadata.readonly` | Drive, and Docs and Sheets (read and write, through the `drive` scope) |
    | `https://www.googleapis.com/auth/tasks` + `tasks.readonly` | Tasks |
 
 4. On **Test Users**, add the Google accounts that will use LIA (required in "Testing" mode, max 100)
 
-> While in "Testing" mode only test users can authorize. Public access requires Google **verification** (privacy policy URL + domain ownership); testing mode is sufficient for development and self-hosting.
+> While in "Testing" mode only test users can authorize, and **Google expires each of their authorizations seven days after consent**: every Google connector then switches to an error state and must be reconnected, every week, for every account. That is fine for development. For an instance in daily use, publish the app on the consent screen's **Audience** page (publishing status "In production"): Google documents the seven-day expiry for the "Testing" status only. Until Google **verifies** the app (privacy policy URL, domain ownership, and a security assessment for the restricted Gmail and Drive scopes), each user then sees an "unverified app" screen before consenting, and the project accepts at most 100 users over its whole lifetime.
+>
+> Google also keeps at most 100 refresh tokens per Google account and per OAuth client, silently revoking the oldest one beyond that: give each LIA instance (development, production) its own OAuth client.
 
 #### 1.3 Enable the APIs
 
-**APIs & Services** > **Library**, enable: **People API**, **Gmail API**, **Google Calendar API**, **Google Drive API**, **Tasks API**, **Places API (New)**, **Routes API**, **Geocoding API**.
+**APIs & Services** > **Library**, enable:
+
+- for the OAuth connectors: **People API**, **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Docs API**, **Google Sheets API**, **Tasks API**;
+- for the API key (1.5): **Places API (New)**, **Routes API**, **Geocoding API**, **Weather API**, **Air Quality API**, **Pollen API**, **Street View Static API**, **Maps Static API**, **Web Risk API**;
+- for interactive maps (optional, 1.5): **Maps JavaScript API**.
 
 #### 1.4 Create OAuth 2.0 Credentials
 
@@ -779,11 +789,12 @@ LIA integrates with Google, Microsoft, Apple, Firebase and Philips Hue. Follow t
    NEXT_PUBLIC_GOOGLE_CLIENT_ID=123456789-abcdef.apps.googleusercontent.com
    ```
 
-#### 1.5 Create an API Key (Places, Routes, Geocoding)
+#### 1.5 Create the API Keys (Places, Routes, Weather, maps)
 
 1. **Credentials** > **Create Credentials** > **API Key**
-2. Restrict it to **Places API (New)**, **Routes API**, **Geocoding API**
-3. `GOOGLE_API_KEY=AIzaSy...` in `.env`
+2. Restrict it to the nine APIs of the key in 1.3: **Places API (New)**, **Routes API**, **Geocoding API**, **Weather API**, **Air Quality API**, **Pollen API**, **Street View Static API**, **Maps Static API**, **Web Risk API**. A key restricted to fewer leaves the weather, the map images, Street View or link screening without an answer.
+3. `GOOGLE_API_KEY=AIzaSy...` in `.env` — the server's key, never sent to a browser.
+4. Optional, interactive maps: a **second** key restricted to the **Maps JavaScript API** and by HTTP referrer (your web domain), in `GOOGLE_MAPS_BROWSER_API_KEY`; empty disables interactive maps. `GOOGLE_MAPS_MAP_ID` holds the Cloud map ID the Position card's advanced markers need.
 
 #### 1.6 Connect in the Application
 
@@ -877,9 +888,9 @@ Two pairing modes:
 
 See [CONNECTOR_PHILIPS_HUE.md](./technical/CONNECTOR_PHILIPS_HUE.md).
 
-### 6. OpenWeatherMap & Brave Search (Per-User Connectors)
+### 6. Brave Search (Per-User Connector)
 
-Weather and Brave Search are **per-user API-key connectors**: each user enters their own key in **Settings > Connectors** (keys encrypted in DB). Get free keys at [openweathermap.org/api](https://openweathermap.org/api) and [brave.com/search/api](https://brave.com/search/api/).
+Brave Search is a **per-user API-key connector**: each user enters their own key in **Settings > Connectors** (keys encrypted in DB). Get a free key at [brave.com/search/api](https://brave.com/search/api/). Weather needs no per-user key: Google Weather runs on the instance's `GOOGLE_API_KEY` (section 1.5, [ADR-307](./architecture/ADR-307-Keyless-Connectors-Belong-To-The-Instance.md)).
 
 A person with no Brave key is not left without web links where the instance runs its own search: the `searxng` service is part of the dev stack and an optional profile in production, pointed at by `SEARXNG_URL`. A person's own Brave key keeps priority ([WEB_SEARCH.md](./technical/WEB_SEARCH.md), [ADR-382](./architecture/ADR-382-The-Instance-Searches-The-Web-For-Who-Has-No-Key.md)).
 
@@ -1378,6 +1389,7 @@ The tables below show the **reference configuration a fresh install starts from*
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `world_message_translator` | Anthropic | `claude-sonnet-5-5` | 0.0 | 50 000 | none |
+| `world_companion_remarks` | Anthropic | `claude-haiku-5-5` | 1.0 | 1 000 | none |
 | `telephony_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.4 | 100 000 | medium |
 | `relation_debrief` | Anthropic | `claude-sonnet-5-5` | 0.4 | 5 000 | medium |
 | `voice_comment` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | none |
@@ -1660,7 +1672,7 @@ task deploy:prod:dry-run   # simulate without executing
 task deploy:prepare        # prepare the PROD/ bundle only
 ```
 
-`task deploy:prod` runs `scripts/deploy/deploy-prod.ps1`, which prepares a `PROD/` bundle (compose file, configs, `requirements.lock.txt`, generated `deploy.sh`), ships it to the server and **rebuilds the images on the target** before `up --force-recreate`. The production stack is the 15-service compose described [above](#launched-docker-services).
+`task deploy:prod` runs `scripts/deploy/deploy-prod.ps1`, which prepares a `PROD/` bundle (compose file, configs, `requirements.lock.txt`, generated `deploy.sh`), ships it to the server and **rebuilds the images on the target** before recreating every service (`up --force-recreate`), the collectors last (Alloy for logs, Tempo for traces), once Loki and Prometheus are back (ADR-211 amendment 2026-11-25). The production stack is the 15-service compose described [above](#launched-docker-services).
 
 ### Reference Content on a Fresh Production Install
 

@@ -5,7 +5,7 @@
  * or no date at all. A provider that keeps a date without a time says so under the field. Shared
  * by the task's detail and the form a handed task opens in, so the two never drift apart.
  */
-import { Button } from '@/components/ui/button';
+import { FilterChip } from '@/components/ui/filter-chip';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -54,27 +54,19 @@ export function TaskDueField({
       />
       <div className="flex flex-wrap gap-1.5 pt-1">
         {QUICK_DUES.map(([key, days]) => (
-          <Button
+          <FilterChip
             key={key}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 px-2.5 text-xs"
-            onClick={() => onPick(addDays(today, days))}
-          >
-            {t(key)}
-          </Button>
+            size="compact"
+            label={t(key)}
+            onToggle={() => onPick(addDays(today, days))}
+          />
         ))}
         {value && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2.5 text-xs"
-            onClick={() => onPick('')}
-          >
-            {t('workbench.tasks.due_none')}
-          </Button>
+          <FilterChip
+            size="compact"
+            label={t('workbench.tasks.due_none')}
+            onToggle={() => onPick('')}
+          />
         )}
       </div>
       {dateOnly && (

@@ -20,6 +20,7 @@ export function userMCPServerFixture(overrides: Partial<UserMCPServer> = {}): Us
     has_credentials: false,
     has_oauth_credentials: false,
     oauth_scopes: null,
+    oauth_redirections: [],
     tool_count: 2,
     tools: [],
     last_connected_at: null,

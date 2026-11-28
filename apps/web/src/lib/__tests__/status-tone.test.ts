@@ -25,13 +25,21 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  answerGradeTone,
   callOutcomeTone,
+  correctionTrendTone,
+  debriefVerdictTone,
+  focusPhaseTone,
+  levelFitTone,
+  memoryStateTone,
   relayOutcomeTone,
+  trainingPhaseTone,
   skillTraitTone,
   directionTone,
   lifecycleTone,
   outcomeTone,
   priorityTone,
+  reviewRatingTone,
   type BadgeTone,
 } from '../status-tone';
 
@@ -346,5 +354,141 @@ describe('skillTraitTone', () => {
 
   it('greys a dormant skill: grey says inactive, nothing else', () => {
     expect(skillTraitTone('dormant')).toBe('secondary');
+  });
+});
+
+/**
+ * Focus intervals and rehearsals — two screens that each printed their phase
+ * as a line of grey text, so a paused clock read like a finished one.
+ *
+ * What decides the tone is whether the phase still asks something of the
+ * person. A closed one is neutral: grey says inactive, nothing else, and the
+ * spent and planned times printed beside it already say how it closed.
+ */
+describe('focusPhaseTone', () => {
+  it('marks a clock that still owes time and greys a closed one', () => {
+    expect(focusPhaseTone('prepared')).toBe('default');
+    expect(focusPhaseTone('active')).toBe('info');
+    expect(focusPhaseTone('paused')).toBe('warning');
+    for (const closed of ['ended', 'stopped', 'discarded']) {
+      expect(focusPhaseTone(closed)).toBe('secondary');
+    }
+  });
+
+  it('renders an unknown phase NEUTRAL', () => {
+    expect(focusPhaseTone('suspended_by_owl')).toBe('secondary');
+  });
+});
+
+describe('trainingPhaseTone', () => {
+  it('marks a rehearsal still asking for something and greys a closed one', () => {
+    expect(trainingPhaseTone('preparing')).toBe('default');
+    expect(trainingPhaseTone('practising')).toBe('info');
+    expect(trainingPhaseTone('paused')).toBe('warning');
+    expect(trainingPhaseTone('review')).toBe('info');
+    expect(trainingPhaseTone('closed')).toBe('secondary');
+  });
+
+  it('says a retained selection is the outcome the person kept', () => {
+    expect(trainingPhaseTone('saved')).toBe('success');
+  });
+
+  it('renders an unknown phase NEUTRAL', () => {
+    expect(trainingPhaseTone('encore')).toBe('secondary');
+  });
+
+  it('returns only tones `Badge` declares', () => {
+    const phases = ['preparing', 'practising', 'paused', 'review', 'closed', 'saved', 'nope'];
+    for (const phase of phases) {
+      expect(BADGE_VARIANTS).toContain(trainingPhaseTone(phase));
+      expect(BADGE_VARIANTS).toContain(focusPhaseTone(phase));
+    }
+  });
+});
+
+describe('levelFitTone', () => {
+  it('lights the level a session is built for and warns two steps above', () => {
+    expect(levelFitTone('match')).toBe('default');
+    expect(levelFitTone('stretch')).toBe('info');
+    expect(levelFitTone('above')).toBe('warning');
+  });
+
+  it('outlines an easier situation and never greys a live choice', () => {
+    expect(levelFitTone('below')).toBe('outline');
+    for (const fit of ['below', 'match', 'stretch', 'above'])
+      expect(levelFitTone(fit)).not.toBe('secondary');
+  });
+});
+
+describe('debriefVerdictTone', () => {
+  it('reads an objective met or a word used well as a success', () => {
+    expect(debriefVerdictTone('met')).toBe('success');
+    expect(debriefVerdictTone('correct')).toBe('success');
+    expect(debriefVerdictTone('partial')).toBe('info');
+    expect(debriefVerdictTone('unresolved')).toBe('warning');
+  });
+
+  it('never paints the absence of evidence as a failure', () => {
+    expect(debriefVerdictTone('no_evidence')).toBe('outline');
+    expect(debriefVerdictTone('not_used')).toBe('outline');
+    expect(BADGE_VARIANTS).toContain(debriefVerdictTone('anything'));
+  });
+});
+
+describe('memoryStateTone', () => {
+  it('lights every word still reviewed and greys the one set aside as known', () => {
+    expect(memoryStateTone('mature')).toBe('success');
+    expect(memoryStateTone('review')).toBe('default');
+    expect(memoryStateTone('learning')).toBe('info');
+    expect(memoryStateTone('new')).toBe('outline');
+    expect(memoryStateTone('known')).toBe('secondary');
+    for (const state of ['new', 'learning', 'review', 'mature'])
+      expect(memoryStateTone(state)).not.toBe('secondary');
+  });
+});
+
+describe('answerGradeTone', () => {
+  it('reads a right answer, local or the coach own, as a success', () => {
+    expect(answerGradeTone('exact')).toBe('success');
+    expect(answerGradeTone('correct')).toBe('success');
+  });
+
+  it('reads an answer almost right as information and a wrong one as a warning', () => {
+    expect(answerGradeTone('close')).toBe('info');
+    expect(answerGradeTone('typo')).toBe('info');
+    expect(answerGradeTone('partial')).toBe('info');
+    expect(answerGradeTone('wrong')).toBe('warning');
+    expect(answerGradeTone('incorrect')).toBe('warning');
+  });
+
+  it('outlines a translation still waiting for the coach, never greying it', () => {
+    expect(answerGradeTone('pending')).toBe('outline');
+  });
+
+  it('gives a set summary the tone of the answers it counts', () => {
+    expect(answerGradeTone('right')).toBe(answerGradeTone('exact'));
+    expect(answerGradeTone('nearly')).toBe(answerGradeTone('close'));
+    expect(answerGradeTone('awaiting')).toBe(answerGradeTone('pending'));
+  });
+
+  it('greys a translation nobody will grade any more: the session is closed, the act inactive', () => {
+    expect(answerGradeTone('ungraded')).toBe('secondary');
+  });
+});
+
+describe('reviewRatingTone', () => {
+  it('rates a recalled card as the answer it stands for, a forgotten one as a warning', () => {
+    expect(reviewRatingTone(4)).toBe('success');
+    expect(reviewRatingTone(3)).toBe(answerGradeTone('exact'));
+    expect(reviewRatingTone(2)).toBe(answerGradeTone('close'));
+    expect(reviewRatingTone(1)).toBe(answerGradeTone('wrong'));
+  });
+});
+
+describe('correctionTrendTone', () => {
+  it('reads fewer corrections as progress, more as a warning, the same as steady', () => {
+    expect(correctionTrendTone('fewer')).toBe('success');
+    expect(correctionTrendTone('more')).toBe('warning');
+    expect(correctionTrendTone('same')).toBe('outline');
   });
 });

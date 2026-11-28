@@ -30,6 +30,7 @@ import { useCompanionActivityStore, COMPANION_WORK_POLL_MS } from '@/stores/comp
 import { useSmsReceivedToast } from '@/hooks/useSmsReceivedToast';
 import { useNotifications, type NotificationType } from '@/hooks/useNotifications';
 import { fetchActiveRun } from '@/lib/api/chat';
+import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
 import { getLanguageFromPath, buildLocalizedPath } from '@/utils/i18n-path-utils';
 import { fallbackLng } from '@/i18n/settings';
 import { gazeTargetProps } from '@/components/eyes/gaze-target';
@@ -50,6 +51,14 @@ const BELL_RING_MS = 650;
 export function isChatRoute(pathname: string | null): boolean {
   return !!pathname && pathname.includes('/dashboard/chat');
 }
+
+/**
+ * The room a page keeps under its content for the launcher, which sits 24 px above the
+ * bottom edge and is 44 px tall (`bottom-6`, `h-11`): without it, the right end of a
+ * page's last row stays under the button once the page is scrolled to its end, where
+ * nothing can uncover it.
+ */
+export const LAUNCHER_CLEARANCE_CLASS = 'pb-20';
 
 /**
  * Localized href to the chat page, resolved the same way the dashboard layout
@@ -128,15 +137,20 @@ function CompanionActionVisual({
   );
 }
 
+/**
+ * Whether the companion is shown, and whether the person's channel is heard: with the companion
+ * minimized, it stays open for what still needs it — the SMS it receives, an inbox analysis
+ * panel that listens for its signal (`needed`).
+ */
 function companionActivity(
   authenticated: boolean,
   onChat: boolean,
   dismissed: boolean,
-  sms: boolean
+  needed: boolean
 ) {
   return {
     active: authenticated && !onChat && !dismissed,
-    receptionActive: authenticated && !onChat && (!dismissed || sms),
+    receptionActive: authenticated && !onChat && (!dismissed || needed),
   };
 }
 
@@ -188,11 +202,12 @@ export function CompanionPresence({
   }, [onWorkingChange, working]);
   useEffect(() => () => workingCallback.current?.(false), []);
 
+  const analysisListening = useMailAnalysisSignalStore(state => state.listeners > 0);
   const { active, receptionActive } = companionActivity(
     isAuthenticated,
     onChat,
     dismissed,
-    smsEnabled
+    smsEnabled || analysisListening
   );
   const onSmsReceived = useSmsReceivedToast(ownerId);
 

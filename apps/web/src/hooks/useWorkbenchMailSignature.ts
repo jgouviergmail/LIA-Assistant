@@ -18,11 +18,21 @@ export interface WorkbenchMailSignature {
   /** What a message's body gains to carry it. */
   block: string;
   settled: boolean;
+  /** The stored signature was read: only then may the settings offer to replace it. */
+  known: boolean;
   save: (text: string) => Promise<void>;
+  /** Reads it again, after a read that failed. */
+  reread: () => void;
+  /** It is read again while what was shown, its failure included, stays. */
+  rereading: boolean;
 }
 
 export function useWorkbenchMailSignature(): WorkbenchMailSignature {
-  const { item, loading, refresh } = useWorkbenchItem<MailSignature>(SIGNATURE_PATH, {});
+  const { item, loading, refreshing, refresh } = useWorkbenchItem<MailSignature>(
+    SIGNATURE_PATH,
+    {}
+  );
+  const reread = useCallback(() => void refresh(), [refresh]);
   const { mutate: put } = useApiMutation<{ text: string }, MailSignature>({
     method: 'PUT',
     componentName: 'WorkbenchMailSignature',
@@ -37,5 +47,13 @@ export function useWorkbenchMailSignature(): WorkbenchMailSignature {
     [put, refresh]
   );
 
-  return { text: item?.text ?? '', block: item?.block ?? '', settled: !loading, save };
+  return {
+    text: item?.text ?? '',
+    block: item?.block ?? '',
+    settled: !loading,
+    known: item != null,
+    save,
+    reread,
+    rereading: refreshing,
+  };
 }

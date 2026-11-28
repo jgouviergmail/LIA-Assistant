@@ -26,8 +26,8 @@ from src.domains.attachments.file_contracts import FileWriteResult, UploadMetada
 from src.domains.attachments.file_publication import publish_file
 from src.domains.attachments.models import Attachment
 from src.domains.attachments.publication_errors import raise_retired_file_source
+from src.domains.rag_spaces.extraction import extract_text
 from src.domains.rag_spaces.inflation import InflatesTooFar
-from src.domains.rag_spaces.processing import extract_text
 from src.infrastructure.observability.metrics_attachments import attachments_uploaded_total
 
 

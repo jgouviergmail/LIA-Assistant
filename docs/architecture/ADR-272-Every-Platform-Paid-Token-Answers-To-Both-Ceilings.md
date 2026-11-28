@@ -362,3 +362,87 @@ now shown.
 `synthesize_user_text` (`domains/voice/text_readout.py`) now asks both before a paid voice speaks,
 on every surface that reads a text aloud; a free engine answers to neither, since nothing is spent.
 A closed ceiling reaches the caller as a refusal, never as an internal error.
+
+## Amendment 2026-11-21 — RAG embeddings ask, account and survive cancellation
+
+Every actual asynchronous Gemini embedding request now asks the existing usage
+guard at `_attempt`, declared in `LLM_CHOKEPOINTS`. The account and instance
+bounds both apply to account-owned work; FAQ indexing asks the instance bound.
+Cached vectors and single-flight joiners send
+no provider request and add no charge. The initiating producer retains its
+accounting identity even if a waiter cancels.
+
+A document refused by the budget is deferred under its current live job token,
+without consuming a provider retry or destroying its served passages. The FAQ
+startup classifies a refusal as skipped; its admin route preserves the typed
+quota refusal. Its SQL lease and atomic publication are described in
+[ADR-162](ADR-162-System-Knowledge-Indexation-Single-Writer.md).
+
+`persist_embedding_tokens` files a paid response in the active tracker, else
+in an account-owned tracking context, else in the instance ledger. No account
+is fabricated for a system embedding. The provider call's start instant and
+duration reach accounting; the call belongs to its start day in UTC. Known
+usage is settled through cancellation. Incremental tracker commits file a
+single-flight result that arrives after the initiating tracking scope has
+exited, without charging a joiner or committing the same record twice. Nested
+embedding scopes restore the caller's exact context.
+
+### Approved request boundary
+
+An offline probe against the installed SDK reproduced a second defect: one
+outer call produced several HTTP requests; five passages succeeded before the
+next request refused, and no accounting write was made. Retrying the outer
+call could also resend its successful prefix. The owner explicitly approved
+moving the boundary to each actual request while retaining the same SDK.
+
+`embedding_batches.embedding_document_batches` reuses the SDK's existing
+count/token partition. Each asynchronous batch now has its own quota check,
+retry and accounting settlement. The FAQ's longer retry policy uses that same
+partition, so its outer retry cannot replay a successful prefix either. The
+public embedding signatures, vector order, task types, model/dimension identity
+and key resolution remain the same.
+
+This relies on a private helper of the pinned SDK. A transport test runs the
+real SDK and refuses any tracked attempt that emits multiple HTTP requests;
+dependency upgrades must retain this contract. Nominal provider request counts
+are unchanged. Accounting and quota checks increase to one per actual request;
+partial failures avoid replaying already successful requests. Replacing the
+whole adapter with a native Google client was considered but not justified by
+this correction; retaining the old outer-call accounting would preserve the
+reproduced missing expense.
+
+The existing burst shaper now also counts each actual request. Under sustained
+load it can therefore wait more often than the old outer-call wrapper, within
+`embedding_rate_limit_wait_seconds` for each attempt; its policy and settings
+are unchanged. This is separate from the ledger overhead. A local probe on
+2026-11-21 used 18 synthetic passages, five immediate SDK HTTP responses and
+real disposable PostgreSQL/Redis. Six alternating samples per implementation,
+with burst shaping disabled only in the probe, measured medians of 114.6 ms
+for one outer settlement and 534.5 ms for five request settlements. Both sent
+five requests and recorded the same 22,703 estimated input tokens; the latter
+created five detailed billing rows. These figures describe this local fixture,
+not provider latency, production latency or a throughput guarantee. The extra
+settlements make a completed bill visible before the next admission.
+
+The native proofs use real PostgreSQL and Redis, and synthetic provider prices:
+`test_embedding_spend_bounds.py`, `test_embedding_accounting.py` and
+`test_system_index_boundaries.py` under
+`apps/api/tests/integration/domains/rag_spaces/`. They cover a bill closing the
+next call's account or instance allowance, denial before a later batch,
+cancellation, late completion and the absence of a fabricated account ledger.
+The request contract is also held by
+`apps/api/tests/unit/infrastructure/llm/test_embedding_request_accounting.py`,
+using the real installed SDK over `tests/helpers/embedding_transport.py`.
+
+The embedding wrapper still estimates input tokens; this amendment does not
+claim exact provider-invoice reconciliation. The existing quota check is an
+admission check, not an atomic reservation of in-flight spend. Concurrent
+already-admitted calls, and calls whose remote outcome is unknown, retain those
+existing limits. No new pricing policy or budget-reservation architecture is
+introduced here.
+
+The no-replay guarantee concerns retries inside one embedding operation. This
+change does not persist a partially computed candidate across a failed job or
+process restart: a later rebuild can legitimately request and pay for those
+passages again. Retaining partial candidates durably would be a separate
+architectural decision, not part of this amendment.

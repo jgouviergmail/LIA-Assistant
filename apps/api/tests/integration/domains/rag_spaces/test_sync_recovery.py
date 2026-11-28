@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -17,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.domains.rag_spaces import reapers
+from src.domains.rag_spaces import reapers, source_worker_runtime
 from src.domains.rag_spaces.jobs_repository import RAGJobsRepository
 from src.domains.rag_spaces.models import RAGDriveSource, RAGDriveSyncStatus, RAGSpace
 from tests.fixtures.factories import UserFactory
@@ -38,13 +39,15 @@ async def _make_source(db: AsyncSession, *, sync_status: str) -> RAGDriveSource:
         folder_id="folder-123",
         folder_name="My Folder",
         sync_status=sync_status,
+        worker_id="original-owner",
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
     db.add(source)
     await db.commit()
     return source
 
 
-async def _sync_row(db: AsyncSession, source_id: uuid.UUID) -> dict:
+async def _sync_row(db: AsyncSession, source_id: uuid.UUID) -> dict[str, object]:
     res = await db.execute(
         text(
             "SELECT sync_status, attempts, lease_expires_at FROM rag_drive_sources "
@@ -59,12 +62,16 @@ async def _sync_row(db: AsyncSession, source_id: uuid.UUID) -> dict:
 async def test_reclaim_keeps_syncing_under_max(async_session: AsyncSession) -> None:
     src = await _make_source(async_session, sync_status=RAGDriveSyncStatus.SYNCING)
     await async_session.execute(
-        text("UPDATE rag_drive_sources SET attempts = 1 WHERE id = :id"),
+        text("UPDATE rag_drive_sources SET attempts = 1, lease_expires_at = NULL WHERE id = :id"),
         {"id": str(src.id)},
     )
     await async_session.commit()
     status = await RAGJobsRepository(async_session).reclaim_or_fail_source(
-        src.id, lease_ttl_s=300, max_attempts=3
+        src.id,
+        lease_ttl_s=300,
+        max_attempts=3,
+        expected_worker_id="original-owner",
+        worker_id="replacement",
     )
     assert status == RAGDriveSyncStatus.SYNCING
     row = await _sync_row(async_session, src.id)
@@ -74,12 +81,16 @@ async def test_reclaim_keeps_syncing_under_max(async_session: AsyncSession) -> N
 async def test_reclaim_dead_letters_at_max(async_session: AsyncSession) -> None:
     src = await _make_source(async_session, sync_status=RAGDriveSyncStatus.SYNCING)
     await async_session.execute(
-        text("UPDATE rag_drive_sources SET attempts = :m WHERE id = :id"),
+        text("UPDATE rag_drive_sources SET attempts = :m, lease_expires_at = NULL WHERE id = :id"),
         {"m": settings.rag_job_max_attempts, "id": str(src.id)},
     )
     await async_session.commit()
     status = await RAGJobsRepository(async_session).reclaim_or_fail_source(
-        src.id, lease_ttl_s=300, max_attempts=settings.rag_job_max_attempts
+        src.id,
+        lease_ttl_s=300,
+        max_attempts=settings.rag_job_max_attempts,
+        expected_worker_id="original-owner",
+        worker_id="replacement",
     )
     assert status == RAGDriveSyncStatus.ERROR
 
@@ -114,9 +125,9 @@ async def test_fetch_recoverable_sources(async_session: AsyncSession) -> None:
 async def test_heartbeat_source_only_when_syncing(async_session: AsyncSession) -> None:
     repo = RAGJobsRepository(async_session)
     src = await _make_source(async_session, sync_status=RAGDriveSyncStatus.SYNCING)
-    assert await repo.heartbeat_source(src.id, 300) is True
+    assert await repo.heartbeat_source(src.id, 300, worker_id="original-owner") is True
     idle = await _make_source(async_session, sync_status=RAGDriveSyncStatus.IDLE)
-    assert await repo.heartbeat_source(idle.id, 300) is False
+    assert await repo.heartbeat_source(idle.id, 300, worker_id="original-owner") is False
 
 
 async def test_reaper_recovers_stuck_source(monkeypatch, async_session: AsyncSession) -> None:
@@ -125,6 +136,9 @@ async def test_reaper_recovers_stuck_source(monkeypatch, async_session: AsyncSes
         yield async_session
 
     monkeypatch.setattr(reapers, "get_db_context", _fake_ctx)
+    monkeypatch.setattr(source_worker_runtime, "get_db_context", _fake_ctx)
+    monkeypatch.setattr(settings, "rag_spaces_enabled", True)
+    monkeypatch.setattr(settings, "rag_spaces_drive_sync_enabled", True)
     # Mock the actual Drive sync (needs a Drive client) — assert it is re-driven.
     fake_sync = AsyncMock()
     monkeypatch.setattr("src.domains.rag_spaces.drive_sync.sync_folder_background", fake_sync)
@@ -162,7 +176,9 @@ async def test_manual_acquire_resets_attempts_to_fresh(
     )
     await async_session.commit()
 
-    acquired = await RAGDriveSyncService(async_session).try_acquire_sync_lock(src.id)
+    acquired = await RAGDriveSyncService(async_session).try_acquire_sync_lock(
+        src.id, worker_id="fresh-owner"
+    )
 
     assert acquired is True
     row = await _sync_row(async_session, src.id)

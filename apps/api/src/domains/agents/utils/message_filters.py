@@ -1135,3 +1135,51 @@ def sanitize_stale_dangling_tool_calls(
             operations.append(operation)
 
     return operations
+
+
+def _says_nothing(message: AIMessage) -> bool:
+    """Whether an assistant message holds no text and its model view nothing but the bare marker.
+
+    Both are read: an answer of widgets alone has a bare view and the markup the
+    person saw in its content — it said something.
+    """
+    if coerce_content_to_text(message.content).strip():
+        return False
+    view = model_view_content(message)
+    return view is None or not view.replace(CONTEXT_PRIOR_ANSWER_UNFORMATTED_MARKER, "").strip()
+
+
+def empty_answer_removals(
+    messages: list[BaseMessage], *, handled: frozenset[str] = frozenset()
+) -> list[RemoveMessage]:
+    """Remove the assistant turns that say nothing: answers no model wrote.
+
+    Before ADR-303's 2026-11-24 amendment, a refused or empty answer was kept as
+    it came: no text, no call, a model view reduced to the bare prior-answer
+    marker. Every later model read it as an assistant turn that said nothing —
+    the shape a provider refuses, and a precedent for the next answer. The
+    response node now says why instead; this mends the turns written before.
+
+    CRITICAL — call sites: ONLY at turn start, like
+    :func:`sanitize_stale_dangling_tool_calls`: every prior message then
+    belongs to a finished turn. A message with calls, or without an id, is
+    left alone.
+
+    Args:
+        messages: The history at turn start.
+        handled: The ids another repair of the same pass already mends — one id
+            gets one operation, and the reducer refuses a second removal.
+
+    Returns:
+        One removal per assistant message that says nothing; empty otherwise.
+    """
+    removals: list[RemoveMessage] = []
+    for message in messages:
+        if not isinstance(message, AIMessage) or message.tool_calls or message.id is None:
+            continue
+        if message.id in handled:
+            continue
+        if _says_nothing(message):
+            removals.append(RemoveMessage(id=message.id))
+            langgraph_history_repairs_total.labels(shape="empty_answer", action="removal").inc()
+    return removals

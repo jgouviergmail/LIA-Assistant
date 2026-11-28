@@ -20,11 +20,12 @@ import httpx
 import pytest
 
 from src.domains.briefing.exceptions import ConnectorAccessError
-from src.domains.briefing.fetchers import fetch_weather
+from src.domains.briefing.weather_fetchers import fetch_weather
+from src.domains.connectors.clients.google_weather_alerts import not_covered
 
 pytestmark = pytest.mark.unit
 
-_FETCHERS = "src.domains.briefing.fetchers"
+_FETCHERS = "src.domains.briefing.weather_fetchers"
 
 
 @asynccontextmanager
@@ -35,16 +36,16 @@ async def _db() -> AsyncIterator[object]:
 def _client(current: Any) -> MagicMock:
     client = MagicMock()
     client.get_current_weather = current
-    client.get_forecast = AsyncMock(return_value={"list": []})
+    client.get_hourly_forecast = AsyncMock(return_value={"list": []})
+    client.get_daily_summaries = AsyncMock(return_value=[])
+    client.get_public_alerts = AsyncMock(return_value=not_covered())
     client.close = AsyncMock()
     return client
 
 
 def _card_patches(client: MagicMock, extras: Any, formatted: dict[str, Any]) -> list[Any]:
     locator = MagicMock()
-    locator.get_effective_location_for_proactive = AsyncMock(
-        return_value=SimpleNamespace(lat=48.85, lon=2.35)
-    )
+    locator.get_effective_location = AsyncMock(return_value=SimpleNamespace(lat=48.85, lon=2.35))
 
     def capture(**kwargs: Any) -> str:
         formatted.update(kwargs)
@@ -52,7 +53,7 @@ def _card_patches(client: MagicMock, extras: Any, formatted: dict[str, Any]) -> 
 
     return [
         patch(f"{_FETCHERS}.get_db_context", _db),
-        patch(f"{_FETCHERS}.resolve_weather_client", AsyncMock(return_value=client)),
+        patch(f"{_FETCHERS}.open_weather_client", AsyncMock(return_value=client)),
         patch(f"{_FETCHERS}.UserLocationService", MagicMock(return_value=locator)),
         patch(f"{_FETCHERS}.environment_enrichment_active", AsyncMock(return_value=True)),
         patch(f"{_FETCHERS}.resolve_city_name", AsyncMock(return_value="Paris")),
@@ -130,33 +131,25 @@ async def test_extras_failure_keeps_weather_card() -> None:
 _DAYS = [{"date": "2026-10-29", "temp_min": 4.5, "temp_max": 12.0, "conditions": ["Clouds"]}]
 
 
-async def test_a_provider_with_daily_summaries_reads_one_day_of_slots_and_its_days() -> None:
-    """W1b: 1 hourly page and 1 daily request, where the 5-day strip cost 5 hourly pages."""
+async def test_the_card_reads_one_day_of_hours_the_providers_days_and_the_alerts() -> None:
+    """W1b: 1 hourly page and 1 daily request, where the 5-day strip cost 5 hourly pages;
+    the official alerts beside them (one cached request per place)."""
     from src.core.config import settings
 
     formatted: dict[str, Any] = {}
     client = _client(AsyncMock(return_value={"weather": [{"main": "Clear"}]}))
-    client.native_daily_summaries = True
     client.get_daily_summaries = AsyncMock(return_value=_DAYS)
 
     await _fetch(_card_patches(client, AsyncMock(return_value=None), formatted))
 
-    assert client.get_forecast.await_args.kwargs["cnt"] == 8  # the alert's 24 hours, 3-hourly
+    # The alert's 24 hours, hour by hour: ONE page.
+    assert client.get_hourly_forecast.await_args.kwargs["hours"] == 24
     client.get_daily_summaries.assert_awaited_once_with(
         48.85, 2.35, lang="fr", days=settings.briefing_weather_daily_forecast_days
     )
     assert formatted["daily_summaries"] == _DAYS
-
-
-async def test_a_provider_without_them_keeps_its_five_day_slots() -> None:
-    """OpenWeatherMap serves five days of slots in ONE request: nothing changes for it."""
-    formatted: dict[str, Any] = {}
-    client = _client(AsyncMock(return_value={"weather": [{"main": "Clear"}]}))
-
-    await _fetch(_card_patches(client, AsyncMock(return_value=None), formatted))
-
-    assert client.get_forecast.await_args.kwargs["cnt"] == 40
-    assert formatted["daily_summaries"] is None
+    assert formatted["official_alerts"]["state"] == "not_covered"
+    client.get_public_alerts.assert_awaited_once_with(48.85, 2.35, lang="fr")
 
 
 async def test_a_failing_weather_call_waits_for_its_siblings_before_the_card_fails() -> None:
@@ -184,7 +177,7 @@ async def test_a_failing_weather_call_waits_for_its_siblings_before_the_card_fai
         settled.append("forecast")
         return {"list": []}
 
-    client.get_forecast = forecast
+    client.get_hourly_forecast = forecast
     client.close = AsyncMock(side_effect=lambda: settled.append("close"))
 
     with pytest.raises(ConnectorAccessError):

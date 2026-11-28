@@ -78,6 +78,9 @@ async def score_tools_for_turn(
 
         selector = await get_tool_selector()
         if not selector.is_initialized():
+            # Said, never silent: this worker's turns run unranked until its
+            # background recovery succeeds (ADR-163 amendment 2026-11-26).
+            logger.warning("tool_scoring_skipped_selector_not_ready", run_id=run_id)
             return None
         all_manifests = get_request_tool_manifests()
         domain_tool_manifests = _domain_manifests(all_manifests, intelligence.domains)

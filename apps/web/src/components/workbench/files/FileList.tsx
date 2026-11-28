@@ -80,13 +80,20 @@ export function FileList(props: FileListProps) {
       </div>
     );
   }
-  if (list.error) {
-    const refusal = workbenchRefusal(list.error);
+  const refusal = list.error ? workbenchRefusal(list.error) : null;
+  const failure = refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.files.failed');
+  // A failed read with nothing to keep replaces the list; a failed « more » keeps the rows
+  // already shown and says it beside the button that asks again.
+  if (list.error && list.items.length === 0) {
     return (
       <EmptyState
         className="flex-1"
-        description={refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.files.failed')}
-        action={{ label: t('workbench.states.retry'), onClick: () => void list.refresh() }}
+        description={failure}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void list.refresh(),
+          busy: list.refreshing,
+        }}
       />
     );
   }
@@ -115,6 +122,11 @@ export function FileList(props: FileListProps) {
           </li>
         ))}
       </ul>
+      {list.error ? (
+        <p role="alert" className="px-3 pt-3 text-sm text-destructive">
+          {failure}
+        </p>
+      ) : null}
       {list.nextToken && (
         <div className="p-3">
           <Button

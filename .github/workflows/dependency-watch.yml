@@ -2,8 +2,10 @@ name: Dependency Watch
 
 # What the pull-request gates cannot see (ADR-331): the security advisories each
 # dependency's own repository publishes (the review found twenty that GitHub's
-# global database did not carry), end-of-life lines, registry facts and the
-# browser engine — every finding held to a written, dated acceptance in
+# global database did not carry), end-of-life lines, registry facts, the
+# browser engine and what the repository itself mutes (an ignored advisory, an
+# allowed peer range, a held update, a dismissed alert) — every finding held
+# to a written, dated acceptance in
 # scripts/audit/dependency_watch_accepted.json. Never a pull-request gate
 # (ADR-112: a network answer must not turn a pull request red), and never a run
 # nobody reads (F9: a scheduled job is read where the owner already looks): it
@@ -17,6 +19,10 @@ on:
 permissions:
   contents: read
   issues: write
+  # The alerts dismissed on GitHub are read too: a dismissal lives outside the
+  # repository and never comes back by itself (ADR-331, amendment 2026-11-23).
+  # Without it the listing answers 403 and the run names it unread.
+  vulnerability-alerts: read
 
 concurrency:
   group: dependency-watch
@@ -26,7 +32,10 @@ jobs:
   watch:
     name: Dependency watch
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # One run makes about 1,100 GitHub requests and this token is granted 1,000 an
+    # hour (measured 2026-11-24): the watch waits for the quota to come back (65
+    # minutes at most) rather than leave the rest of its run unread.
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +53,7 @@ jobs:
 
       # Held equal to Taskfile.yml's UV_VERSION by test_one_value_one_owner_guard.py.
       - name: Install uv
-        run: pip install uv==0.13.4
+        run: pip install uv==0.13.10
 
       # The watch reads two wheels beyond the standard library; uv installs them
       # at the versions the dev lock holds, hashes included.

@@ -16,8 +16,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,17 +30,22 @@ from src.core.constants import (
     RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT,
     RAG_SPACES_SYSTEM_INDEX_EMBED_RETRY_BASE_SECONDS,
 )
-from src.core.exceptions import BaseAPIException
+from src.core.exceptions import BaseAPIException, UsageLimitExceededError
 from src.domains.rag_spaces.embedding import get_rag_embeddings
+from src.domains.rag_spaces.generations import EmbeddingGeneration, configured_generation
 from src.domains.rag_spaces.models import RAGChunk, RAGDocumentStatus, RAGSpace
-from src.domains.rag_spaces.processing import EMBEDDING_BATCH_SIZE
 from src.domains.rag_spaces.repository import (
     RAGChunkRepository,
     RAGDocumentRepository,
 )
 from src.domains.rag_spaces.service import RAGSpaceService
+from src.domains.rag_spaces.source_worker_runtime import source_worker_external
+from src.domains.rag_spaces.system_index_claim import SystemIndexClaim
+from src.infrastructure.async_utils import finish_owned_task
+from src.infrastructure.llm.embedding_batches import embedding_document_batches
 from src.infrastructure.llm.embedding_context import (
-    clear_embedding_context,
+    get_embedding_context,
+    restore_embedding_context,
     set_embedding_context,
 )
 from src.infrastructure.llm.embedding_errors import (
@@ -55,6 +61,15 @@ if TYPE_CHECKING:
     from src.infrastructure.llm.gemini_embeddings import GeminiRetrievalEmbeddings
 
 logger = get_logger(__name__)
+
+
+class FAQChunk(TypedDict):
+    """The parsed FAQ entry shared by rendering, embedding and persistence."""
+
+    question: str
+    answer: str
+    section: str
+    metadata: dict[str, str]
 
 
 class _CorpusVerdict(NamedTuple):
@@ -88,19 +103,15 @@ class SystemSpaceIndexer:
     async def index_faq_space(self) -> dict:
         """Parse docs/knowledge/*.md, embed, and store chunks.
 
-        Single-writer by construction. Every uvicorn worker runs this at boot;
-        the space row is claimed with ``FOR UPDATE SKIP LOCKED``, so exactly one
-        worker indexes and the others return "skipped" without waiting. Before
-        that claim existed, the staleness check was a plain read and all four
-        workers passed it — each embedding and inserting the full corpus, whose
-        surviving rows accumulated (measured in production on 2026-07-27: 807
-        chunks for 269 distinct contents, so retrieval returned each answer three
-        times and the top-5 held two distinct answers instead of five).
+        Every worker may enter at boot. A short ``FOR UPDATE SKIP LOCKED``
+        transaction commits a unique owner and a renewable deadline. Network
+        calls hold no SQL transaction; publication checks that same owner under
+        a row lock before atomically replacing the complete corpus. A stopped
+        or superseded worker cannot overwrite its successor (ADR-162).
 
-        Embeddings are computed *before* the first destructive statement. A quota
-        rejection therefore costs nothing, holds no lock on ``rag_chunks``, and
-        cannot leave the space empty; the delete/insert swap that follows is a
-        sub-second transaction.
+        The previous corpus keeps serving throughout embedding and on failure.
+        Quotas are checked before every batch attempt; completed earlier batches
+        remain accounted even when a later batch is refused.
 
         Returns:
             Dict with keys: status, chunks_created, content_hash, space_id, and
@@ -112,6 +123,8 @@ class SystemSpaceIndexer:
         # on the production host) would otherwise record a negative one.
         start_time = time.monotonic()
         space_name = RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT
+        generation = configured_generation()
+        claim: SystemIndexClaim | None = None
 
         try:
             knowledge_dir = self._resolve_knowledge_dir()
@@ -136,6 +149,8 @@ class SystemSpaceIndexer:
             if not space:
                 space = await self._create_or_adopt_space(space_name)
 
+            space_id = space.id
+
             # 3. Parse before claiming. Local file I/O, and the hash above already
             #    read every byte — but it gives us the expected corpus size, which
             #    the staleness check needs.
@@ -153,16 +168,19 @@ class SystemSpaceIndexer:
             # 4. Staleness check on the row we just read. It is what makes a
             #    no-op boot report "up_to_date" on every worker instead of
             #    three of them reporting a contended claim over no work at all.
-            if (await self._assess_corpus(space, current_hash, len(all_chunks))).is_current:
-                return self._skipped(space_name, space.id, current_hash, "up_to_date")
+            if (
+                space.embedding_rebuild is None
+                and (await self._assess_corpus(space, current_hash, len(all_chunks))).is_current
+            ):
+                return self._skipped(space_name, space_id, current_hash, "up_to_date")
 
             # 5. Claim the re-indexation. A worker that loses this does nothing.
-            claimed = await self.service.space_repo.claim_system_space_for_reindex(space.id)
-            if claimed is None:
+            claim = await SystemIndexClaim.take(self.db, space_id, generation)
+            if claim is None:
                 logger.info(
                     "system_indexer_claim_declined",
                     space_name=space_name,
-                    space_id=str(space.id),
+                    space_id=str(space_id),
                 )
                 rag_system_indexation_total.labels(space_name=space_name, status="skipped").inc()
                 return {
@@ -170,14 +188,16 @@ class SystemSpaceIndexer:
                     "reason": "claimed_by_another_worker",
                     "chunks_created": 0,
                     "content_hash": current_hash,
-                    "space_id": str(space.id),
+                    "space_id": str(space_id),
                 }
 
             # 6. Re-check under the claim: the winner of a previous round may have
             #    committed between our read at step 4 and our claim at step 5.
+            claimed = await claim.require(self.db)
             verdict = await self._assess_corpus(claimed, current_hash, len(all_chunks))
+            await self.db.commit()
             if verdict.is_current:
-                return self._skipped(space_name, space.id, current_hash, "up_to_date")
+                return self._skipped(space_name, space_id, current_hash, "up_to_date")
 
             # Reported once, here, by the single worker that will act on it: an
             # unchanged hash over the wrong number of rows is a repair, not a
@@ -194,52 +214,13 @@ class SystemSpaceIndexer:
                     remediation="re-indexing to restore exactly one chunk per parsed entry",
                 )
 
-            # 7. Embed BEFORE writing anything. This is what makes a quota
-            #    rejection free: no rows deleted, no locks on rag_chunks held
-            #    across a network call, previous corpus still serving.
-            set_embedding_context(
-                user_id=RAG_SPACES_SYSTEM_EMBEDDING_USER_ID,
-                session_id="system_rag_index",
+            # 7. Build the candidate without any SQL transaction or serving-row
+            #    mutation. Renewal failure cancels and joins this operation.
+            vectors = await source_worker_external(
+                partial(self._embed_corpus, all_chunks, generation), renewal=claim.renew
             )
-            try:
-                vectors = await self._embed_chunk_texts(self._chunk_texts(all_chunks))
-            finally:
-                clear_embedding_context()
 
-            # 8. Destructive swap: delete old → create doc → store → update hash,
-            #    in one short transaction. Rollback on failure preserves old data.
-            try:
-                await self.chunk_repo.delete_by_space(space.id)
-                old_docs = await self.doc_repo.get_all_for_space(space.id)
-                for doc in old_docs:
-                    await self.doc_repo.delete(doc)
-                await self.db.flush()
-
-                system_doc = await self.doc_repo.create(
-                    {
-                        "space_id": space.id,
-                        "user_id": None,
-                        "filename": f"{space_name}.md",
-                        "original_filename": f"{space_name}.md",
-                        "file_size": 0,
-                        "content_type": "text/markdown",
-                        "status": RAGDocumentStatus.READY,
-                        "chunk_count": len(all_chunks),
-                        "embedding_model": settings.rag_spaces_embedding_model,
-                    }
-                )
-                await self.db.flush()
-
-                chunks_created = await self._store_chunks(
-                    all_chunks, vectors, space.id, system_doc.id
-                )
-
-                # Commits, which is also what releases the claim on the row.
-                await self.service.update_system_space_hash(space.id, current_hash)
-
-            except Exception:
-                await self.db.rollback()
-                raise
+            chunks_created = await self._publish_corpus(claim, current_hash, all_chunks, vectors)
 
             duration = time.monotonic() - start_time
             rag_system_indexation_total.labels(space_name=space_name, status="success").inc()
@@ -257,17 +238,87 @@ class SystemSpaceIndexer:
                 "status": "success",
                 "chunks_created": chunks_created,
                 "content_hash": current_hash,
-                "space_id": str(space.id),
+                "space_id": str(space_id),
             }
 
+        except UsageLimitExceededError:
+            await self.db.rollback()
+            rag_system_indexation_total.labels(space_name=space_name, status="skipped").inc()
+            raise
         except Exception as e:
             rag_system_indexation_total.labels(space_name=space_name, status="error").inc()
             logger.error(
                 "system_indexer_failed",
                 space_name=space_name,
-                error=str(e),
+                error_type=type(e).__name__,
             )
+            logger.debug("system_indexer_failure_details", exc_info=e)
             raise
+
+        finally:
+            if claim is not None:
+                await finish_owned_task(asyncio.create_task(self._release_claim(claim)))
+
+    async def _release_claim(self, claim: SystemIndexClaim) -> None:
+        """Release local SQL before the joined attempt closes on its own transaction."""
+        await self.db.rollback()
+        await claim.close()
+
+    async def _publish_corpus(
+        self,
+        claim: SystemIndexClaim,
+        content_hash: str,
+        chunks: list[FAQChunk],
+        vectors: list[list[float]],
+    ) -> int:
+        """Swap a complete corpus and release its exact owner in one transaction."""
+        space = await claim.require(self.db)
+        await self.chunk_repo.delete_by_space(claim.space_id)
+        for document in await self.doc_repo.get_all_for_space(claim.space_id):
+            await self.doc_repo.delete(document)
+        await self.db.flush()
+        system_doc = await self.doc_repo.create(
+            {
+                "space_id": claim.space_id,
+                "user_id": None,
+                "filename": f"{RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT}.md",
+                "original_filename": f"{RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT}.md",
+                "file_size": 0,
+                "content_type": "text/markdown",
+                "status": RAGDocumentStatus.READY,
+                "chunk_count": len(chunks),
+                "embedding_model": claim.rebuild.target.model,
+            }
+        )
+        count = await self._store_chunks(
+            chunks, vectors, claim.space_id, system_doc.id, claim.rebuild.target
+        )
+        space.embedding_rebuild = None
+        space.system_index_lease_expires_at = None
+        space.serving_embedding_model = None
+        await self.service.update_system_space_hash(claim.space_id, content_hash)
+        return count
+
+    async def _embed_corpus(
+        self, all_chunks: list[FAQChunk], generation: EmbeddingGeneration
+    ) -> list[list[float]]:
+        """Attribute and validate a complete candidate before any serving row is changed."""
+        previous_context = get_embedding_context()
+        set_embedding_context(
+            user_id=RAG_SPACES_SYSTEM_EMBEDDING_USER_ID,
+            session_id="system_rag_index",
+        )
+        try:
+            vectors = await self._embed_chunk_texts(self._chunk_texts(all_chunks), generation)
+        finally:
+            restore_embedding_context(previous_context)
+
+        if len(vectors) != len(all_chunks) or any(
+            len(vector) != generation.dimensions for vector in vectors
+        ):
+            raise ValueError("System embedding result does not match the captured generation")
+
+        return vectors
 
     async def _assess_corpus(
         self, space: RAGSpace, current_hash: str, expected_chunks: int
@@ -382,7 +433,7 @@ class SystemSpaceIndexer:
             hasher.update(f.read_bytes())
         return hasher.hexdigest()
 
-    def parse_faq_markdown(self, file_path: Path) -> list[dict]:
+    def parse_faq_markdown(self, file_path: Path) -> list[FAQChunk]:
         """Parse a single markdown file into Q/A chunks.
 
         Each ## heading is treated as a question, with the following text
@@ -399,7 +450,7 @@ class SystemSpaceIndexer:
                 section_title = line[2:].strip()
                 break
 
-        chunks: list[dict] = []
+        chunks: list[FAQChunk] = []
         current_question: str | None = None
         current_answer_lines: list[str] = []
 
@@ -475,7 +526,7 @@ class SystemSpaceIndexer:
 
     @staticmethod
     def _flush_chunk(
-        chunks: list[dict],
+        chunks: list[FAQChunk],
         question: str | None,
         answer_lines: list[str],
         section_title: str,
@@ -501,16 +552,16 @@ class SystemSpaceIndexer:
             }
         )
 
-    def _parse_all_markdown(self, knowledge_dir: Path) -> list[dict]:
+    def _parse_all_markdown(self, knowledge_dir: Path) -> list[FAQChunk]:
         """Parse all markdown files in the knowledge directory."""
-        all_chunks: list[dict] = []
+        all_chunks: list[FAQChunk] = []
         for md_file in sorted(knowledge_dir.glob("*.md")):
             chunks = self.parse_faq_markdown(md_file)
             all_chunks.extend(chunks)
         return all_chunks
 
     @staticmethod
-    def _chunk_texts(parsed_chunks: list[dict]) -> list[str]:
+    def _chunk_texts(parsed_chunks: list[FAQChunk]) -> list[str]:
         """Render the text that gets embedded for each parsed chunk.
 
         Args:
@@ -521,16 +572,19 @@ class SystemSpaceIndexer:
         """
         return [f"Q: {c['question']}\nA: {c['answer']}" for c in parsed_chunks]
 
-    async def _embed_chunk_texts(self, texts: list[str]) -> list[list[float]]:
+    async def _embed_chunk_texts(
+        self, texts: list[str], generation: EmbeddingGeneration
+    ) -> list[list[float]]:
         """Embed every chunk text, batching and retrying transient failures.
 
         The retry budget is a single deadline shared by all batches, so the
         worst case is bounded by one setting instead of multiplying attempts by
-        batches. It matters here because the exclusive claim on the space row is
-        held for the whole call.
+        batches. The renewable claim bounds ownership independently; its
+        heartbeat uses short transactions while the candidate is built.
 
         Args:
             texts: Texts to embed, in chunk order.
+            generation: Immutable model and width captured before the operation's first await.
 
         Returns:
             One vector per input text, in the same order.
@@ -539,12 +593,11 @@ class SystemSpaceIndexer:
             Exception: The last embedding failure, once the attempts or the time
                 budget are exhausted, or immediately for a permanent error.
         """
-        embeddings = get_rag_embeddings()
+        embeddings = get_rag_embeddings(generation)
         deadline = time.monotonic() + settings.rag_spaces_system_index_embed_retry_budget_seconds
 
         all_embeddings: list[list[float]] = []
-        for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
-            batch = texts[start : start + EMBEDDING_BATCH_SIZE]
+        for batch in embedding_document_batches(texts):
             all_embeddings.extend(await self._embed_batch(embeddings, batch, deadline))
         return all_embeddings
 
@@ -591,6 +644,8 @@ class SystemSpaceIndexer:
             attempt += 1
             try:
                 return await embeddings.aembed_documents(batch)
+            except UsageLimitExceededError:
+                raise
             except Exception as exc:
                 reason = _retry_reason(exc)
                 remaining = deadline - time.monotonic()
@@ -613,10 +668,11 @@ class SystemSpaceIndexer:
 
     async def _store_chunks(
         self,
-        parsed_chunks: list[dict],
+        parsed_chunks: list[FAQChunk],
         all_embeddings: list[list[float]],
         space_id: UUID,
         document_id: UUID,
+        generation: EmbeddingGeneration,
     ) -> int:
         """Persist already-embedded chunks.
 
@@ -625,11 +681,12 @@ class SystemSpaceIndexer:
             all_embeddings: Vectors from :meth:`_embed_chunk_texts`, same order.
             space_id: Owning space.
             document_id: Owning system document.
+            generation: The exact identity supplied to the embedding client.
 
         Returns:
             Number of chunks written.
         """
-        model_name = settings.rag_spaces_embedding_model
+        model_name = generation.model
 
         chunk_objects: list[RAGChunk] = []
         for idx, (parsed, embedding) in enumerate(zip(parsed_chunks, all_embeddings, strict=True)):

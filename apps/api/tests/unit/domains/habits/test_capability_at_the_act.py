@@ -56,7 +56,7 @@ class TestTheLedgerWrite:
         from src.domains.agents.services.recurrence_ledger import (
             record_occurrence_if_allowed,
         )
-        from src.infrastructure.observability.metrics_agents import (
+        from src.infrastructure.observability.metrics_habits import (
             recurrence_ledger_writes_total,
         )
 

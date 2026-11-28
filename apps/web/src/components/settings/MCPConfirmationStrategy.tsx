@@ -14,7 +14,7 @@ import {
   type MCPQuestionLoss,
   type UserMCPDefaults,
 } from '@/lib/mcp-behavior';
-import { MCPChoiceCards, type MCPChoice } from './MCPChoiceCards';
+import { ChoiceCards, type Choice } from '@/components/ui/choice-cards';
 import { MCPConfirmationLooseningDialog } from './MCPConfirmationLooseningDialog';
 
 const PREFIX = 'settings.mcp.confirmation';
@@ -96,7 +96,7 @@ export function MCPConfirmationStrategy({ ownerId, defaults, onSaved, t }: Props
   // Not read yet: nothing is shown rather than a choice that may not be the account's.
   if (!defaults) return null;
 
-  const choices: MCPChoice<MCPConfirmationChoice>[] = [
+  const choices: Choice<MCPConfirmationChoice>[] = [
     {
       value: 'always',
       label: t(`${PREFIX}.options.always.label`),
@@ -121,8 +121,9 @@ export function MCPConfirmationStrategy({ ownerId, defaults, onSaved, t }: Props
 
   return (
     <>
-      <MCPChoiceCards
+      <ChoiceCards
         legend={t(`${PREFIX}.strategy_legend`)}
+        legendIcon={ShieldCheck}
         hint={t(`${PREFIX}.strategy_hint`)}
         value={current}
         choices={choices}

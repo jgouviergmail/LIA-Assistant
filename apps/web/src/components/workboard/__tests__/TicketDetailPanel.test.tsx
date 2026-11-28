@@ -8,16 +8,21 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import {
   TicketDetailPanel,
   type TicketDetailPanelProps,
 } from '@/components/workboard/TicketDetailPanel';
-import type { CategoryRow, TicketDetail, TicketRow } from '@/types/workboard';
+import type { CategoryRow, TicketDetail, TicketLinks, TicketRow } from '@/types/workboard';
 import { makeTicket } from '@/__tests__/factories';
 
 const api = vi.hoisted(() => ({ detail: vi.fn() }));
-vi.mock('@/lib/workboard/api', () => ({ workboardApi: api }));
+// Only the CALLS are replaced: the order's search reads the module's own path
+// and parameter builder, and a double that dropped them would test nothing.
+vi.mock('@/lib/workboard/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/workboard/api')>()),
+  workboardApi: api,
+}));
 
 // The usage block reads the header's own « show figures » switch, exactly as
 // the chat's per-message line does.
@@ -45,6 +50,7 @@ const handlers = {
   onPatch: vi.fn(async (_id: string, _body: unknown) => ({ ok: true })),
   onComment: vi.fn(async () => ({ ok: true })),
   onRunNow: vi.fn(async () => ({ ok: true })),
+  onSetAfter: vi.fn(async (_id: string, _after: readonly string[]) => ({ ok: true })),
   onDelete: vi.fn(),
 };
 
@@ -175,11 +181,12 @@ describe('what the ticket has cost', () => {
   });
 });
 
-describe('the seven panels', () => {
+describe('the panels of a ticket', () => {
   it('names every section as a region, in the order the owner listed them', async () => {
-    // Details, settings, last run, cost, steps, comments, history — each a
-    // labelled region, each on its own line (D70); a screen reader's outline
-    // of the dialog is that list.
+    // Details, « done when », settings, last run, cost, steps, comments,
+    // history — each a labelled region, each on its own line (D70); a screen
+    // reader's outline of the dialog is that list. The contract sits right
+    // under the words it completes (lot 29b).
     account.value = { id: 'me', tokens_display_enabled: true };
     api.detail.mockResolvedValue(
       detail(
@@ -201,6 +208,7 @@ describe('the seven panels', () => {
       .map(id => (id ? document.getElementById(id)?.textContent : null));
     expect(names).toEqual([
       'workboard.detail.data',
+      'workboard.contract.title',
       'workboard.detail.settings',
       'workboard.detail.last_run',
       'workboard.detail.usage',
@@ -218,6 +226,70 @@ describe('the seven panels', () => {
     await waitFor(() => expect(screen.getByText('Réserver la salle')).toBeInTheDocument());
     expect(screen.queryByRole('region', { name: 'workboard.detail.last_run' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'workboard.detail.usage' })).toBeNull();
+  });
+});
+
+describe('the contract and the order, in the detail', () => {
+  const LINKS: TicketLinks = {
+    after: [{ id: 'venue', title: 'Book the venue', status: 'done' }],
+    after_hidden: 0,
+    then: [],
+    then_more: 0,
+    then_hidden: 0,
+    max_after: 10,
+  };
+
+  it('states the bound the board published where the points are typed', async () => {
+    api.detail.mockResolvedValue(detail(ticket()));
+    render({ contractLimits: { maxChars: 1500, maxCriteria: 10, maxPasses: 2 } });
+
+    const field = await screen.findByLabelText('workboard.contract.field');
+    expect(field).toHaveAttribute('maxlength', '1500');
+  });
+
+  it("saves the points through the ticket's own write", async () => {
+    api.detail.mockResolvedValue(detail(ticket()));
+    const { user } = render();
+
+    await user.type(await screen.findByLabelText('workboard.contract.field'), 'Booked');
+    await user.tab();
+
+    expect(handlers.onPatch).toHaveBeenCalledWith('t1', { done_when: 'Booked' });
+  });
+
+  it('draws the order under the settings, once the API says it', async () => {
+    api.detail.mockResolvedValue({ ...detail(ticket()), links: LINKS });
+    render();
+
+    await waitFor(() => expect(screen.getByText('Réserver la salle')).toBeInTheDocument());
+    const names = screen
+      .getAllByRole('region')
+      .map(region => region.getAttribute('aria-labelledby'))
+      .map(id => (id ? document.getElementById(id)?.textContent : null));
+    expect(names.slice(0, 4)).toEqual([
+      'workboard.detail.data',
+      'workboard.contract.title',
+      'workboard.detail.settings',
+      'workboard.order.title',
+    ]);
+  });
+
+  it('writes the whole list when the owner takes a ticket out of it', async () => {
+    api.detail.mockResolvedValue({ ...detail(ticket()), links: LINKS });
+    const { user } = render();
+
+    const order = within(await screen.findByRole('region', { name: 'workboard.order.title' }));
+    await user.click(order.getByRole('button', { name: 'workboard.order.remove' }));
+
+    expect(handlers.onSetAfter).toHaveBeenCalledWith('t1', []);
+  });
+
+  it('draws no order against an API that predates it', async () => {
+    api.detail.mockResolvedValue(detail(ticket()));
+    render();
+
+    await waitFor(() => expect(screen.getByText('Réserver la salle')).toBeInTheDocument());
+    expect(screen.queryByRole('region', { name: 'workboard.order.title' })).toBeNull();
   });
 });
 

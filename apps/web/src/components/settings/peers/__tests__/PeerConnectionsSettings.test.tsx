@@ -125,12 +125,40 @@ describe('PeerConnectionsSettings', () => {
     expect(screen.queryByText('settings.peers.connections.empty')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'common.retry' }));
     expect(refetchAll).toHaveBeenCalledOnce();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'common.retry' })).toHaveAttribute(
-        'aria-disabled',
-        'false'
-      )
+    // Free again once the retry failed: neither refused nor said on its way.
+    await waitFor(() => {
+      const retry = screen.getByRole('button', { name: 'common.retry' });
+      expect(retry).not.toHaveAttribute('aria-disabled');
+      expect(retry).not.toHaveAttribute('aria-busy');
+    });
+  });
+
+  it('keeps the pressed Retry busy while it reads, reads once, then keeps the keyboard', async () => {
+    let land: () => void = () => {};
+    const refetchAll = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          land = resolve;
+        })
     );
+    usePeerConnections.mockReturnValue(
+      hookState({ error: new Error('unavailable'), hasCompleteData: false, refetchAll })
+    );
+    const { user } = renderWithProviders(<PeerConnectionsSettings lng="fr" />);
+    const retry = screen.getByRole('button', { name: 'common.retry' });
+
+    await user.click(retry);
+    await user.click(retry);
+
+    expect(refetchAll).toHaveBeenCalledOnce();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(retry).toHaveFocus();
+
+    usePeerConnections.mockReturnValue(hookState());
+    await act(async () => land());
+
+    expect(screen.queryByRole('button', { name: 'common.retry' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('retains loaded identities during a failed background reread', () => {

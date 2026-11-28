@@ -14,7 +14,7 @@
 | Property | Value |
 |----------|-------|
 | **Mechanism** | `prodrigestivill/postgres-backup-local` sidecar, its `16-alpine` build pinned by version and digest (`postgres-backup` service, both compose files) |
-| **What is backed up** | The full `${POSTGRES_DB}` database (schema + data, no schema filter) via `pg_dump` 16 |
+| **What is backed up** | The `${POSTGRES_DB}` schema and durable data via `pg_dump` 16; declared transient payload data is excluded, with its schema retained (see below) |
 | **Format** | Plain SQL, gzip level 6, `--clean --if-exists` (self-cleaning restore) |
 | **Schedule** | `POSTGRES_BACKUP_SCHEDULE` (default `@daily`, evaluated in `POSTGRES_BACKUP_TZ`, default UTC) |
 | **Rotation** | `daily/` × `POSTGRES_BACKUP_KEEP_DAYS` (7) · `weekly/` × 4 · `monthly/` × 6 + `last/` |
@@ -26,6 +26,35 @@
 
 All knobs live in `.env` section **[88] DATABASE BACKUP** — no hardcoded values.
 These variables are consumed by docker-compose only; the API has no Settings module for them (deliberate, ADR-109).
+
+### Transient rehearsal content
+
+The declaration in
+[`transient-tables.txt`](../../infrastructure/docker/backup/transient-tables.txt)
+names short-lived payload data that must not survive in rotated SQL dumps:
+the unadopted mail words a rehearsal hands to the composer, which live minutes.
+
+The words of a rehearsal itself (`training_payloads`) are **not** in it any more
+(2026-11-18): a rehearsal is kept until its owner deletes it, so its words are
+durable data and a restore brings them back, as it always did for Focus sessions.
+A deployment that sets a positive `TRAINING_RETENTION_SECONDS` promises a shorter
+life than its dumps rotate on: it adds
+`--exclude-table-data=public.training_payloads` to `POSTGRES_BACKUP_EXTRA_OPTS`,
+or accepts that a dump holds those words until it rotates out.
+Both native backup services append the corresponding `--exclude-table-data`
+options **outside** the operator's `POSTGRES_BACKUP_EXTRA_OPTS` override. The
+manual `task backup:now` uses that same service and policy. An independently run
+`pg_dump` must apply the same declared exclusions before Theatre is enabled.
+
+The schema, command receipts and content-free identities remain in the dump. A
+restored handoff without its payload is unavailable; no reader can reconstruct it
+from an ordinary conversation, and restoration starts no model.
+The restore drill verifies every declared table exists and contains zero rows;
+it does not exempt any other table from the ordinary data-loss checks.
+
+This policy changes future native SQL dumps only. Existing archives, filesystem
+snapshots and third-party copies need their own retention review. Do not claim
+that an expired payload has disappeared from those independently managed copies.
 
 Dumps contain personal data (PII columns are Fernet-encrypted by the app, but schema
 and non-encrypted columns are readable). Treat every dump as sensitive: keep the
@@ -228,8 +257,13 @@ docker compose -f docker-compose.prod.yml up -d postgres   # fresh, empty PGDATA
    Encryption options (on-site rclone-crypt copy, age-at-dump, device-level
    LUKS) were analyzed and deliberately deferred — see
    [ADR-110](../architecture/ADR-110-Backup-Encryption-Options.md).
-2. **Database only**: the `attachments_data` and `skills_data` volumes (file
-   attachments, user skills) are not covered.
+2. **Database only**: the file volumes are not covered — `attachments_data`
+   (file attachments), `skills_data` (user skills), `meetings_data` (meeting
+   audio), `rag_uploads_data` (the originals of the knowledge-space documents),
+   `plugins_data` and `exports_data` (every durable storage root of
+   [ADR-395](../architecture/ADR-395-Storage-Roots-Declared-And-Mounted.md)).
+   A restored database can therefore name a document whose original is gone:
+   the application says so (`file_missing`) rather than « not found ».
 3. **No PITR**: pg_dump snapshots only — recovery granularity is the schedule
    interval, not WAL-level.
 4. ~~**No push alert on backup failure**~~ — closed by ADR-119 (2026-07): the

@@ -1,5 +1,5 @@
 import type { RouteMapData } from './route-map-data';
-import { mapFailures } from './google-maps-sdk';
+import { mapFailures, mapGestureHandling } from './google-maps-sdk';
 import type { MapsLibrary, MapsListener, MapsPolyline } from './google-maps-sdk';
 export { loadMapsSdk as loadRouteMaps } from './google-maps-sdk';
 export type {
@@ -9,6 +9,24 @@ export type {
   MapsPolyline,
   MapsListener,
 } from './google-maps-sdk';
+
+/**
+ * The plan view under a dark theme. Each kind of ground has a tone of its own:
+ * one colour for all geometry (what this was) drew roads, water and land alike,
+ * and a plan showed nothing but its labels. Imagery (satellite, hybrid) ignores it.
+ */
+export const DARK_PLAN_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#202b38' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#e2e8f0' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#202b38' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f1a26' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#26402f' }] },
+  { featureType: 'transit.line', elementType: 'geometry', stylers: [{ color: '#303d4d' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#3d4b5e' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#18212b' }] },
+  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#465568' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#56677d' }] },
+] as const;
 
 export function mountRouteMap(
   maps: MapsLibrary,
@@ -21,14 +39,14 @@ export function mountRouteMap(
   const map = new maps.Map(element, {
     center: data.routes[0].path[0],
     zoom: 12,
-    gestureHandling: 'cooperative',
+    gestureHandling: mapGestureHandling(),
     mapTypeControl: true,
     mapTypeControlOptions: {
       style: maps.MapTypeControlStyle.DROPDOWN_MENU,
       mapTypeIds: ['roadmap', 'satellite', 'hybrid', 'terrain'],
     },
     streetViewControl: false,
-    fullscreenControl: false,
+    fullscreenControl: true,
     clickableIcons: false,
   });
   onConstruct();
@@ -66,15 +84,7 @@ export function mountRouteMap(
   function style() {
     const dark = document.documentElement.classList.contains('dark');
     const color = mapAccent(element, dark);
-    map.setOptions({
-      styles: dark
-        ? [
-            { elementType: 'geometry', stylers: [{ color: '#202b38' }] },
-            { elementType: 'labels.text.fill', stylers: [{ color: '#e2e8f0' }] },
-            { elementType: 'labels.text.stroke', stylers: [{ color: '#202b38' }] },
-          ]
-        : null,
-    });
+    map.setOptions({ styles: dark ? DARK_PLAN_STYLE : null });
     lines.forEach(({ route, line }) =>
       line.setOptions({
         strokeColor: route.id === selected ? color : dark ? '#a1b4c8' : '#54657a',

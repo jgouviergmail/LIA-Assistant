@@ -168,16 +168,16 @@ class TestEveryBillingPathReachesTheLedger:
 def _published_cost_fields() -> set[str]:
     """Cost keys the run summary actually publishes, read from the source.
 
-    Parses ``TrackingContext.get_summary`` rather than trusting a copy: the
+    Parses the shared native ``summarize_usage`` producer rather than trusting a copy: the
     point of the guard is to notice a field this file was never told about.
     """
     import ast
     import inspect
     from textwrap import dedent
 
-    from src.domains.chat.service import TrackingContext
+    from src.domains.chat.tracking_batch import summarize_usage
 
-    source = dedent(inspect.getsource(TrackingContext.get_summary))
+    source = dedent(inspect.getsource(summarize_usage))
     tree = ast.parse(source)
     names: set[str] = set()
     for node in ast.walk(tree):

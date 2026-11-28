@@ -52,7 +52,12 @@ async def test_space_tool_requires_exact_human_approval(
         assert (
             proposal.success and proposal.metadata["requires_confirmation"]
         ), proposal.model_dump()
-        assert await async_session.scalar(select(func.count(RAGSpace.id))) == 0
+        assert (
+            await async_session.scalar(
+                select(func.count(RAGSpace.id)).where(RAGSpace.user_id == owner)
+            )
+            == 0
+        )
         item = next(iter(proposal.registry_updates.values()))
         draft = ApplicationActionDraftContent.model_validate(item.payload["content"])
         if scenario == "no_confirmation":
@@ -92,7 +97,12 @@ async def test_space_tool_requires_exact_human_approval(
                     "fr",
                 )
                 assert replay.success and replay.result_data == result.result_data
-        assert await async_session.scalar(select(func.count(RAGSpace.id))) == 1
+        assert (
+            await async_session.scalar(
+                select(func.count(RAGSpace.id)).where(RAGSpace.user_id == owner)
+            )
+            == 1
+        )
         assert (
             await async_session.scalar(
                 select(func.count(AgentEffect.id)).where(AgentEffect.user_id == owner)

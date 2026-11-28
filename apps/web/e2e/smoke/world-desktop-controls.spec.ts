@@ -11,7 +11,7 @@ async function enter(page: Page) {
 }
 
 for (const width of [768, 1024, 1440])
-  test(`desktop controls share one bottom row without overlap at ${width}px`, async ({
+  test(`desktop stacks the three World menus and opens only one at ${width}px`, async ({
     page,
     authenticate,
   }) => {
@@ -19,12 +19,44 @@ for (const width of [768, 1024, 1440])
     await installInertWorldAdmission(page, user.id);
     await page.setViewportSize({ width, height: 900 });
     await enter(page);
-    const actions = await page.locator('.world-session-strip').boundingBox();
-    const tools = await page.locator('.world-bottom .world-tools').boundingBox();
-    if (!actions || !tools) throw new Error('Missing game controls');
-    expect(Math.abs(actions.y + actions.height / 2 - tools.y - tools.height / 2)).toBeLessThan(2);
-    expect(actions.x + actions.width + 8).toBeLessThanOrEqual(tools.x);
-    expect(tools.x + tools.width).toBeLessThanOrEqual(width);
+    const menu = page.getByRole('button', { name: en.world.controls, exact: true });
+    const actions = page.getByRole('button', { name: en.world.device.tools, exact: true });
+    const gestures = page.getByRole('button', { name: en.world.emotes.title, exact: true });
+    await expect(menu).toBeVisible();
+    await expect(actions).toBeVisible();
+    await expect(gestures).toBeVisible();
+    const first = await menu.boundingBox();
+    const second = await actions.boundingBox();
+    const third = await gestures.boundingBox();
+    if (!first || !second || !third) throw new Error('Missing World menu trigger');
+    expect(first.x).toBe(second.x);
+    expect(second.x).toBe(third.x);
+    expect(first.y + first.height).toBeLessThan(second.y);
+    expect(second.y + second.height).toBeLessThan(third.y);
+
+    await menu.click();
+    await expect(page.locator('.world-top')).toBeVisible();
+    await actions.click();
+    await expect(page.locator('.world-top')).toBeHidden();
+    const tools = page.locator('.world-device-controls');
+    await expect(tools).toBeVisible();
+    await expect(tools.getByRole('button', { name: en.world.photo.title })).toBeVisible();
+    await expect(tools.getByRole('button', { name: en.world.device.forecast })).toBeVisible();
+    await gestures.focus();
+    await page.keyboard.press('Enter');
+    await expect(tools).toBeHidden();
+    await expect(page.getByRole('menuitem')).toHaveCount(6);
+    await page.keyboard.press('Escape');
+    await expect(gestures).toBeFocused();
+    await expect(page.getByRole('menu')).toBeHidden();
+
+    await gestures.click();
+    await expect(page.getByRole('menuitem')).toHaveCount(6);
+    await menu.click();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(page.locator('.world-top')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.world-top')).toBeHidden();
   });
 
 test('desktop peer conversation stays open while the focused scene moves and typing keeps its draft', async ({

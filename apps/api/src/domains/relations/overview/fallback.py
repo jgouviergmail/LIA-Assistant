@@ -34,6 +34,7 @@ from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.relations.overview_scope import OverviewSection, RelationOverviewScope
 from src.domains.relations.providers.client import ProviderNotConfigured, open_category_client
 from src.domains.relations.providers.schemas import ContextStatus, RelationContext
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -70,6 +71,9 @@ async def fetch_recent_emails(user_id: UUID, person_name: str) -> list[dict[str,
                     if full:
                         message = full
                 messages.append(message)
+            # LIA's own SMS command e-mails are never an exchange with anyone (spec
+            # 2026-11-18): their subject is the sending code, and a model reads this.
+            messages, _commands = without_sms_commands(messages)
             # A mail found by name says where it stands too (ADR-379): one already
             # answered is never told as awaiting an answer. Instants in UTC.
             await attach_reply_states(client, messages, user_timezone="UTC")

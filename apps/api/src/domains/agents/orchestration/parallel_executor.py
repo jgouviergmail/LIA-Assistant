@@ -93,6 +93,7 @@ from src.core.field_names import (
     FIELD_TOOL_NAME,
     FIELD_TURN_ID,
 )
+from src.core.tool_outcome import error_code_of
 from src.domains.agents.constants import TOOL_LOCAL_QUERY_ENGINE
 from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
@@ -103,6 +104,7 @@ from src.domains.agents.effects.scope import effect_scope, scope_from_config, st
 from src.domains.agents.orchestration.condition_evaluator import (
     ConditionEvaluator,
     ReferenceResolver,
+    StepDependencyError,
 )
 from src.domains.agents.orchestration.dependency_graph import DependencyGraph
 from src.domains.agents.orchestration.for_each_aggregation import aggregate_for_each_results
@@ -2021,14 +2023,23 @@ def _resolve_step_references(
         )
         return resolved_args, None
     except (ValueError, KeyError) as e:
-        logger.error(
-            "reference_resolution_failed",
-            step_id=step.step_id,
-            tool=step.tool_name,
-            args=step.parameters,
-            error=str(e),
-            exc_info=True,
-        )
+        if isinstance(e, StepDependencyError):
+            logger.info(
+                "step_dependency_failed",
+                step_id=step.step_id,
+                tool=step.tool_name,
+                dependency_step_id=e.step_id,
+                error_code=e.error_code,
+            )
+        else:
+            logger.error(
+                "reference_resolution_failed",
+                step_id=step.step_id,
+                tool=step.tool_name,
+                args=step.parameters,
+                error=str(e),
+                exc_info=True,
+            )
         execution_time_ms = int((time.time() - start_time) * 1000)
         error_result = StepResult(
             step_id=step.step_id,
@@ -2036,8 +2047,16 @@ def _resolve_step_references(
             tool_name=step.tool_name,
             args=step.parameters,
             success=False,
-            error=f"Failed to resolve references: {e!s}",
-            error_code=ToolErrorCode.INVALID_INPUT,
+            error=(
+                str(e)
+                if isinstance(e, StepDependencyError)
+                else f"Failed to resolve references: {e!s}"
+            ),
+            error_code=(
+                ToolErrorCode.DEPENDENCY_ERROR
+                if isinstance(e, StepDependencyError)
+                else ToolErrorCode.INVALID_INPUT
+            ),
             execution_time_ms=execution_time_ms,
             wave_id=wave_id,
         )
@@ -2138,7 +2157,7 @@ def _get_tool_manifest_for_step(
 # ============================================================================
 
 
-def _flatten_dict_values(d: dict) -> list:
+def _flatten_dict_values(d: dict[str, object]) -> list[object]:
     """
     Recursively extract all values from nested dict/list structure.
     Used for Jinja2 template detection in parameters.
@@ -2155,7 +2174,7 @@ def _flatten_dict_values(d: dict) -> list:
         >>> _flatten_dict_values({"a": "{{ x }}", "b": {"c": "{% if y %}"}})
         ["{{ x }}", "{% if y %}"]
     """
-    values = []
+    values: list[object] = []
     for v in d.values():
         if isinstance(v, dict):
             values.extend(_flatten_dict_values(v))
@@ -2964,7 +2983,11 @@ def _merge_single_step_result(
             completed_steps[step_result.step_id] = {
                 "success": False,
                 "error": step_result.error,
-                FIELD_ERROR_CODE: step_result.error_code.value if step_result.error_code else None,
+                FIELD_ERROR_CODE: (
+                    step_result.error_code.value
+                    if step_result.error_code
+                    else error_code_of(step_result.result)
+                ),
             }
 
     elif step_result.step_type == StepType.CONDITIONAL:

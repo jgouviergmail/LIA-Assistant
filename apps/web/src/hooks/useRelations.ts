@@ -20,7 +20,7 @@ import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
 import type { LLMUsage } from '@/types/llm-usage';
-import type { SmsMessage } from '@/types/sms';
+import type { SmsLine } from '@/types/sms';
 
 /** How the relationship key was matched — honesty over false precision. */
 export type IdentityConfidence = 'exact' | 'normalized';
@@ -132,7 +132,7 @@ export interface RelationDetail {
   memories_total: number;
   peer_messages: RelationPeerMessage[];
   peer_messages_total: number;
-  sms?: SmsMessage[];
+  sms?: SmsLine[];
   sms_total?: number;
   sms_available?: boolean;
   /** Present only while an ACCEPTED connection exists. */
@@ -154,7 +154,7 @@ export function useRelationsOverview() {
   // load from a refetch, and starring refetches. Seeded with an empty bundle,
   // the two were indistinguishable and the page swapped the whole list for a
   // spinner on every star — wiping the toolbar the user was typing in.
-  const { data, loading, error, refetch, ownerId, isCurrent } =
+  const { data, loading, refreshing, error, refetch, ownerId, isCurrent } =
     useApplicationAccountQuery<RelationsOverview>('/relations', 'RelationsOverview');
   // Optimistic star state: name -> flipped value, cleared on refetch/failure.
   const [overrides, setOverrides] = useApplicationAccountState<Record<string, boolean>>(
@@ -258,7 +258,8 @@ export function useRelationsOverview() {
     // Zero until the first answer — never a claim we cannot back.
     relationsTotal: data?.relations_total ?? 0,
     smsAvailable: data?.sms_available,
-    loading,
+    // Any read in flight, a re-read of the shown list included (`aria-busy`).
+    loading: loading || refreshing,
     // Monotone: `useApiQuery` only ever sets `data`, so this flips to false at
     // the first answer and stays there. Refreshes are announced, not staged.
     initialLoading: data === undefined && loading,
@@ -388,8 +389,16 @@ export interface RelationContext {
  */
 export function useRelationContext(name: string | null) {
   const endpoint = name ? relationReadEndpoint(name, 'context') : '';
-  const { data, loading, error, setData, refetch, ownerId, isCurrent } =
-    useApplicationAccountQuery<RelationContext>(endpoint, 'RelationContext', !!name);
+  const {
+    data,
+    loading,
+    refreshing: rereading,
+    error,
+    setData,
+    refetch,
+    ownerId,
+    isCurrent,
+  } = useApplicationAccountQuery<RelationContext>(endpoint, 'RelationContext', !!name);
   const { lifetime: targetLifetime, isCurrent: isTargetCurrent } = useApplicationAccountLifetime(
     ownerId && endpoint ? `${ownerId}:${endpoint}` : undefined
   );
@@ -440,7 +449,9 @@ export function useRelationContext(name: string | null) {
 
   return {
     context: name ? (data ?? null) : null,
-    loading: loading || refreshing.length > 0,
+    // Any read in flight: a first load, a re-read of the shown context, a
+    // section asked again (the debrief's build waits for all three).
+    loading: loading || rereading || refreshing.length > 0,
     /** The sections currently being re-read — never "something, somewhere". */
     refreshing,
     error: !!error,
@@ -461,8 +472,9 @@ export function useRelationDetail(name: string | null) {
   // and `useApiQuery` keeps the previous `data` while the next one loads. A
   // monotone first-load flag would therefore render the PREVIOUS person's
   // commitments under the new name. Staging on `loading` is the correct
-  // behaviour for this panel (see RelationDetailPanel) — the opposite of the
-  // overview, where a refetch returns the same list.
+  // behaviour for this panel (see RelationDetailPanel): it is true for a NEW
+  // person's read from its very first render, and never for a re-read of the
+  // same person, which keeps the panel, its open editors and the focus.
   return { detail: data ?? null, loading, error: !!error, refetch };
 }
 
@@ -662,7 +674,7 @@ export function useRelationDebrief(
   { enabled, providerReady }: { enabled: boolean; providerReady: boolean }
 ) {
   const endpoint = name ? relationReadEndpoint(name, 'debrief') : '';
-  const { data, loading, setData, refetch, ownerId, isCurrent, lifetime } =
+  const { data, loading, refreshing, setData, refetch, ownerId, isCurrent, lifetime } =
     useApplicationAccountQuery<RelationDebrief>(endpoint, 'RelationDebrief', !!name && enabled);
   const { lifetime: targetLifetime, isCurrent: isTargetCurrent } = useApplicationAccountLifetime(
     ownerId && endpoint ? `${ownerId}:${endpoint}` : undefined
@@ -694,18 +706,17 @@ export function useRelationDebrief(
     [endpoint, enabled, isCurrent, isTargetCurrent, setData, setBuilding]
   );
 
-  // Whether the read for THIS name has been seen to run at all.
+  // Whether a read for THIS name has been seen to run at all.
   //
-  // `loading` alone is not enough, and the reason is a timing fact rather than
-  // an opinion: `useApiQuery` raises its flag INSIDE its own effect, so on the
-  // render where `name` changes, `loading` still holds the previous value
-  // (false) while `data` still holds the previous person's answer. A build
-  // decided there is decided on somebody else's status — and it fires before
-  // the provider sections have refilled their caches, which is the exact
-  // double spend `providerReady` exists to prevent.
-  //
-  // Observing the load CYCLE closes it: the flag is cleared when the name
-  // changes, raised when the query actually runs, and the build waits for it.
+  // A build decided on somebody else's status fires before the provider
+  // sections have refilled their caches — the exact double spend
+  // `providerReady` exists to prevent. `useApiQuery` raises `loading` from the
+  // render that changes the request, yet a re-read of a known name (the panel
+  // enabled again) is a refresh that raises only `refreshing`, inside its own
+  // effect. Observing the read CYCLE covers both: the flag is cleared when the
+  // name changes, raised by any read, and the build waits for it and for the
+  // read to land.
+  const reading = loading || refreshing;
   const sawLoad = useRef(false);
 
   // Declared FIRST so it runs before the build effect in the same flush.
@@ -725,11 +736,11 @@ export function useRelationDebrief(
   useApplicationResourceSync(ownerId, 'sms', rereadStored, release);
 
   useEffect(() => {
-    if (loading) sawLoad.current = true;
-  }, [loading]);
+    if (reading) sawLoad.current = true;
+  }, [reading]);
 
   useEffect(() => {
-    if (!name || !enabled || !providerReady || loading || !data) return;
+    if (!name || !enabled || !providerReady || reading || !data) return;
     if (!sawLoad.current) return;
     if (data.status !== 'absent') return;
     if (attempted.current === name) return;
@@ -741,7 +752,7 @@ export function useRelationDebrief(
     return () => {
       cancelled = true;
     };
-  }, [name, enabled, providerReady, loading, data, run]);
+  }, [name, enabled, providerReady, reading, data, run]);
 
   return {
     debrief: data ?? null,

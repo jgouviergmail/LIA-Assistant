@@ -4,6 +4,7 @@ import { appConfig } from '../fixtures/dashboard-shell';
 import { homeRoutes, homeBriefing, HOME_ORDER } from '../fixtures/dashboard-home';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 import { scanPage } from '../a11y/scan';
+import { smsSendingStatus } from '../fixtures/sms-sending';
 test.use({ timezoneId: 'Pacific/Honolulu' });
 for (const width of [390, 1280]) {
   test(`SMS home latest messages and archive @ ${width}px`, async ({
@@ -21,6 +22,7 @@ for (const width of [390, 1280]) {
       display_name: `Camille ${index + 1}`,
       received_at: `2026-10-${index < 5 ? '20' : '17'}T07:${String(59 - index).padStart(2, '0')}:00Z`,
       date_kind: 'received',
+      direction: 'in',
       origin: 'iphone',
       identity_source: 'raw',
       identity_state: 'unresolved',
@@ -54,8 +56,11 @@ for (const width of [390, 1280]) {
       last_attempt_at: null,
     };
     const paid: string[] = [];
+    const sends: string[] = [];
     page.on('request', request => {
       if (request.url().endsWith('/briefing/text')) paid.push(request.url());
+      if (request.method() === 'POST' && request.url().endsWith('/sms/send'))
+        sends.push(request.url());
     });
     await mockApi([
       {
@@ -71,15 +76,26 @@ for (const width of [390, 1280]) {
       ...homeRoutes(user, payload),
       idleNotificationStream,
       {
+        url: '**/api/v1/sms/sending',
+        json: smsSendingStatus({ enabled: true, has_code: true }),
+      },
+      {
         url: '**/api/v1/config',
-        json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
+        json: {
+          ...appConfig,
+          features: { ...appConfig.features, sms_enabled: true },
+          capabilities: {
+            sms: { enabled: true, family: 'knowledge' },
+            sms_sending: { enabled: true, family: 'knowledge' },
+          },
+        },
       },
       {
         url: '**/api/v1/briefing/preferences',
         json: { order: ['sms', ...HOME_ORDER], hidden: [] },
       },
       {
-        url: '**/api/v1/sms/search',
+        url: '**/api/v1/sms/{search,display-search}',
         method: 'POST',
         json: {
           items: messages,
@@ -145,5 +161,20 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveURL(new RegExp(`/dashboard/sms\\?message=${messages[0].id}$`));
     const focused = page.locator('main div[tabindex="-1"][aria-label="Mes SMS"]');
     await expect(focused.getByText(messages[0].body, { exact: true })).toBeVisible();
+    await page.goBack();
+    await awaitStyledPage(page, `sms-home-reply-${width}`);
+    const actions = card
+      .getByRole('listitem')
+      .first()
+      .getByRole('button', { name: 'Autres actions' });
+    await actions.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Répondre', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/dashboard/sms\\?message=${messages[0].id}&reply=1$`));
+    await expect(focused.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+    await expect(
+      focused.locator('form').getByText(messages[0].sender, { exact: true })
+    ).toBeVisible();
+    expect(sends).toEqual([]);
   });
 }

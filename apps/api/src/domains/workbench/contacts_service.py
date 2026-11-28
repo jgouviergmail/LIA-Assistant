@@ -26,6 +26,12 @@ from src.core.constants import (
     GOOGLE_OTHER_CONTACTS_SEARCH_MAX,
 )
 from src.domains.connectors.clients.contact_details import ContactDetails, birthday_text
+from src.domains.connectors.clients.contact_group_membership import (
+    GroupsOutcome,
+    change_contact_groups,
+    group_changes,
+    groups_of,
+)
 from src.domains.connectors.clients.normalizers.contact_order import contact_order_key
 from src.domains.connectors.clients.normalizers.contact_values import (
     TypedAddress,
@@ -55,6 +61,7 @@ from src.domains.workbench.schemas.contacts import (
     ContactValueInput,
     NewContact,
     OtherContactSave,
+    SavedContact,
 )
 
 _TOOL = WorkbenchTool.CONTACTS
@@ -132,12 +139,14 @@ async def read_contact(user_id: UUID, contact_id: str) -> Contact:
     return _contact(raw)
 
 
-async def create_contact(user_id: UUID, request: NewContact) -> Contact:
-    """Create a contact, once per submission."""
+async def create_contact(user_id: UUID, request: NewContact) -> SavedContact:
+    """Create a contact, once per submission, in the groups it names."""
 
-    async def create() -> Contact:
+    async def create() -> SavedContact:
         async with open_tool_client(_TOOL, user_id) as opened:
             client: ContactsClientProtocol = opened.client
+            if request.groups:
+                _require(opened.connector_type, WorkbenchFeature.CONTACT_GROUPS)
             async with provider_call(_TOOL, "create", act=True):
                 raw = await client.create_contact(
                     request.name,
@@ -148,7 +157,11 @@ async def create_contact(user_id: UUID, request: NewContact) -> Contact:
                     addresses=_addresses(request.addresses),
                     details=_details(request),
                 )
-        return _contact(raw)
+            made = _contact(raw)
+            # Inside the act: a group refused is said beside a contact that exists, never a
+            # failed create (``run_once`` would free the key, and a retry make a second one).
+            outcome = await change_contact_groups(client, made.id, join=request.groups, leave=[])
+        return _saved(made, outcome)
 
     return await run_once(
         user_id,
@@ -178,23 +191,55 @@ async def save_other_contact(user_id: UUID, request: OtherContactSave) -> Contac
     )
 
 
-async def update_contact(user_id: UUID, request: ContactChange) -> Contact:
-    """Change a contact: a list sent replaces that list, one left out is kept."""
+async def update_contact(user_id: UUID, request: ContactChange) -> SavedContact:
+    """Change a contact: a list sent replaces that list, one left out is kept; so do its groups.
+
+    The groups it is in are read BEFORE anything is written, so a read that fails changes
+    nothing; a group the provider then refuses is said beside the saved contact.
+    """
     refuse_other_contact(request.id)
     async with open_tool_client(_TOOL, user_id) as opened:
         client: ContactsClientProtocol = opened.client
-        async with provider_call(_TOOL, "update", act=True):
-            raw = await client.update_contact(
-                request.id,
-                name=request.name,
-                organization=request.organization,
-                notes=request.notes,
-                emails=None if request.emails is None else _values(request.emails),
-                phones=None if request.phones is None else _values(request.phones),
-                addresses=None if request.addresses is None else _addresses(request.addresses),
-                details=_details(request),
-            )
-    return _contact(raw)
+        join: list[str] = []
+        leave: list[str] = []
+        if request.groups is not None:
+            _require(opened.connector_type, WorkbenchFeature.CONTACT_GROUPS)
+            async with provider_call(_TOOL, "groups_of", act=False):
+                held = await groups_of(client, request.id)
+            join, leave = group_changes(held, request.groups)
+        raw = await _write_fields(client, request)
+        outcome = await change_contact_groups(client, request.id, join=join, leave=leave)
+    return _saved(_contact(raw), outcome)
+
+
+async def _write_fields(client: ContactsClientProtocol, request: ContactChange) -> dict[str, Any]:
+    """Write what changes beyond the groups; a change naming only groups reads the contact."""
+    if not _changes_fields(request):
+        async with provider_call(_TOOL, "read", act=False):
+            person: dict[str, Any] = await client.get_person(request.id, use_cache=False)
+        return person
+    async with provider_call(_TOOL, "update", act=True):
+        raw: dict[str, Any] = await client.update_contact(
+            request.id,
+            name=request.name,
+            organization=request.organization,
+            notes=request.notes,
+            emails=None if request.emails is None else _values(request.emails),
+            phones=None if request.phones is None else _values(request.phones),
+            addresses=None if request.addresses is None else _addresses(request.addresses),
+            details=_details(request),
+        )
+    return raw
+
+
+def _changes_fields(request: ContactChange) -> bool:
+    """Whether a change names anything a contact holds beyond its groups."""
+    named = request.model_dump(exclude={"id", "groups", "clear_birthday"}, exclude_none=True)
+    return bool(named) or request.clear_birthday
+
+
+def _saved(contact: Contact, outcome: GroupsOutcome) -> SavedContact:
+    return SavedContact(**contact.model_dump(), groups_not_applied=list(outcome.not_applied))
 
 
 async def delete_contact(user_id: UUID, contact_id: str) -> None:

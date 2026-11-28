@@ -1,21 +1,34 @@
 'use client';
 
 /**
- * Telephony (ElevenLabs) connector — single-screen configuration.
+ * Telephony connector — single-screen configuration.
  *
- * The whole setup is visible at once: API key, calling number, post-call
- * webhook (URL + HMAC secret), one Activate button. Only the number picker is
- * intrinsically progressive — the workspace numbers can only be listed after
- * the key is validated, so that section enables once "Validate key" succeeds
- * (and preselects when a single number exists). Calls are billed on the user's
- * own ElevenLabs/telephony accounts (D-9) — surfaced as a notice.
+ * The whole setup is visible at once: the provider, the API key, the calling
+ * number, the post-call webhook where the provider's is set by hand (URL +
+ * HMAC secret), one Activate button. Only the number picker is intrinsically
+ * progressive — the workspace numbers can only be listed after the key is
+ * validated, so that section enables once "Validate key" succeeds (and
+ * preselects when a single number exists). Calls are billed on the person's own
+ * provider and telephony accounts (D-9) — surfaced as a notice.
+ *
+ * One provider phones for an account (ADR-393). What differs between them is
+ * read from `lib/telephony/providers`: a provider whose webhook LIA writes on
+ * the agent it creates asks for no webhook step at all, and one whose agent
+ * runs a published version says so before the person edits it on its portal.
  */
 
-import { Check, Copy, KeyRound, Loader2, Phone } from '@/lib/icons';
+import { Check, Copy, KeyRound, Phone } from '@/lib/icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Button } from '@/components/ui/button';
+import { FilterChip } from '@/components/ui/filter-chip';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { OptionCard } from '@/components/ui/option-card';
+
 import type { Language } from '@/i18n/settings';
+import { TELEPHONY_PROVIDERS } from '@/lib/telephony/providers';
 
 import { buildTelephonyWebhookUrl, useTelephony } from './hooks/useTelephony';
 
@@ -32,6 +45,8 @@ export function TelephonyConnectorForm({
 }: TelephonyConnectorFormProps) {
   const { t } = useTranslation();
   const {
+    provider,
+    setProvider,
     apiKey,
     setApiKey,
     numbers,
@@ -51,6 +66,8 @@ export function TelephonyConnectorForm({
   const [copied, setCopied] = useState(false);
   const webhookUrl = buildTelephonyWebhookUrl();
   const numbersLoaded = numbers.length > 0;
+  // The brand is a product name: interpolated, never translated.
+  const brand = { provider: provider.label };
 
   const copyWebhookUrl = () => {
     void navigator.clipboard?.writeText(webhookUrl).then(() => {
@@ -62,10 +79,10 @@ export function TelephonyConnectorForm({
   if (activated) {
     return (
       <div className="space-y-3 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-          <Phone className="h-8 w-8 text-green-500" />
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success/15">
+          <Phone className="h-8 w-8 text-success" aria-hidden="true" />
         </div>
-        <p className="text-sm font-medium text-green-600">
+        <p className="text-sm font-medium text-success">
           {t('settings.connectors.telephony.activated')}
         </p>
       </div>
@@ -74,150 +91,161 @@ export function TelephonyConnectorForm({
 
   return (
     <div className="space-y-5">
+      {/* Section 0 — the provider. A key, its numbers and a webhook secret
+          belong to ONE provider's workspace: choosing another starts again. */}
+      <fieldset className="space-y-2">
+        <legend className="mb-2 block text-sm font-medium text-foreground">
+          {t('settings.connectors.telephony.step_provider')}
+        </legend>
+        <div className="flex gap-2">
+          {TELEPHONY_PROVIDERS.map(option => (
+            <FilterChip
+              key={option.connectorType}
+              className="flex-1"
+              active={option.connectorType === provider.connectorType}
+              label={option.label}
+              onToggle={() => setProvider(option.connectorType)}
+            />
+          ))}
+        </div>
+      </fieldset>
+
       {/* Billing notice */}
-      <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
-        {t('settings.connectors.telephony.billing_notice')}
+      <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
+        {t('settings.connectors.telephony.billing_notice', brand)}
       </div>
 
       {/* Section 1 — API key + inline validation */}
-      <div className="space-y-2">
-        <label
-          id="telephony-api-key-label"
-          htmlFor="telephony-api-key"
-          className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-        >
-          {t('settings.connectors.telephony.step_key')}
-        </label>
+      <div className="space-y-3">
+        <Label htmlFor="telephony-api-key">
+          {t('settings.connectors.telephony.step_key', brand)}
+        </Label>
         <div className="flex gap-2">
-          <div className="relative flex-1">
-            <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
+          <div className="relative min-w-0 flex-1">
+            <KeyRound
+              className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
               id="telephony-api-key"
-              aria-labelledby="telephony-api-key-label"
               type="password"
               value={apiKey}
               onChange={e => setApiKey(e.target.value)}
-              placeholder={t('settings.connectors.telephony.key_placeholder')}
-              className="w-full rounded-lg border border-input bg-[var(--lia-field-background,var(--color-background))] py-2 pl-9 pr-3 text-sm"
+              placeholder={t('settings.connectors.telephony.key_placeholder', brand)}
+              className="pl-9"
             />
           </div>
-          {/* aria-label keeps the button named while isValidating swaps its
-              visible text for a spinner-only content (audit F012/F045). */}
-          <button
+          <Button
+            className="shrink-0"
             onClick={validateKey}
-            disabled={isValidating || apiKey.trim().length < 8}
-            aria-label={t('settings.connectors.telephony.validate_key')}
-            aria-busy={isValidating}
-            className="shrink-0 rounded-lg bg-indigo-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-600 disabled:opacity-50"
+            disabled={apiKey.trim().length < 8}
+            isLoading={isValidating}
           >
-            {isValidating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              t('settings.connectors.telephony.validate_key')
-            )}
-          </button>
+            {t('settings.connectors.telephony.validate_key')}
+          </Button>
         </div>
       </div>
 
       {/* Section 2 — calling number (enables once the key is validated) */}
       <div className="space-y-2">
-        <span className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+        <span className="block text-sm font-medium text-foreground">
           {t('settings.connectors.telephony.step_number')}
         </span>
         {numbersLoaded ? (
           numbers.map(number => (
-            <button
+            <OptionCard
+              surface="primary"
               key={number.phone_number_id}
+              selected={selectedNumberId === number.phone_number_id}
               onClick={() => setSelectedNumberId(number.phone_number_id)}
-              aria-pressed={selectedNumberId === number.phone_number_id}
-              className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
-                selectedNumberId === number.phone_number_id
-                  ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-900/20'
-                  : 'border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800'
-              }`}
-            >
-              <Phone className="h-5 w-5 text-indigo-500" />
-              <div>
-                <div className="text-sm font-medium">{number.phone_number}</div>
-                {number.provider && <div className="text-xs text-gray-500">{number.provider}</div>}
-              </div>
-            </button>
+              icon={<Phone />}
+              title={number.phone_number}
+              description={number.provider || undefined}
+            />
           ))
         ) : (
-          <p className="rounded-lg border border-dashed border-gray-200 p-3 text-xs text-gray-500 dark:border-gray-700">
-            {t('settings.connectors.telephony.numbers_hint')}
+          <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+            {t('settings.connectors.telephony.numbers_hint', brand)}
           </p>
         )}
       </div>
 
-      {/* Section 3 — post-call webhook (URL visible from the start) */}
-      <div className="space-y-2">
-        <span className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          {t('settings.connectors.telephony.step_webhook')}
-        </span>
-        <p className="text-xs text-gray-500">
-          {t('settings.connectors.telephony.webhook_instructions')}
-        </p>
-        <div className="flex items-center gap-2 rounded-lg border border-input bg-card p-2">
-          <code className="flex-1 truncate text-xs text-gray-700 dark:text-gray-300">
-            {webhookUrl}
-          </code>
-          <button
-            onClick={copyWebhookUrl}
-            className="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700"
-            aria-label={t('settings.connectors.telephony.copy_url')}
-          >
-            {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
-          </button>
+      {/* Section 3 — the post-call webhook. Set by hand on the provider's
+          portal (URL visible from the start, secret pasted here), or written
+          by LIA on the agent it creates: then there is nothing to do, and the
+          form says so rather than leaving the person to look for the step. */}
+      {provider.webhookSetByPerson ? (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium text-foreground">
+            {t('settings.connectors.telephony.step_webhook')}
+          </span>
+          <p className="text-xs text-muted-foreground">
+            {t('settings.connectors.telephony.webhook_instructions', brand)}
+          </p>
+          <div className="flex items-center gap-2 rounded-lg border bg-card p-2">
+            <code className="flex-1 truncate text-xs text-foreground">{webhookUrl}</code>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              onClick={copyWebhookUrl}
+              aria-label={t('settings.connectors.telephony.copy_url')}
+            >
+              {copied ? (
+                <Check className="h-4 w-4 text-success" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              )}
+            </Button>
+          </div>
+          <Input
+            id="telephony-webhook-secret"
+            label={t('settings.connectors.telephony.secret_label')}
+            type="password"
+            value={webhookSecret}
+            onChange={e => setWebhookSecret(e.target.value)}
+            placeholder={t('settings.connectors.telephony.secret_placeholder')}
+          />
         </div>
-        <label
-          id="telephony-webhook-secret-label"
-          htmlFor="telephony-webhook-secret"
-          className="block text-xs font-medium text-gray-600 dark:text-gray-400"
-        >
-          {t('settings.connectors.telephony.secret_label')}
-        </label>
-        <input
-          id="telephony-webhook-secret"
-          aria-labelledby="telephony-webhook-secret-label"
-          type="password"
-          value={webhookSecret}
-          onChange={e => setWebhookSecret(e.target.value)}
-          placeholder={t('settings.connectors.telephony.secret_placeholder')}
-          className="w-full rounded-lg border border-input bg-[var(--lia-field-background,var(--color-background))] px-3 py-2 text-sm"
-        />
-      </div>
+      ) : (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium text-foreground">
+            {t('settings.connectors.telephony.step_webhook')}
+          </span>
+          <p className="text-xs text-muted-foreground">
+            {t('settings.connectors.telephony.webhook_managed', brand)}
+          </p>
+        </div>
+      )}
 
-      {/* Single Activate button */}
-      {/* aria-label: same named-while-busy rationale as the validate button. */}
-      <button
+      {/* A provider whose agent runs its last PUBLISHED version: said before
+          the person tunes the agent on its portal, not after a refused call. */}
+      {provider.publishesVersions && (
+        <p className="rounded-lg border bg-card p-3 text-xs text-muted-foreground">
+          {t('settings.connectors.telephony.publish_notice', brand)}
+        </p>
+      )}
+
+      {/* Single Activate button: named while busy, its words kept (audit F012/F045). */}
+      <Button
+        className="w-full"
         onClick={activate}
         disabled={!canActivate}
-        aria-label={t('settings.connectors.telephony.activate')}
-        aria-busy={isActivating}
-        className="flex w-full items-center justify-center rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-600 disabled:opacity-50"
+        isLoading={isActivating}
       >
-        {isActivating ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          t('settings.connectors.telephony.activate')
-        )}
-      </button>
+        {t('settings.connectors.telephony.activate')}
+      </Button>
 
       {/* Error display */}
       {error && (
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      {/* Cancel */}
-      <button
-        onClick={onCancel}
-        className="w-full rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
-      >
+      <Button variant="outline" className="w-full" onClick={onCancel}>
         {t('common.cancel')}
-      </button>
+      </Button>
     </div>
   );
 }

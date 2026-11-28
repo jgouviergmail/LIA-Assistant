@@ -39,12 +39,6 @@ from src.domains.agents.tools.drive_tools import (
     list_files_tool,
     search_files_tool,
 )
-from src.domains.agents.tools.emails_tools import (
-    delete_email_tool,
-    forward_email_tool,
-    reply_email_tool,
-    send_email_tool,
-)
 from src.domains.agents.tools.google_contacts_tools import (
     get_contact_details_tool,
     list_contacts_tool,
@@ -174,11 +168,9 @@ __all__ = [
     "search_contacts_tool",
     "list_contacts_tool",
     "get_contact_details_tool",
-    # Gmail Tools
-    "send_email_tool",
-    "reply_email_tool",
-    "forward_email_tool",
-    "delete_email_tool",
+    # The e-mail tools are not re-exported: ``emails_tools`` imports ``emails.content_generation``,
+    # which imports this package, so importing them here made a cold import of the content
+    # generation fail. The tool registry imports ``emails_tools`` by its own path.
     # Gmail Labels Tools
     "list_labels_tool",
     "create_label_tool",

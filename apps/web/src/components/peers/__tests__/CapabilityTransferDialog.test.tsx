@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/test-utils';
+import { fireEvent, renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/test-utils';
 import { ApiError } from '@/lib/api-client';
 import { CapabilityTransferDialog } from '../CapabilityTransferDialog';
 import type { CapabilitySelection, CapabilityTransfer } from '@/lib/capability-sharing';
@@ -225,6 +225,46 @@ it('keeps the send control focused and prevents a second submit during a pending
   expect(mocks.post).toHaveBeenCalledTimes(2);
   settle?.(receipt({ status: 'partial' }));
   await screen.findByText('settings.capability_share.status.partial');
+});
+
+it('holds the recipient without blurring it while the preview is prepared', async () => {
+  mocks.recipients.data = [
+    ...mocks.recipients.data,
+    {
+      id: '66666666-6666-4666-8666-666666666666',
+      peer_id: '77777777-7777-4777-8777-777777777777',
+      status: 'accepted',
+      peer_display_name: 'Bob',
+    },
+  ];
+  let settle: ((value: CapabilityTransfer) => void) | undefined;
+  mocks.post.mockImplementationOnce(
+    () =>
+      new Promise<CapabilityTransfer>(resolve => {
+        settle = resolve;
+      })
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<CapabilityTransferDialog source={source} onClose={vi.fn()} />);
+  const alice = screen.getByRole('radio', { name: 'Alice' });
+  await user.click(alice);
+
+  // Asked by a click that moves no focus (Safari, an iPhone): the radio keeps it.
+  fireEvent.click(screen.getByRole('button', { name: 'settings.capability_share.preview' }));
+
+  const group = screen.getByRole('group', { name: 'settings.capability_share.recipient' });
+  expect(group).not.toBeDisabled();
+  expect(group).toHaveAttribute('aria-disabled', 'true');
+  expect(alice).not.toBeDisabled();
+  expect(alice).toHaveFocus();
+  await user.click(screen.getByRole('radio', { name: 'Bob' }));
+  expect(alice).toBeChecked();
+  expect(screen.getByRole('radio', { name: 'Bob' })).not.toBeChecked();
+
+  settle?.(receipt());
+  expect(await screen.findByText('SKILL.md')).toBeInTheDocument();
+  // The preview, not the wait, locks the recipient.
+  expect(group).toBeDisabled();
 });
 
 it('never offers a connection the capability was already shared with', () => {

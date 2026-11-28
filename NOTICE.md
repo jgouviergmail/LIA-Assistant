@@ -20,6 +20,7 @@ these licenses independently for these specific libraries.
 | Package | License | Usage | Notes |
 |---------|---------|-------|-------|
 | [PyMuPDF](https://github.com/pymupdf/PyMuPDF) | AGPL-3.0 | PDF processing | Commercial license available from [Artifex](https://artifex.com/) |
+| [SuperDoc](https://www.superdoc.dev/) | AGPL-3.0 | Word editing interface of Writing (`WRITING_DOCX_ENABLED`) | Its DOCX engine is a separate proprietary component, listed below |
 
 ### GPLv3
 
@@ -33,6 +34,12 @@ these licenses independently for these specific libraries.
 | Package | License | Usage | Notes |
 |---------|---------|-------|-------|
 | [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) | LGPL-3.0-or-later | Telegram messaging channel | Optional — channels feature is disabled by default |
+
+## Proprietary Components
+
+| Package | License | Usage | Notes |
+|---------|---------|-------|-------|
+| [@superdoc/docx-engine](https://docs.superdoc.dev/resources/docx-engine-license/) | SuperDoc DOCX Engine License (proprietary) | The DOCX engine behind Writing's Word editing, self-hosted and never modified | Fetched from npm at install time, not part of this repository. Its licence restricts making the engine available to third parties (section 3.1(d)): a public image that ships it needs the vendor's agreement. Leaving `WRITING_DOCX_ENABLED` off keeps text and Markdown writing. |
 
 ## Attribution Required
 
@@ -66,7 +73,22 @@ others are unchanged. They remain the trademarks of their respective owners, are
 covered by this project's license, and are shown only to identify each product in the home
 page comparison; no endorsement or affiliation is implied.
 
+The TMDB logo (`apps/web/public/media/tmdb-logo.svg`) is the « alt short » mark The Movie
+Database publishes for its attribution (themoviedb.org/about/logos-attribution), read on
+2026-11-27 and unchanged (its SHA-256 is the one its address carries). The Media section
+shows it, smaller than LIA's own marks, beside the notice its API terms require (section 3,
+Attribution) wherever films, posters and their facts come from TMDB. It remains TMDB's
+trademark, is not covered by this project's license, and its use implies no endorsement,
+certification or approval by TMDB.
+
 ## Permissive Dependencies
+
+The notebook's [FSRS scheduler](apps/api/src/domains/language_learning/fsrs.py)
+is adapted from [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs),
+Copyright (c) 2022 Open Spaced Repetition. Its
+[MIT license notice](apps/api/src/domains/language_learning/FSRS_LICENSE.txt)
+ships beside the implementation. LIA omits random scheduling fuzz; the retained
+equations and default parameters remain subject to that notice.
 
 All other dependencies use permissive licenses (MIT, Apache-2.0, BSD) that are
 fully compatible with both AGPL-3.0 and commercial licensing. Key frameworks:

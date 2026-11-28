@@ -41,7 +41,7 @@ export async function TransparencySection({
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card py-24"
     >
       {ghost}
-      <div className="mx-auto max-w-6xl px-4 text-center sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page text-center">
         <FadeInOnScroll>
           <h2 id="transparency-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
             {t('landing.transparency.title')}

@@ -2,6 +2,7 @@
 import { test, expect, idleNotificationStream, openListFilters, type MockRoute } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { scanPage } from '../a11y/scan';
+import { smsSendingOff } from '../fixtures/sms-sending';
 const id = 'df63b582-413f-4fd4-9f63-df30d1d3a4a2';
 const sms = {
   id,
@@ -64,13 +65,14 @@ for (const width of [390, 1280]) {
     let failNextSearch = false;
     await mockApi([
       idleNotificationStream,
+      smsSendingOff,
       ...settingsRoutes,
       {
         url: '**/api/v1/config',
         json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
       },
       {
-        url: '**/api/v1/sms/search',
+        url: '**/api/v1/sms/{search,display-search}',
         handler: async route => {
           searches.push({ url: route.request().url(), body: route.request().postDataJSON() });
           if (failNextSearch) {
@@ -211,13 +213,14 @@ test('a notification link opens the SMS page on its message', async ({
   await authenticate({ language: 'fr' });
   await mockApi([
     idleNotificationStream,
+    smsSendingOff,
     ...settingsRoutes,
     {
       url: '**/api/v1/config',
       json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
     },
     {
-      url: '**/api/v1/sms/search',
+      url: '**/api/v1/sms/{search,display-search}',
       method: 'POST',
       json: { items: [], total: 0, revision: 1, as_of: sms.received_at, next_cursor: null },
     },
@@ -295,6 +298,7 @@ for (const width of [390, 1280]) {
             : { from_ts: '2026-10-18T22:00:00.000Z', to_ts: '2026-10-19T22:00:00.000Z' };
       await mockApi([
         idleNotificationStream,
+        smsSendingOff,
         ...settingsRoutes,
         {
           url: '**/api/v1/config',
@@ -314,7 +318,7 @@ for (const width of [390, 1280]) {
             }),
         },
         {
-          url: '**/api/v1/sms/search',
+          url: '**/api/v1/sms/{search,display-search}',
           method: 'POST',
           handler: route =>
             route.fulfill({
@@ -437,6 +441,7 @@ test('a token requires explicit browser approval and is cleared without persiste
   const stamp = '2026-10-19T12:00:00Z';
   await mockApi([
     idleNotificationStream,
+    smsSendingOff,
     {
       url: '**/api/v1/config',
       json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
@@ -525,13 +530,14 @@ test('SMS search stays above the archive with inline date labels and no timezone
   await authenticate({ language: 'fr', timezone: 'Europe/Paris' });
   await mockApi([
     idleNotificationStream,
+    smsSendingOff,
     ...settingsRoutes,
     {
       url: '**/api/v1/config',
       json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
     },
     {
-      url: '**/api/v1/sms/search',
+      url: '**/api/v1/sms/{search,display-search}',
       json: { items: [], total: 0, revision: 1, as_of: sms.received_at, next_cursor: null },
     },
   ]);

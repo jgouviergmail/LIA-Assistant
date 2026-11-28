@@ -1,0 +1,266 @@
+{
+  "boot": 353,
+  "boot_only": [],
+  "flags": [
+    "skills_enabled",
+    "document_generation_enabled",
+    "interactive_page_enabled",
+    "sms_enabled",
+    "health_metrics_enabled",
+    "sub_agents_enabled",
+    "image_generation_enabled",
+    "devops_enabled",
+    "diagnostics_enabled",
+    "python_sandbox_tool_enabled",
+    "telephony_enabled",
+    "peers_enabled",
+    "journals_enabled",
+    "workboard_enabled",
+    "mail_analysis_enabled"
+  ],
+  "instance_without_manifest": [
+    "browser_click_tool",
+    "browser_fill_tool",
+    "browser_navigate_tool",
+    "browser_press_key_tool",
+    "browser_snapshot_tool",
+    "delete_file_tool",
+    "get_contact_details_tool",
+    "get_event_details_tool",
+    "get_file_details_tool",
+    "get_place_details_tool",
+    "get_task_details_tool",
+    "list_contacts_tool",
+    "list_files_tool",
+    "list_places_tool",
+    "list_tasks_tool",
+    "search_contacts_tool",
+    "search_events_tool",
+    "search_files_tool",
+    "search_places_tool"
+  ],
+  "instances": 372,
+  "manifest_without_instance": [],
+  "parameter_name_or_required_differences": {
+    "call_me_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [
+        "objective"
+      ],
+      "required_only_in_manifest": []
+    },
+    "cancel_reminder_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "create_mailbox_forward_draft_tool": {
+      "callable_only": [],
+      "manifest_only": [
+        "drive_file_ids",
+        "file_names"
+      ],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "create_reminder_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "create_scheduled_action_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "delete_event_tool": {
+      "callable_only": [
+        "scope"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "fetch_web_page_tool": {
+      "callable_only": [
+        "force_refresh"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_contacts_tool": {
+      "callable_only": [
+        "fields",
+        "force_refresh"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_current_weather_tool": {
+      "callable_only": [
+        "date",
+        "user_message"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_events_tool": {
+      "callable_only": [
+        "days_ahead",
+        "force_refresh"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_files_tool": {
+      "callable_only": [
+        "force_refresh"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_hourly_forecast_tool": {
+      "callable_only": [
+        "user_message"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_lia_weather_alerts_tool": {
+      "callable_only": [],
+      "manifest_only": [
+        "query"
+      ],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_person_overview_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_places_tool": {
+      "callable_only": [
+        "force_refresh"
+      ],
+      "manifest_only": [
+        "detail_level"
+      ],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_route_tool": {
+      "callable_only": [
+        "user_message"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "get_weather_forecast_tool": {
+      "callable_only": [
+        "user_message"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "list_reminders_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "list_scheduled_actions_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "place_phone_call_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "search_user_documents_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "set_vacation_responder_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "toggle_scheduled_action_tool": {
+      "callable_only": [
+        "locale",
+        "user_timezone"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    },
+    "unified_web_search_tool": {
+      "callable_only": [
+        "force_refresh"
+      ],
+      "manifest_only": [],
+      "required_only_in_callable": [],
+      "required_only_in_manifest": []
+    }
+  },
+  "profile": "on",
+  "static": 358,
+  "static_only": [
+    "browser_click_tool",
+    "browser_fill_tool",
+    "browser_navigate_tool",
+    "browser_press_key_tool",
+    "browser_snapshot_tool"
+  ]
+}

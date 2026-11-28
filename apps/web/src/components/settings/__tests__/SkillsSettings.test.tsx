@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, within } from '@/__tests__/test-utils';
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'skills-owner' } }) }));
 
@@ -129,6 +129,59 @@ describe('SkillsSettings — plugin-owned skill lock (ADR-225 arbitrage F)', () 
 
     expect(toast.info).not.toHaveBeenCalled();
     expect(screen.getByText('settings.skills.delete_confirm_title')).toBeInTheDocument();
+  });
+
+  it('keeps the confirmation opened while a deletion runs focusable, refusing, then acting on its own skill', async () => {
+    let release: () => void = () => {};
+    // What the hook says while the first deletion is on its way.
+    const running = { deleting: false };
+    const deleteSkill = vi.fn((name: string) => {
+      if (name !== 'alpha') return Promise.resolve();
+      running.deleting = true;
+      return new Promise<void>(resolve => {
+        release = () => {
+          running.deleting = false;
+          resolve();
+        };
+      });
+    });
+    const skills = [userSkill(), userSkill({ name: 'beta' })];
+    useSkills.mockImplementation(() => hook({ skills, deleteSkill, deleting: running.deleting }));
+    const { user, rerender } = renderSkills();
+    await user.click(screen.getByText('settings.skills.user_section_title'));
+    const [alpha, beta] = screen.getAllByRole('button', {
+      name: /settings.skills.gallery.open_details/,
+    });
+    await user.click(alpha);
+    await user.click(screen.getByRole('button', { name: 'settings.skills.delete_button' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'common.delete' })
+    );
+    expect(deleteSkill).toHaveBeenCalledWith('alpha');
+
+    // While alpha is still being deleted, its sheet is closed and beta's deletion is asked.
+    await user.keyboard('{Escape}');
+    await user.click(beta);
+    await user.click(screen.getByRole('button', { name: 'settings.skills.delete_button' }));
+    const dialog = await screen.findByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', { name: 'common.delete' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(deleteSkill).toHaveBeenCalledTimes(1);
+
+    // Alpha's deletion lands (the hook's `deleting` falls): beta's sheet and its question stay
+    // open, and the question deletes beta.
+    await act(async () => release());
+    rerender(<SkillsSettings lng="en" />);
+    expect(toast.success).toHaveBeenCalledWith('settings.skills.delete_success');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    // The sheet sits under the question, hidden from the accessibility tree meanwhile.
+    expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
+    expect(confirm).not.toHaveAttribute('aria-disabled');
+    await user.click(confirm);
+    expect(deleteSkill).toHaveBeenLastCalledWith('beta');
   });
 });
 

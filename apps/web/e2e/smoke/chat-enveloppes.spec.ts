@@ -141,27 +141,31 @@ for (const sample of samples) {
       document.documentElement.style.setProperty('--lia-text-scale', String(scale));
     }, sample.textScale);
 
-    // The existing collection defers mounting the remainder until first open;
-    // it must then retain those children and every complete received body.
-    await expect(page.locator('.lia-email')).toHaveCount(3);
-    await expect(page.locator('.lia-email:visible')).toHaveCount(3);
+    // Every selected mail is drawn in view, each with its complete received body
+    // (owner request 2026-11-25: no « See more (n) » fold in a collection).
+    await expect(page.locator('.lia-email')).toHaveCount(10);
     if (sample.textScale === 1) {
+      // The category reads above the subject with the mail's states, as an
+      // event's; what the mail holds (its attachments) under the sender (owner
+      // request 2026-11-24).
       const firstEmail = page.locator('.lia-email').first();
       const attachment = await firstEmail.locator('.lia-chip--attach').boundingBox();
       const classification = await firstEmail
-        .locator('.content-classification-badge')
+        .locator('.lia-email__head .lia-card-top__overline .content-classification-badge')
+        .first()
         .boundingBox();
-      if (!attachment || !classification) throw new Error('Missing attachment or classification');
-      expect(
-        Math.abs(
-          attachment.y + attachment.height / 2 - classification.y - classification.height / 2
-        )
-      ).toBeLessThanOrEqual(1);
+      const subject = await firstEmail
+        .locator('.lia-email__head .lia-email__subject')
+        .boundingBox();
+      const sender = await firstEmail.locator('.lia-email__sender').boundingBox();
+      if (!attachment || !classification || !subject || !sender)
+        throw new Error('Missing attachment, classification, subject or sender');
+      expect(classification.y + classification.height).toBeLessThanOrEqual(subject.y + 0.5);
+      expect(attachment.y).toBeGreaterThanOrEqual(sender.y + sender.height - 0.5);
     }
-    const moreMail = page.locator('.lia-card-collection > summary').first();
-    await expect(moreMail).toContainText('(7)');
-    await moreMail.focus();
-    await moreMail.press('Enter');
+    // Every selected mail is in view: no « See more (n) » fold (owner request
+    // 2026-11-25).
+    await expect(page.locator('.lia-card-collection')).toHaveCount(0);
     await expect(page.locator('.lia-email:visible')).toHaveCount(10);
     for (let index = 0; index < 10; index++) {
       await expectCompletePaintedText(page.locator('.lia-email__subject').nth(index));
@@ -169,12 +173,6 @@ for (const sample of samples) {
         `EMAIL_COMPLETE_BODY_${index + 1}`
       );
     }
-    await expect(moreMail).toBeFocused();
-    await moreMail.press('Enter');
-    await expect(page.locator('.lia-email:visible')).toHaveCount(3);
-    await expect(page.locator('.lia-email')).toHaveCount(10);
-    await moreMail.press('Enter');
-    await expect(page.locator('.lia-email:visible')).toHaveCount(10);
 
     const participants = page.locator('.lia-event__participant');
     await expect(participants).toHaveCount(7);
@@ -247,9 +245,6 @@ for (const sample of samples) {
       const card = page.locator(`.lia-${family}`).first();
       await captureCards(page, card, `${family}-${sample.width}-${sample.theme}.png`);
     }
-    await moreMail.focus();
-    await moreMail.press('Enter');
-    await expect(page.locator('.lia-email:visible')).toHaveCount(3);
-    await expect(page.locator('.lia-email')).toHaveCount(10);
+    await expect(page.locator('.lia-email:visible')).toHaveCount(10);
   });
 }

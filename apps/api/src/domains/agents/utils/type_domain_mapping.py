@@ -42,6 +42,8 @@ TYPE_TO_DOMAIN_MAP: dict[str, tuple[str, str]] = {
     "REMINDER": ("reminder", "reminders"),  # User reminders (internal)
     "TICKET": ("ticket", "tickets"),  # Workboard tickets (ADR-276, internal)
     "HUE_LIGHT": ("hue", "hues"),
+    "BROADCAST": ("broadcast", "broadcasts"),  # The Media section's TV guide (lot F)
+    "FILM": ("film", "films"),  # The Media section's cinema, from TMDB (lot F)
     "NOTE": ("note", "notes"),  # Authorized RAG excerpts declare their scope in the payload
     "WEB_PAGE": ("web_fetch", "web_fetchs"),  # Fetched web page content (evolution F1)
     "MCP_RESULT": ("mcp", "mcps"),  # MCP tool results (evolution F2.3)

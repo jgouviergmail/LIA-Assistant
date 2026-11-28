@@ -140,6 +140,36 @@ class TestPublication:
             "click": CLICK,
         }
 
+    def test_a_view_action_is_published_as_ntfy_reads_it(self) -> None:
+        """An action only OPENS one of LIA's pages: ntfy never carries an act on LIA's data."""
+        sent = publication(
+            topic="lia_t",
+            title="Nouveau SMS",
+            body="Un nouveau SMS est disponible.",
+            click=CLICK,
+            content=NtfyContent.MINIMAL,
+            language="fr",
+            privacy=NotificationPrivacy.NORMAL,
+            actions=(("Répondre", f"{CLICK}&reply=1"),),
+        )
+
+        assert sent["actions"] == [
+            {"action": "view", "label": "Répondre", "url": f"{CLICK}&reply=1", "clear": True}
+        ]
+
+    def test_no_action_publishes_no_actions_field(self) -> None:
+        sent = publication(
+            topic="lia_t",
+            title="Rappel",
+            body="Appeler Marie",
+            click=CLICK,
+            content=NtfyContent.FULL,
+            language="fr",
+            privacy=NotificationPrivacy.NORMAL,
+        )
+
+        assert "actions" not in sent
+
     @pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "zh-CN"])
     def test_minimal_content_says_only_that_lia_has_something(self, language: str) -> None:
         sent = publication(

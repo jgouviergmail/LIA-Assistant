@@ -2,6 +2,8 @@
 import { appConfig, dashboardShellMocks, briefingWindowsMock } from '../fixtures/dashboard-shell';
 import { loadedChatRoutes } from '../fixtures/chat';
 import { makeTestUser } from '../fixtures/test-user';
+import { DEBUG_METRICS_HISTORY_KEY } from '../../src/lib/constants';
+import { conversationScopeKey } from '../../src/lib/conversation-selection';
 import type { MockRoute } from '../fixtures/api-mock';
 import type {
   CardSection,
@@ -410,6 +412,23 @@ const llmSlots = [
   };
 });
 
+/** The signed-in demonstration account. */
+const demoAccount = makeTestUser({
+  full_name: 'Alex Demo',
+  email: 'alex@example.test',
+  is_superuser: true,
+  language: 'en',
+  timezone: 'Europe/Paris',
+  response_display_mode: 'html_cards',
+  debug_panel_enabled: true,
+});
+
+/**
+ * Where the chat reads Main's debug history: one history per account and discussion
+ * (v5.0.0), named by the application's own door so the capture cannot drift from it.
+ */
+export const DEBUG_HISTORY_KEY = `${DEBUG_METRICS_HISTORY_KEY}.${conversationScopeKey(demoAccount.id)}`;
+
 export const debugHistory = [
   {
     id: 'demo-run',
@@ -596,18 +615,7 @@ export function publicScreenshotRoutes(eventCards = ''): MockRoute[] {
     },
     {
       url: '**/api/v1/auth/me',
-      json: {
-        ...makeTestUser({
-          full_name: 'Alex Demo',
-          email: 'alex@example.test',
-          is_superuser: true,
-          language: 'en',
-          timezone: 'Europe/Paris',
-          response_display_mode: 'html_cards',
-          debug_panel_enabled: true,
-        }),
-        onboarding_checklist: { celebrated_at: CAPTURE_TIME },
-      },
+      json: { ...demoAccount, onboarding_checklist: { celebrated_at: CAPTURE_TIME } },
     },
     { url: '**/api/v1/conversations/me/messages*', json: messages(dailyAgendaContent(eventCards)) },
     {

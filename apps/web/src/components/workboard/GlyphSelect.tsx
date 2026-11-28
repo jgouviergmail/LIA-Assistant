@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FOCUS_KEY_ATTRIBUTE } from '@/hooks/useFocusKeeper';
 import { cn } from '@/lib/utils';
 
 export interface GlyphItem {
@@ -64,6 +65,8 @@ export interface GlyphSelectProps {
   /** Visually hide the label; it stays in the accessibility tree. */
   hideLabel?: boolean;
   id?: string;
+  /** The keyboard's mark on a list a re-read moves (`focusKey`, `useFocusKeeper`). */
+  focusKey?: string;
 }
 
 function keep(event: React.SyntheticEvent): void {
@@ -104,6 +107,7 @@ export function GlyphSelect({
   className,
   hideLabel = true,
   id,
+  focusKey,
 }: GlyphSelectProps) {
   return (
     <>
@@ -115,6 +119,7 @@ export function GlyphSelect({
       <Select value={value} onValueChange={onChange} disabled={disabled} busy={busy}>
         <SelectTrigger
           id={id}
+          {...(focusKey ? { [FOCUS_KEY_ATTRIBUTE]: focusKey } : {})}
           aria-label={hideLabel ? label : undefined}
           className={cn('h-8 px-2 text-xs', className)}
           onPointerDown={keep}

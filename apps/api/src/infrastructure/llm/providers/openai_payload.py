@@ -39,11 +39,12 @@ from src.core.constants import DYNAMIC_CONTEXT_MARKER
 #: 2026-09-23 on gpt-6-astra/sol/luna and gpt-5.6-sol/terra/luna, 2026-09-30 on
 #: gpt-6.1-sol: 1,454 tokens written at the breakpoint, the same 1,454 read back
 #: by the next call; gpt-6.1-terra rests on the vendor's guide, which states the
-#: field for « GPT-5.6 and later »). A name belongs to a family when it is the
-#: family or continues it with a dash (a variant or a dated snapshot), never
-#: merely because it starts the same way -- which is why ``gpt-6.1`` is a family
-#: of its own and not a member of ``gpt-6``.
-_BREAKPOINT_FAMILIES: tuple[str, ...] = ("gpt-6", "gpt-6.1", "gpt-5.6")
+#: field for « GPT-5.6 and later », and so does gpt-6.2, whose models that guide
+#: names and uses in its own examples, read 2026-11-18). A name belongs to a
+#: family when it is the family or continues it with a dash (a variant or a
+#: dated snapshot), never merely because it starts the same way -- which is why
+#: ``gpt-6.1`` is a family of its own and not a member of ``gpt-6``.
+_BREAKPOINT_FAMILIES: tuple[str, ...] = ("gpt-6", "gpt-6.1", "gpt-6.2", "gpt-5.6")
 
 #: A breakpoint in the default TTL (30 minutes, the only value OpenAI offers).
 _BREAKPOINT: dict[str, str] = {"mode": "explicit"}

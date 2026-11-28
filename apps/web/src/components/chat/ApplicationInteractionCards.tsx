@@ -117,7 +117,7 @@ function SecureInteractionCard({
     mode === 'uncertain' ? 'secure_unknown' : outcomeKey(status, presentation, safeCount);
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.${presentation.title}`)}
       aria-busy={mode === 'busy'}
     >

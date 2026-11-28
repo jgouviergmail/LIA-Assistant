@@ -1,0 +1,20 @@
+# Explanation language|Pattern of a claim about how the learner SOUNDED (case-insensitive).
+# A coach reads text only: an item saying how the learner was heard is dropped, a summary
+# saying it refuses the debrief. A spelling accent (« accent aigu », « tilde ») is not a sound.
+en|\b(?:your|the learner's)\s+(?:pronunciation|accent|intonation|diction|fluency of speech)\b
+en|\byou\s+(?:pronounced|sounded|pronounce)\b
+fr|\b(?:ta|votre|sa)\s+(?:prononciation|intonation|diction)\b
+fr|\b(?:ton|votre|son)\s+accent\b(?!\s+(?:aigu|grave|circonflexe|tonique))
+fr|\b(?:tu\s+as|vous\s+avez)\s+(?:bien\s+|mal\s+)?prononcé
+de|\b(?:deine|ihre|seine)\s+(?:aussprache|intonation|betonung)\b
+de|\b(?:dein|ihr)\s+akzent\b
+de|\bdu\s+hast\s+(?:\w+\s+){0,3}ausgesprochen\b
+de|\bdu\s+sprichst\b.{0,40}\baus\b
+es|\btu\s+(?:pronunciación|entonación|dicción)\b
+es|\btu\s+acento\s+(?:al\s+hablar|es|suena)
+es|\b(?:pronunciaste|has\s+pronunciado)\b
+it|\b(?:la\s+tua|la\s+sua)\s+(?:pronuncia|intonazione|dizione)\b
+it|\b(?:il\s+tuo|il\s+suo)\s+accento\b
+it|\b(?:hai\s+pronunciato|pronunci)\b
+zh-CN|(?:你|您)的(?:发音|口音|语调|声调)
+zh-CN|你(?:读|说)得(?:很|不)?(?:标准|准)

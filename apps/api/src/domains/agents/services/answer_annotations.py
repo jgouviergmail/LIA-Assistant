@@ -1,10 +1,12 @@
 """What the answering model declares after its answer, behind one call per seam.
 
-Two declarations follow an answer today, each owned by its own module: the
-tone register (``expressivity``, ADR-253) and « nothing new » (a routine told
-to notify only of something new, ``nothing_new``). The response node and the
-stream that assembles the ``done`` chunk are both frozen at their size: each
-calls ONE function here, and a third declaration will not make either grow.
+Three declarations reach the ``done`` chunk, each owned by its own module: the
+tone register (``expressivity``, ADR-253), « nothing new » (a routine told to
+notify only of something new, ``nothing_new``) and « no answer was written »
+(``unanswered``, ADR-303 amendment 2026-11-24 — declared by the node itself, not
+by the model). The response node and the stream that assembles the ``done``
+chunk are both frozen at their size: each calls ONE function here, and a fourth
+declaration will not make either grow.
 
 The order is free — every declaration is removed by its own pattern wherever
 it stands — and each one is a no-op when its feature does not apply.
@@ -24,6 +26,7 @@ from src.domains.agents.services.nothing_new import (
     inject_nothing_new_instruction,
     take_nothing_new,
 )
+from src.domains.agents.services.unanswered import attach_unanswered_to_done
 
 
 def inject_answer_annotations(base_system_prompt: str) -> str:
@@ -63,3 +66,4 @@ def attach_answer_annotations_to_done(done_metadata: dict[str, Any], run_id: str
     """
     attach_tone_to_done(done_metadata, run_id)
     attach_nothing_new_to_done(done_metadata, run_id)
+    attach_unanswered_to_done(done_metadata, run_id)

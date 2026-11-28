@@ -209,12 +209,25 @@ capacités (pièces jointes ET espaces de connaissances) doivent être actives.
 
 **Erreurs** :
 - `404` : l'espace ou le document n'est pas celui de la personne (un espace
-  système n'appartient à personne), ou son fichier stocké a disparu
+  système n'appartient à personne), ou son chemin est refusé (lien, nom qui
+  sort de l'espace)
+- `404 {"code": "document_file_missing"}` : le document est bien le sien mais
+  son fichier d'origine n'est plus stocké — la recherche s'en sert toujours, il
+  ne peut plus être joint ([ADR-395](../architecture/ADR-395-Storage-Roots-Declared-And-Mounted.md))
 - `409 {"code": "document_not_ready"}` : le document n'est pas `ready`
 
-Le composeur liste ce qu'il peut joindre par `GET /api/v1/rag-spaces/documents`
-(`q`, `limit` ≤ `max_limit`, `offset`) : les documents `ready` de tous les
-espaces de la personne, l'espace nommé à côté de chacun, page et total EXACT.
+Le sélecteur s'ouvre sur les espaces de la personne (`GET /api/v1/rag-spaces`,
+chacun avec son nombre de documents INDEXÉS `ready_document_count` — exactement
+les lignes de l'étape suivante, un original perdu compris —, un espace en pause
+nommé et badgé) ; en choisir un liste SES documents, « Tous les espaces »
+revient en arrière, et un nom tapé avant de choisir cherche dans tous les espaces
+à la fois. Les documents viennent de `GET /api/v1/rag-spaces/documents` (`q`,
+`space_id`, `limit` ≤ `max_limit`, `offset`) : les documents `ready` de tous les
+espaces de la personne, ou du seul espace `space_id` (celui d'un autre compte ou
+un espace système ne liste rien), l'espace nommé à côté de chacun, page et total
+EXACT. Chaque document dit si son original est encore stocké (`original_available`) :
+le sélecteur montre un document à l'original perdu avec sa raison, sans case à
+cocher.
 
 Le bloc `[Document: …]` injecté au nœud de réponse ÉNONCE sa coupe (« the
 first N characters of the document ») quand le texte extrait est au cap —
@@ -451,6 +464,21 @@ boîte EST la confirmation (précédent ADR-316) ; aucun modèle n'écrit rien.
   connecteur de contacts, le champ reste un simple champ d'adresses.
 
 ---
+
+## Documents dont les mots sont des images (ADR-400)
+
+Un PDF scanné joint à un message arrivait au modèle comme RIEN (un avertissement de log pour
+seule trace). Depuis le 2026-11-26, le dépôt garde son extraction de texte, puis un document qui
+peut contenir des pages d'images (PDF, Word, PowerPoint, OpenDocument, EPUB) est relu une fois
+par la porte de lecture (`attachments/picture_text.py` → `rag_spaces/document_reading.py`) :
+ses pages d'images sont transcrites par le créneau `document_ocr`, les
+`DOCUMENT_OCR_TURN_MAX_PAGES` premières, les autres nommées dans le texte. La lecture est
+facturée à la personne qui dépose par l'entonnoir hors tour (`ocr_accounting.billed_reading`,
+route `attachment_ocr`, source `user`) et classée au registre des décisions ; le texte stocké
+(`extracted_text`) devient la lecture entière, plafonnée. Un document dont aucun mot n'a pu être
+lu dit pourquoi au modèle (`document_reading.unread_line`). Un document sans image garde le texte
+de son dépôt et ne coûte rien. La lecture ne coûte jamais le dépôt : un échec est journalisé
+par son type, le fichier reste.
 
 ## LLM Vision Integration
 

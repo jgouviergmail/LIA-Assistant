@@ -1,8 +1,12 @@
 # Google APIs - Documentation & Tarification
 
-> **Version** : 1.2 | **Date** : 2026-08-21
+> **Version** : 1.3 | **Date** : 2026-11-25
 >
 > Documentation des APIs Google utilisées dans LIA, avec détails de tarification pour la refacturation utilisateurs.
+>
+> **Correction 2026-11-25** : les limites Workspace sont celles du palier Standard
+> publiées par Google le 2026-11-24 (Gmail et Drive en unités par minute, coût par
+> méthode) ; Docs et Sheets sont lus ET écrits.
 >
 > **Correction 2026-08 (lot P0)** : les field masks Places incluent `reviews` et
 > `editorialSummary`, ce qui facture le SKU **Enterprise + Atmosphere** (et non
@@ -62,15 +66,26 @@ L'application utilise deux catégories d'APIs Google :
 
 > **Important** : Ces seuils sont **par compte Google Cloud**, pas par utilisateur. Si vous avez 100 utilisateurs qui font chacun 100 recherches Places, vous consommez 10,000 requêtes sur le seuil de 5,000 gratuit.
 
-### Workspace APIs (par projet, par jour)
+### Workspace APIs (palier Standard, gratuit)
 
-| API | Quota Gratuit/jour | Limite/utilisateur | Coût |
-|-----|--------------------|--------------------|------|
-| **Gmail API** | 1,000,000,000 quota units | 250 units/sec | **GRATUIT** |
-| **Calendar API** | 1,000,000 requêtes | 100 req/100sec | **GRATUIT** |
-| **People API** | 90,000 requêtes | 60 req/min | **GRATUIT** |
-| **Drive API** | 12,000 req/min | 1000 req/100sec | **GRATUIT** |
-| **Tasks API** | 50,000 requêtes | 50 req/sec | **GRATUIT** |
+Limites publiées par Google le 2026-11-24 ; elles s'appliquent à tous les projets au
+plus tard le 1er avril 2027, et le palier Standard n'est jamais facturé. Gmail et Drive
+comptent en **unités de quota** (chaque méthode a son coût, § 2.1 et 2.4), les autres
+en **requêtes**, sur une minute glissante. Un dépassement répond 403 (« User rate limit
+exceeded ») ou 429 ; une réponse en erreur compte aussi dans la minute.
+
+| API | Par projet, par minute | Par utilisateur, par minute | Coût |
+|-----|------------------------|-----------------------------|------|
+| **Gmail API** | 1,200,000 unités | 6,000 unités | **GRATUIT** |
+| **Calendar API** | 10,000 requêtes | 600 requêtes | **GRATUIT** |
+| **Drive API** | 1,000,000 unités | 325,000 unités | **GRATUIT** |
+| **Docs API** | 3,000 lectures, 600 écritures | 300 lectures, 60 écritures | **GRATUIT** |
+| **Sheets API** | 300 lectures, 300 écritures | 60 lectures, 60 écritures | **GRATUIT** |
+| **People API** | pas encore dans les paliers (90,000 requêtes/jour au 2026-08-21) | 60 req/min | **GRATUIT** |
+| **Tasks API** | pas encore dans les paliers (50,000 requêtes/jour au 2026-08-21) | 50 req/sec | **GRATUIT** |
+
+Les chiffres People et Tasks datent du 2026-08-21 et n'ont pas été revérifiés ; ceux
+de Drive viennent d'un résumé de la page de Google, à confirmer sur la page.
 
 ---
 
@@ -192,26 +207,33 @@ Ces APIs utilisent OAuth2 et sont **gratuites** dans les limites de quotas.
 
 **Client** : `google_gmail_client.py`
 
-| Endpoint | Quota | Coût |
-|----------|-------|------|
-| `/users/me/messages` | 250 quota units/user/sec | **GRATUIT** |
-| `/users/me/messages/send` | 100 quota units/user/sec | **GRATUIT** |
-| `/users/me/messages/{id}` | 5 quota units/user/sec | **GRATUIT** |
-| `/users/me/messages/{id}/modify` | 200 quota units/user/sec | **GRATUIT** |
-| `/users/me/messages/{id}/trash` | 10 quota units/user/sec | **GRATUIT** |
-| `/users/me/labels` | 1 quota unit/user/sec | **GRATUIT** |
-| `/users/me/profile` (lot G) | 1 quota unit/user/sec | **GRATUIT** |
-| `/users/me/history` (lot G, delta heartbeat) | 2 quota units/user/sec | **GRATUIT** |
-| `/users/me/settings/vacation` (lot I, GET/PUT) | 1 quota unit/user/sec | **GRATUIT** |
-| `/users/me/settings/filters` (lot I) | 1 quota unit/user/sec | **GRATUIT** |
-| `/users/me/settings/sendAs` (lot I) | 1 quota unit/user/sec | **GRATUIT** |
-| `/users/me/watch` / `/users/me/stop` (lot H phase 2) | 1 quota unit/user/sec | **GRATUIT** |
+| Endpoint | Coût par appel (unités) | Coût |
+|----------|-------------------------|------|
+| `/users/me/messages` (list) | 5 | **GRATUIT** |
+| `/users/me/messages/{id}` (get) | 20 en `metadata`, 60 en `full`, `raw` ou `html` (`full` par défaut) | **GRATUIT** |
+| `/users/me/threads/{id}` (get) | 40 en `metadata`, 120 en `full` | **GRATUIT** |
+| `/users/me/messages/send` | 100 | **GRATUIT** |
+| `/users/me/messages/{id}/modify` | 5 | **GRATUIT** |
+| `/users/me/messages/batchModify` | 50 | **GRATUIT** |
+| `/users/me/messages/{id}/trash` | 20 | **GRATUIT** |
+| `/users/me/messages/{id}/attachments/{id}` | 20 | **GRATUIT** |
+| `/users/me/drafts` (list, create, update, send) | 5, 10, 15, 100 | **GRATUIT** |
+| `/users/me/labels` (list, get) | 1 | **GRATUIT** |
+| `/users/me/profile` (lot G) | 1 | **GRATUIT** |
+| `/users/me/history` (lot G, delta heartbeat) | 2 | **GRATUIT** |
+| `/users/me/settings/vacation` (lot I, GET / PUT) | 1 / 5 | **GRATUIT** |
+| `/users/me/settings/filters` (lot I, list / create / delete) | 1 / 5 / 5 | **GRATUIT** |
+| `/users/me/settings/sendAs` (lot I, list) | 1 | **GRATUIT** |
+| `/users/me/watch` / `/users/me/stop` (lot H phase 2) | 100 / 50 | **GRATUIT** |
+
+Une recherche de l'agent (une liste puis 20 messages lus en `full`) coûte 1,205 unités :
+environ cinq par minute et par compte avant la limite.
 
 **Clients** : `google_gmail_client.py` (messages/labels/history) et
 `google_gmail_settings_client.py` (settings + watch — le scope
 `gmail.settings.basic` a été ajouté au lot I ; reconnexion Gmail requise, bêta).
 
-**Quota global** : 1,000,000,000 quota units/jour/projet
+**Limites** : 6,000 unités/minute/utilisateur, 1,200,000 unités/minute/projet ([quotas Gmail](https://developers.google.com/workspace/gmail/api/reference/quota)).
 
 ---
 
@@ -221,18 +243,17 @@ Ces APIs utilisent OAuth2 et sont **gratuites** dans les limites de quotas.
 
 **Client** : `google_calendar_client.py`
 
-| Endpoint | Quota | Coût |
-|----------|-------|------|
-| `/calendars/{id}/events` (list) | 100 req/100sec/user | **GRATUIT** |
-| `/calendars/{id}/events` (insert) | 500 req/100sec/user | **GRATUIT** |
-| `/calendars/{id}/events/{eventId}` (get) | 100 req/100sec/user | **GRATUIT** |
-| `/calendars/{id}/events/{eventId}` (update) | 100 req/100sec/user | **GRATUIT** |
-| `/calendars/{id}/events/{eventId}` (delete) | 100 req/100sec/user | **GRATUIT** |
-| `/users/me/calendarList` | 100 req/100sec/user | **GRATUIT** |
-| `/freeBusy` (lot B, disponibilités) | 100 req/100sec/user | **GRATUIT** |
-| `/calendars/{id}/events/watch` + `/channels/stop` (lot H) | 100 req/100sec/user | **GRATUIT** |
+| Endpoint | Coût par appel | Coût |
+|----------|----------------|------|
+| `/calendars/{id}/events` (list, insert) | 1 requête | **GRATUIT** |
+| `/calendars/{id}/events/{eventId}` (get, update, delete) | 1 requête | **GRATUIT** |
+| `/users/me/calendarList` | 1 requête | **GRATUIT** |
+| `/freeBusy` (lot B, disponibilités) | 1 requête | **GRATUIT** |
+| `/calendars/{id}/events/watch` + `/channels/stop` (lot H) | 1 requête | **GRATUIT** |
 
-**Quota global** : 1,000,000 requêtes/jour/projet
+**Limites** : 600 requêtes/minute/utilisateur, 10,000 requêtes/minute/projet, sur une
+minute glissante ; Google ne publie aucun poids par méthode : une page d'événements
+compte pour une requête quel que soit son contenu ([quotas Agenda](https://developers.google.com/workspace/calendar/api/guides/quota)).
 
 ---
 
@@ -263,28 +284,16 @@ Ces APIs utilisent OAuth2 et sont **gratuites** dans les limites de quotas.
 
 **Client** : `google_drive_client.py`
 
-| Endpoint | Quota | Coût |
-|----------|-------|------|
-| `/files` (list) | 1000 req/100sec/user | **GRATUIT** |
-| `/files/{fileId}` (get) | 1000 req/100sec/user | **GRATUIT** |
-| `/files/{fileId}` (delete) | 1000 req/100sec/user | **GRATUIT** |
-| `/changes/startPageToken` + `/changes/watch` (lot H) | 1000 req/100sec/user | **GRATUIT** |
+| Endpoint | Coût par appel (unités) | Coût |
+|----------|-------------------------|------|
+| `/files` (list) | 100 | **GRATUIT** |
+| `/files/{fileId}` (get) | 5, et 200 avec `alt=media` | **GRATUIT** |
+| `/files/{fileId}/export` (Docs, Sheets, Slides) | 200 | **GRATUIT** |
+| `/changes` (list) | 100 | **GRATUIT** |
+| `/files/{fileId}` (delete), `/changes/startPageToken`, `/changes/watch` (lot H) | non relevé | **GRATUIT** |
 
-**Quota global** : 12,000 requêtes/minute/projet
-
----
-
-### 2.6 Google Sheets & Docs API (lot F — lecture)
-
-**Base URLs** : `https://sheets.googleapis.com/v4`, `https://docs.googleapis.com/v1`
-
-**Clients** : `google_sheets_client.py`, `google_docs_client.py` — mêmes jetons
-OAuth que Drive (scope `drive` ride-along, aucun re-consent).
-
-| Endpoint | Quota | Coût |
-|----------|-------|------|
-| `/spreadsheets/{id}` + `/values/{range}` (lecture) | 60 req/min/user | **GRATUIT** |
-| `/documents/{id}` (lecture) | 300 req/min/user | **GRATUIT** |
+**Limites** : 325,000 unités/minute/utilisateur, 1,000,000 unités/minute/projet
+(résumé de la [page des limites Drive](https://developers.google.com/workspace/drive/api/guides/limits), à confirmer).
 
 ---
 
@@ -302,6 +311,30 @@ OAuth que Drive (scope `drive` ride-along, aucun re-consent).
 | `/lists/{listId}/tasks/{taskId}` | 50 req/sec/user | **GRATUIT** |
 
 **Quota global** : 50,000 requêtes/jour/projet
+
+---
+
+### 2.6 Google Sheets & Docs API (lecture et écriture)
+
+**Base URLs** : `https://sheets.googleapis.com/v4`, `https://docs.googleapis.com/v1`
+
+**Clients** : `google_sheets_client.py`, `google_docs_client.py` — mêmes jetons
+OAuth que Drive (scope `drive`, aucun consentement de plus) ; leurs appels sont comptés
+sous `google_drive`. **Google Docs API** et **Google Sheets API** doivent être activées
+dans le projet.
+
+| Endpoint | Usage | Par utilisateur / par projet, par minute | Coût |
+|----------|-------|------------------------------------------|------|
+| `GET /spreadsheets/{id}`, `GET …/values/{range}` | lecture | 60 / 300 lectures | **GRATUIT** |
+| `PUT …/values/{range}`, `POST …/values/{range}:append` | écriture (`write_spreadsheet_tool`) | 60 / 300 écritures | **GRATUIT** |
+| `GET /documents/{id}` | lecture | 300 / 3,000 lectures | **GRATUIT** |
+| `POST /documents/{id}:batchUpdate` | écriture (`append_document_text_tool`, `replace_document_text_tool`) | 60 / 600 écritures | **GRATUIT** |
+
+Les trois outils d'écriture sont des brouillons (`mutation_policy="draft"`) : la
+personne confirme la carte avant que LIA écrive. La page Docs annonce que le dépassement
+de ces limites « is planned to incur charges to your Google Cloud billing account later
+in 2026 » ([limites Docs](https://developers.google.com/workspace/docs/api/limits),
+[limites Sheets](https://developers.google.com/workspace/sheets/api/limits)).
 
 ---
 

@@ -19,6 +19,7 @@ import { DesignVoiceForm } from '@/components/settings/voice-library/DesignVoice
 import { libraryRefusal } from '@/components/settings/voice-library/wording';
 import { VoiceLibraryList } from '@/components/settings/voice-library/VoiceLibraryList';
 import { InfoBox } from '@/components/ui/info-box';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { useVoiceLibrary } from '@/hooks/useVoiceLibrary';
 import { useTranslation } from '@/i18n/client';
 import { getIntlLocale } from '@/i18n/settings';
@@ -43,11 +44,7 @@ export default function AdminVoiceLibrarySection({ lng }: BaseSettingsProps) {
       icon={MicVocal}
     >
       <div className="space-y-6" aria-busy={loading}>
-        {firstLoad && (
-          <p role="status" className="animate-pulse text-sm text-muted-foreground">
-            {t('common.loading')}
-          </p>
-        )}
+        {firstLoad && <ListSkeleton rows={3} label={t('common.loading')} />}
         {error && (
           <InfoBox role="alert" variant="error">
             {libraryRefusal(error, t, locale)}

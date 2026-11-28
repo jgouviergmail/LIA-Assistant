@@ -114,14 +114,14 @@ class TestTheTwoSidesShareOneVocabulary:
         # ADR-300 wave 4: a portal-voiced model (an agent) is stored with a
         # voice the API knows and the form never offers; the browser writes it
         # from its own constant, so the two must be one word.
-        from src.core.constants import ELEVENLABS_LIVE_PORTAL_VOICE
+        from src.core.constants import LIVE_PORTAL_VOICE
 
         match = re.search(
             r"export const LIVE_PORTAL_VOICE = '(?P<word>[^']+)';",
             _PROVIDERS_FILE.read_text(encoding="utf-8"),
         )
         assert match is not None, "LIVE_PORTAL_VOICE not found in providers.ts"
-        assert match["word"] == ELEVENLABS_LIVE_PORTAL_VOICE
+        assert match["word"] == LIVE_PORTAL_VOICE
 
     def test_every_live_provider_the_api_serves_has_its_row_in_the_browser(self) -> None:
         # A provider the API names in `LiveSessionStart.provider` that the
@@ -136,6 +136,32 @@ class TestTheTwoSidesShareOneVocabulary:
         }
         expected = {(p.provider_id, p.connector_type.value) for p in PROVIDERS.values()}
         assert rows == expected
+
+    def test_the_media_host_the_api_accepts_is_the_one_the_page_may_reach(self) -> None:
+        # ADR-393: the API refuses a session token naming another media host
+        # than this one; the page's content policy must name the same host, or
+        # an accepted session is blocked in the browser in silence. Its socket
+        # AND its `https` origin (the LiveKit client reads the project's region
+        # settings there before it connects).
+        from src.core.constants import FISHAUDIO_AGENTS_LIVEKIT_HOST
+
+        policy = (_WEB_LIVE.parent / "csp.ts").read_text(encoding="utf-8")
+        listed = set(re.findall(r"'((?:wss|https)://[^']*livekit\.cloud[^']*)'", policy))
+        assert listed == {
+            f"wss://{FISHAUDIO_AGENTS_LIVEKIT_HOST}",
+            f"https://{FISHAUDIO_AGENTS_LIVEKIT_HOST}",
+        }
+
+    def test_the_tool_wait_travels_under_one_name(self) -> None:
+        # The API tells the browser how long a tool may take in the session's
+        # setup; a transport reading another field would fall back to the
+        # vendor SDK's own fifteen seconds and cut every delegation short.
+        from src.domains.live.providers.fishaudio_live import SETUP_TOOL_TIMEOUT_KEY
+
+        transport = (_WEB_LIVE / "transports" / "fishaudio-webrtc.ts").read_text(encoding="utf-8")
+        match = re.search(r"const TOOL_TIMEOUT_FIELD = '(?P<field>[^']+)';", transport)
+        assert match is not None, "TOOL_TIMEOUT_FIELD not found in fishaudio-webrtc.ts"
+        assert match["field"] == SETUP_TOOL_TIMEOUT_KEY
 
     def test_every_backend_code_has_its_six_sentences(self) -> None:
         from src.core.i18n import SUPPORTED_LANGUAGES

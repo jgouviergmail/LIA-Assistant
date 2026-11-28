@@ -18,6 +18,7 @@ from src.domains.agents.application.command_service import CommandRejected
 from src.domains.bookmarks.models import MessageBookmark
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDocumentStatus
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from tests.helpers.committed_account_session import async_session as async_session
 from tests.integration.domains.bookmarks.test_bookmarks_db import (
     _bookmark,
     _document,
@@ -116,11 +117,11 @@ async def test_saved_answer_deletion_requires_unchanged_consent_and_known_ack(
         await async_session.commit()
     elif scenario == "cleanup_failed":
 
-        async def failed_cleanup(*args):
+        async def failed_cleanup(*, only_ids):
             raise OSError("Controlled cleanup failure")
 
         monkeypatch.setattr(
-            "src.domains.agents.application.bookmark_delete.cleanup_deleted_document_file",
+            "src.domains.agents.application.bookmark_delete.cleanup_retired_files",
             failed_cleanup,
         )
     original = async_session.commit

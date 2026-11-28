@@ -63,7 +63,7 @@ function useResourceCount(
     'World.objectSignal',
     enabled,
     onData,
-    { params, deps: [revision] }
+    { params, refreshOn: [revision] }
   );
   if (query.error && !(answer?.ownerId === ownerId && answer.data === null))
     setAnswer({ ownerId, revision, data: null });

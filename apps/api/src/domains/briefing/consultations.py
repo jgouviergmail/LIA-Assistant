@@ -34,6 +34,10 @@ CONSULTATION_PREFIX: Final[str] = _SURFACE.prefix
 #: Each section, and the taxonomy noun it reads as.
 SECTION_DOMAINS: Final[dict[str, str]] = dict(_SURFACE.domains)
 
+#: What the dashboard's TEXT reads beyond its cards: the week in the private
+#: workspaces, which no card shows (``practice_context``, owner rule 2026-11-18).
+TEXT_READS: Final[frozenset[str]] = frozenset({"focus", "theatre"})
+
 
 type SectionReadObserver = Callable[[str, CardStatus], None]
 
@@ -64,6 +68,7 @@ __all__ = [
     "CONSULTATION_PREFIX",
     "SECTION_DOMAINS",
     "SURFACE",
+    "TEXT_READS",
     "SectionReadObserver",
     "SelectedCardsReader",
     "consultation_capability",

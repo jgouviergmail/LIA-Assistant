@@ -11,6 +11,7 @@ from src.domains.agents.display.components.base import (
     render_collapsible,
 )
 from src.domains.agents.display.components.source_attribution import weather_attribution
+from src.domains.agents.display.components.weather_alerts_banner import official_alerts_banner
 from src.domains.agents.display.components.weather_details import temperature_range
 from src.domains.agents.display.icons import icon
 from src.domains.agents.display.values import first_present, list_values, scalar_text
@@ -68,14 +69,27 @@ def render_weather_series(
         content.append(
             f'<details class="lia-weather-slot lia-weather--{variant}"{opened}><summary><span class="lia-weather-slot__time">{escape_html(title)}</span><span class="lia-weather-slot__icon" aria-hidden="true">{icon(symbol)}</span><span class="lia-weather-slot__temp">{escape_html(temp)}</span><span class="lia-weather-slot__description">{escape_html(description)}</span></summary><div class="lia-weather-slot__detail">{render_detail(detail_data, ctx)}</div></details>'
         )
-    interval = scalar_text(data.get("interval"))
-    if interval == "3 hours":
-        interval = "3 h"
+    interval = _cadence(data)
     timezone = scalar_text(data.get("timezone")) or ctx.timezone
     cadence = f' · {card_label("weather_step", ctx.language)} {interval}' if interval else ""
     header = f'<div class="lia-weather__header-row"><span class="lia-weather__city">{escape_html(location)}</span><p class="lia-card__meta">{escape_html(timezone + cadence)}</p></div>'
     table = render_comparison(slots, ctx, hourly, format_temperature)
-    return f'<div class="lia-card lia-weather lia-weather--{"hourly" if hourly else "forecast"} {nested_class}">{header}<div class="lia-weather-series">{"".join(content)}</div>{table}{environment_html}{weather_attribution(data)}</div>'
+    # The official alerts ride on the hourly item, or on a daily series' FIRST
+    # day (``tools/weather_registry``): stated once, at the head of the series.
+    alerts = official_alerts_banner(
+        data.get("official_alerts") or slots[0].get("official_alerts"), ctx
+    )
+    return f'<div class="lia-card lia-weather lia-weather--{"hourly" if hourly else "forecast"} {nested_class}">{header}{alerts}<div class="lia-weather-series">{"".join(content)}</div>{table}{environment_html}{weather_attribution(data)}</div>'
+
+
+def _cadence(data: Mapping[str, object]) -> str:
+    """The cadence in hours (1, or 3 for a block): a unit symbol, never the English
+    words the model reads in ``interval``."""
+    hours = data.get("interval_hours")
+    if isinstance(hours, int) and not isinstance(hours, bool):
+        return f"{hours} h"
+    # An item recorded before ``interval_hours`` existed.
+    return "3 h" if scalar_text(data.get("interval")) == "3 hours" else ""
 
 
 def render_comparison(

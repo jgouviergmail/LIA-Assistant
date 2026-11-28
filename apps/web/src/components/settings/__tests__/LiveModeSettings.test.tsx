@@ -337,6 +337,24 @@ describe('LiveModeSettings', () => {
     );
   });
 
+  it('keeps the sample button focused while its sample plays: busy, never disabled', async () => {
+    const { user, rerender } = renderWithProviders(<LiveModeSettings lng="fr" />);
+    const button = screen.getByRole('button', { name: /settings\.live_mode\.voice_sample — / });
+    button.focus();
+    sample.playing = true;
+    try {
+      rerender(<LiveModeSettings lng="fr" />);
+
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveFocus();
+      await user.click(button);
+      expect(sample.play).not.toHaveBeenCalled();
+    } finally {
+      sample.playing = false;
+    }
+  });
+
   it("choosing another provider's model lists its voices and saves under that provider", async () => {
     h.connectors = { connectors: [GEMINI, OPENAI], active_provider: 'gemini' };
     const { user } = renderWithProviders(<LiveModeSettings lng="fr" />);

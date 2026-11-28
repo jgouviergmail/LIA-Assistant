@@ -57,8 +57,19 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         "meetings",
         # Personal phone ingestion and its private SMS archive have an explicit operator ceiling.
         "sms",
+        # Spec 2026-11-18 — an SMS handed to the person's iPhone through their own
+        # mailbox: a new way out of the instance, so an operator must be able to close it
+        # while the sent SMS and each person's activation stay.
+        "sms_sending",
         # B7 — thirteen features that shipped without a switch.
         "workboard",
+        # Focus timing and private paid coaching are independently switchable.
+        "focus",
+        "focus_coaching",
+        # ADR-398 — authoring can close while the person's versions stay readable.
+        "writing",
+        "theatre",
+        "language_quarter",
         "journals",
         "habits",
         "heartbeat",
@@ -115,6 +126,21 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         # public door into the person's assistant, so an operator must be able
         # to close it while the routines and their records stay.
         "routine_webhooks",
+        # 2026-11-20 — weather alerts: a sweep reading every opted-in person's
+        # places on the instance's paid weather key and notifying them, so an
+        # operator must be able to stop it while the rules and history stay.
+        "weather_alerts",
+        # 2026-11-24 — the inbox analysis: a sweep reading every opted-in person's
+        # mailbox and sending each new mail to the instance's models, billed to the
+        # person, so an operator must be able to stop it while the rows stay.
+        "mail_analysis",
+        # 2026-11-26 — the Media section: a sweep downloading third-party TV guides
+        # and a page reading TMDB, under their providers' terms, so an operator must
+        # be able to stop them while the stored guides stay.
+        "media",
+        # 2026-11-27 — the Media section's AI: clicks asking the instance's models, billed
+        # to the person, so an operator must be able to stop them while what was written stays.
+        "media_ai",
     }
 )
 

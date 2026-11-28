@@ -1,6 +1,6 @@
 """The person's writing style, as every e-mail writer reads it — ONE door (ADR-383).
 
-A reply or a new e-mail LIA writes for the person reads, through
+A reply, a new e-mail or an SMS LIA writes for the person reads, through
 :func:`writing_style_for`, how they write: a profile a model wrote from their latest
 sent e-mails — greeting, sign-off, whether and how they sign, register, length, tone —
 never what they wrote about. Reading it is all a writer does: nothing is learned while
@@ -52,7 +52,7 @@ from uuid import UUID
 import structlog
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings
 from src.core.constants import (
@@ -62,6 +62,7 @@ from src.core.constants import (
     WRITING_STYLE_MIN_SENT_MAILS,
     WRITING_STYLE_PROFILE_MAX_CHARS,
     WRITING_STYLE_READ_CONCURRENCY,
+    WRITING_STYLE_SENT_PAGES_MAX,
 )
 from src.core.field_names import FIELD_BODY
 from src.core.llm_config_helper import get_llm_config_for_agent, run_bound_seconds
@@ -72,9 +73,11 @@ from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.active_client import ActiveClient, ClientUnavailable, open_active_client
 from src.domains.connectors.clients.protocols import EmailClientProtocol
+from src.domains.shared.sms_command_mail import without_sms_commands
 from src.domains.writing_style.repository import StoredStyle, WritingStyleRepository
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, run_shared_flight
 
@@ -102,7 +105,7 @@ LearningOutcome = Literal[
 ]
 
 
-class LearnedStyle(BaseModel):
+class LearnedStyle(OutputSchema):
     """What the model answers: how the person writes, never what they wrote about."""
 
     profile: str = Field(
@@ -163,6 +166,11 @@ def _block(key: str, profile: str | None) -> str:
 def reply_block(profile: str | None) -> str:
     """What the reply drafter reads before the received e-mail; nothing without a profile."""
     return _block("reply", profile)
+
+
+def sms_block(profile: str | None) -> str:
+    """What the SMS writer reads before the conversation; nothing without a profile."""
+    return _block("sms", profile)
 
 
 def compose_block(profile: str | None) -> str:
@@ -294,18 +302,21 @@ async def _sent_hits(client: EmailClientProtocol, count: int) -> list[Mapping[st
     """The latest ``count`` sent e-mails as the search lists them, page after page.
 
     One search answers at most the agents' per-request ceiling: a style configured
-    on 50 mails was learned on 25 (measured 2026-11-15, ADR-185 amendment).
+    on 50 mails was learned on 25 (measured 2026-11-15, ADR-185 amendment). LIA's own
+    SMS command e-mails sit in the Sent folder too and teach no style (spec 2026-11-18):
+    the read pages past them, ``WRITING_STYLE_SENT_PAGES_MAX`` pages at most.
     """
     hits: list[Mapping[str, Any]] = []
     token: str | None = None
-    while len(hits) < count:
+    for _page in range(WRITING_STYLE_SENT_PAGES_MAX):
         found = await client.search_emails(
             _SENT_QUERY, max_results=count - len(hits), use_cache=False, page_token=token
         )
         page = [hit for hit in found.get("messages") or [] if isinstance(hit, Mapping)]
-        hits.extend(page)
+        written, _commands = without_sms_commands(page)
+        hits.extend(written)
         token = found.get("next_page_token") or found.get("nextPageToken") or None
-        if not page or token is None:
+        if not page or token is None or len(hits) >= count:
             break
     return hits[:count]
 
@@ -515,6 +526,7 @@ __all__ = [
     "profile_messages",
     "reply_block",
     "seal",
+    "sms_block",
     "sent_samples",
     "writing_style_for",
 ]

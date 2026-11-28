@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { formatFileSize } from '@/lib/utils/image-compress';
+import { formatFileSize } from '@/lib/format';
 import type {
   CloneRequest,
   LibraryLanguage,
@@ -51,7 +51,8 @@ function cloneProblem(
   samples: readonly Sample[],
   consent: boolean,
   bounds: VoiceLibraryBounds,
-  t: TFunction
+  t: TFunction,
+  locale: string
 ): string | null {
   if (!title.trim()) return t(`${KEY}.problems.title`);
   if (samples.length === 0) return t(`${KEY}.problems.noSample`);
@@ -67,8 +68,8 @@ function cloneProblem(
     total > bounds.total_max_bytes
   ) {
     return t(`${KEY}.problems.size`, {
-      perFile: formatFileSize(bounds.sample_max_bytes),
-      total: formatFileSize(bounds.total_max_bytes),
+      perFile: formatFileSize(bounds.sample_max_bytes, locale),
+      total: formatFileSize(bounds.total_max_bytes, locale),
     });
   }
   const written = samples.filter(sample => sample.text.trim()).length;
@@ -82,6 +83,8 @@ interface SampleRowProps {
   index: number;
   canPrefill: boolean;
   prefilling: boolean;
+  /** The Intl locale a size is written in. */
+  locale: string;
   t: TFunction;
   onText: (text: string) => void;
   onPrefill: () => void;
@@ -93,6 +96,7 @@ function SampleRow({
   index,
   canPrefill,
   prefilling,
+  locale,
   t,
   onText,
   onPrefill,
@@ -105,7 +109,7 @@ function SampleRow({
           <FileAudio className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <span className="truncate">{sample.file.name}</span>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {formatFileSize(sample.file.size)}
+            {formatFileSize(sample.file.size, locale)}
           </span>
         </p>
         <Button
@@ -170,7 +174,7 @@ export function CloneVoiceForm({
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [prefilling, setPrefilling] = useState<number | null>(null);
-  const problem = cloneProblem(title, samples, consent, bounds, t);
+  const problem = cloneProblem(title, samples, consent, bounds, t, locale);
 
   const add = (files: FileList | null) => {
     const picked = Array.from(files ?? []).map(file => ({ id: nextId.current++, file, text: '' }));
@@ -243,8 +247,8 @@ export function CloneVoiceForm({
             {t(`${KEY}.samplesHelp`, {
               formats: bounds.sample_extensions.join(', '),
               max: bounds.samples_max,
-              perFile: formatFileSize(bounds.sample_max_bytes),
-              total: formatFileSize(bounds.total_max_bytes),
+              perFile: formatFileSize(bounds.sample_max_bytes, locale),
+              total: formatFileSize(bounds.total_max_bytes, locale),
             })}
           </p>
         </div>
@@ -267,6 +271,7 @@ export function CloneVoiceForm({
                   index={index + 1}
                   canPrefill={prefillAvailable}
                   prefilling={prefilling === sample.id}
+                  locale={locale}
                   t={t}
                   onText={text => update(sample.id, text)}
                   onPrefill={() => void prefill(sample)}

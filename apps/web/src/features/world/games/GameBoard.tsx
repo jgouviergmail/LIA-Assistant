@@ -5,12 +5,14 @@ import type { Language } from '@/i18n/settings';
 import type { GameKind } from '../game-catalogue';
 import type { GameMove, GameView } from '../game-protocol';
 import { useBoardFocus } from './board-focus';
+import { winningCells } from './board-insight';
 import type { TextTranslator } from '@/i18n/types';
 
 export interface GameBoardProps {
   lng: Language;
   game: GameView;
   blocked: boolean;
+  changed?: readonly number[];
   isCurrent(): boolean;
   onMove(move: GameMove): void;
 }
@@ -20,41 +22,57 @@ export function pieceLabel(t: GameText, kind: GameKind, value: number): string {
     value === 0 ? 'world.arcade.empty' : `world.arcade.games.${kind}.${value === 1 ? 'one' : 'two'}`
   );
 }
-export function GameMark({ kind, value }: { kind: GameKind; value: number }) {
+export function GameMark({
+  kind,
+  value,
+  changed = false,
+  winning = false,
+}: {
+  kind: GameKind;
+  value: number;
+  changed?: boolean;
+  winning?: boolean;
+}) {
   if (!value) return null;
-  const animation =
-    'motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-75 motion-safe:duration-150';
-  if (kind === 'tic_tac_toe')
-    return (
-      <span
-        aria-hidden="true"
-        data-world-piece={value}
-        className={`text-3xl font-bold text-primary sm:text-4xl ${animation}`}
-      >
-        {value === 1 ? '×' : '○'}
-      </span>
-    );
-  const color =
-    kind === 'reversi'
-      ? value === 1
-        ? 'border-slate-400 bg-black'
-        : 'border-slate-600 bg-white'
-      : value === 1
-        ? 'border-primary bg-primary'
-        : 'border-primary bg-background';
   return (
     <span
       aria-hidden="true"
       data-world-piece={value}
-      className={`flex size-5 items-center justify-center rounded-full border-2 sm:size-7 ${color} ${animation}`}
-    >
-      {kind === 'four_in_row' && value === 2 && (
-        <span className="size-1.5 rounded-full bg-primary" />
-      )}
-    </span>
+      data-changed={changed || undefined}
+      data-winning={winning || undefined}
+      className={`arcade-piece arcade-piece--${kind} arcade-piece--${value}`}
+    />
   );
 }
-export function GameCellGrid({ lng, game, blocked, isCurrent, onMove }: GameBoardProps) {
+/** The piece a move would place, shown faintly under the pointer or the focus. Decoration only. */
+export function GameGhost({ kind, value }: { kind: GameKind; value: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-world-ghost={value}
+      className={`arcade-piece arcade-piece--${kind} arcade-piece--${value} arcade-ghost`}
+    />
+  );
+}
+/**
+ * The cells of the line that won. The server alone names a winner: a line the board
+ * merely shows is never lit, nor one that is not the winner's.
+ */
+export function wonCells(game: GameView): ReadonlySet<number> {
+  if (game.phase !== 'finished' || game.winner === null) return new Set();
+  const board = game.position.board;
+  return new Set(
+    winningCells(game.position.game, board).filter(cell => board[cell] === game.winner)
+  );
+}
+export function GameCellGrid({
+  lng,
+  game,
+  blocked,
+  isCurrent,
+  onMove,
+  changed = [],
+}: GameBoardProps) {
   const { t } = useTranslation(lng);
   const kind = game.position.game;
   const columns = kind === 'tic_tac_toe' ? 3 : 8;
@@ -65,15 +83,17 @@ export function GameCellGrid({ lng, game, blocked, isCurrent, onMove }: GameBoar
       move.game !== 'four_in_row' && move.cell !== null ? [move.cell] : []
     )
   );
+  const won = wonCells(game);
   return (
-    <div className="max-w-full overflow-x-auto">
+    <div className="arcade-table">
       <div
         role="grid"
         aria-label={t(`world.arcade.games.${kind}.title`)}
         aria-rowcount={columns}
         aria-colcount={columns}
         aria-busy={blocked}
-        className="mx-auto w-full max-w-80 overflow-hidden rounded-lg border border-primary bg-primary/5"
+        className={`arcade-grid arcade-grid--${kind} arcade-stage overflow-hidden`}
+        data-won={won.size > 0 || undefined}
         style={{ minWidth: columns * 32 + 2 }}
       >
         {Array.from({ length: columns }, (_, row) => (
@@ -106,16 +126,26 @@ export function GameCellGrid({ lng, game, blocked, isCurrent, onMove }: GameBoar
                   })}
                   aria-disabled={!enabled}
                   data-world-game-cell={index}
-                  className="aspect-square h-auto min-h-8 min-w-8 rounded-none border-b border-r border-primary p-0 aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+                  data-winning={won.has(index) || undefined}
+                  className="arcade-cell aspect-square h-auto min-h-8 min-w-8 rounded-none p-0 aria-disabled:cursor-default"
                   onFocus={() => focus.setFocused(index)}
                   onKeyDown={event => focus.keyDown(event, index)}
                   onClick={() => {
                     if (enabled && isCurrent()) onMove({ game: kind, cell: index });
                   }}
                 >
-                  <GameMark key={value} kind={kind} value={value} />
+                  <GameMark
+                    key={`${value}-${changed.includes(index) ? game.revision : 'still'}`}
+                    kind={kind}
+                    value={value}
+                    changed={changed.includes(index)}
+                    winning={won.has(index)}
+                  />
                   {!value && enabled && (
-                    <span aria-hidden="true" className="size-1 rounded-full bg-primary/40" />
+                    <>
+                      <span aria-hidden="true" className="arcade-legal" />
+                      <GameGhost kind={kind} value={game.your_number} />
+                    </>
                   )}
                 </Button>
               );

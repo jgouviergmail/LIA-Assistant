@@ -9,27 +9,88 @@
   --lia-craft-on-accent: var(--color-primary-foreground);
   --lia-craft-tint: color-mix(in oklch, var(--color-primary) 12%, var(--color-card));
   --lia-craft-soft: color-mix(in oklch, var(--color-primary) 5%, var(--color-card));
-  --lia-craft-display-font: Georgia, 'Times New Roman', serif;
+  /* The corners of every card, and of the frames that stand beside one. */
+  --lia-craft-radius: var(--lia-radius-xl);
+  /* How far from its edge a card's content starts, in every family. */
+  --lia-craft-pad: var(--lia-space-lg);
+  /* The ONE size of a card's title (owner rule 2026-11-24): every family's,
+     a step smaller on a narrow card (below). Measured before the rule, the
+     families wrote 14, 18, 20.8, 22.4, 24, 25.6, 28 and 40 px titles. */
+  --lia-craft-title-size: calc(1.25rem * var(--lia-text-scale, 1));
+}
+
+/* A phone's card: the title steps down with the room. The wrapper is the
+   `card` container, so the step is declared on what it holds. */
+@container card (max-width: 27.5rem) {
+  .lia-response-wrapper[data-card-version='2'] .lia-card {
+    --lia-craft-title-size: calc(1.125rem * var(--lia-text-scale, 1));
+  }
+}
+
+/* A confirmation card stands outside the cards' wrapper: it is a container of
+   its own, named apart so that the historical `card` phone rules keep away. */
+.lia-card:is(.lia-draft, .lia-draft-result) {
+  container: lia-draft / inline-size;
+}
+
+@container lia-draft (max-width: 27.5rem) {
+  .lia-card:is(.lia-draft, .lia-draft-result) > .lia-card-top {
+    --lia-craft-title-size: calc(1.125rem * var(--lia-text-scale, 1));
+  }
+}
+
+/* ONE shell for every card (owner rule 2026-11-23): the same line on the four
+   sides, the same corners, the same paper, the same inset. A family composes
+   what is INSIDE; it never draws on the edge (a side band, a cut corner, a
+   ground of its own), and a state is said by a chip, never by a coloured side.
+   The family sheets may not declare these properties on a card
+   (card-shell.guard.test.ts); one that lays bands against the edge zeroes the
+   padding and gives each band the same inset (`--lia-craft-pad`).
+   `border-width` and not the shorthand: an unavailable card keeps its dashes. */
+:is(
+  .lia-response-wrapper[data-card-version='2'] .lia-card,
+  .lia-card:is(.lia-draft, .lia-draft-result)
+) {
+  border-width: 1px;
+  border-color: var(--lia-craft-line);
+  border-radius: var(--lia-craft-radius);
+  background: var(--lia-craft-paper);
+  box-shadow: none;
+  padding: var(--lia-craft-pad);
+  /* What a family lays against the edge (a photo, a cover, a tinted band)
+     follows the shell's corners. */
+  overflow: clip;
+  isolation: isolate;
+
+  /* Nothing hangs on the shell itself: the historical sheet drew a route's
+     accent bar and an hourly weather's gradient there. */
+  &::before,
+  &::after {
+    content: none;
+  }
+}
+
+/* The one state the shell itself says: a card that could not be drawn. */
+.lia-response-wrapper[data-card-version='2'] .lia-card--unavailable {
+  border-style: dashed;
+}
+
+/* A card's title under each of its names: the card's own, a reminder's words
+   (the reminder IS its words), a weather card's place, a confirmation's. A
+   family places a title; its size is this rule's alone
+   (card-shell.guard.test.ts). The sender of an e-mail or an SMS is not its
+   headline: the message is. */
+:is(.lia-response-wrapper[data-card-version='2'], .lia-card:is(.lia-draft, .lia-draft-result))
+  :is(.lia-card-top__title, .lia-reminder__label, .lia-weather__city) {
+  color: var(--lia-craft-ink);
+  font-size: var(--lia-craft-title-size);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .lia-response-wrapper[data-card-version='2'] {
   --lia-border-light: var(--color-border);
-
-  .lia-card {
-    border-color: var(--lia-craft-line);
-    background: var(--lia-craft-paper);
-    box-shadow: none;
-    isolation: isolate;
-  }
-
-  .lia-card-top__title {
-    color: var(--lia-craft-ink);
-    font-family: var(--lia-craft-display-font);
-    font-size: calc(1.5rem * var(--lia-text-scale, 1));
-    font-weight: 500;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-  }
 
   .lia-card-top__subtitle,
   .lia-card__meta {
@@ -56,10 +117,6 @@
     border-color: var(--lia-craft-line);
   }
 
-  .lia-collapsible[open] > .lia-collapsible__content {
-    animation: none;
-  }
-
   .lia-chip-row {
     row-gap: 0.5rem;
     padding-block: 0.625rem;
@@ -74,6 +131,7 @@
 
 .lia-card-collection[data-card-version='2'] {
   background: var(--lia-craft-soft);
+  border-radius: var(--lia-craft-radius);
   box-shadow: none;
 }
 

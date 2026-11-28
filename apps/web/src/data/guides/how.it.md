@@ -4,7 +4,7 @@
 
 **Versione**: 6.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v5.1.0
+**Applicazione**: LIA v6.0.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -63,13 +63,13 @@ Un modello locale gira senza costi di API, interamente a casa tua. L'API gira su
 
 Un installer guidato fa qualche domanda, crea l'account amministratore senza scrivere segreti in chiaro, verifica che l'installazione funzioni davvero e sa riconfigurarla più tardi senza chiedere di nuovo le chiavi ([installare LIA](/it/faq#faq-self_hosting)).
 
-In ordini di grandezza: più di 350 ADR, centinaia di metriche Prometheus, decine di migliaia di test automatici, un'interfaccia in sei lingue (francese, inglese, tedesco, spagnolo, italiano, cinese).
+In ordini di grandezza: quasi 400 ADR, centinaia di metriche Prometheus, decine di migliaia di test automatici, un'interfaccia in sei lingue (francese, inglese, tedesco, spagnolo, italiano, cinese).
 
 *Per approfondire: [architettura generale](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/ARCHITECTURE.md) · [self-hosting](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/guides/GUIDE_SELF_HOSTING.md) · [fornitori di modelli](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/technical/LLM_PROVIDERS.md) · [capacità amministrabili](https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/architecture/ADR-217-Capacites-Administrables.md)*
 
 ## 2. Un backend suddiviso per domini
 
-Il backend segue il Domain-Driven Design. Ogni dominio di business (agenti, connettori, voce, memoria, promemoria, conversazioni…) è un contesto isolato in `src/domains/`, suddiviso allo stesso modo: router, servizio, repository, modello, schema. Accanto, un nucleo trasversale (`core`) porta la configurazione e le regole comuni, e un livello di infrastruttura condiviso raggruppa ciò di cui tutti hanno bisogno: la factory dei modelli, la cache, il client MCP, il browser, i limiti di frequenza, lo scheduler delle attività, l'osservabilità.
+Il backend segue il Domain-Driven Design. Ogni dominio di business (agenti, connettori, voce, memoria, scrittura, media…) è un contesto isolato in `src/domains/`, suddiviso allo stesso modo: router, servizio, repository, modello, schema. Accanto, un nucleo trasversale (`core`) porta la configurazione e le regole comuni, e un livello di infrastruttura condiviso raggruppa ciò di cui tutti hanno bisogno: la factory dei modelli, la cache, il client MCP, il browser, i limiti di frequenza, lo scheduler delle attività, l'osservabilità.
 
 Ho scelto un'architettura esagonale per i servizi esterni. Gli strumenti conoscono solo protocolli Python (le porte), e i client Google, Microsoft, Apple o Philips Hue li implementano (gli adattatori). Aggiungere un fornitore non tocca quindi il codice che lo chiama.
 
@@ -167,7 +167,7 @@ Gli strumenti poggiano su cinque livelli componibili: una base comune di connett
 
 Quando un passaggio richiede un vero calcolo, la modalità ReAct può scrivere un breve script Python ed eseguirlo in un container usa e getta. Questo script raggiunge il web solo attraverso un proxy unico, non vede la chiave della persona (il proxy la sostituisce solo sull'host autorizzato), e per un host sconosciuto viene posta una domanda con tre risposte possibili. Nelle due modalità, i calcoli, le durate e le conversioni di valuta passano da strumenti esatti anziché dal modello. Un agente sa anche pilotare un browser (Playwright) o convertire una pagina in testo.
 
-I documenti degli **spazi di conoscenza** vengono suddivisi, vettorizzati e archiviati in PostgreSQL anziché in un database vettoriale esterno, poi ritrovati con una ricerca ibrida, semantica e lessicale. Uno spazio può seguire una cartella Google Drive o OneDrive con le sue sottocartelle, o un'etichetta Gmail, senza indicizzare tutta la casella. Non c'è riconoscimento dei caratteri: un PDF scansionato non viene indicizzato così com'è. I dati inviati dall'esterno (SMS, numero di passi, frequenza cardiaca, da un iPhone, un Android o qualsiasi sistema capace di inviare JSON) entrano da endpoint autenticati con un token a portata limitata e revocabile, distinto dalla sessione.
+I documenti degli **spazi di conoscenza** vengono suddivisi, vettorizzati e archiviati in PostgreSQL anziché in un database vettoriale esterno, poi ritrovati con una ricerca ibrida, semantica e lessicale. Uno spazio può seguire una cartella Google Drive o OneDrive con le sue sottocartelle, o un'etichetta Gmail, senza indicizzare tutta la casella. Le scansioni e le foto di pagine vengono trascritte da un modello di IA, il cui costo viene contato. I dati inviati dall'esterno (SMS, numero di passi, frequenza cardiaca, da un iPhone, un Android o qualsiasi sistema capace di inviare JSON) entrano da endpoint autenticati con un token a portata limitata e revocabile, distinto dalla sessione.
 
 Per un compito complesso, LIA delega a sub-agenti effimeri, in sola lettura. Produce anche file: documenti, immagini, screenshot, archiviati in una galleria, conservati, inviati per email o, per un'immagine, condivisi con una persona collegata all'istanza.
 
@@ -257,7 +257,7 @@ Due persone di una stessa istanza possono collegare i loro assistenti perché si
 
 Ogni modifica passa dei controlli locali (prima del commit, prima del push) e poi l'integrazione continua su GitHub Actions, che chiama esattamente gli stessi comandi di uno sviluppatore. Le dipendenze Python sono manifesti di intenti compilati in file di lock universali che portano l'impronta di ogni pacchetto: uno stesso commit installa sempre le stesse versioni, verificate, su ogni architettura.
 
-Le regole del progetto non poggiano sulla memoria di chi rivede: le mantengono delle guardie automatiche. Diverse di esse ricalcolano la protezione dalla fonte di verità (il codice stesso, le route realmente montate, il registro dei connettori) invece di fissare un elenco scritto a mano, e sono state volutamente messe in fallo per verificare che falliscano davvero. Altrove, degli elenchi di riferimento possono solo restringersi, perché nessun debito cresca in silenzio. I prompt sono file di testo versionati, uno per prompt, letti da un solo caricatore. Più di 350 ADR descrivono le decisioni, le alternative scartate e i compromessi accettati, e decine di migliaia di test, l'integrazione continua e la tipizzazione rigorosa permettono di far evolvere il sistema senza regressioni.
+Le regole del progetto non poggiano sulla memoria di chi rivede: le mantengono delle guardie automatiche. Diverse di esse ricalcolano la protezione dalla fonte di verità (il codice stesso, le route realmente montate, il registro dei connettori) invece di fissare un elenco scritto a mano, e sono state volutamente messe in fallo per verificare che falliscano davvero. Altrove, degli elenchi di riferimento possono solo restringersi, perché nessun debito cresca in silenzio. I prompt sono file di testo versionati, uno per prompt, letti da un solo caricatore. Quasi 400 ADR descrivono le decisioni, le alternative scartate e i compromessi accettati, e decine di migliaia di test, l'integrazione continua e la tipizzazione rigorosa permettono di far evolvere il sistema senza regressioni.
 
 Un audit tecnico completo, a 360 gradi, è pubblicato nel repository con il suo protocollo, perché chiunque possa ripeterlo. Il modo in cui questo codice è stato scritto, quasi interamente da un'IA diretta e controllata, è raccontato nel [resoconto di esperienza](/it/story).
 

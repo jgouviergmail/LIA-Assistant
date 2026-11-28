@@ -74,13 +74,34 @@ export const WORKBENCH_HEADER_ICON = 'size-10 shrink-0';
 export const WORKBENCH_HEADER_PRIMARY = 'ml-auto min-h-10';
 
 /**
+ * The height a block standing above a tool's pane claims (the mailbox's inbox analysis),
+ * published while it is shown: the pane gives it up, so the page still does not scroll.
+ */
+export const WORKBENCH_LEAD_HEIGHT_VAR = '--workbench-lead-h';
+
+/**
+ * How short a tool's pane may become under such a block (its usual floor otherwise): what
+ * stands above the pane is the person's choice, and both stay on screen.
+ */
+export const WORKBENCH_PANE_FLOOR_VAR = '--workbench-pane-floor';
+
+/**
+ * The most a block standing above a tool's pane may take, from `lg`: half the room it shares
+ * with the pane (the viewport less the header, the tools' row, the banners and the gap between
+ * them), so it is never taller than the pane under it — shorter when it holds less (owner rule
+ * 2026-11-24). Past it, what the block holds scrolls inside it.
+ */
+export const WORKBENCH_LEAD_MAX_HEIGHT =
+  'lg:max-h-[calc((100dvh-14rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px)-0.5rem)/2)]';
+
+/**
  * A tool's pane height from `lg`: the viewport less the header, the row of the
- * tools above it, which also holds the tool's actions, and the banners — so a
- * list and its detail scroll inside the pane, never the page. ONE value for
- * every tool.
+ * tools above it, which also holds the tool's actions, the banners and the block
+ * a tool shows above its pane — so a list and its detail scroll inside the pane,
+ * never the page. ONE value for every tool.
  */
 export const WORKBENCH_PANE_HEIGHT =
-  'lg:h-[calc(100dvh-14rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px))]';
+  'lg:h-[calc(100dvh-14rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px)-var(--workbench-lead-h,0px))]';
 
 /** How long a screen goes unread before coming back to it re-reads it. */
 export const WORKBENCH_RETURN_REREAD_MIN_MS = 60_000;

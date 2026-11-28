@@ -80,7 +80,7 @@ export function CosmosDay() {
     <section id="day" aria-labelledby="day-title" className="landing-section scroll-mt-24">
       <PinnedScene heights={3.2} onProgress={handleProgress}>
         <GhostWord wordKey="landing.cosmos.ghost.day" direction={-1} />
-        <div ref={stageRef} className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div ref={stageRef} className="relative z-10 mx-auto w-full max-w-6xl gutter-page">
           <div className="text-center">
             <h2 id="day-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
               {t('landing.day.title')}

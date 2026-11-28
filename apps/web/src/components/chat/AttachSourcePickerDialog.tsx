@@ -13,11 +13,13 @@
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, type LucideIcon } from '@/lib/icons';
+import { FileWarning, type LucideIcon } from '@/lib/icons';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -31,12 +33,20 @@ import type { AddServerAttachmentOutcome, ServerAttachmentMeta } from '@/hooks/u
 import type { NeedlePageState } from '@/hooks/useNeedlePage';
 import { getApiErrorCode } from '@/lib/api-error';
 import { attachmentMeta, type AttachmentCreated } from '@/lib/attach-sources';
+import { cn } from '@/lib/utils';
 
 /** The i18n KEYS a source names its dialog with. */
 export interface PickerWords {
   title: string;
   description: string;
   searchPlaceholder: string;
+  /**
+   * The search box's accessible name when the placeholder is kept short for a
+   * phone: it states the scope and BEGINS with the placeholder's words, so a
+   * voice-control user can say what they see (WCAG 2.5.3). Defaults to the
+   * placeholder.
+   */
+  searchLabel?: string;
   loading: string;
   empty: string;
   emptySearch: string;
@@ -69,8 +79,60 @@ export interface AttachSourcePickerDialogProps<T> {
   copy: (item: T) => Promise<AttachmentCreated>;
   /** The refusals the copy endpoint names, as i18n keys. */
   refusals?: Readonly<Record<string, string>>;
-  /** Controls above the search (a gallery's family). */
+  /**
+   * Why an item cannot be picked, as an i18n key, or null when it can: the
+   * row says it and its checkbox is off — the person learns it before trying,
+   * never from a refusal (a document whose original is gone, ADR-395).
+   */
+  unavailableOf?: (item: T) => string | null;
+  /** Controls above the search (a gallery's family, the space a list is narrowed to). */
   toolbar?: ReactNode;
+  /**
+   * What the dialog shows INSTEAD of the rows, when the source has a step
+   * before them (the knowledge spaces before their documents). The selection
+   * lives in the dialog, so it is kept from one step to the next.
+   */
+  stage?: ReactNode;
+  /** Changes when the search starts over (a new step): the box comes back empty. */
+  searchKey?: string;
+}
+
+/** The rows a first read pictures: about what the scroll box shows. */
+const SKELETON_ROWS = [0, 1, 2, 3] as const;
+
+/**
+ * The rows coming, at their own geometry: announced ONCE, the bars decorative
+ * (the `Skeleton` contract). A `pick` row leads with its checkbox; an `open`
+ * row (a step before the rows, a space) ends on its chevron. Shared by every
+ * list the dialog shows, so a step and its rows load the same way.
+ */
+export function PickerSkeleton({ label, shape }: { label: string; shape: 'pick' | 'open' }) {
+  return (
+    <div role="status" aria-label={label}>
+      <ul className="divide-y" aria-hidden="true">
+        {SKELETON_ROWS.map(row => (
+          <li key={row} className="flex items-center gap-3 px-3 py-2.5">
+            {shape === 'pick' && <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />}
+            <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-4 w-3/5" />
+              <Skeleton className="h-3 w-2/5" />
+            </div>
+            {shape === 'open' && <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A read that failed, said where its rows would be; the dialog and its selection stay. */
+export function PickerReadError({ text }: { text: string }) {
+  return (
+    <div className="flex items-center justify-center px-6 py-12 text-center text-sm text-destructive">
+      <p>{text}</p>
+    </div>
+  );
 }
 
 function PickerRows<T>({
@@ -89,26 +151,19 @@ function PickerRows<T>({
   const { t } = useTranslation();
   const { page, needle, words, idOf, labelOf, metaOf, itemIcon: ItemIcon } = props;
   if (page.loading && page.items.length === 0) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" />
-        <span className="sr-only">{t(words.loading)}</span>
-      </div>
-    );
+    return <PickerSkeleton label={t(words.loading)} shape="pick" />;
   }
   if (page.error) {
-    return (
-      <div className="flex items-center justify-center py-12 text-sm text-destructive">
-        <p>{t(words.error)}</p>
-      </div>
-    );
+    return <PickerReadError text={t(words.error)} />;
   }
   if (page.items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-sm text-muted-foreground">
-        <ItemIcon className="h-8 w-8 mb-2" aria-hidden="true" />
-        <p>{t(needle ? words.emptySearch : words.empty)}</p>
-      </div>
+      <EmptyState
+        icon={ItemIcon}
+        description={t(needle ? words.emptySearch : words.empty)}
+        reason={needle ? 'no-match' : 'no-data'}
+        className="px-6"
+      />
     );
   }
   return (
@@ -117,24 +172,50 @@ function PickerRows<T>({
         const id = idOf(item);
         const checked = selected.some(pick => idOf(pick) === id);
         const inputId = `attach-source-${id}`;
+        const unavailable = props.unavailableOf?.(item) ?? null;
+        const reasonId = `${inputId}-unavailable`;
         return (
           <li key={id}>
             <label
               htmlFor={inputId}
-              className="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-accent/50 transition-colors cursor-pointer"
+              className={cn(
+                'flex items-center gap-3 px-3 py-2.5 text-sm transition-colors',
+                unavailable ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent/50'
+              )}
             >
               <Checkbox
                 id={inputId}
                 checked={checked}
-                disabled={!checked && (full || attaching)}
+                disabled={unavailable !== null || (!checked && (full || attaching))}
+                aria-describedby={unavailable ? reasonId : undefined}
                 onChange={() => onToggle(item)}
               />
-              <ItemIcon className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              <ItemIcon
+                className={cn(
+                  'h-4 w-4 shrink-0',
+                  unavailable ? 'text-muted-foreground' : 'text-primary'
+                )}
+                aria-hidden="true"
+              />
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{labelOf(item)}</span>
+                <span className={cn('block truncate', unavailable && 'text-muted-foreground')}>
+                  {labelOf(item)}
+                </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   {metaOf(item)}
                 </span>
+                {unavailable && (
+                  <span
+                    id={reasonId}
+                    className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground"
+                  >
+                    <FileWarning
+                      className="mt-px h-3 w-3 shrink-0 text-warning"
+                      aria-hidden="true"
+                    />
+                    {t(unavailable)}
+                  </span>
+                )}
               </span>
             </label>
           </li>
@@ -153,6 +234,7 @@ export function AttachSourcePickerDialog<T>(props: AttachSourcePickerDialogProps
   const Icon = props.icon;
 
   const toggle = (item: T) => {
+    if (props.unavailableOf?.(item)) return;
     const id = idOf(item);
     setSelected(previous =>
       previous.some(pick => idOf(pick) === id)
@@ -203,7 +285,8 @@ export function AttachSourcePickerDialog<T>(props: AttachSourcePickerDialogProps
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+            {/* Never shrunk by a title that wraps on a phone. */}
+            <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             {t(words.title)}
           </DialogTitle>
           <DialogDescription>{t(words.description)}</DialogDescription>
@@ -211,23 +294,28 @@ export function AttachSourcePickerDialog<T>(props: AttachSourcePickerDialogProps
 
         {props.toolbar}
         <SearchInput
+          key={props.searchKey}
           placeholder={t(words.searchPlaceholder)}
-          aria-label={t(words.searchPlaceholder)}
+          aria-label={t(words.searchLabel ?? words.searchPlaceholder)}
           onSearchChange={onNeedleChange}
-          loading={page.loading}
+          // ONE loading announcement: the box spins only while rows stay shown
+          // (a re-read); a first read is the list's own picture.
+          loading={page.loading && page.items.length > 0}
         />
 
-        <div className="min-h-[200px] max-h-[320px] overflow-y-auto rounded-md border">
-          <PickerRows
-            props={props}
-            selected={selected}
-            full={full}
-            attaching={attaching}
-            onToggle={toggle}
-          />
+        <div className="min-h-[200px] max-h-[320px] overflow-y-auto rounded-lg border">
+          {props.stage ?? (
+            <PickerRows
+              props={props}
+              selected={selected}
+              full={full}
+              attaching={attaching}
+              onToggle={toggle}
+            />
+          )}
         </div>
 
-        {page.total > page.items.length && (
+        {!props.stage && page.total > page.items.length && (
           <p className="text-xs text-muted-foreground">
             {t(words.moreHint, { shown: page.items.length, total: page.total })}
           </p>
@@ -240,8 +328,14 @@ export function AttachSourcePickerDialog<T>(props: AttachSourcePickerDialogProps
           <Button variant="outline" onClick={() => close(false)} disabled={attaching}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void attach()} disabled={selected.length === 0 || attaching}>
-            {attaching && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          {/* Busy, never disabled while it works: the press that started it keeps
+              its focus (a refused pick leaves the dialog open), and `isLoading`
+              guards a second press. */}
+          <Button
+            onClick={() => void attach()}
+            disabled={selected.length === 0}
+            isLoading={attaching}
+          >
             {t(words.attach, { count: selected.length })}
           </Button>
         </DialogFooter>

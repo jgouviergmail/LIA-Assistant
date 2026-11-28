@@ -3,12 +3,14 @@
 import { toast } from 'sonner';
 import { Cable } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useTranslation } from '@/i18n/client';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import type { BaseSettingsProps } from '@/types/settings';
+import { Badge } from '@/components/ui/badge';
 
 // API endpoint constant to avoid duplication
 const GLOBAL_CONFIG_ENDPOINT = '/connectors/admin/global-config';
@@ -53,7 +55,6 @@ export const ADMIN_CONNECTOR_CATEGORIES = {
   // the operator switches them on for the whole deployment.
   google_api: ['google_routes', 'google_weather', 'google_environment'],
   external: [
-    'openweathermap',
     'wikipedia',
     'perplexity',
     'brave_search',
@@ -61,9 +62,11 @@ export const ADMIN_CONNECTOR_CATEGORIES = {
     // administrator can switch it off like any keyless service.
     'searxng',
     'browser',
+    // The cinema of the Media section (2026-11-26): the instance's TMDB key.
+    'tmdb',
   ],
   smart_home: ['philips_hue'],
-  telephony: ['elevenlabs_telephony'],
+  telephony: ['elevenlabs_telephony', 'fishaudio_telephony'],
 } as const;
 
 type CategoryKey = keyof typeof ADMIN_CONNECTOR_CATEGORIES;
@@ -169,9 +172,7 @@ export default function AdminConnectorsSection({ lng }: BaseSettingsProps) {
         description={t('settings.admin.connectors.description')}
         icon={Cable}
       >
-        <div className="animate-pulse text-muted-foreground">
-          {t('settings.admin.connectors.loading')}
-        </div>
+        <ListSkeleton rows={3} label={t('settings.admin.connectors.loading')} />
       </SettingsSection>
     );
   }
@@ -208,13 +209,13 @@ export default function AdminConnectorsSection({ lng }: BaseSettingsProps) {
                           {getConnectorLabel(connectorType)}
                         </span>
                         {enabled ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300">
+                          <Badge variant="success">
                             {t('settings.admin.connectors.status.enabled')}
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300">
+                          <Badge variant="secondary">
                             {t('settings.admin.connectors.status.disabled')}
-                          </span>
+                          </Badge>
                         )}
                       </div>
                       <div className="text-sm text-muted-foreground mt-1">

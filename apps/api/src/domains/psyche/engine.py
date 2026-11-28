@@ -45,6 +45,7 @@ from src.domains.psyche.constants import (
     MOOD_EXPRESSION_GRAMMAR,
     MOOD_INTENSITY_LABELS,
     MOOD_LABEL_CENTROIDS,
+    MOOD_LABEL_NEUTRAL,
     NEGATIVE_EMOTIONS,
     NEGATIVE_MOOD_LABELS,
     POSITIVE_EMOTIONS,
@@ -1053,13 +1054,13 @@ class PsycheEngine:
         # Level 2: medium (0.15 - 0.35)
         if magnitude < 0.35:
             mood_dir = MOOD_BEHAVIORAL_DIRECTIVES.get(
-                profile.mood_label, "Balanced professional tone."
+                profile.mood_label, MOOD_BEHAVIORAL_DIRECTIVES[MOOD_LABEL_NEUTRAL]
             )
             emotion_names = (
                 ", ".join(name for name, _intensity in profile.active_emotions) or "none"
             )
             stage_dir = RELATIONSHIP_STAGE_DIRECTIVES.get(
-                profile.relationship_stage, "Be polite and professional."
+                profile.relationship_stage, RELATIONSHIP_STAGE_DIRECTIVES["ORIENTATION"]
             )
             parts = ["<PsycheDirectives>"]
             if stability:
@@ -1073,7 +1074,7 @@ class PsycheEngine:
         # Level 3 & 4: rich format
         # Reuse existing rich formatter as base, then augment
         mood_directive = MOOD_BEHAVIORAL_DIRECTIVES.get(
-            profile.mood_label, "Balanced professional tone."
+            profile.mood_label, MOOD_BEHAVIORAL_DIRECTIVES[MOOD_LABEL_NEUTRAL]
         )
         emotion_lines: list[str] = []
         for name, intensity in profile.active_emotions:
@@ -1086,7 +1087,7 @@ class PsycheEngine:
         emotions_block = "\n".join(emotion_lines) if emotion_lines else "- none"
 
         stage_directive = RELATIONSHIP_STAGE_DIRECTIVES.get(
-            profile.relationship_stage, "Be polite and professional."
+            profile.relationship_stage, RELATIONSHIP_STAGE_DIRECTIVES["ORIENTATION"]
         )
 
         # Narrative transition (replaces mechanical EVOLUTION)
@@ -1144,8 +1145,15 @@ class PsycheEngine:
         perceptible — a melancholic mood read exactly as bright as no injection at all,
         because "mood: melancholic, quiet, measured" is an abstract tag the LLM does
         not act on. This formatter instead gives CONCRETE FORM moves (A), frames the
-        state as the assistant's voice this turn rather than a label (C), reconciles it
-        with the <Personality> block (D), and grants authority over presentation form (B, E).
+        state as a colour of the assistant's voice this turn rather than a label (C),
+        reconciles it with the <Personality> block (D), and grants authority over
+        presentation form (B, E).
+
+        The personality is the base and the psyche only colours it (owner rule
+        2026-11-24): both levels name <Personality> first, and a neutral mood adds no
+        instruction of tone at all. Before that, a faint neutral mood asked for an
+        even, plain voice with no mention of the personality, and a model that
+        follows its last instruction answered without the character.
 
         Mirrors :meth:`format_graduated_prompt_injection`: the engine stays pure and only
         assembles the DYNAMIC block; the caller loads the versioned frame template (whose
@@ -1165,14 +1173,17 @@ class PsycheEngine:
         grammar = MOOD_EXPRESSION_GRAMMAR.get(profile.mood_label, lines["grammar_default"])
         magnitude = profile.pad_magnitude
 
-        # Level 1 — faint: compact, token-cheap when the state is near-neutral.
+        # Level 1 — faint: compact, token-cheap when the state is near-neutral. The
+        # personality is named first in both forms, and a neutral mood adds nothing:
+        # the psyche colours the character, it never asks for a plain voice instead.
         if magnitude < PSYCHE_EMBODIED_FAINT_MAGNITUDE:
-            faint = (
-                stability
-                + lines["faint"].format(mood_label=profile.mood_label, grammar=grammar)
-                + " "
+            undercurrent = (
+                lines["faint_neutral"]
+                if profile.mood_label == MOOD_LABEL_NEUTRAL
+                else lines["faint"].format(mood_label=profile.mood_label, grammar=grammar)
             )
-            return faint, "psyche_embodied_faint"
+            # The character first, any steadiness note after it.
+            return f"{undercurrent}\n{stability}", "psyche_embodied_faint"
 
         # Level 2 — full embodied voice.
         lead = ""
@@ -1228,9 +1239,10 @@ class PsycheEngine:
         opening = lines["opening"].format(
             mood_intensity=profile.mood_intensity, mood_label=profile.mood_label, lead=lead
         )
+        # The character first, any steadiness note after it.
         dynamic = (
-            f"{stability}"
             f"{opening}\n"
+            f"{stability}"
             f"{lines['how_it_sounds'].format(grammar=grammar)}\n"
             f"{emotion_line}"
             f"{lines['relationship'].format(stage=profile.relationship_stage, stage_directive=stage_directive)}\n"

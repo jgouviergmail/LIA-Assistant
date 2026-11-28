@@ -176,9 +176,16 @@ async def test_router_pivot_task_gated_by_semantic_pivot_flag(monkeypatch):
     mock_service = MagicMock()
     mock_service.analyze_full = AsyncMock(return_value=mock_intelligence)
 
-    with patch(
-        "src.domains.agents.services.query_analyzer_service.get_query_analyzer_service",
-        return_value=mock_service,
+    translated = AsyncMock(return_value=TRANSLATED_QUERY)
+    with (
+        patch(
+            "src.domains.agents.services.query_analyzer_service.get_query_analyzer_service",
+            return_value=mock_service,
+        ),
+        patch(
+            "src.domains.agents.services.semantic_pivot_service.translate_to_english",
+            translated,
+        ),
     ):
         await router_node(
             {"messages": [HumanMessage(content=ORIGINAL_QUERY)]},
@@ -186,6 +193,7 @@ async def test_router_pivot_task_gated_by_semantic_pivot_flag(monkeypatch):
         )
 
     assert mock_service.analyze_full.await_args.kwargs["english_query_task"] is None
+    translated.assert_not_awaited()
 
 
 def test_semantic_pivot_ships_disabled() -> None:
@@ -231,9 +239,16 @@ async def test_router_pivot_task_created_when_flag_enabled(monkeypatch):
     mock_service = MagicMock()
     mock_service.analyze_full = AsyncMock(return_value=mock_intelligence)
 
-    with patch(
-        "src.domains.agents.services.query_analyzer_service.get_query_analyzer_service",
-        return_value=mock_service,
+    translated = AsyncMock(return_value=TRANSLATED_QUERY)
+    with (
+        patch(
+            "src.domains.agents.services.query_analyzer_service.get_query_analyzer_service",
+            return_value=mock_service,
+        ),
+        patch(
+            "src.domains.agents.services.semantic_pivot_service.translate_to_english",
+            translated,
+        ),
     ):
         await router_node(
             {"messages": [HumanMessage(content=ORIGINAL_QUERY)]},
@@ -242,8 +257,10 @@ async def test_router_pivot_task_created_when_flag_enabled(monkeypatch):
 
     task = mock_service.analyze_full.await_args.kwargs["english_query_task"]
     assert isinstance(task, asyncio.Task)
-    # Drain the task (translate_to_english falls back internally, never raises)
-    await task
+    assert await task == TRANSLATED_QUERY
+    translated.assert_awaited_once_with(
+        ORIGINAL_QUERY, base_config=RunnableConfig(metadata={"run_id": "test-r3"})
+    )
 
 
 @pytest.mark.asyncio

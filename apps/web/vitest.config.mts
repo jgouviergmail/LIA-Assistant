@@ -55,6 +55,42 @@ export default defineConfig({
       // computed over the WHOLE include set — glob-matched files are NOT
       // subtracted from the global pool here.
       thresholds: {
+        // Native selection, lifecycle, command projection and view-only zoom: 98.06/92.36/100/100.
+        'src/{lib/writing/native-{selection,formatting,host,build},hooks/{useWritingNativeDraft,useNativeWordZoom}}.ts':
+          {
+            statements: 96,
+            branches: 90,
+            functions: 98,
+            lines: 98,
+          },
+        // History comparisons and source formatting: 100/93.93/100/100 and 97.59/94.52/94.73/100.
+        'src/lib/writing/{text-changes,formatting}.ts': {
+          statements: 94,
+          branches: 91,
+          functions: 94,
+          lines: 98,
+        },
+        // A proposal reviewed in the reader and decided: 92.81 / 89.03 / 90.78 / 95.98.
+        'src/{lib/writing/{text-proposal,native-proposal},hooks/useProposalReview}.ts': {
+          statements: 90,
+          branches: 87,
+          functions: 88,
+          lines: 93,
+        },
+        // Generated-document import, retry and account switch measured 96.29 / 90 / 100 / 100.
+        'src/hooks/useOpenGeneratedInWriting.ts': {
+          statements: 94,
+          branches: 88,
+          functions: 98,
+          lines: 98,
+        },
+        // Private Live closure and meter recovery: 89.43 / 83.49 / 88.88 / 90.17.
+        'src/lib/live/training-session.ts': {
+          statements: 87,
+          branches: 81,
+          functions: 86,
+          lines: 88,
+        },
         // Keyboard pan, fixed/client origins and viewport fallback: 100/94.87/100/100.
         'src/{hooks/useSelectionMenuPosition,lib/selection-position}.ts': {
           statements: 98,
@@ -287,6 +323,20 @@ export default defineConfig({
           branches: 100,
           functions: 100,
           lines: 100,
+        },
+        // Per-renderer layout lifetime, including selective invalidation and both bounds.
+        'src/features/world/art/sprite-layout-cache.ts': {
+          statements: 98,
+          branches: 98,
+          functions: 98,
+          lines: 98,
+        },
+        // Coverage parity, pixel-read fallback and failed crop destination.
+        'src/features/world/art/sprite-trim.ts': {
+          statements: 96,
+          branches: 96,
+          functions: 98,
+          lines: 98,
         },
         // Owner fence measured 92.5 / 81.81 / 85.71 / 93.93.
         'src/features/world/useWorldOwnerPreferences.ts': {

@@ -31,16 +31,22 @@ from typing import Any, Final
 from src.core.config import settings
 from src.core.constants import GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TTS_SAMPLE_RATE
 from src.core.reasoning_profiles import resolve_reasoning_profile
+from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers.protocol import (
+    ORDINARY_VOICE,
+    AudioTransport,
+    LanguageVoice,
     LiveBilling,
     LiveConnection,
     LiveCredential,
     LiveDelegationWire,
     LiveModelCapabilities,
     LiveSetupInputs,
+    VoiceLanguageBinding,
 )
+from src.domains.live.providers.voice_fit import AGAINST, gender_fit
 from src.domains.live.schemas import (
     LiveModel,
     LiveModelCapabilitiesResponse,
@@ -49,6 +55,8 @@ from src.domains.live.schemas import (
 )
 from src.domains.voice.expressive_cues import NO_CUES, CueDialect
 from src.domains.voice.gemini_tts_client import GeminiTTSClient
+from src.domains.voice.voices_catalog import get_gemini_voices
+from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.llm.providers.gemini_live_listing import (
     gemini_client_of,
     list_live_model_names,
@@ -167,6 +175,25 @@ def _declarations(inputs: LiveSetupInputs) -> list[dict[str, Any]]:
     return list(inputs.direct_tools)
 
 
+def _voice_of_gender(ordinary: str, gender: VoiceGender | None) -> LanguageVoice:
+    """The voice a character of ``gender`` is heard in, given the session's ordinary voice.
+
+    The gender is the one Google's own voice table states for these names
+    (``voices_catalog``, one list for the spoken answers and the live sessions).
+    Every voice speaks every language, so whatever is named is native.
+
+    Returns:
+        The ordinary voice kept unless Google declares it of the other
+        gender; then the first voice of the vendor's list it declares of
+        the character's.
+    """
+    genders = {voice.voice_id: voice.gender for voice in get_gemini_voices()}
+    if gender_fit(genders.get(ordinary), gender) != AGAINST:
+        return ORDINARY_VOICE
+    named = next((name for name, _ in GEMINI_VOICES if genders.get(name) == gender), None)
+    return LanguageVoice(voice=named, native=True)
+
+
 class GeminiLiveProvider:
     """Gemini Live API through ephemeral tokens (client → provider)."""
 
@@ -177,6 +204,22 @@ class GeminiLiveProvider:
     default_model = GEMINI_LIVE_DEFAULT_MODEL
     #: The models are what the tariff table names.
     billing: LiveBilling = "tariff"
+    audio_transports: tuple[AudioTransport, ...] = ("websocket",)
+    #: No voice has a language of its own: the vendor documents one list of
+    #: voices for every language its live models speak, and guides the accent by
+    #: the system instruction (read 2026-11-25). Nothing is named per language;
+    #: a voice is named for the gender of the character a session plays.
+    voice_language: VoiceLanguageBinding = "free"
+
+    async def language_voice(
+        self, api_key: str, inputs: LiveSetupInputs, variant: str, gender: VoiceGender | None
+    ) -> LanguageVoice:
+        """The session's own voice, or the vendor's first of the played character's gender.
+
+        No voice has a language: the variant decides nothing here. Read from
+        the vendored lists alone: the key is not used, no request is made.
+        """
+        return _voice_of_gender(inputs.voice, gender)
 
     async def list_models(self, api_key: str) -> list[LiveModel]:
         """Live-capable models, each with its thinking ladder and its capabilities."""
@@ -293,11 +336,15 @@ class GeminiLiveProvider:
             "systemInstruction": {"parts": [{"text": inputs.system_instruction}]},
             # A delegated session declares the one delegation function; a
             # direct one declares LIA's read-only tools instead.
-            "tools": [{"functionDeclarations": _declarations(inputs)}],
+            **(
+                {"tools": [{"functionDeclarations": _declarations(inputs)}]}
+                if _declarations(inputs)
+                else {}
+            ),
             "realtimeInputConfig": _realtime_input(inputs.preferences),
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
-            "sessionResumption": {},
+            **({"sessionResumption": {}} if inputs.resumable else {}),
             "contextWindowCompression": {
                 "triggerTokens": inputs.trigger_tokens,
                 "slidingWindow": {"targetTokens": inputs.target_tokens},
@@ -334,7 +381,10 @@ class GeminiLiveProvider:
         # Bound to a name for the call's whole life: a temporary client is
         # collected mid-request and its session closes (see gemini_live_listing).
         client = gemini_client_of(api_key)
-        token = await client.aio.auth_tokens.create(config=config)
+        try:
+            token = await client.aio.auth_tokens.create(config=config)
+        finally:
+            await finish_owned_task(asyncio.create_task(client.aio.aclose()))
         return LiveCredential(
             name=str(token.name), expires_at=expires_at, connect_deadline_at=connect_deadline_at
         )
@@ -362,6 +412,8 @@ class GeminiLiveProvider:
             return False, "the provider did not answer in time"
         except Exception as exc:  # noqa: BLE001 - the refusal is the answer we report
             return False, f"{type(exc).__name__}: {exc}"
+        finally:
+            await finish_owned_task(asyncio.create_task(client.aio.aclose()))
         return True, "ok"
 
 
@@ -404,8 +456,8 @@ def _sdk_config(inputs: LiveSetupInputs) -> Any:
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=inputs.system_instruction,
-        tools=[types.Tool(function_declarations=declarations)],
-        session_resumption=types.SessionResumptionConfig(),
+        tools=[types.Tool(function_declarations=declarations)] if declarations else None,
+        session_resumption=types.SessionResumptionConfig() if inputs.resumable else None,
         thinking_config=thinking,
     )
 

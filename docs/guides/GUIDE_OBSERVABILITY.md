@@ -5,7 +5,7 @@
 **Version**: 4.1 (2026-07-17)
 **Status**: Production-Ready
 **Architecture**: Prometheus + Grafana + Loki + Tempo + AlertManager
-**Total Metrics**: 683 definitions in the backend's metric modules
+**Total Metrics**: 706 definitions in the backend's metric modules
 **Dashboards**: one JSON per dashboard in `infrastructure/observability/grafana/dashboards/`, catalogued with their panels in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md)
 **Alert Rules**: the active core set, `alerts-core.yml` (ADR-119; legacy set pending recalibration)
 **Recording Rules**: 86 optimized rules
@@ -47,7 +47,7 @@ Observability is the ability to measure the internal states of a system by exami
 
 | Component | Purpose | Metrics | Retention | Port |
 |-----------|---------|---------|-----------|------|
-| **Prometheus** | Metrics collection & storage | 683 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
+| **Prometheus** | Metrics collection & storage | 706 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
 | **Grafana** | Visualization & dashboards | catalogued in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md) | N/A (queries only) | 3000 |
 | **Loki** | Log aggregation & storage | N/A (logs, not metrics) | 7 days | 3100 |
 | **Tempo** | Distributed tracing | Trace spans | 7 days | 3200 |
@@ -760,6 +760,8 @@ overrides:
 - `db.system`: `postgresql`
 - `db.statement`: SQL query (sanitized)
 
+FastAPI's own request telemetry (0.142 and later) is switched off in `main.py` (`telemetry=`): its spans carry the concrete `url.path` and `url.query`, which the rewriting of `http.target` never sees. A request's trace has one door, `instrument_fastapi`.
+
 **Custom Attributes**:
 - `llm.model`: `gpt-4.1-mini-mini`, `claude-3-5-sonnet-20241022`
 - `llm.tokens.prompt`: Prompt tokens count
@@ -901,7 +903,13 @@ A new metric goes in the module of its domain, and the build refuses it until a 
 a recording rule or an alert reads it
 (`apps/api/tests/unit/test_metric_coverage_ratchet_guard.py`). A labelled counter that
 never fired exposes no series, so a panel watching a rare event reads `or vector(0)`
-with `"noValue": "0"`.
+with `"noValue": "0"`. An ALERT cannot be helped that way: `increase()` never counts the
+event that created a series, so every series a core alert reads is exported at zero from
+boot (`export_at_zero` in `apps/api/src/infrastructure/observability/series_at_zero.py`,
+where the vocabulary lives, in a module the boot imports), or, when only its producer can
+name the label, the moment the producer does
+(`apps/api/tests/unit/test_alerted_series_exported_at_zero_guard.py`, ADR-119 amendment
+2026-11-26).
 
 ---
 

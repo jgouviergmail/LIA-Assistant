@@ -41,31 +41,46 @@ vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({ config: { features: { sms_enabled: false } } }),
 }));
 import { HeartbeatSettings } from '../HeartbeatSettings';
-import type { useHeartbeatSettings as useHeartbeatSettingsFn } from '@/hooks/useHeartbeatSettings';
+import type {
+  HeartbeatSettings as HeartbeatSettingsResponse,
+  useHeartbeatSettings as useHeartbeatSettingsFn,
+} from '@/hooks/useHeartbeatSettings';
 
 type HeartbeatHook = ReturnType<typeof useHeartbeatSettingsFn>;
 
-function hook(over: Partial<HeartbeatHook> = {}) {
+/**
+ * Mirrors `HeartbeatSettings` exactly. The previous fixture invented
+ * `heartbeat_frequency_min` / `heartbeat_active_hours_start`, which the API has never
+ * returned — a mock that drifts from the contract keeps the suite green over a component
+ * reading `undefined`.
+ */
+const SETTINGS: HeartbeatSettingsResponse = {
+  heartbeat_enabled: false,
+  heartbeat_notify_start_hour: 8,
+  heartbeat_notify_end_hour: 22,
+  available_sources: ['calendar'],
+  disabled_sources: [],
+  all_sources: ['calendar', 'emails'],
+};
+
+/** The hook as the component reads it, every field of its real return included. */
+function hook(over: Partial<HeartbeatHook> = {}): HeartbeatHook {
   return {
-    // Mirrors `HeartbeatSettings` exactly. The previous fixture invented
-    // `heartbeat_frequency_min` / `heartbeat_active_hours_start`, which the
-    // API has never returned — a mock that drifts from the contract keeps the
-    // suite green over a component reading `undefined`.
-    settings: {
-      heartbeat_enabled: false,
-      heartbeat_notify_start_hour: 8,
-      heartbeat_notify_end_hour: 22,
-      available_sources: ['calendar'],
-      disabled_sources: [],
-      all_sources: ['calendar', 'emails'],
-    },
+    settings: SETTINGS,
     loading: false,
-    updating: false,
-    updateSettings: vi.fn().mockResolvedValue({ ok: true }),
+    refreshing: false,
+    busy: false,
     error: null,
-    refetch: vi.fn(),
+    updating: false,
+    updateSettings: vi.fn<HeartbeatHook['updateSettings']>().mockResolvedValue(SETTINGS),
+    refetch: vi.fn<HeartbeatHook['refetch']>().mockResolvedValue(undefined),
     ...over,
   };
+}
+
+/** What the API answers to a write: the stored settings. */
+function saved(over: Partial<HeartbeatSettingsResponse> = {}) {
+  return vi.fn<HeartbeatHook['updateSettings']>().mockResolvedValue({ ...SETTINGS, ...over });
 }
 
 beforeEach(() => {
@@ -87,13 +102,13 @@ describe('HeartbeatSettings', () => {
     await user.click(screen.getAllByRole('switch')[0]);
     auth.id = 'two';
     rerender(<HeartbeatSettings lng="en" />);
-    complete?.({ ...hook().settings, heartbeat_enabled: true });
+    complete?.({ ...SETTINGS, heartbeat_enabled: true });
     await waitFor(() => expect(updateSettings).toHaveBeenCalledOnce());
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
   it('enabling the heartbeat persists it and toasts success', async () => {
-    const updateSettings = vi.fn().mockResolvedValue({ ok: true });
+    const updateSettings = saved({ heartbeat_enabled: true });
     useHeartbeatSettings.mockReturnValue(hook({ updateSettings }));
     const { user } = renderWithProviders(<HeartbeatSettings lng="en" />);
     await user.click(screen.getAllByRole('switch')[0]);
@@ -102,7 +117,7 @@ describe('HeartbeatSettings', () => {
   });
 
   it('while the hours are saved, their lists are busy, never disabled', () => {
-    const settings = { ...hook().settings, heartbeat_enabled: true };
+    const settings = { ...SETTINGS, heartbeat_enabled: true };
     useHeartbeatSettings.mockReturnValue(hook({ settings, updating: true }));
     renderWithProviders(<HeartbeatSettings lng="fr" />);
 
@@ -114,11 +129,28 @@ describe('HeartbeatSettings', () => {
   });
 
   it('toasts an error when the update returns a falsy result', async () => {
-    const updateSettings = vi.fn().mockResolvedValue(null);
+    const updateSettings = vi.fn<HeartbeatHook['updateSettings']>().mockResolvedValue(undefined);
     useHeartbeatSettings.mockReturnValue(hook({ updateSettings }));
     const { user } = renderWithProviders(<HeartbeatSettings lng="en" />);
     await user.click(screen.getAllByRole('switch')[0]);
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+  });
+
+  it('while the settings are re-read, the master switch says so and refuses, focusable', async () => {
+    // A re-read, not a write of its own: `busy` rises while `updating` does not.
+    const updateSettings = saved();
+    useHeartbeatSettings.mockReturnValue(hook({ updateSettings, refreshing: true, busy: true }));
+    const { user } = renderWithProviders(<HeartbeatSettings lng="en" />);
+    const master = screen.getByRole('switch', { name: 'heartbeat.enable_proactive' });
+
+    expect(master).toHaveAttribute('aria-busy', 'true');
+    expect(master).not.toBeDisabled();
+    master.focus();
+    await user.click(master);
+
+    expect(master).toHaveFocus();
+    expect(master).not.toBeChecked();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 });
 
@@ -130,7 +162,7 @@ describe('HeartbeatSettings — per-source permission (ADR-197)', () => {
     useHeartbeatSettings.mockReturnValue(
       hook({
         settings: {
-          ...hook().settings,
+          ...SETTINGS,
           heartbeat_enabled: true,
           all_sources: ['calendar', 'health_signals', 'departure'],
           available_sources: ['calendar'],
@@ -155,7 +187,7 @@ describe('HeartbeatSettings — per-source permission (ADR-197)', () => {
     useHeartbeatSettings.mockReturnValue(
       hook({
         settings: {
-          ...hook().settings,
+          ...SETTINGS,
           heartbeat_enabled: true,
           all_sources: ['calendar', 'departure'],
           available_sources: ['calendar', 'departure'],
@@ -171,12 +203,12 @@ describe('HeartbeatSettings — per-source permission (ADR-197)', () => {
   });
 
   it('persists the full refusal set when a source is switched off', async () => {
-    const updateSettings = vi.fn().mockResolvedValue({ ok: true });
+    const updateSettings = saved();
     useHeartbeatSettings.mockReturnValue(
       hook({
         updateSettings,
         settings: {
-          ...hook().settings,
+          ...SETTINGS,
           heartbeat_enabled: true,
           all_sources: ['calendar', 'emails'],
           disabled_sources: ['calendar'],
@@ -204,7 +236,7 @@ describe('HeartbeatSettings — folded by default', () => {
     useHeartbeatSettings.mockReturnValue(
       hook({
         settings: {
-          ...hook().settings,
+          ...SETTINGS,
           heartbeat_enabled: true,
           all_sources: ['calendar', 'emails'],
           available_sources: ['calendar'],

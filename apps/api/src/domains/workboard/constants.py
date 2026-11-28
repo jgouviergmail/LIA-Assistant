@@ -117,6 +117,11 @@ class TicketEventKind(str, Enum):
     RUN_STARTED = "run_started"
     RUN_FINISHED = "run_finished"
     FOLLOW_CHANGED = "follow_changed"
+    #: The ticket now comes after another one, or no longer does (lot 29a). On
+    #: the FOLLOWING ticket, whose wait changes: ``predecessor_id``, and for a
+    #: removal its ``reason`` (``removed`` by the owner, ``deleted`` with it).
+    LINK_ADDED = "link_added"
+    LINK_REMOVED = "link_removed"
 
 
 class RunOutcome(str, Enum):
@@ -195,3 +200,13 @@ class WorkboardError(str, Enum):
     # Filing a ticket under a category that is not the owner's own — deleted
     # a moment ago, somebody else's, or a name the chat made up.
     CATEGORY_UNKNOWN = "workboard_category_unknown"
+    # « Comes after » (lot 29a): an order between two tickets of ONE board. A
+    # ticket that is not the owner's — another board's, deleted, invented — is
+    # unknown, the same answer for each so an id cannot be probed; an order that
+    # would bring the ticket back to itself is a loop.
+    LINK_UNKNOWN = "workboard_link_unknown"
+    LINK_CYCLE = "workboard_link_cycle"
+    TOO_MANY_PREDECESSORS = "workboard_too_many_predecessors"
+    # The contract « Terminé quand… » (lot 29b): its two published bounds.
+    DONE_WHEN_TOO_LONG = "workboard_done_when_too_long"
+    TOO_MANY_CRITERIA = "workboard_too_many_criteria"

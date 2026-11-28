@@ -11,7 +11,7 @@ export function useApplicationAccountQuery<T>(
   componentName: string,
   enabled = true,
   onData?: (data: T) => void,
-  options: Pick<UseApiQueryOptions<T>, 'params' | 'deps' | 'autoFetch'> = {}
+  options: Pick<UseApiQueryOptions<T>, 'params' | 'deps' | 'autoFetch' | 'refreshOn'> = {}
 ) {
   const { user } = useAuth();
   const ownerId = user?.id;
@@ -37,10 +37,23 @@ export function useApplicationAccountQuery<T>(
     autoFetch: options.autoFetch,
     params: options.params,
     deps: [ownerId, ...(options.deps ?? [])],
+    refreshOn: options.refreshOn,
     onSuccess,
     onError,
   });
   const { refetchVerified, setData: setQueryData, acceptData: acceptQueryData } = query;
+  const { acceptUpdate: acceptQueryUpdate } = query;
+  const acceptUpdate = useCallback(
+    (update: (current: T | undefined) => T | undefined) => {
+      if (!isCurrent()) return false;
+      const owned = received.current === lifetime;
+      if (!acceptQueryUpdate(current => update(owned ? current : undefined))) return false;
+      received.current = lifetime;
+      setAccepted(lifetime);
+      return true;
+    },
+    [isCurrent, lifetime, acceptQueryUpdate]
+  );
   const acceptData = useCallback(
     (data: T | undefined) => {
       const applied = isCurrent() && acceptQueryData(data);
@@ -71,15 +84,21 @@ export function useApplicationAccountQuery<T>(
   const refetchCurrentVerified = useCallback(async () => {
     return isCurrent() && !!ownerId && (await refetchVerified());
   }, [ownerId, refetchVerified, isCurrent]);
+  const error = failed === lifetime ? query.error : null;
+  // A re-read is a refresh only while THIS account's answer or failure is
+  // shown; an answer of another lifetime stays hidden, so its read is a load.
+  const shown = accepted === lifetime || error !== null;
   return {
     ownerId,
     lifetime,
     isCurrent,
-    loading: query.loading,
-    error: failed === lifetime ? query.error : null,
+    loading: query.loading || (query.refreshing && !shown),
+    refreshing: query.refreshing && shown,
+    error,
     refetch,
     setData,
     acceptData,
+    acceptUpdate,
     refetchVerified: refetchCurrentVerified,
     data: accepted === lifetime ? query.data : undefined,
   };

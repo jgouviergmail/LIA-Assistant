@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Date**: 2026-11-14
-**Application**: LIA v5.1.0
+**Application**: LIA v6.0.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -55,7 +55,7 @@ You hold down the microphone, or you say "Dis LIA" to talk hands-free. This wake
 
 ### Create and keep
 
-LIA creates and edits images with the model the administrator chose, without moving to an option more expensive than your preferences. As an option, she enriches your description, and you find an image again by asking her for it ([images](/en/faq#faq-image_generation)). She produces real files (CSV, Excel, Word, PowerPoint, PDF) — live formulas, editable charts and, if you allow them, illustrations — built by a local engine and delivered with their expiry date, Excalidraw diagrams, and she reads the photos and documents you attach. MCP apps display their forms directly in the chat, and a game, a quiz or a calculator you ask for runs there too, in a sealed frame.
+LIA creates and edits images with the model the administrator chose, without moving to an option more expensive than your preferences. As an option, she enriches your description, and you find an image again by asking her for it ([images](/en/faq#faq-image_generation)). She produces real files (CSV, Excel, Word, PowerPoint, PDF) with live formulas, editable charts and optional illustrations, Excalidraw diagrams, reads what you attach and, in Writing, proposes changes to your own documents as tracked revisions. MCP apps display their forms directly in the chat, and a game, a quiz or a calculator you ask for runs there too, in a sealed frame.
 
 What she produces, you keep, send by email in one click, share with a person connected to your instance when it is an image, or let expire. A kept answer leaves the conversation with your request and its date, and joins a knowledge space where LIA will find it weeks later.
 
@@ -75,7 +75,7 @@ Your phone also becomes a meeting recorder. When you stop, LIA transcribes and w
 
 ### And more
 
-A personal radio, started whenever you like, blends your day with sourced news and shows what it spends ([radio](/en/faq#faq-radio)).
+A personal radio blends your day with sourced news ([radio](/en/faq#faq-radio)), Media brings tonight's TV and cinema, and private spaces let you rehearse, practise a language or focus.
 
 Your phone, iPhone or Android, or any system able to send data as JSON can also pass LIA your text messages, your step count and your heart rate, each through a dedicated, revocable token. The text messages join a private, encrypted archive that she reads only with a separate permission, never keeping access codes. The health measurements stay with you, where you erase them whenever you like; their use by the assistant is off by default and, when on, passes her only a factual summary, with no medical diagnosis at all.
 

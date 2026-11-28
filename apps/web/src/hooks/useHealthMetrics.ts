@@ -39,6 +39,42 @@ export interface HealthMetricsAggregateResponse {
 }
 
 /**
+ * The aggregate with a deleted kind's figures erased — or every figure, for a
+ * deletion of everything. A confirmed erasure leaves the screen at once, the
+ * rest staying in place until the re-read answers (owner rule 2026-11-26).
+ */
+export function eraseHealthKind(
+  aggregate: HealthMetricsAggregateResponse,
+  kind: HealthMetricsKind | 'all'
+): HealthMetricsAggregateResponse {
+  const heart = kind === 'heart_rate' || kind === 'all';
+  const steps = kind === 'steps' || kind === 'all';
+  return {
+    ...aggregate,
+    points: aggregate.points.map(point => {
+      const erased = {
+        ...point,
+        heart_rate_avg: heart ? null : point.heart_rate_avg,
+        heart_rate_min: heart ? null : point.heart_rate_min,
+        heart_rate_max: heart ? null : point.heart_rate_max,
+        steps_total: steps ? null : point.steps_total,
+      };
+      const figures = [
+        erased.heart_rate_avg,
+        erased.heart_rate_min,
+        erased.heart_rate_max,
+        erased.steps_total,
+      ];
+      return { ...erased, has_data: figures.some(figure => figure !== null) };
+    }),
+    averages: {
+      heart_rate_avg: heart ? null : aggregate.averages.heart_rate_avg,
+      steps_per_day_avg: steps ? null : aggregate.averages.steps_per_day_avg,
+    },
+  };
+}
+
+/**
  * Ingestion token row (no raw secret).
  */
 export interface HealthMetricsTokenRow {
@@ -83,11 +119,17 @@ export interface HealthMetricsDeleteResponse {
  *   DELETE /api/v1/health-metrics
  *   DELETE /api/v1/health-metrics/all
  */
-export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
+export function useHealthMetrics(
+  period: HealthMetricsPeriod = 'day',
+  scope: 'all' | 'settings' | 'data' = 'all'
+) {
+  const readsData = scope !== 'settings';
+  const readsTokens = scope !== 'data';
   // Aggregated chart data
   const aggregateQuery = useApplicationAccountQuery<HealthMetricsAggregateResponse>(
     `/health-metrics/aggregate?period=${period}`,
-    'useHealthMetrics'
+    'useHealthMetrics',
+    readsData
   );
   const {
     data: aggregate,
@@ -102,11 +144,13 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
   // Token listing
   const tokenQuery = useApplicationAccountQuery<HealthMetricsTokenListResponse>(
     '/health-metrics/tokens',
-    'useHealthMetrics'
+    'useHealthMetrics',
+    readsTokens
   );
   const {
     data: tokensData,
     loading: tokensLoading,
+    error: tokensError,
     refetch: refetchTokens,
     setData: setTokens,
   } = tokenQuery;
@@ -117,8 +161,8 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
   // the sync, which says so.
   const refreshHealth = useCallback(async () => {
     const [aggregateRead, tokensRead] = await Promise.allSettled([
-      refetchAggregate(),
-      refetchTokens(),
+      readsData ? refetchAggregate() : Promise.resolve(),
+      readsTokens ? refetchTokens() : Promise.resolve(),
     ]);
     if (aggregateRead.status === 'rejected') setAggregate(undefined);
     if (tokensRead.status === 'rejected') setTokens(undefined);
@@ -126,7 +170,7 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
       (read): read is PromiseRejectedResult => read.status === 'rejected'
     );
     if (failure) throw failure.reason;
-  }, [refetchAggregate, refetchTokens, setAggregate, setTokens]);
+  }, [readsData, readsTokens, refetchAggregate, refetchTokens, setAggregate, setTokens]);
   const releaseHealth = useCallback(() => {}, []);
   useApplicationResourceSync(ownerId, 'health_metrics', refreshHealth, releaseHealth);
 
@@ -188,7 +232,10 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
       if (!isCurrent()) return;
       await revokeTokenMutate(`/health-metrics/tokens/${tokenId}`);
       if (!isCurrent()) return;
-      setTokens(undefined);
+      // The revoked token leaves at once; the list is re-read in place.
+      setTokens(previous =>
+        previous ? { tokens: previous.tokens.filter(token => token.id !== tokenId) } : previous
+      );
       await refetchTokens();
     },
     [revokeTokenMutate, refetchTokens, isCurrent, setTokens]
@@ -199,9 +246,9 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
       if (!isCurrent()) return;
       const result = await deleteKindMutate(`/health-metrics?kind=${kind}`);
       if (!isCurrent()) return;
-      if (result) setAggregate(undefined);
+      if (result) setAggregate(previous => previous && eraseHealthKind(previous, kind));
       await refetchAggregate();
-      return result;
+      return isCurrent() ? result : undefined;
     },
     [deleteKindMutate, refetchAggregate, isCurrent, setAggregate]
   );
@@ -210,9 +257,9 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
     if (!isCurrent()) return;
     const result = await deleteAllMutate('/health-metrics/all');
     if (!isCurrent()) return;
-    if (result) setAggregate(undefined);
+    if (result) setAggregate(previous => previous && eraseHealthKind(previous, 'all'));
     await refetchAggregate();
-    return result;
+    return isCurrent() ? result : undefined;
   }, [deleteAllMutate, refetchAggregate, isCurrent, setAggregate]);
 
   const updateAgentsEnabled = useCallback(
@@ -231,8 +278,8 @@ export function useHealthMetrics(period: HealthMetricsPeriod = 'day') {
     tokens: tokensData?.tokens ?? [],
 
     // Loading states
-    isLoading: aggregateLoading || tokensLoading,
-    error: aggregateError,
+    isLoading: (readsData && aggregateLoading) || (readsTokens && tokensLoading),
+    error: (readsData && aggregateError) || (readsTokens && tokensError) || null,
     isCreatingToken: creatingToken,
     isDeleting: deletingKind || deletingAll,
     isUpdatingAgentsPreference: updatingAgentsPreference,

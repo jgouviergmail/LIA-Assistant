@@ -42,6 +42,7 @@ function hook(over: Partial<SkillsHook> = {}) {
   return {
     skills: [skill()],
     loading: false,
+    refreshing: false,
     error: null,
     refetch: vi.fn(),
     reloadSkills: vi.fn().mockResolvedValue({ count: 3 }),
@@ -215,5 +216,145 @@ describe('AdminSkillsSection — destructive & editing', () => {
     await user.type(textarea, 'too short');
     expect(screen.getByRole('button', { name: `${I18N}.edit_description_submit` })).toBeDisabled();
     expect(updateAdminSkillDescription).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A control busy with its own action stays focusable: `disabled` on the control holding the
+ * focus throws a keyboard user back to <body>. Busy means `aria-disabled` + `aria-busy`, and a
+ * second activation runs nothing.
+ */
+describe('AdminSkillsSection — busy, never disabled', () => {
+  /** A call that answers only when the test releases it. */
+  function deferred<T>() {
+    let release: (value: T) => void = () => {};
+    const promise = new Promise<T>(resolve => {
+      release = resolve;
+    });
+    return { promise, release };
+  }
+
+  function expectBusyAndFocused(control: HTMLElement) {
+    expect(control).toHaveAttribute('aria-busy', 'true');
+    expect(control).toHaveAttribute('aria-disabled', 'true');
+    expect(control).not.toBeDisabled();
+    expect(control).toHaveFocus();
+  }
+
+  it('keeps the reload button focused and refuses a second reload while one runs', async () => {
+    const reloadSkills = vi.fn().mockResolvedValue({ count: 3 });
+    useSkills.mockReturnValue(hook({ reloadSkills }));
+    const { user, rerender } = render();
+    const reload = screen.getByRole('button', { name: `${I18N}.reload_button` });
+    reload.focus();
+
+    useSkills.mockReturnValue(hook({ reloadSkills, reloading: true }));
+    rerender(<AdminSkillsSection lng="en" />);
+
+    expectBusyAndFocused(reload);
+    await user.click(reload);
+    expect(reloadSkills).not.toHaveBeenCalled();
+  });
+
+  it('keeps the import button focused while the picked file imports', async () => {
+    const answer = deferred<Awaited<ReturnType<SkillsHook['importAdminSkill']>>>();
+    const importAdminSkill = vi.fn<SkillsHook['importAdminSkill']>(() => answer.promise);
+    useSkills.mockReturnValue(hook({ importAdminSkill }));
+    const { container, user } = render();
+    const importButton = screen.getByRole('button', { name: `${I18N}.import_button` });
+    const input = fileInput(container);
+    const openPicker = vi.spyOn(input, 'click');
+    // The file picker hands the focus back to the button that opened it.
+    importButton.focus();
+    const file = new File(['# skill'], 'skill.md', { type: 'text/markdown' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(importButton).toHaveAttribute('aria-busy', 'true'));
+    expectBusyAndFocused(importButton);
+    await user.click(importButton);
+    expect(openPicker).not.toHaveBeenCalled();
+
+    answer.release(skill({ name: 'imported-skill' }));
+    await waitFor(() => expect(importButton).not.toHaveAttribute('aria-busy'));
+    expect(toast.success).toHaveBeenCalledWith(`${I18N}.import_success`);
+  });
+
+  it('marks the translating row busy, focused, while the other rows wait', async () => {
+    const answer = deferred<Awaited<ReturnType<SkillsHook['translateSkillDescription']>>>();
+    const translateSkillDescription = vi.fn<SkillsHook['translateSkillDescription']>(
+      () => answer.promise
+    );
+    const skills = [skill(), skill({ name: 'mail-sorter' })];
+    useSkills.mockReturnValue(hook({ skills, translateSkillDescription }));
+    const { user, rerender } = render();
+    const [asked, other] = screen.getAllByRole('button', {
+      name: `${I18N}.translate_button_label`,
+    });
+    await user.click(asked);
+    // The hook's own flag is up for as long as the translation runs.
+    useSkills.mockReturnValue(hook({ skills, translateSkillDescription, translating: true }));
+    rerender(<AdminSkillsSection lng="en" />);
+
+    expectBusyAndFocused(asked);
+    expect(other).toBeDisabled();
+    await user.click(asked);
+    expect(translateSkillDescription).toHaveBeenCalledTimes(1);
+
+    useSkills.mockReturnValue(hook({ skills, translateSkillDescription }));
+    answer.release({ skill_name: 'invoice-parser', descriptions: { en: 'Parses invoices' } });
+    rerender(<AdminSkillsSection lng="en" />);
+    await waitFor(() => expect(asked).not.toHaveAttribute('aria-busy'));
+    expect(other).toBeEnabled();
+  });
+
+  it('keeps the download button focused and refuses a second download while one runs', async () => {
+    const answer = deferred<void>();
+    const downloadSkill = vi.fn<SkillsHook['downloadSkill']>(() => answer.promise);
+    useSkills.mockReturnValue(hook({ downloadSkill }));
+    const { user } = render();
+    const download = screen.getByRole('button', { name: `${I18N}.download_button` });
+    await user.click(download);
+
+    await waitFor(() => expect(download).toHaveAttribute('aria-busy', 'true'));
+    expectBusyAndFocused(download);
+    await user.click(download);
+    expect(downloadSkill).toHaveBeenCalledTimes(1);
+
+    answer.release();
+    await waitFor(() => expect(download).not.toHaveAttribute('aria-busy'));
+  });
+
+  it('keeps the description save focused and refuses a second save while one runs', async () => {
+    const updateAdminSkillDescription = vi.fn().mockResolvedValue({ ok: true });
+    const skills = [skill({ descriptions: { en: 'English text', fr: 'Texte FR' } })];
+    useSkills.mockReturnValue(hook({ skills, updateAdminSkillDescription }));
+    const { user, rerender } = render();
+    await user.click(screen.getByRole('button', { name: `${I18N}.edit_description_button` }));
+    const submit = await screen.findByRole('button', { name: `${I18N}.edit_description_submit` });
+    submit.focus();
+
+    useSkills.mockReturnValue(
+      hook({ skills, updateAdminSkillDescription, updatingDescription: true })
+    );
+    rerender(<AdminSkillsSection lng="en" />);
+
+    expect(submit).toHaveAccessibleName(`${I18N}.edit_description_saving`);
+    expectBusyAndFocused(submit);
+    await user.click(submit);
+    expect(updateAdminSkillDescription).not.toHaveBeenCalled();
+  });
+
+  it('keeps an edit button able to take the keyboard back, refusing a second edit meanwhile', async () => {
+    // A dialog closed while its description saves gives the focus back to its edit button.
+    useSkills.mockReturnValue(hook({ updatingDescription: true }));
+    const { user } = render();
+    const edit = screen.getByRole('button', { name: `${I18N}.edit_description_button` });
+    edit.focus();
+
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).not.toBeDisabled();
+    expect(edit).toHaveFocus();
+    await user.click(edit);
+    expect(screen.queryByPlaceholderText(`${I18N}.edit_description_label`)).toBeNull();
   });
 });

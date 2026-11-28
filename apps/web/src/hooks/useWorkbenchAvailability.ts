@@ -17,7 +17,10 @@ import type { WorkbenchAvailability } from '@/lib/workbench/types';
 export interface WorkbenchAvailabilityState {
   /** The rail, once read for the current account. */
   availability: WorkbenchAvailability | undefined;
+  /** The rail's first read for this account. */
   loading: boolean;
+  /** A re-read of the rail on screen (a connector changed elsewhere). */
+  refreshing: boolean;
   error: unknown;
   refetch: () => Promise<void>;
 }
@@ -36,6 +39,7 @@ export function useWorkbenchAvailability(enabled: boolean): WorkbenchAvailabilit
   return {
     availability: query.data,
     loading: query.loading,
+    refreshing: query.refreshing,
     error: query.error,
     refetch: query.refetch,
   };

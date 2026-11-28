@@ -413,6 +413,22 @@ export const flex_lia_AlarmClock: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="13" r="8" fill="#E0CEED" stroke="none"/><circle cx="12" cy="13" r="8" fill="none" stroke="#2469A3"/><path d="M12 9v4l2 2" fill="none" stroke="#2469A3"/><path d="M5 3 2 6" fill="none" stroke="#2469A3"/><path d="m22 6-3-3" fill="none" stroke="#2469A3"/><path d="M6.38 18.7 4 21" fill="none" stroke="#2469A3"/><path d="M17.64 18.67 20 21" fill="none" stroke="#2469A3"/></g>',
   viewBox: '0 0 24 24',
 };
+export const flex_lia_AlignCenter: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 5H3" fill="none" stroke="#4069A3"/><path d="M17 12H7" fill="none" stroke="#AA62B1"/><path d="M19 19H5" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_AlignJustify: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 5h18" fill="none" stroke="#4069A3"/><path d="M3 12h18" fill="none" stroke="#AA62B1"/><path d="M3 19h18" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_AlignLeft: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 5H3" fill="none" stroke="#4069A3"/><path d="M15 12H3" fill="none" stroke="#AA62B1"/><path d="M17 19H3" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_AlignRight: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 5H3" fill="none" stroke="#4069A3"/><path d="M21 12H9" fill="none" stroke="#AA62B1"/><path d="M21 19H7" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
 export const flex_lia_ArchiveRestore: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect width="20" height="5" x="2" y="3" rx="1" fill="#E4D1EF" stroke="none"/><rect width="20" height="5" x="2" y="3" rx="1" fill="none" stroke="#31719E"/><path d="M4 8v11a2 2 0 0 0 2 2h2" fill="none" stroke="#31719E"/><path d="M20 8v11a2 2 0 0 1-2 2h-2" fill="none" stroke="#31719E"/><path d="m9 15 3-3 3 3" fill="none" stroke="#31719E"/><path d="M12 12v9" fill="none" stroke="#31719E"/></g>',
   viewBox: '0 0 24 24',
@@ -526,7 +542,7 @@ export const flex_lia_Braces: IconArtwork = {
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Brain: IconArtwork = {
-  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 18V5" fill="none" stroke="#AB546E"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" fill="none" stroke="#5A7CC3"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" fill="none" stroke="#AB546E"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" fill="none" stroke="#5A7CC3"/><path d="M18 18a4 4 0 0 0 2-7.464" fill="none" stroke="#AB546E"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" fill="none" stroke="#5A7CC3"/><path d="M6 18a4 4 0 0 1-2-7.464" fill="none" stroke="#AB546E"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" fill="none" stroke="#5A7CC3"/></g>',
+  body: '<defs><clipPath id="lia-clip-left"><rect x="0" y="0" width="12" height="24"/></clipPath><clipPath id="lia-clip-right"><rect x="12" y="0" width="12" height="24"/></clipPath></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 5a3 3 0 1 0-5.997.125a4 4 0 0 0-2.526 5.77A4 4 0 0 0 4.033 17.483 4 4 0 1 0 12 18Z" fill="#F0ACC5" stroke="none"/><path d="M12 5a3 3 0 1 0-5.997.125a4 4 0 0 0-2.526 5.77A4 4 0 0 0 4.033 17.483 4 4 0 1 0 12 18Z" transform="translate(24 0) scale(-1 1)" fill="#C0ACEB" stroke="none"/><path d="M12 18V5" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M12 18V5" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M18 18a4 4 0 0 0 2-7.464" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M18 18a4 4 0 0 0 2-7.464" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M6 18a4 4 0 0 1-2-7.464" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M6 18a4 4 0 0 1-2-7.464" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" fill="none" stroke="#8C3D62" stroke-width="1.8" clip-path="url(#lia-clip-left)"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" fill="none" stroke="#5B4790" stroke-width="1.8" clip-path="url(#lia-clip-right)"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_BrainCog: IconArtwork = {
@@ -690,7 +706,7 @@ export const flex_lia_CloudRain: IconArtwork = {
   viewBox: '0 0 24 24',
 };
 export const flex_lia_CloudSun: IconArtwork = {
-  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" fill="#E4D4EE" stroke="none"/><path d="M12 2v2" fill="none" stroke="#23778C"/><path d="m4.93 4.93 1.41 1.41" fill="none" stroke="#23778C"/><path d="M20 12h2" fill="none" stroke="#23778C"/><path d="m19.07 4.93-1.41 1.41" fill="none" stroke="#23778C"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" fill="none" stroke="#23778C"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" fill="none" stroke="#23778C"/></g>',
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 2v2" fill="none" stroke="#CF8B1C"/><path d="m4.93 4.93 1.41 1.41" fill="none" stroke="#CF8B1C"/><path d="M20 12h2" fill="none" stroke="#CF8B1C"/><path d="m19.07 4.93-1.41 1.41" fill="none" stroke="#CF8B1C"/><circle cx="12" cy="12" r="4" fill="#F8C146" stroke="none"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" fill="none" stroke="#CF8B1C"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" fill="#79B9E6" stroke="#286A9C"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Coins: IconArtwork = {
@@ -893,6 +909,18 @@ export const flex_lia_Heading: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 12h12" fill="none" stroke="#4069A3"/><path d="M6 20V4" fill="none" stroke="#AA62B1"/><path d="M18 20V4" fill="none" stroke="#4069A3"/></g>',
   viewBox: '1.5 1.5 21 21',
 };
+export const flex_lia_Heading1: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 12h8" fill="none" stroke="#4069A3"/><path d="M4 18V6" fill="none" stroke="#AA62B1"/><path d="M12 18V6" fill="none" stroke="#4069A3"/><path d="m17 12 3-2v8" fill="none" stroke="#AA62B1"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_Heading2: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 12h8" fill="none" stroke="#4069A3"/><path d="M4 18V6" fill="none" stroke="#AA62B1"/><path d="M12 18V6" fill="none" stroke="#4069A3"/><path d="M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" fill="none" stroke="#AA62B1"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_Heading3: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 12h8" fill="none" stroke="#4069A3"/><path d="M4 18V6" fill="none" stroke="#AA62B1"/><path d="M12 18V6" fill="none" stroke="#4069A3"/><path d="M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2" fill="none" stroke="#AA62B1"/><path d="M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
 export const flex_lia_HeadphoneOff: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 14h-1.343" fill="none" stroke="#336DA8"/><path d="M9.128 3.47A9 9 0 0 1 21 12v3.343" fill="none" stroke="#A868BD"/><path d="m2 2 20 20" fill="none" stroke="#336DA8"/><path d="M20.414 20.414A2 2 0 0 1 19 21h-1a2 2 0 0 1-2-2v-3" fill="none" stroke="#A868BD"/><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 2.636-6.364" fill="none" stroke="#336DA8"/></g>',
   viewBox: '0 0 24 24',
@@ -950,7 +978,7 @@ export const flex_lia_LayoutList: IconArtwork = {
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Leaf: IconArtwork = {
-  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20" fill="none" stroke="#23778C"/><path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13" fill="none" stroke="#A571C6"/></g>',
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20" fill="#4CA67A" stroke="#247657"/><path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13" fill="none" stroke="#A9681E"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Library: IconArtwork = {
@@ -1077,6 +1105,10 @@ export const flex_lia_NotebookPen: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" fill="#E4D1EF" stroke="none"/><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" fill="none" stroke="#31719E"/><path d="M2 6h4" fill="none" stroke="#31719E"/><path d="M2 10h4" fill="none" stroke="#31719E"/><path d="M2 14h4" fill="none" stroke="#31719E"/><path d="M2 18h4" fill="none" stroke="#31719E"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" fill="none" stroke="#31719E"/></g>',
   viewBox: '0 0 24 24',
 };
+export const flex_lia_Outdent: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 5H11" fill="none" stroke="#4069A3"/><path d="M21 12H11" fill="none" stroke="#AA62B1"/><path d="M21 19H11" fill="none" stroke="#4069A3"/><path d="m7 8-4 4 4 4" fill="none" stroke="#AA62B1"/></g>',
+  viewBox: '0 0 24 24',
+};
 export const flex_lia_PackageCheck: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 22V12" fill="none" stroke="#207A60"/><path d="m16 17 2 2 4-4" fill="none" stroke="#497EC5"/><path d="M21 11.127V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.32-.753" fill="none" stroke="#207A60"/><path d="M3.29 7 12 12l8.71-5" fill="none" stroke="#497EC5"/><path d="m7.5 4.27 8.997 5.148" fill="none" stroke="#207A60"/></g>',
   viewBox: '0 0 24 24',
@@ -1161,12 +1193,24 @@ export const flex_lia_RadioSet: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8 8.5 16.5 2.8" fill="none" stroke="#2875B5" stroke-width="1.7"/><circle cx="17" cy="2.6" r="1.3" fill="#F8C86A" stroke="#D28A2C" stroke-width="1"/><rect x="2.5" y="8" width="19" height="13" rx="3" fill="#55A8EB" stroke="#2875B5" stroke-width="1.5"/><circle cx="8.4" cy="14.5" r="3.7" fill="#8854BA" stroke="#8854BA" stroke-width="1.2"/><circle cx="8.4" cy="14.5" r="1.2" fill="#F9F6FC" stroke="none"/><circle cx="16.6" cy="12.3" r="1.7" fill="#F8C86A" stroke="#D28A2C" stroke-width="1"/><path d="M14.2 17.2h4.8" fill="none" stroke="#F9F6FC" stroke-width="1.6"/></g>',
   viewBox: '0 0 24 24',
 };
+export const flex_lia_RectangleHorizontal: IconArtwork = {
+  body: '<defs><linearGradient id="lia-contour" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#4069A3"/><stop offset="1" stop-color="#AA62B1"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect width="20" height="12" x="2" y="6" rx="2" fill="#E6D0E8" stroke="none"/><rect width="20" height="12" x="2" y="6" rx="2" fill="none" stroke="url(#lia-contour)"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_RectangleVertical: IconArtwork = {
+  body: '<defs><linearGradient id="lia-contour" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#4069A3"/><stop offset="1" stop-color="#AA62B1"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect width="12" height="20" x="6" y="2" rx="2" fill="#E6D0E8" stroke="none"/><rect width="12" height="20" x="6" y="2" rx="2" fill="none" stroke="url(#lia-contour)"/></g>',
+  viewBox: '0 0 24 24',
+};
 export const flex_lia_Redo2: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="m15 14 5-5-5-5" fill="none" stroke="#2469A3"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" fill="none" stroke="#965BC2"/></g>',
   viewBox: '1.5 1.5 21 21',
 };
 export const flex_lia_RefreshCw: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" fill="none" stroke="#2469A3"/><path d="M21 3v5h-5" fill="none" stroke="#965BC2"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" fill="none" stroke="#2469A3"/><path d="M8 16H3v5" fill="none" stroke="#965BC2"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_RemoveFormatting: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 7V4h16v3" fill="none" stroke="#4069A3"/><path d="M5 20h6" fill="none" stroke="#AA62B1"/><path d="M13 4 8 20" fill="none" stroke="#4069A3"/><path d="m15 15 5 5" fill="none" stroke="#AA62B1"/><path d="m20 15-5 5" fill="none" stroke="#4069A3"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Repeat: IconArtwork = {
@@ -1309,12 +1353,24 @@ export const flex_lia_StretchHorizontal: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect width="20" height="6" x="2" y="4" rx="2" fill="#E0CEED" stroke="none"/><rect width="20" height="6" x="2" y="14" rx="2" fill="#E0CEED" stroke="none"/><rect width="20" height="6" x="2" y="4" rx="2" fill="none" stroke="#2469A3"/><rect width="20" height="6" x="2" y="14" rx="2" fill="none" stroke="#2469A3"/></g>',
   viewBox: '0 0 24 24',
 };
+export const flex_lia_Strikethrough: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M16 4H9a3 3 0 0 0-2.83 4" fill="none" stroke="#4069A3"/><path d="M14 12a4 4 0 0 1 0 8H6" fill="none" stroke="#AA62B1"/><line x1="4" x2="20" y1="12" y2="12" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_Subscript: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="m4 5 8 8" fill="none" stroke="#4069A3"/><path d="m12 5-8 8" fill="none" stroke="#AA62B1"/><path d="M20 19h-4c0-1.5.44-2 1.5-2.5S20 15.33 20 14c0-.47-.17-.93-.48-1.29a2.11 2.11 0 0 0-2.62-.44c-.42.24-.74.62-.9 1.07" fill="none" stroke="#4069A3"/></g>',
+  viewBox: '0 0 24 24',
+};
 export const flex_lia_Sunrise: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 2v8" fill="none" stroke="#23778C"/><path d="m4.93 10.93 1.41 1.41" fill="none" stroke="#A571C6"/><path d="M2 18h2" fill="none" stroke="#23778C"/><path d="M20 18h2" fill="none" stroke="#A571C6"/><path d="m19.07 10.93-1.41 1.41" fill="none" stroke="#23778C"/><path d="M22 22H2" fill="none" stroke="#A571C6"/><path d="m8 6 4-4 4 4" fill="none" stroke="#23778C"/><path d="M16 18a4 4 0 0 0-8 0" fill="none" stroke="#A571C6"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_Sunset: IconArtwork = {
   body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 10V2" fill="none" stroke="#23778C"/><path d="m4.93 10.93 1.41 1.41" fill="none" stroke="#A571C6"/><path d="M2 18h2" fill="none" stroke="#23778C"/><path d="M20 18h2" fill="none" stroke="#A571C6"/><path d="m19.07 10.93-1.41 1.41" fill="none" stroke="#23778C"/><path d="M22 22H2" fill="none" stroke="#A571C6"/><path d="m16 6-4 4-4-4" fill="none" stroke="#23778C"/><path d="M16 18a4 4 0 0 0-8 0" fill="none" stroke="#A571C6"/></g>',
+  viewBox: '0 0 24 24',
+};
+export const flex_lia_Superscript: IconArtwork = {
+  body: '<defs></defs><g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="m4 19 8-8" fill="none" stroke="#4069A3"/><path d="m12 19-8-8" fill="none" stroke="#AA62B1"/><path d="M20 12h-4c0-1.5.442-2 1.5-2.5S20 8.334 20 7.002c0-.472-.17-.93-.484-1.29a2.105 2.105 0 0 0-2.617-.436c-.42.239-.738.614-.899 1.06" fill="none" stroke="#4069A3"/></g>',
   viewBox: '0 0 24 24',
 };
 export const flex_lia_TabletSmartphone: IconArtwork = {

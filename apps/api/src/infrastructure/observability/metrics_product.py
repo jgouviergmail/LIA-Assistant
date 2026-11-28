@@ -14,6 +14,7 @@ transported here. The North Star is NEVER derived from the counter.
 """
 
 import time
+from typing import Final
 
 import structlog
 from prometheus_client import Counter, Gauge, Histogram
@@ -24,11 +25,17 @@ from src.domains.product.constants import (
     FUNNEL_STAGES,
     GAUGE_WINDOWS,
     PRODUCT_REFRESH_JOB,
+    RESULT_TYPES,
     RETENTION_PERIODS,
     USEFUL_EVIDENCE_SELECTORS,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
+
+#: An outcome is counted at production with no domain yet, at evidence E3.
+PRODUCED_OUTCOME_DOMAIN: Final[str] = "unknown"
+PRODUCED_OUTCOME_EVIDENCE: Final[str] = "E3"
 
 # ---------------------------------------------------------------------------
 # Counter — outcome lifecycle events (E3 at production, E1/E2 at validation;
@@ -42,6 +49,14 @@ product_outcomes_total = Counter(
     "(E3 incremented at production, E1/E2 at validation — validation happens "
     "at most once per outcome)",
     ["result_type", "domain", "evidence"],
+)
+# RecurrenceLedgerSilent compares produced actions with the ledger's writes: a
+# series born with its first outcome would hide it from the count (ADR-119).
+export_at_zero(
+    product_outcomes_total,
+    result_type=sorted(RESULT_TYPES),
+    domain=(PRODUCED_OUTCOME_DOMAIN,),
+    evidence=(PRODUCED_OUTCOME_EVIDENCE,),
 )
 
 # ---------------------------------------------------------------------------

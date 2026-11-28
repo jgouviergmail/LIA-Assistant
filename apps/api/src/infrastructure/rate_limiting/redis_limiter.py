@@ -20,7 +20,7 @@ import uuid
 
 import structlog
 from redis.asyncio import Redis
-from redis.exceptions import NoScriptError, RedisError
+from redis.exceptions import MaxConnectionsError, NoScriptError, RedisError
 
 from src.infrastructure.observability.metrics_redis import (
     extract_key_prefix,
@@ -31,8 +31,13 @@ from src.infrastructure.observability.metrics_redis import (
     redis_rate_limit_hits_total,
     redis_sliding_window_requests_current,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
+
+# The errors are labelled by class name; RedisConnectionPoolExhaustion reads the pool's
+# own from its first occurrence (ADR-119).
+export_at_zero(redis_rate_limit_errors_total, error_type=(MaxConnectionsError.__name__,))
 
 
 # Lua script for atomic sliding window rate limiting

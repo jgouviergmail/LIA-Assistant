@@ -9,6 +9,7 @@ from src.domains.agents.web_fetch.url_validator import UrlValidationResult
 from src.domains.radio.newsroom import fetch as fetch_module
 from src.domains.radio.newsroom.robots import RobotsCache
 from src.domains.radio.newsroom.sources import DiscoveryOutcome, discover_feed
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +50,7 @@ class Site:
 
 
 async def discover(site: Site, address: str) -> tuple[DiscoveryOutcome, str | None, str | None]:
-    async with httpx.AsyncClient(transport=httpx.MockTransport(site.handler)) as client:
+    async with PinnedAsyncClient(transport=httpx.MockTransport(site.handler)) as client:
         found = await discover_feed(client, address, robots=RobotsCache(), max_bytes=100_000)
     title = found.description.title if found.description else None
     return found.outcome, found.feed_url, title
@@ -67,7 +68,7 @@ async def test_a_bare_site_name_leads_to_the_feed_its_page_advertises() -> None:
 
 async def test_a_feed_address_is_its_own_feed_described() -> None:
     site = Site({"/rss": (200, RSS)})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(site.handler)) as client:
+    async with PinnedAsyncClient(transport=httpx.MockTransport(site.handler)) as client:
         found = await discover_feed(
             client, "https://site.example.org/rss", robots=RobotsCache(), max_bytes=100_000
         )

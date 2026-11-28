@@ -32,6 +32,7 @@ import {
   COMPANION_WEATHER_SIGNAL,
   useCompanionEnvironmentStore,
 } from '@/stores/companionEnvironmentStore';
+import { MAIL_ANALYSIS_SIGNAL, useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
 
 /**
  * A proactive notification's type: the dispatcher prefixes the task that sent
@@ -505,6 +506,8 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
           refreshSms();
           // A newer weather said while the stream was down was not heard.
           useCompanionEnvironmentStore.getState().requestRefresh();
+          // Nor was a change of the inbox analysis panel.
+          useMailAnalysisSignalStore.getState().requestRefresh();
           onReconnectedRef.current?.();
         }
 
@@ -525,6 +528,11 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
           if (data.type === COMPANION_WEATHER_SIGNAL) {
             // LIA read newer weather at the person's place: the face reads it (ADR-294).
             useCompanionEnvironmentStore.getState().requestRefresh();
+            return;
+          }
+          if (data.type === MAIL_ANALYSIS_SIGNAL) {
+            // What the inbox analysis panel shows changed: an open panel reads it again.
+            useMailAnalysisSignalStore.getState().requestRefresh();
             return;
           }
           if (CONVERSATION_SIGNALS.has(data.type)) {

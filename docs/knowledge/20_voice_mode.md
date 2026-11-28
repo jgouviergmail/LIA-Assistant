@@ -36,7 +36,7 @@ The rule is the same whether the response is spoken in one go or streamed senten
 
 ## What is the Live mode, and how do I start a session?
 
-A conversation with LIA **voice to voice, in real time**: you speak, it answers as it listens, you can interrupt it. It runs on a live model you connect with **your own key** — Gemini Live, GPT-Live or an ElevenLabs agent — from **Settings → Connectors** (the « Live » family, additive: you may hold several). Once a connector is active, the voice icon in the chat header becomes a menu: **Live session (brand)** opens one. A band above the thread shows the captions, the time left and an indicative meter; the extension dialog asks before the cap, and after a silence the session goes on standby instead of ending — nothing is billed until it wakes.
+A conversation with LIA **voice to voice, in real time**: you speak, it answers as it listens, you can interrupt it. It runs on a live model you connect with **your own key** — Gemini Live, GPT-Live, an ElevenLabs agent or a Fish Audio agent — from **Settings → Connectors** (the « Live » family, additive: you may hold several). Once a connector is active, the voice icon in the chat header becomes a menu: **Live session (brand)** opens one. A band above the thread shows the captions, the time left and an indicative meter; the extension dialog asks before the cap, and after a silence the session goes on standby instead of ending — nothing is billed until it wakes.
 
 **🧠 Two intelligences, one seam:**
 
@@ -115,3 +115,13 @@ Yes. When voice mode is on and LIA uses a tool, it speaks a short comment on wha
 
 **🎭 Its tone:**
 with a voice engine that performs expressions — ElevenLabs v3 and v4, Fish Audio S2, Gemini 3.8 — the personality also picks how a sentence sounds: sarcastic, weary, soft, hurried, cheerful and others. The other engines carry it in the words alone. How strongly it comes through also depends on the model your instance uses to write the comment.
+
+## Can I hold a Live session with a Fish Audio agent?
+
+Yes. In **Settings → Connectors**, the « Live » family offers **Fish Audio** beside Gemini Live, GPT-Live and ElevenLabs: paste your Fish Audio key, choose one of the agents of your Fish Audio account, activate. Both sessions work — « Live session » and « Direct live session ». The agent's voice, language and model are the ones you set on the Fish Audio site; LIA brings only its instructions and its tools.
+
+**📌 One thing to know — publishing:**
+at Fish Audio, an agent runs the **last version you published**. Before a session, LIA adds its tools to the agent and publishes that addition — only when nothing of yours is waiting. If changes of your own are waiting to be published, or if the agent was never published, LIA publishes nothing for you: the session does not start, and LIA tells you to publish or discard your changes on the Fish Audio site, then start again.
+
+**💶 What it costs:**
+the session runs on your own Fish Audio key, and Fish Audio bills it on your account. At the end LIA shows how long the session lasted; Fish Audio gives no amount there, so LIA shows none.

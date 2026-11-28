@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Card } from '@/components/ui/card';
 import { InfoBox } from '@/components/ui/info-box';
 import { LLMUsageBadge } from '@/components/ui/llm-usage-badge';
@@ -240,8 +241,19 @@ export function WritingStyleSettings({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
   const { user } = useAuth();
   const toast = useApplicationAccountToast(user?.id);
-  const { style, error, refetch, setEnabled, learn, forget, saving, learning, forgetting } =
-    useWritingStyle();
+  const {
+    style,
+    loading,
+    refreshing,
+    error,
+    refetch,
+    setEnabled,
+    learn,
+    forget,
+    saving,
+    learning,
+    forgetting,
+  } = useWritingStyle();
   // Both belong to the account they were opened for: a learning ending after a switch of
   // account tells nothing to the next one, and a confirmation never forgets another's.
   const [confirmOpen, setConfirmOpen] = useApplicationAccountState(user?.id, false);
@@ -292,9 +304,9 @@ export function WritingStyleSettings({ lng }: BaseSettingsProps) {
     body = error ? (
       <InfoBox variant="error" className="flex items-center justify-between gap-3">
         <p className="text-sm">{t(`${PREFIX}.load_error`)}</p>
-        <Button variant="outline" size="sm" onClick={refetch}>
+        <RetryButton size="sm" busy={loading || refreshing} onRetry={refetch}>
           {t('common.retry')}
-        </Button>
+        </RetryButton>
       </InfoBox>
     ) : (
       <Skeleton className="h-24 w-full" label={t('common.loading')} />

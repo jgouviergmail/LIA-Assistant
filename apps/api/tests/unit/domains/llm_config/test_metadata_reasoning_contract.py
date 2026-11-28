@@ -47,6 +47,9 @@ def _catalogue_pairs() -> list[tuple[str, str]]:
             ("anthropic", "claude-opus-4-5"),  # budget family
             ("gemini", "gemini-3.5-flash"),  # mandatory reasoning (can_disable=False)
             ("gemini", "gemini-4-argon"),  # low/medium/high, mandatory reasoning
+            ("gemini", "gemini-4-carbon"),  # Argon's ladder
+            ("gemini", "gemini-4-hydrogen"),  # Argon's ladder, xhigh not sendable
+            ("openai", "gpt-6.2-sol"),  # no ``none`` although ``gpt-6`` offers it
             ("deepseek", "deepseek-v4-flash"),  # toggle family
             ("perplexity", "sonar-reasoning-pro"),  # always-on family
             ("openai", "gpt-4.1"),  # negative rule

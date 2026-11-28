@@ -25,16 +25,13 @@ import {
   executionModeOf,
   type AutoModeResolution,
   type ExecutionMode,
+  type ExecutionModePreference,
 } from '@/lib/execution-mode';
+
+export type { ExecutionModePreference } from '@/lib/execution-mode';
 
 const ENDPOINT = '/auth/me/execution-mode-preference';
 const COMPONENT = 'useExecutionModePreference';
-
-/** `GET` / `PATCH /auth/me/execution-mode-preference`, as the API answers. */
-export interface ExecutionModePreference {
-  execution_mode: ExecutionMode;
-  auto_resolution: AutoModeResolution;
-}
 
 /**
  * What became of a choice: `saved` and read back, `ignored` because there was

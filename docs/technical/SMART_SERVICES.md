@@ -1240,39 +1240,24 @@ CONVERSATION_ID_CACHE_TTL_SECONDS=300  # 5 minutes default
 
 ### 5.3 SystemSettingsService
 
-> **Fichier**: [service.py](../../apps/api/src/domains/system_settings/service.py)
+The [native service](../../apps/api/src/domains/system_settings/service.py)
+provides audited administrative writes and database-backed metadata reads.
+Request-path readers use the [typed setting registry](../../apps/api/src/domains/system_settings/registry.py),
+which owns decoding, defaults and cache policy. TTS configuration belongs to the
+LLM configuration domain, not this settings store.
 
-Service de gestion des parametres systeme (admin-controlled).
+A write takes the [setting transaction fence](../../apps/api/src/domains/system_settings/fence.py)
+before reading the row, including when that row does not yet exist. It commits
+its value and audit together, then invalidates the cache. A stored row starts at
+revision one; an actual administrative value change increments it, while a
+re-save of the same value keeps it. This distinguishes an off/on cycle from an
+unchanged permission. The missing-row baseline is zero for consumers comparing
+snapshots. Revision metadata does not itself grant permission or revoke an
+already-dispatched effect; a consumer must fence and compare its own snapshot.
 
-```python
-from src.domains.system_settings.service import (
-    get_voice_tts_mode,              # Cached get
-    SystemSettingsService,           # Admin CRUD
-    invalidate_voice_tts_mode_cache, # Cache invalidation
-)
-
-# Usage
-mode = await get_voice_tts_mode()  # "standard" | "hd"
-```
-
-**Architecture** :
-```
-Admin Request → PostgreSQL → Redis Cache (5min TTL)
-                    ↓
-             AdminAuditLog entry
-```
-
-**Endpoints** (superuser only) :
-```bash
-# ATTENTION (verifie 2026-07-20) : /admin/system-settings/voice-mode N'EXISTE PAS.
-# Le router /admin/system-settings n'expose que /debug-panel et
-# /debug-panel-user-access. La configuration TTS passe par le registre LLM :
-GET  /api/v1/admin/llm-config/types/{llm_type}          # llm_type = voice_tts
-PUT  /api/v1/admin/llm-config/types/{llm_type}
-POST /api/v1/admin/llm-config/types/{llm_type}/reset
-```
-
-**Voir** : [VOICE.md](./VOICE.md) pour details sur les modes TTS.
+See [ADR-280](../architecture/ADR-280-Complete-Capability-Control.md) for capability
+semantics and the [settings router](../../apps/api/src/domains/system_settings/router.py)
+for the actual administrative endpoints.
 
 ---
 

@@ -1,6 +1,5 @@
 """Native movement keeps source rights, capacity, job gates and collision refusals."""
 
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -10,6 +9,8 @@ from src.core.exceptions import BaseAPIException
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.document_move import prepare_document_move
 from src.domains.agents.application.document_move_schemas import DocumentMoveInput
+from src.domains.rag_spaces.generation_repository import RAGGenerationRepository
+from src.domains.rag_spaces.generations import configured_generation
 from src.domains.rag_spaces.models import RAGDocument, RAGSpace
 from tests.helpers.committed_account_session import async_session as async_session
 
@@ -37,10 +38,6 @@ async def test_source_move_guard_is_checked_before_draft_or_file_change(
 ):
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
-    monkeypatch.setattr(
-        "src.domains.agents.application.document_move_scope.get_reindex_status",
-        AsyncMock(return_value={"in_progress": obstacle == "reindex"}),
-    )
     owner = test_user.id
     source, target = RAGSpace(user_id=owner, name="Source"), RAGSpace(
         user_id=owner,
@@ -61,6 +58,9 @@ async def test_source_move_guard_is_checked_before_draft_or_file_change(
         source_type=obstacle if obstacle in {"drive", "mail", "meeting", "bookmark"} else "upload",
     )
     async_session.add(doc)
+    if obstacle == "reindex":
+        await async_session.flush()
+        await RAGGenerationRepository(async_session).prepare([doc.id], configured_generation())
     if obstacle == "full":
         monkeypatch.setattr(settings, "rag_spaces_max_docs_per_space", 1)
         async_session.add(

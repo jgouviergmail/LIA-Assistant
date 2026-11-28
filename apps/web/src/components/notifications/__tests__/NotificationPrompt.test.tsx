@@ -103,6 +103,11 @@ describe('NotificationPrompt — enrolment outcomes', () => {
       expect(toast.error).toHaveBeenCalledWith('notifications.permission_denied')
     );
     expect(api.post).not.toHaveBeenCalled();
+    // The refusal the press brought says itself on the button pressed, which keeps the keyboard.
+    const enable = screen.getByRole('button', { name: 'notifications.enable_button' });
+    await waitFor(() => expect(enable).toHaveAttribute('aria-disabled', 'true'));
+    expect(enable).not.toBeDisabled();
+    expect(enable).toHaveFocus();
   });
 
   // Regression 2026-07-24: production logged `Enable failed: null` while the
@@ -121,6 +126,27 @@ describe('NotificationPrompt — enrolment outcomes', () => {
         expect.objectContaining({ cause: expect.stringContaining('Content Security Policy') })
       )
     );
+  });
+
+  it('keeps the busy enable button focused and asks once while the browser answers', async () => {
+    let answer: (token: string | null) => void = () => {};
+    firebase.requestNotificationPermission.mockImplementation(
+      () => new Promise<string | null>(resolve => (answer = resolve))
+    );
+    const { user } = renderPrompt();
+    const enable = screen.getByRole('button', { name: 'notifications.enable_button' });
+
+    await user.click(enable);
+
+    // Busy, never disabled: the button pressed keeps the keyboard.
+    await waitFor(() => expect(enable).toHaveAttribute('aria-disabled', 'true'));
+    expect(enable).not.toBeDisabled();
+    expect(enable).toHaveFocus();
+    await user.click(enable);
+    expect(firebase.requestNotificationPermission).toHaveBeenCalledTimes(1);
+
+    answer(null);
+    await waitFor(() => expect(enable).not.toHaveAttribute('aria-disabled'));
   });
 
   it('keeps the user-facing message translated, never a raw SDK string', async () => {

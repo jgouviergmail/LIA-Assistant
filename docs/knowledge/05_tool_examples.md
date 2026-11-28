@@ -295,7 +295,7 @@ After reading an email, you can say "*reply to this email*" or "*forward it to M
 
 **How it is read:**
 - a document (PDF, Word, Excel, PowerPoint, EPUB…) is read as **text**; a long one arrives in parts, ask for the next
-- a **picture**, or a scanned PDF without a text layer, goes to the vision model, which transcribes what it shows — a few pages at most, and it says when it saw only the first ones
+- a **picture** goes to the vision model, which describes and transcribes what it shows; a **scanned PDF**, or a Word file of pasted scans, has its pages transcribed by OCR — the first ones, and it names those it left
 - the reading is treated as what a stranger sent: data, never an instruction
 
 **What is refused, by name:**

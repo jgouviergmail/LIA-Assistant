@@ -18,6 +18,8 @@ UNREAD_LABEL: Final = "UNREAD"
 SENT_LABEL: Final = "SENT"
 #: What marks the owner's unsent words.
 DRAFT_LABEL: Final = "DRAFT"
+#: What marks a message in the mailbox's trash (Gmail's own; ``in_trash`` answers it for all).
+TRASH_LABEL: Final = "TRASH"
 
 
 def labels_of(message: Mapping[str, object]) -> tuple[str, ...]:
@@ -70,6 +72,7 @@ def instant_of(value: object) -> datetime | None:
 __all__ = [
     "DRAFT_LABEL",
     "SENT_LABEL",
+    "TRASH_LABEL",
     "UNREAD_LABEL",
     "instant_of",
     "is_unread",

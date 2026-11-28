@@ -29,6 +29,7 @@ from src.domains.workbench.mail_compose_router import router as mail_compose_rou
 from src.domains.workbench.mail_router import router as mail_router
 from src.domains.workbench.mail_settings_router import router as mail_settings_router
 from src.domains.workbench.rate_limits import rate_limit_read
+from src.domains.workbench.record_sources_router import router as record_sources_router
 from src.domains.workbench.schemas.common import WorkbenchAvailability
 from src.domains.workbench.schemas.search import GlobalSearch, SearchQuery
 from src.domains.workbench.tasks_router import router as tasks_router
@@ -50,6 +51,7 @@ router.include_router(files_router)
 router.include_router(tasks_router)
 router.include_router(lights_router)
 router.include_router(card_router)
+router.include_router(record_sources_router)
 
 
 @router.get(

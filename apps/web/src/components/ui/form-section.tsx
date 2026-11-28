@@ -12,6 +12,11 @@
  * of inputs. No border on the fieldset, so the legend flows as a normal block
  * instead of sitting on a rule.
  *
+ * `surface="nested"` sets the group in a panel of its own, a level below the
+ * card it stands in: the page's ground, its fields back on the card's (grounds
+ * alternate at every level, owner rule 2026-11-08). The panel wraps the
+ * fieldset, which keeps its legend in the flow.
+ *
  * It resolves no string of its own: it has no domain, therefore no vocabulary
  * — the caller passes an already-translated title, the way `Skeleton` takes
  * its label (`apps/web/CLAUDE.md`).
@@ -29,16 +34,29 @@ export interface FormSectionProps {
   children: ReactNode;
   /** Extra classes for the group's own spacing. */
   className?: string;
+  /** `nested`: a panel of its own inside a card (the page's ground). */
+  surface?: 'nested';
 }
 
-export function FormSection({ icon: Icon, title, children, className }: FormSectionProps) {
-  return (
+export function FormSection({ icon: Icon, title, children, className, surface }: FormSectionProps) {
+  // A panel's title heads its fields: a step above their labels, ruled off them.
+  const legend =
+    surface === 'nested'
+      ? 'mb-4 flex w-full items-center gap-2 border-b pb-3 text-base font-semibold text-foreground'
+      : 'mb-3 flex items-center gap-2 text-sm font-medium text-foreground';
+  const group = (
     <fieldset className={className ?? 'space-y-4'}>
-      <legend className="mb-3 flex items-center gap-2 text-sm font-medium text-foreground">
+      <legend className={legend}>
         <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         {title}
       </legend>
       {children}
     </fieldset>
+  );
+  if (surface !== 'nested') return group;
+  return (
+    <div className="min-w-0 rounded-lg border bg-background p-4 [--lia-field-background:var(--color-card)] sm:p-5">
+      {group}
+    </div>
   );
 }

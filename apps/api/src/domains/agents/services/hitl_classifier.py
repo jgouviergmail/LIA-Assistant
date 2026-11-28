@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import SystemMessage
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings
 from src.core.field_names import FIELD_QUERY
@@ -41,6 +41,7 @@ from src.domains.agents.services.hitl.action_taxonomy import (
 )
 from src.domains.agents.services.hitl.validator import HitlValidator
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.observability.log_facts import log_unreadable_text
 from src.infrastructure.observability.logging import get_logger
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-class ClassificationResult(BaseModel):
+class ClassificationResult(OutputSchema):
     """Result of HITL response classification.
 
     Attributes:

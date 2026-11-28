@@ -19,6 +19,7 @@ import pytest
 
 from src.core.constants import GOOGLE_DRIVE_FOLDER_MIME
 from src.core.exceptions import ConnectorAPIError
+from src.domains.connectors.clients.files_management import FileNameTakenError
 from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOneDriveClient
 from src.domains.connectors.clients.normalizers.onedrive_normalizer import normalize_drive_item
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
@@ -89,6 +90,47 @@ async def _drive(
 @pytest.fixture
 def client() -> MicrosoftOneDriveClient:
     return MicrosoftOneDriveClient(uuid4(), _credentials(), MagicMock())
+
+
+@pytest.mark.parametrize("status", [201, 409])
+async def test_new_writing_copy_uses_graph_conflict_policy_and_one_credential_free_put(
+    client: MicrosoftOneDriveClient,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+) -> None:
+    session_url = "https://sample.up.1drv.com/uploadSession?ticket=synthetic"
+    session = AsyncMock(return_value={"uploadUrl": session_url})
+    monkeypatch.setattr(client, "_make_request", session)
+    real_client = httpx.AsyncClient
+    sent: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        assert str(request.url) == session_url
+        assert "Authorization" not in request.headers
+        assert request.headers["Content-Range"] == "bytes 0-3/4"
+        assert request.content == b"copy"
+        return httpx.Response(
+            status, json=FILE if status == 201 else {"error": {"code": "nameAlreadyExists"}}
+        )
+
+    def factory(*, follow_redirects: bool, timeout: float) -> httpx.AsyncClient:
+        assert follow_redirects is False
+        return real_client(transport=httpx.MockTransport(respond), timeout=timeout)
+
+    monkeypatch.setattr(httpx, "AsyncClient", factory)
+    if status == 201:
+        assert (await client.upload_new_document("Copy.txt", b"copy", "folder"))["id"] == FILE["id"]
+    else:
+        with pytest.raises(FileNameTakenError):
+            await client.upload_new_document("Copy.txt", b"copy", "folder")
+    assert len(sent) == 1
+    session.assert_awaited_once()
+    assert session.await_args is not None
+    assert session.await_args.kwargs["json_data"]["item"] == {
+        "@microsoft.graph.conflictBehavior": "fail",
+        "name": "Copy.txt",
+    }
 
 
 class TestWhereAnItemLives:

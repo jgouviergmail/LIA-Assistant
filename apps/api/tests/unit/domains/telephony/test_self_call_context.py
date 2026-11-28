@@ -77,11 +77,14 @@ async def test_sections_are_rendered_in_priority_order_with_localized_headings(
             agenda=["10:00 dentist"],
             reminders=["call the bank"],
             open_loops=["answer Y about the quote"],
+            focus=["FOCUS SESSIONS (last 7 days): 2 session(s)"],
+            theatre=["THEATRE REHEARSALS (last 7 days): 1 rehearsal(s)"],
             recent_exchanges=["user: hello", "assistant: hi"],
         ),
     )
     positions = [
-        text.index(line) for line in ("early mornings", "dentist", "bank", "quote", "hello")
+        text.index(line)
+        for line in ("early mornings", "dentist", "bank", "quote", "FOCUS", "THEATRE", "hello")
     ]
     assert positions == sorted(positions)
     assert "## " in text
@@ -190,7 +193,13 @@ async def test_empty_sections_are_omitted(monkeypatch: pytest.MonkeyPatch) -> No
         language="de",
         rich_context_enabled=True,
         fetchers=_fetchers(
-            memories=[], agenda=[], reminders=["x"], open_loops=[], recent_exchanges=[]
+            memories=[],
+            agenda=[],
+            reminders=["x"],
+            open_loops=[],
+            focus=[],
+            theatre=[],
+            recent_exchanges=[],
         ),
     )
     assert text.count("## ") == 1

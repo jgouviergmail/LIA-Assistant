@@ -183,7 +183,7 @@ function EyesToolbar(props: {
   onHide: () => void;
 }) {
   const buttonClasses =
-    'flex h-6 w-6 max-sm:h-11 max-sm:w-11 items-center justify-center rounded-full bg-muted text-muted-foreground shadow ring-1 ring-border transition-colors hover:text-foreground';
+    'flex h-6 w-6 max-sm:h-11 max-sm:w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground shadow ring-1 ring-border transition-colors hover:text-foreground';
   return (
     <div
       className={cn(

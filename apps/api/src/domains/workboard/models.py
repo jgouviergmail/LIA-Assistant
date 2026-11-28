@@ -44,6 +44,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -63,6 +64,7 @@ from src.domains.workboard.constants import (
     ActorKind,
     AssigneeKind,
     RunOutcome,
+    TicketEventKind,
     TicketPriority,
     TicketStatus,
 )
@@ -76,6 +78,7 @@ from src.infrastructure.database.session import Base
 #: makes the next change a drift the migration check asks about.
 _STATUS_VOCABULARY: str = " | ".join(STATUS_ORDER)
 _OUTCOME_VOCABULARY: str = " | ".join(outcome.value for outcome in RunOutcome)
+_EVENT_VOCABULARY: str = " | ".join(kind.value for kind in TicketEventKind)
 
 
 class WorkboardTicket(BaseModel):
@@ -104,6 +107,29 @@ class WorkboardTicket(BaseModel):
         Text,
         nullable=True,
         comment="The brief LIA runs when assigned; the owner's words.",
+    )
+    done_when: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment=(
+            "When the ticket is done, one criterion per line — the owner's words; "
+            "each run that ends is checked against it (lot 29b)."
+        ),
+    )
+    close_when_met: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+        comment="Whether a kept contract closes the ticket instead of asking for validation.",
+    )
+    contract_verdict: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True),
+        nullable=True,
+        comment=(
+            "The last check of the contract: outcome, criteria, question, reason, "
+            "passes, run_id. NULL until a run is checked, and once a person reopens it."
+        ),
     )
     status: Mapped[str] = mapped_column(
         String(20),
@@ -466,8 +492,7 @@ class WorkboardTicketEvent(Base, UUIDMixin):
     kind: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
-        comment="created | status_changed | assigned | priority_changed | dates_changed "
-        "| run_started | run_finished | follow_changed",
+        comment=_EVENT_VOCABULARY,
     )
     payload: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
@@ -483,3 +508,59 @@ class WorkboardTicketEvent(Base, UUIDMixin):
 
     def __repr__(self) -> str:
         return f"<WorkboardTicketEvent(id={self.id}, kind={self.kind})>"
+
+
+class WorkboardTicketLink(Base, UUIDMixin):
+    """« This ticket comes after that one »: an order between two tickets (lot 29a).
+
+    Distinct from ``parent_id``, which decomposes a task: a link ORDERS two tickets
+    of one board, and the sweep takes a ticket only once every ticket it comes after
+    is done. The service keeps both ends on the owner's board and the graph free of
+    loops; the database keeps a ticket from coming after itself.
+
+    Both foreign keys CASCADE: a deleted ticket takes its links with it, and the
+    ticket that waited for it no longer does. The self-link check spans the two
+    columns, which ``test_no_cross_column_check_can_survive_a_cascade`` forbids on
+    the ticket table — a SET NULL there leaves an intermediate row the check
+    rejects. A cascade DELETES this row instead, so the check never meets one;
+    deleting a parent whose two linked sub-tickets go at once proves it on
+    PostgreSQL.
+
+    Immutable (``created_at`` only): a link is added or removed, never edited.
+    """
+
+    __tablename__ = "workboard_ticket_links"
+
+    predecessor_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workboard_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="The ticket that must be done first.",
+    )
+    successor_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workboard_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="The ticket that waits for it.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        comment="When the order was set (UTC).",
+    )
+
+    __table_args__ = (
+        # Leads with the follower: « what does this ticket wait for » is the sweep's
+        # and the brief's question; the other end's own index serves « what waits
+        # for it » and the cascade.
+        UniqueConstraint("successor_id", "predecessor_id", name="uq_workboard_ticket_links_pair"),
+        CheckConstraint(
+            "successor_id <> predecessor_id", name="ck_workboard_ticket_links_not_self"
+        ),
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<WorkboardTicketLink(successor={self.successor_id}, "
+            f"predecessor={self.predecessor_id})>"
+        )

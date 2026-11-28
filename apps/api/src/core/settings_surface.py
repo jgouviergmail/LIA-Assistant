@@ -19,7 +19,6 @@ PERSONAL_SETTINGS_SECTION_TOKENS = frozenset(
         "haptics",
         "health-metrics",
         "heartbeat",
-        "proactive-discussions",
         "image-generation",
         "interests",
         "journals",
@@ -27,6 +26,7 @@ PERSONAL_SETTINGS_SECTION_TOKENS = frozenset(
         "live-mode",
         "location",
         "mcp-servers",
+        "media",
         "meetings",
         "memories",
         "my-shortcuts",
@@ -35,6 +35,7 @@ PERSONAL_SETTINGS_SECTION_TOKENS = frozenset(
         "peer-connections",
         "personality",
         "plugins",
+        "proactive-discussions",
         "psyche",
         "radio",
         "rag-spaces",
@@ -53,6 +54,8 @@ PERSONAL_SETTINGS_SECTION_TOKENS = frozenset(
         "usage-preferences",
         "user-consumption-export",
         "voice-mode",
+        "weather-alerts",
+        "mail-analysis",
         "writing-style",
     }
 )

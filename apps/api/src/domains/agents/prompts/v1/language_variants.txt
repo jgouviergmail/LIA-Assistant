@@ -1,0 +1,10 @@
+# Regional variant code|Its name for the model (vocabulary, spelling, customs and register follow it)
+fr-FR|French as spoken in France
+fr-CA|Canadian French as spoken in Québec
+en-GB|British English (United Kingdom)
+en-US|American English (United States)
+es-ES|Spanish as spoken in Spain (Castilian, with vosotros)
+es-MX|Mexican Spanish (Latin American usage, with ustedes)
+de-DE|German as spoken in Germany
+it-IT|Italian as spoken in Italy
+zh-CN|Mandarin Chinese as spoken in mainland China, written in simplified characters

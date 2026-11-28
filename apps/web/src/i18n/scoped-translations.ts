@@ -108,6 +108,7 @@ export const DASHBOARD_TRANSLATION_SCOPES = [
   ...SETTINGS_TRANSLATION_SCOPES,
   ...PERSONAL_TRANSLATION_SCOPES,
   'broadcast',
+  'languageQuarter',
   'executionMode',
   'voice',
   'tokens_display',

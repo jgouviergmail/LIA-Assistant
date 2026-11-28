@@ -1,6 +1,13 @@
 import { project } from '../geometry';
 import type { Camera, GroundPatch, Quality, WorldDefinition } from '../types';
 const ponds = new WeakMap<WorldDefinition['grounds'], readonly GroundPatch[]>();
+/** A brief ring followed by a long quiet interval. */
+export function pondRippleAt(time: number, index: number): { phase: number; alpha: number } | null {
+  const cycle = (((time - [0, 0.5, 8, 15][index % 4]) % 24) + 24) % 24;
+  if (cycle >= 4) return null;
+  const phase = cycle / 4;
+  return { phase, alpha: Math.min(1, phase * 5, (1 - phase) * 3) * 0.4 };
+}
 /** A handful of ground-anchored ripples; no particles, timers or retained animation state. */
 export function paintPondMotion(
   c: CanvasRenderingContext2D,
@@ -30,8 +37,10 @@ export function paintPondMotion(
     const sx = (p.x - camera.center.x) * camera.zoom + camera.width / 2,
       sy = (p.y - camera.center.y) * camera.zoom + camera.height / 2;
     if (sx < -20 || sx > camera.width + 20 || sy < -20 || sy > camera.height + 20) continue;
-    const phase = (time * 0.23 + i * 0.28) % 1;
-    c.globalAlpha = (1 - phase) * 0.4;
+    const ripple = pondRippleAt(time, i);
+    if (!ripple) continue;
+    const { phase, alpha } = ripple;
+    c.globalAlpha = alpha;
     c.beginPath();
     c.ellipse(p.x, p.y, 3 + phase * 10, 1 + phase * 3, 0, 0, Math.PI * 2);
     c.stroke();

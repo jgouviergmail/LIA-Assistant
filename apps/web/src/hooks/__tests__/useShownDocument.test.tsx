@@ -36,6 +36,19 @@ async function settle(): Promise<void> {
   });
 }
 
+/**
+ * Records the images let go, on a URL of its own: jsdom has no object URLs, and the real
+ * global is never changed, so no other test sees the double.
+ */
+function releasesInto(revoke: (url: string) => void) {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static revokeObjectURL = revoke;
+    }
+  );
+}
+
 describe('useShownDocument', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -45,6 +58,7 @@ describe('useShownDocument', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('reads a document once, whatever Strict Mode does to its effects', async () => {
@@ -141,22 +155,61 @@ describe('useShownDocument', () => {
     expect(result.current.state).toEqual({ kind: 'failed', refusal: null });
   });
 
-  it('reads again when asked, and shows it is reading', async () => {
+  it('reads again when asked, keeping the failure said while it reads', async () => {
     shownOf.mockRejectedValueOnce(new Error('network'));
     const { result } = read();
     await settle();
 
     act(() => result.current.retry());
 
-    expect(result.current.state).toEqual({ kind: 'loading' });
+    // The alert and its focused retry stay; the re-read is announced, not staged.
+    expect(result.current.state).toEqual({ kind: 'failed', refusal: null });
+    expect(result.current.refreshing).toBe(true);
     await settle();
     expect(shownOf).toHaveBeenCalledTimes(2);
     expect(result.current.state).toEqual(HELLO);
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it('re-reads a new revision of the same document in place', async () => {
+    const { result, rerender } = renderHook(
+      ({ revision }: { revision: string }) =>
+        useShownDocument(PATH, { id: 'f1' } as Record<string, QueryParamValue>, revision),
+      { initialProps: { revision: 'r1' } }
+    );
+    await settle();
+    expect(result.current.state).toEqual(HELLO);
+    shownOf.mockResolvedValueOnce({ kind: 'text', text: 'edited', cut: false });
+
+    rerender({ revision: 'r2' });
+
+    expect(result.current.state).toEqual(HELLO);
+    expect(result.current.refreshing).toBe(true);
+    await settle();
+    expect(result.current.state).toEqual({ kind: 'text', text: 'edited', cut: false });
+  });
+
+  it('lets a shown image go only once another answer replaced it', async () => {
+    const revoke = vi.fn();
+    releasesInto(revoke);
+    shownOf.mockResolvedValueOnce({ kind: 'image', url: 'blob:one' });
+    const { result } = read();
+    await settle();
+    expect(result.current.state).toEqual({ kind: 'image', url: 'blob:one' });
+    shownOf.mockResolvedValueOnce({ kind: 'image', url: 'blob:two' });
+
+    act(() => result.current.retry());
+
+    expect(revoke).not.toHaveBeenCalled();
+    await settle();
+    expect(result.current.state).toEqual({ kind: 'image', url: 'blob:two' });
+    expect(revoke).toHaveBeenCalledWith('blob:one');
+    expect(revoke).not.toHaveBeenCalledWith('blob:two');
   });
 
   it('lets an image go with the page that drew it', async () => {
     const revoke = vi.fn();
-    vi.stubGlobal('URL', Object.assign(URL, { revokeObjectURL: revoke }));
+    releasesInto(revoke);
     shownOf.mockResolvedValue({ kind: 'image', url: 'blob:one' });
     const { unmount } = read();
     await settle();
@@ -164,6 +217,5 @@ describe('useShownDocument', () => {
     unmount();
 
     expect(revoke).toHaveBeenCalledWith('blob:one');
-    vi.unstubAllGlobals();
   });
 });

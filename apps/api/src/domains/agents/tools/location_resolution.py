@@ -259,10 +259,10 @@ async def resolve_implicit_location(
     """
     Resolve the user's implicit location: browser > last_known > home.
 
-    The shared cascade for callers that need *a* position without any
-    location phrase to interpret (distance computation in the places tools,
-    trip origins in the routes tools, the implicit branch of
-    :func:`resolve_location`). Each source is only consulted when the
+    The shared cascade for every non-home request, including current-position
+    lookup, nearby searches, trip origins and :func:`resolve_location`.
+    The selected source identifies a home fallback or a dated position.
+    Each source is only consulted when the
     previous one is absent, so a live browser position costs zero database
     reads.
 
@@ -336,10 +336,6 @@ async def resolve_location(
         language=language,
     )
 
-    # Each branch loads only the sources it can actually use — a live browser
-    # position (no I/O) short-circuits every database read.
-    browser_geoloc = await get_browser_geolocation(runtime)
-
     match location_type:
         case LocationType.HOME:
             # User explicitly references home ("chez moi", "at home")
@@ -353,6 +349,7 @@ async def resolve_location(
                 )
                 return (home_location, None)
 
+            browser_geoloc = await get_browser_geolocation(runtime)
             if browser_geoloc:
                 logger.info(
                     "resolve_location_home_fallback_to_browser",
@@ -368,32 +365,9 @@ async def resolve_location(
             )
             return (None, get_fallback_message(language))
 
-        case LocationType.CURRENT | LocationType.QUERY:
-            # User references or asks about their current position ("nearby",
-            # "around me", "where am I"). Priority: browser > fresh last_known
-            # (its ``as_of`` lets the answer state the position's age — a
-            # dated point presented as current would be a lie) > fallback.
-            if browser_geoloc:
-                logger.info("resolve_location_using_browser")
-                return (browser_geoloc, None)
-
-            last_known = await get_user_last_known_location(runtime)
-            if last_known:
-                logger.info("resolve_location_using_last_known")
-                return (last_known, None)
-
-            # No live nor persisted position for CURRENT/QUERY reference
-            logger.warning("resolve_location_current_no_source")
-            return (None, get_fallback_message(language))
-
-        # Note: LocationType.EXPLICIT was removed in 2026-01 cleanup.
-        # Explicit location extraction is now handled by the planner via the
-        # 'location' parameter in tool manifests. When planner provides location,
-        # resolve_location() is not called at all.
-
-        case LocationType.NONE:
-            # No location reference detected - use the shared implicit cascade
-            # (browser > last_known > home), silent when nothing is available.
+        case LocationType.CURRENT | LocationType.QUERY | LocationType.NONE:
+            # One cascade for every non-home request, including "near me".
+            # The source and age identify a configured home or dated position.
             implicit = await resolve_implicit_location(runtime)
             if implicit:
                 logger.debug(
@@ -401,6 +375,10 @@ async def resolve_location(
                     source=implicit.source,
                 )
                 return (implicit, None)
+
+            if location_type != LocationType.NONE:
+                logger.warning("resolve_location_current_no_source")
+                return (None, get_fallback_message(language))
 
             # No implicit location available - silent (tools may have their own fallback)
             logger.debug("resolve_location_implicit_none")

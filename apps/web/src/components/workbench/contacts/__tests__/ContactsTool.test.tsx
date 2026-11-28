@@ -3,14 +3,15 @@
  *
  * A search runs on Enter, never per key, and a page answered in one go says
  * when it may hold more; the group filter exists where the provider has
- * groups. « See the relationship » appears only on an EXACT fold — both keys
- * from the API. A change sends only the list it changed, and a list stops at
+ * groups. « See the relationship » follows the exact match returned by the API.
+ * A change sends only the list it changed, and a list stops at
  * the provider's own bound.
  */
 
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
+  act,
   answerConfirmDialog,
   fireEvent,
   renderWithProviders,
@@ -38,7 +39,7 @@ const { api, nav, toast } = vi.hoisted(() => ({
     delete: vi.fn(),
   },
   nav: { search: '', push: vi.fn(), replace: vi.fn() },
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'Europe/Paris' } }),
@@ -66,6 +67,7 @@ vi.mock('@/hooks/useAppConfig', async importOriginal => ({
   }),
 }));
 
+import { publishApplicationResources } from '@/lib/application-resources';
 import { handOff, takeHandoff, setHandoffOwner } from '@/lib/workbench/handoff';
 
 import { WorkbenchShell } from '../../WorkbenchShell';
@@ -147,16 +149,22 @@ function rail(): WorkbenchAvailability {
   };
 }
 
-let relations: { display_name: string; name_key: string }[];
+let relationName: string | null;
 
 beforeEach(() => {
   vi.clearAllMocks();
   nav.search = '';
   mailReady = false;
   features = GOOGLE;
-  bounds = { name_max_chars: 512, notes_max_chars: 8192, value_max_chars: 320, values_max: 20 };
+  bounds = {
+    name_max_chars: 512,
+    notes_max_chars: 8192,
+    value_max_chars: 320,
+    values_max: 20,
+    groups_max: 20,
+  };
   page = { items: [ANA], next_page_token: null, truncated: false };
-  relations = [{ display_name: 'Ana LIMA', name_key: 'ana lima' }];
+  relationName = 'Ana LIMA';
   api.get.mockImplementation((path: string) => {
     if (path === '/workbench') return Promise.resolve(rail());
     if (path === '/workbench/contacts/history') return Promise.resolve(NO_HISTORY);
@@ -166,8 +174,8 @@ beforeEach(() => {
     }
     if (path === '/workbench/contacts/contact') return Promise.resolve(ANA);
     if (path === '/workbench/contacts/member-of') return Promise.resolve({ groups: [] });
-    if (path === '/relations')
-      return Promise.resolve({ relations, relations_total: relations.length });
+    if (path === '/relations/lookup/name') return Promise.resolve(relationName);
+    if (path === '/relations') return Promise.resolve({ relations: [], relations_total: 1 });
     return Promise.resolve({});
   });
   api.patch.mockResolvedValue(ANA);
@@ -235,7 +243,7 @@ describe('ContactsTool — names', () => {
       if (path === '/workbench/contacts') return Promise.resolve(page);
       if (path === '/workbench/contacts/contact')
         return Promise.resolve({ ...ANA, name: 'Lima, Ana' });
-      if (path === '/relations') return Promise.resolve({ relations, relations_total: 1 });
+      if (path === '/relations/lookup/name') return Promise.resolve(relationName);
       return Promise.resolve({ groups: [] });
     });
     screenOf();
@@ -267,51 +275,145 @@ describe('ContactsTool — groups', () => {
     });
   }
 
-  it('shows the groups of the open contact', async () => {
+  it('shows the groups of the open contact, to read only', async () => {
     nav.search = 'contact=people/c1';
     answering();
     screenOf();
 
-    expect(
-      await screen.findByRole('button', { name: 'workbench.contacts.groups.leave' })
-    ).toBeInTheDocument();
-    expect(screen.getByText('Family', { ignore: 'option' })).toBeInTheDocument();
+    expect(await screen.findByText('Family', { ignore: 'option' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'workbench.contacts.groups.remove' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'workbench.contacts.groups.title' })).toBeNull();
   });
 
-  it('puts a contact in a group by its name, one nobody holds included', async () => {
-    nav.search = 'contact=people/c1';
+  it('creates a contact in the groups chosen in its form', async () => {
     answering([]);
-    api.post.mockResolvedValue({ id: 'contactGroups/n', name: 'Work', count: null, own: true });
+    api.post.mockResolvedValue({ ...ANA, groups_not_applied: [] });
     const { user } = screenOf();
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.new_contact' }));
+    await user.type(await screen.findByLabelText('workbench.contacts.editor.name'), 'Ana Lima');
+    const group = screen.getByRole('combobox', { name: 'workbench.contacts.groups.title' });
 
-    const name = await screen.findByLabelText('workbench.contacts.groups.add_label');
-    await user.type(name, ' Work {Enter}');
+    await user.type(group, ' Work {Enter}');
+
+    // Enter added the name: the form waits for its own button.
+    expect(api.post).not.toHaveBeenCalled();
+    expect(group).toHaveValue('');
+    expect(group).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'workbench.contacts.groups.remove' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'workbench.contacts.editor.create' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post.mock.calls[0][0]).toBe('/workbench/contacts');
+    expect(api.post.mock.calls[0][1]).toMatchObject({ name: 'Ana Lima', groups: ['Work'] });
+  });
+
+  it('offers the account’s groups on the application’s own list, and picks one', async () => {
+    answering([]);
+    api.post.mockResolvedValue({ ...ANA, groups_not_applied: [] });
+    const { user } = screenOf();
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.new_contact' }));
+    await user.type(await screen.findByLabelText('workbench.contacts.editor.name'), 'Ana Lima');
+
+    await user.click(screen.getByRole('combobox', { name: 'workbench.contacts.groups.title' }));
+    const offered = await screen.findByRole('listbox', {
+      name: 'workbench.contacts.groups.suggestions_label',
+    });
+    // The person's own groups only: one Google keeps for itself is never offered.
+    expect(
+      within(offered)
+        .getAllByRole('option')
+        .map(option => option.textContent)
+    ).toEqual(['Familyworkbench.contacts.groups.members']);
+    await user.click(within(offered).getByRole('option'));
+    await user.click(screen.getByRole('button', { name: 'workbench.contacts.editor.create' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    expect(api.post.mock.calls[0][0]).toBe('/workbench/contacts/groups/join');
-    expect(api.post.mock.calls[0][1]).toEqual({ contact_id: 'people/c1', name: 'Work' });
-    await waitFor(() => expect(name).toHaveValue(''));
+    expect(api.post.mock.calls[0][1]).toMatchObject({ groups: ['Family'] });
   });
 
-  it('takes a contact out, and says a failure', async () => {
+  it('moves a contact between groups from its form, and sends the set it ends in', async () => {
     nav.search = 'contact=people/c1';
     answering();
-    api.post.mockRejectedValueOnce(new Error('offline'));
-    api.post.mockResolvedValue(undefined);
     const { user } = screenOf();
-    const leave = await screen.findByRole('button', { name: 'workbench.contacts.groups.leave' });
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.edit' }));
+    const dialog = await screen.findByRole('dialog');
 
-    await user.click(leave);
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    await user.click(leave);
-
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
-    expect(api.post.mock.calls[1]).toEqual(
-      expect.arrayContaining([
-        '/workbench/contacts/groups/leave',
-        { contact_id: 'people/c1', group_id: 'contactGroups/f' },
-      ])
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'workbench.contacts.groups.remove' })
     );
+    await user.type(
+      within(dialog).getByRole('combobox', { name: 'workbench.contacts.groups.title' }),
+      'Work{Enter}'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'workbench.contacts.editor.save' })
+    );
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(api.patch.mock.calls[0][1]).toEqual({ id: 'people/c1', groups: ['Work'] });
+  });
+
+  it('sends no group when the set did not change', async () => {
+    nav.search = 'contact=people/c1';
+    answering();
+    const { user } = screenOf();
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: 'workbench.contacts.groups.remove' });
+
+    await user.type(within(dialog).getByLabelText('workbench.contacts.editor.job_title'), 'CTO');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'workbench.contacts.editor.save' })
+    );
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(api.patch.mock.calls[0][1]).toEqual({ id: 'people/c1', job_title: 'CTO' });
+  });
+
+  it('names a group the provider refused, beside a contact saved', async () => {
+    nav.search = 'contact=people/c1';
+    answering([]);
+    api.patch.mockResolvedValue({ ...ANA, groups_not_applied: ['Work'] });
+    const { user } = screenOf();
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.edit' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(
+      await within(dialog).findByRole('combobox', { name: 'workbench.contacts.groups.title' }),
+      'Work{Enter}'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'workbench.contacts.editor.save' })
+    );
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith('workbench.contacts.groups.not_applied')
+    );
+    expect(toast.success).toHaveBeenCalledWith('workbench.contacts.saved');
+  });
+
+  it('leaves the groups as they are when they could not be read', async () => {
+    nav.search = 'contact=people/c1';
+    answering();
+    const answers = api.get.getMockImplementation();
+    api.get.mockImplementation((path: string, options: unknown) =>
+      path === '/workbench/contacts/member-of'
+        ? Promise.reject(new Error('offline'))
+        : answers?.(path, options)
+    );
+    const { user } = screenOf();
+    await user.click(await screen.findByRole('button', { name: 'workbench.contacts.edit' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(await within(dialog).findByText('workbench.contacts.groups.unavailable')).toBeVisible();
+    expect(
+      within(dialog).getByRole('combobox', { name: 'workbench.contacts.groups.title' })
+    ).toHaveAttribute('aria-disabled', 'true');
+    await user.type(within(dialog).getByLabelText('workbench.contacts.editor.job_title'), 'CTO');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'workbench.contacts.editor.save' })
+    );
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(api.patch.mock.calls[0][1]).not.toHaveProperty('groups');
   });
 
   it('renames the group chosen', async () => {
@@ -620,7 +722,7 @@ describe('ContactsTool — the notes', () => {
       if (path === '/workbench/contacts') return Promise.resolve(page);
       if (path === '/workbench/contacts/contact')
         return Promise.resolve({ ...ANA, notes: 'Portfolio: https://ana.example.org/work' });
-      if (path === '/relations') return Promise.resolve({ relations, relations_total: 1 });
+      if (path === '/relations/lookup/name') return Promise.resolve(relationName);
       return Promise.resolve({ groups: [] });
     });
     screenOf();
@@ -818,7 +920,7 @@ describe('ContactsTool — a contact met in mail', () => {
     await metInMail();
 
     expect(screen.getByText('workbench.contacts.other_read_only')).toBeVisible();
-    expect(screen.queryByLabelText('workbench.contacts.groups.add_label')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'workbench.contacts.groups.title' })).toBeNull();
   });
 
   it('is saved into the contacts, and opens as one', async () => {
@@ -911,7 +1013,10 @@ describe('ContactsTool — to the other tools', () => {
     await user.click(await screen.findByRole('button', { name: 'workbench.contacts.write' }));
 
     expect(nav.push).toHaveBeenCalledWith('/en/dashboard/tools/mail');
-    expect(takeHandoff('compose', 'owner')).toEqual({ kind: 'compose', to: 'ana@example.org' });
+    expect(await act(async () => takeHandoff('compose', 'owner'))).toEqual({
+      kind: 'compose',
+      to: 'ana@example.org',
+    });
   });
 
   it('offers no such way without a mailbox', async () => {
@@ -936,7 +1041,7 @@ describe('ContactsTool — a value at hand', () => {
           addresses: [{ formatted: '1 rue de la Paix, Paris', type: 'home' }],
         });
       }
-      return Promise.resolve({ relations: [], groups: [] });
+      return Promise.resolve({ groups: [] });
     });
   });
 
@@ -969,17 +1074,22 @@ describe('ContactsTool — the open contact', () => {
     nav.search = 'contact=people%2Fc1';
   });
 
-  it('links its relationship when the API folds both names to one key', async () => {
+  it('links the exact relationship even when it is outside the overview page', async () => {
     screenOf();
 
     const link = await screen.findByRole('link', { name: 'workbench.contacts.see_relation' });
     expect(link.getAttribute('href')).toBe('/en/dashboard/relations?name=Ana+LIMA');
+    expect(api.get).toHaveBeenCalledWith(
+      '/relations/lookup/name',
+      expect.objectContaining({ params: { name: 'Ana Lima' } })
+    );
   });
 
-  it('asks its latest exchanges by its numbers too, within the published bound', async () => {
+  it('asks for SMS by the stored name and by numbers within the published bound', async () => {
     bounds = { ...bounds, history_addresses: 3, history_phones: 1 };
     const both = {
       ...ANA,
+      name: 'Lima, Ana',
       phones: [
         { value: '+33 6 12', type: 'mobile' },
         { value: '01 40 00 00 00', type: 'work' },
@@ -990,7 +1100,8 @@ describe('ContactsTool — the open contact', () => {
       if (path === '/workbench/contacts/history') return Promise.resolve(NO_HISTORY);
       if (path === '/workbench/contacts') return Promise.resolve({ ...page, items: [both] });
       if (path === '/workbench/contacts/contact') return Promise.resolve(both);
-      return Promise.resolve({ groups: [], relations: [], relations_total: 0 });
+      if (path === '/relations/lookup/name') return Promise.resolve(null);
+      return Promise.resolve({ groups: [] });
     });
     screenOf();
 
@@ -999,17 +1110,35 @@ describe('ContactsTool — the open contact', () => {
     );
     const asked = api.get.mock.calls.find(([path]) => path === '/workbench/contacts/history');
     expect(asked?.[1]).toMatchObject({
-      params: { address: ['ana@example.org'], phone: ['+33 6 12'] },
+      params: { address: ['ana@example.org'], phone: ['+33 6 12'], name: 'Lima, Ana' },
     });
   });
 
-  it('links nothing on a name that only resembles a relation’s', async () => {
-    relations = [{ display_name: 'Ana Lima-Costa', name_key: 'ana lima-costa' }];
+  it('shows no link when the lookup finds no matching relationship', async () => {
+    relationName = null;
     screenOf();
     await screen.findByRole('article', { name: 'Ana Lima' });
 
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/relations', expect.anything()));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/relations/lookup/name', expect.anything())
+    );
     expect(screen.queryByRole('link', { name: 'workbench.contacts.see_relation' })).toBeNull();
+  });
+
+  it('rechecks the open contact when its SMS source changes', async () => {
+    relationName = null;
+    screenOf();
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/relations/lookup/name', expect.anything())
+    );
+    expect(screen.queryByRole('link', { name: 'workbench.contacts.see_relation' })).toBeNull();
+
+    relationName = 'Ana LIMA';
+    act(() => publishApplicationResources('owner', new Set(['sms'])));
+
+    expect(
+      await screen.findByRole('link', { name: 'workbench.contacts.see_relation' })
+    ).toHaveAttribute('href', '/en/dashboard/relations?name=Ana+LIMA');
   });
 
   it('sends only the list it changed', async () => {
@@ -1040,7 +1169,7 @@ describe('ContactsTool — the open contact', () => {
       if (path === '/workbench/contacts') return Promise.resolve(page);
       if (path === '/workbench/contacts/groups') return Promise.resolve({ groups: [] });
       if (path === '/workbench/contacts/contact') return Promise.resolve(withAddress);
-      if (path === '/relations') return Promise.resolve({ relations, relations_total: 1 });
+      if (path === '/relations/lookup/name') return Promise.resolve(relationName);
       return Promise.resolve({ groups: [] });
     });
     const { user } = screenOf();

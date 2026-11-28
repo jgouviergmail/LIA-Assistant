@@ -29,6 +29,7 @@ export type CardHandlers = Pick<
   TicketCardProps,
   | 'loaded'
   | 'total'
+  | 'waitingOn'
   | 'meId'
   | 'peers'
   | 'lng'
@@ -134,7 +135,7 @@ export function Column({ status, tickets, count, draggable, className, ...cards 
         // background (their default) — the two grounds alternate at every
         // level, never a half tint (owner directive, 2026-11-08). It was
         // `bg-muted/30` under cards at `bg-card/80`: two half tints.
-        'flex min-h-32 flex-col gap-3 rounded-xl border border-border bg-card p-3',
+        'flex min-h-32 flex-col gap-3 rounded-surface border border-border bg-card p-3',
         isOver && 'border-primary/50 bg-primary/5',
         className
       )}

@@ -21,7 +21,6 @@ from uuid import UUID
 from src.domains.agents.python_sandbox.egress.hosts import ConnectorHost
 from src.domains.connectors.clients.base_api_key_client import BaseAPIKeyClient
 from src.domains.connectors.clients.brave_search_client import BraveSearchClient
-from src.domains.connectors.clients.openweathermap_client import OpenWeatherMapClient
 from src.domains.connectors.clients.perplexity_client import PerplexityClient
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import APIKeyCredentials
@@ -31,7 +30,6 @@ from src.domains.connectors.schemas import APIKeyCredentials
 API_KEY_CLIENTS: tuple[type[BaseAPIKeyClient], ...] = (
     BraveSearchClient,
     PerplexityClient,
-    OpenWeatherMapClient,
 )
 
 

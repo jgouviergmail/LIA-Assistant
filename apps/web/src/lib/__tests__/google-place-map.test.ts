@@ -140,7 +140,12 @@ describe('native place markers', () => {
       ).toThrow('marker unavailable');
       expect(maps.Map).toHaveBeenCalledWith(
         element,
-        expect.objectContaining({ colorScheme: 'DARK' })
+        // jsdom has no fine pointer: two fingers move the map; full screen is offered.
+        expect.objectContaining({
+          colorScheme: 'DARK',
+          gestureHandling: 'cooperative',
+          fullscreenControl: true,
+        })
       );
       expect(constructed).toHaveBeenCalledOnce();
       expect(instances[0].map).toBeNull();

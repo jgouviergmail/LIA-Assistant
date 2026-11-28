@@ -18,6 +18,7 @@ from src.domains.radio.newsroom.fetch import (
     fetch_public,
 )
 from src.domains.radio.newsroom.robots import RobotsCache
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 pytestmark = pytest.mark.unit
 
@@ -41,7 +42,7 @@ Handler = (
 
 
 def client(handler: Handler) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return PinnedAsyncClient(transport=httpx.MockTransport(handler))
 
 
 def requested_url(request: httpx.Request) -> str:

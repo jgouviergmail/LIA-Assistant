@@ -1,6 +1,6 @@
 {
-  "revision": "6fdd8b3673576098",
-  "capturedAt": "2026-11-10T11:18:29.894Z",
+  "revision": "ff95d7d8965dc06d",
+  "capturedAt": "2026-11-28T17:20:18.160Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
@@ -17,7 +17,7 @@
     "preferences": "Real maximum XL preference through isolated browser localStorage and male cookie. Real mouse moves toward the screen centre renew native cursor gaze. Character, size, hybrid renderer and body asset checked before every capture; each PNG still requires pixel review."
   },
   "data": "Real frontend routes, handwritten fictional personal and venue data, and separately recorded real public geographical assets. Native domain cards are exact production backend renderer output from synthetic payloads; response prose uses the prompt HTML vocabulary. No account, backend server, model or external action was exercised during browser capture. Radio playback used only a local silent WAV; no generated voice was heard.",
-  "sourceCommit": "297142e989cd16f11a48567a025177ec6bb92ee0",
+  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
   "sourceIncludesLocalChanges": true,
   "browser": {
     "engine": "Chromium headless shell",
@@ -29,9 +29,11 @@
   },
   "skill": {
     "source": "apps/web/e2e/capture/render_trip_budget.py",
-    "sourceSha256": "d031d6e48e2bf67d6f28b1062ddd4f11065cc58800dccb0792252f21ba83fa9b",
+    "sourceSha256": "2b3ce4dfe95fa9e48ebadb05d1a228bbe26313436b0303a40b095e2621ba2509",
     "emittedAspectRatio": 1.65,
     "emittedHtmlSha256": "d58381173da1aca04ed21960ecb8045a1c7961945ede2e75adef95fc0ac9c292",
+    "servedBy": "apps/api/src/domains/skills/output_builder.py",
+    "servedHtmlSha256": "38995afd9ca3c79e98531a94baa20463c98ad929c6d2862e5ba211b4ff6df8ca",
     "systemSkill": false
   },
   "geography": {
@@ -106,7 +108,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/card_collection.py",
-        "sha256": "134b0fa29485ff2f0f2aa43aa623aefdeea87bdc02f52330d18529705b549290"
+        "sha256": "717c6d31ff04a86f6c54e94f3b05739b8eaed0abc0062a4cf649d890bfed1b8b"
       },
       {
         "source": "apps/api/src/domains/agents/display/card_navigation.py",
@@ -114,7 +116,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/component_registry.py",
-        "sha256": "e2c9273f70b25ebc21d072e5cdd89ef8fa0026d889cc74cceea42f892b42b7d1"
+        "sha256": "5e6da8218befc8ed870dfe0e307cc10413a809b435cf58e1fc5fbbcf9d954ac0"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/__init__.py",
@@ -130,7 +132,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/base.py",
-        "sha256": "7b239ef5080a606502952942bd7b09429df87d1df90485ec908d1f15bf01629b"
+        "sha256": "c584eddfd5026ce3c1a655c9067b8b5780764118ca70e4befe6331c7f580d1df"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/broadcast_card.py",
+        "sha256": "8ea15448214c3c5f9748c2566ed1b7e229c308adddde179cf70c8b7e89cc18e5"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/calendar_card.py",
@@ -154,7 +160,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/classification_badges.py",
-        "sha256": "6d95d9fbd658be532293f9a2a5dc1c8b17fa4f8d51df150d75c083f8f860829c"
+        "sha256": "035655c9a39ba19d7ffc2b8a2df409ba9e7020aa897e235c8468e02ff5d7de16"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/conference_details.py",
@@ -174,11 +180,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_body.py",
-        "sha256": "af63c3c278e29f79977c1c7679de8ee7f21d2c29aa75514d71ea642a789f3106"
+        "sha256": "13b40635b670ff21482b92c75d2e78751963b95988c20e7b44d5e0f822606d34"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_card.py",
-        "sha256": "42dabc9eab681ef8a8fc2d2fe0c5d1ab3109f8bb502068c58ec25b019306715a"
+        "sha256": "87a7b32c23db2a94bd30b2ad78a05f78932b0c421c0620d284375425ab8dee8a"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_parties.py",
@@ -186,15 +192,15 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/environment_row.py",
-        "sha256": "d712ac9796c1f0aa9fd41d94a223cd7b6654a16c7cd342af9eb0fec736f96a66"
+        "sha256": "e3a3c76aa6811058b185472ad2eaf563b94c57cd6803011662f1f2bc75573798"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_card.py",
-        "sha256": "703e45dfef771e126fb3d100594267c0239c3d3ca509daeac264521614285cf0"
+        "sha256": "bbf23893ed9741673ab8a967b7fccff07553de6c78762367e9b28bd311498ec6"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_presentation.py",
-        "sha256": "8e386e4dae6c5a972c53b5197688641e8e4d409e56ddbde2d05db43b2488d33e"
+        "sha256": "cfc70320079117305591d0ca2750c9a101fbdfe1046afbd9b842b20845faab62"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_schedule.py",
@@ -209,12 +215,16 @@
         "sha256": "dd0bc0eb940efd1dadbdb876c6df6980ba5437d33d6b1542de911ca7a2375ab0"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/film_card.py",
+        "sha256": "7af3639a77cf8f6c1c6c3f07db31f72461b60de5f0ce22f4ae3896374ba4bb1d"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/folded_synthesis.py",
         "sha256": "2183e32587c6ba9840a6bd952a2537f4808993aea945a5873d0da8f6ffaff4b2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/html_flatten.py",
-        "sha256": "8dd79ba2b65d006b6f7a0d5accabdc8c7769e05a939247d4d0a404192fb2df05"
+        "sha256": "448a655b7f2a03934a690f3862c6172f1569b640802ac44c891103f7db0001f2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/light_details.py",
@@ -222,7 +232,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/location_card.py",
-        "sha256": "4e26d318bdbed26040107ab665e32fc3c2b25ec1f49aa6574933172e5274a0ba"
+        "sha256": "249542116fb8ead65ea08b2305e12e0c18ada16d5e8756293cd3d55c8a25d0b7"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/location_map.py",
@@ -245,12 +255,16 @@
         "sha256": "bd1bb20dc8faf87ea52280e2fcf7b498387b9d5c30649e3730b715fcbbcedd43"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/media_facts.py",
+        "sha256": "999d6cd8587023705d902fdfa983caefaa75ce25db8127ce1068b52171eca4ff"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/page_app_sentinel.py",
         "sha256": "e3a18a2e9269d0c74b7e9e4257ceb8688e27e1b3a7e95cc0edbb78a09c6e2e69"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_card.py",
-        "sha256": "13c7b992a9ebeee905ab262d41cad94a8e56272797fd6ce3872fc336a5bc5b1a"
+        "sha256": "792d42956d28926cb24e4abc9e4debc2143ab662ef1799917da4b92b479fcde2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_dates.py",
@@ -266,7 +280,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_photo.py",
-        "sha256": "f897d7861908522dc0630ce535d73277d7207c9dc7ed0eba7a7600b1a8557c3e"
+        "sha256": "7863396b54278d39dc097addd9602e90d11cd7fbf2a861c686230f4bf7a33776"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_reviews.py",
@@ -277,16 +291,20 @@
         "sha256": "9750f17f4c690650e1703958f4294576b3cb81b64f8abe3af000669e6ca1c321"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/reply_state_chips.py",
+        "sha256": "ed9eecf8451b18d184cc137cf2666e8b44b1b6abf2951656759f95e5586152f2"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/research_content.py",
         "sha256": "e7bed194fd6d406dcd994ca03cfcc0d5bd4e6f1b4dc6bd9df8f9ac85033f8097"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_card.py",
-        "sha256": "d89bd40751fc60240dfc9335e58e9a8a42ad03fd39b63850a5ace8ea879e5510"
+        "sha256": "581db300996ab0a47411eca2bf17a91eb2bdc04dbe990f283172ac073b619f30"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_journey.py",
-        "sha256": "bb46a09c17c3f48fa47270290709618842641bf510ff8e59fc6d2a61e566f566"
+        "sha256": "5a97ecee6c378abb6c69fdb164e544b4c4471cf81d01d4e2abc8191aec38fb42"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_map.py",
@@ -310,7 +328,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/source_attribution.py",
-        "sha256": "8c3e02963981fe970d5699df6382c65e5bb89511acf225fe37af66e574f542fb"
+        "sha256": "0105fa33cbbea3b4867761e3f07381712991af55f922945949bc05c4730d76dc"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/source_details.py",
@@ -329,16 +347,28 @@
         "sha256": "f56714768dbfd4d5f80c5ee59e161885782894080cfe46486b15b5642027717d"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/ticket_contract.py",
+        "sha256": "c613862f14518ab752832726ca23856eae7d3dfd8b748b01dde32d1d78bacfb2"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/ticket_details.py",
-        "sha256": "b5f40e7f124dd5ec58b58ba5a21d3fefe9e8d7891bb0010808f8a216a8d4fbae"
+        "sha256": "f49a46206d3f0c5a1b12af3cd5d1cd97f2dc6d5f51fce894256be26b9cd201ea"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_fields.py",
-        "sha256": "d243ac0633882769a526464319b53ac0a12657d0da61e905aac02f8ab3bb53e7"
+        "sha256": "6a29f6edfa1c8ae730b90bd0956ce9bacf39b7f6cf984daf785950341a0bd010"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/weather_alerts_banner.py",
+        "sha256": "0b769423445d0966abfd1dc69cc061921327b547cd596f73160f725846258c4c"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/weather_bands.py",
+        "sha256": "ea30571cd71582c96ca2342bb3211fdd03713ac4fded163424f8dbbbe5eaa086"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_card.py",
-        "sha256": "144b10ec18fffe7730e16adb2ac18615181e2cfee85853e382dba8697492b50c"
+        "sha256": "4e86e9eafdf5feec989bc8c25435c16bd917df54d338d175a6708b2e5cc50013"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_collection.py",
@@ -346,11 +376,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_details.py",
-        "sha256": "0465789e30f9dc1b2792070306cfc966fcd25a29909777fe70f14c63b3d24ad4"
+        "sha256": "8872f02566aef2104e5322646acba9f73e2da9a5bd5512f63151b468dc61b12e"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_series.py",
-        "sha256": "3a446aea88623d33799af9c7062f72f6324863b4015fb8cb0081352a87eadd28"
+        "sha256": "6061985dc405bd0ef7b5c908a0188a1e0a40267b5e23d319b20c749e96b178a3"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/web_search_card.py",
@@ -366,19 +396,19 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/filter_evidence.py",
-        "sha256": "ffa0ad00c2607aa358ede1c85de794ac2f13a704bbae7cf4fa06c72293bd7d69"
+        "sha256": "2e0a3a4d2f721c90aa8ee1844827e4baf28f4599f03fc23ee7c7b73623e832cb"
       },
       {
         "source": "apps/api/src/domains/agents/display/html_renderer.py",
-        "sha256": "da97c4db96ac19b54c8eafbbb01e384be004f4d43ca1da411530a845423ac468"
+        "sha256": "824d04ff118049d51702e1aea3f9fc9e39a2906d0c83a30b16628125d17728eb"
       },
       {
         "source": "apps/api/src/domains/agents/display/icons.py",
-        "sha256": "a2b4419bebe2b10d0ca93f2b40a80b185f837a99b54ef5dfd4f8843e82b9e545"
+        "sha256": "dd856745236d5d11331c303b33fed1c8fa53c69bbd831f153c8185a8a179eefc"
       },
       {
         "source": "apps/api/src/domains/agents/display/llm_serializer.py",
-        "sha256": "db80a09ee6c9346b2221d28e2879abeab7b9c43d5d30e305dc5ef862e9334148"
+        "sha256": "5b29f04e6acc4604a4c72a44e977bc049d07debbcbad8d32fe6a818c1f119365"
       },
       {
         "source": "apps/api/src/domains/agents/display/mailbox_draft.py",
@@ -390,15 +420,27 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/places_position.py",
-        "sha256": "7041b3d5cc1b85de3b34b3902b1242db405c3b43aaf0ef434b0ada764bb18ff6"
+        "sha256": "3a52517551d23513fd057732f60ab3f36cb46f4d32db3abfdafb861696eee0f4"
       },
       {
         "source": "apps/api/src/domains/agents/display/plain_text.py",
-        "sha256": "60b5bb18f850a1968cdf8f09114560791b440c79093a9dcecf709f54300afccf"
+        "sha256": "1906aab8c460b20af61fee5b191a5fe5a0508aad56627f1ab06210efc9d63eab"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/response_structure.py",
+        "sha256": "bf504578e178583bcf77453bc9486e1b34440508c5829a72a650443285891421"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/response_vocabulary.py",
+        "sha256": "8825496742fff4263f7386520bfbdaf68af620dcd0077b311fea92905bf37b6c"
       },
       {
         "source": "apps/api/src/domains/agents/display/sentinel_filter.py",
         "sha256": "fc0e5d1f3f414fdaa0a1b3d5498fd35e2d4e12491c6cd085b054f5446baf35db"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/ticket_contract_labels.py",
+        "sha256": "34de11b6679774c7c80da3f73e1e7d7cf3227849d286f87b9dc4c98ffbc357e4"
       },
       {
         "source": "apps/api/src/domains/agents/display/ticket_labels.py",
@@ -410,20 +452,36 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/urls.py",
-        "sha256": "3d79b84590644e5d6acebea52c84399db7707cad49545d2fceeb5a47b610bc03"
+        "sha256": "d29f3fded2d6b754f1dab80473900195a1a86c8f8c2914783cfbf3f3684a918e"
       },
       {
         "source": "apps/api/src/domains/agents/display/values.py",
         "sha256": "6cfb7f83f92dac4edcac947b19da91cd9936fae98dc1a76902fd037b65dfff17"
+      },
+      {
+        "source": "apps/web/e2e/capture/render_trip_budget.py",
+        "sha256": "2b3ce4dfe95fa9e48ebadb05d1a228bbe26313436b0303a40b095e2621ba2509"
+      },
+      {
+        "source": "apps/api/src/domains/skills/output_builder.py",
+        "sha256": "32ea1c06ddec6e9bfaf588af2ed3aa09590069f743eabd2c0ed41b20e05ac229"
+      },
+      {
+        "source": "apps/api/src/domains/skills/script_output.py",
+        "sha256": "491acc35a53f523935125ec81725134bcd76c920ffc30d1dc766573de3afa214"
+      },
+      {
+        "source": "apps/api/src/domains/shared/frame_policy.py",
+        "sha256": "c4cef308489708882fc5cb33c3f27c2c6ac4643d3a6c8a86a75d52508c50e760"
       }
     ]
   },
   "nativeCards": {
     "source": "apps/web/e2e/fixtures/native-cards.json",
-    "sourceSha256": "abf9dde8297dc7594dc9b682f51c77a480784388e93e9c4360c2069b678d964b",
+    "sourceSha256": "95d66a14bb2a0356e86435fa0e634d30cee8cba6b17376a013ed54fd3951401a",
     "generator": "apps/web/e2e/capture/render_native_cards.py",
-    "generatorSha256": "a224a6ad1b25d5145093079c53cf7dc9e3e39255f5953739730a7680374a5a6e",
-    "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML. Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read.",
+    "generatorSha256": "0f1abbea3c943b705dec4df542c864e930804979ca7fe9c1ad34eedcf2808c19",
+    "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML; the skill frame through parse_skill_stdout and build_skill_app_output (user skill). Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read.",
     "renderers": [
       {
         "source": "apps/api/src/domains/agents/display/__init__.py",
@@ -439,7 +497,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/card_collection.py",
-        "sha256": "134b0fa29485ff2f0f2aa43aa623aefdeea87bdc02f52330d18529705b549290"
+        "sha256": "717c6d31ff04a86f6c54e94f3b05739b8eaed0abc0062a4cf649d890bfed1b8b"
       },
       {
         "source": "apps/api/src/domains/agents/display/card_navigation.py",
@@ -447,7 +505,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/component_registry.py",
-        "sha256": "e2c9273f70b25ebc21d072e5cdd89ef8fa0026d889cc74cceea42f892b42b7d1"
+        "sha256": "5e6da8218befc8ed870dfe0e307cc10413a809b435cf58e1fc5fbbcf9d954ac0"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/__init__.py",
@@ -463,7 +521,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/base.py",
-        "sha256": "7b239ef5080a606502952942bd7b09429df87d1df90485ec908d1f15bf01629b"
+        "sha256": "c584eddfd5026ce3c1a655c9067b8b5780764118ca70e4befe6331c7f580d1df"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/broadcast_card.py",
+        "sha256": "8ea15448214c3c5f9748c2566ed1b7e229c308adddde179cf70c8b7e89cc18e5"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/calendar_card.py",
@@ -487,7 +549,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/classification_badges.py",
-        "sha256": "6d95d9fbd658be532293f9a2a5dc1c8b17fa4f8d51df150d75c083f8f860829c"
+        "sha256": "035655c9a39ba19d7ffc2b8a2df409ba9e7020aa897e235c8468e02ff5d7de16"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/conference_details.py",
@@ -507,11 +569,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_body.py",
-        "sha256": "af63c3c278e29f79977c1c7679de8ee7f21d2c29aa75514d71ea642a789f3106"
+        "sha256": "13b40635b670ff21482b92c75d2e78751963b95988c20e7b44d5e0f822606d34"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_card.py",
-        "sha256": "42dabc9eab681ef8a8fc2d2fe0c5d1ab3109f8bb502068c58ec25b019306715a"
+        "sha256": "87a7b32c23db2a94bd30b2ad78a05f78932b0c421c0620d284375425ab8dee8a"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/email_parties.py",
@@ -519,15 +581,15 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/environment_row.py",
-        "sha256": "d712ac9796c1f0aa9fd41d94a223cd7b6654a16c7cd342af9eb0fec736f96a66"
+        "sha256": "e3a3c76aa6811058b185472ad2eaf563b94c57cd6803011662f1f2bc75573798"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_card.py",
-        "sha256": "703e45dfef771e126fb3d100594267c0239c3d3ca509daeac264521614285cf0"
+        "sha256": "bbf23893ed9741673ab8a967b7fccff07553de6c78762367e9b28bd311498ec6"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_presentation.py",
-        "sha256": "8e386e4dae6c5a972c53b5197688641e8e4d409e56ddbde2d05db43b2488d33e"
+        "sha256": "cfc70320079117305591d0ca2750c9a101fbdfe1046afbd9b842b20845faab62"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/event_schedule.py",
@@ -542,12 +604,16 @@
         "sha256": "dd0bc0eb940efd1dadbdb876c6df6980ba5437d33d6b1542de911ca7a2375ab0"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/film_card.py",
+        "sha256": "7af3639a77cf8f6c1c6c3f07db31f72461b60de5f0ce22f4ae3896374ba4bb1d"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/folded_synthesis.py",
         "sha256": "2183e32587c6ba9840a6bd952a2537f4808993aea945a5873d0da8f6ffaff4b2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/html_flatten.py",
-        "sha256": "8dd79ba2b65d006b6f7a0d5accabdc8c7769e05a939247d4d0a404192fb2df05"
+        "sha256": "448a655b7f2a03934a690f3862c6172f1569b640802ac44c891103f7db0001f2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/light_details.py",
@@ -555,7 +621,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/location_card.py",
-        "sha256": "4e26d318bdbed26040107ab665e32fc3c2b25ec1f49aa6574933172e5274a0ba"
+        "sha256": "249542116fb8ead65ea08b2305e12e0c18ada16d5e8756293cd3d55c8a25d0b7"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/location_map.py",
@@ -578,12 +644,16 @@
         "sha256": "bd1bb20dc8faf87ea52280e2fcf7b498387b9d5c30649e3730b715fcbbcedd43"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/media_facts.py",
+        "sha256": "999d6cd8587023705d902fdfa983caefaa75ce25db8127ce1068b52171eca4ff"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/page_app_sentinel.py",
         "sha256": "e3a18a2e9269d0c74b7e9e4257ceb8688e27e1b3a7e95cc0edbb78a09c6e2e69"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_card.py",
-        "sha256": "13c7b992a9ebeee905ab262d41cad94a8e56272797fd6ce3872fc336a5bc5b1a"
+        "sha256": "792d42956d28926cb24e4abc9e4debc2143ab662ef1799917da4b92b479fcde2"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_dates.py",
@@ -599,7 +669,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_photo.py",
-        "sha256": "f897d7861908522dc0630ce535d73277d7207c9dc7ed0eba7a7600b1a8557c3e"
+        "sha256": "7863396b54278d39dc097addd9602e90d11cd7fbf2a861c686230f4bf7a33776"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_reviews.py",
@@ -610,16 +680,20 @@
         "sha256": "9750f17f4c690650e1703958f4294576b3cb81b64f8abe3af000669e6ca1c321"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/reply_state_chips.py",
+        "sha256": "ed9eecf8451b18d184cc137cf2666e8b44b1b6abf2951656759f95e5586152f2"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/research_content.py",
         "sha256": "e7bed194fd6d406dcd994ca03cfcc0d5bd4e6f1b4dc6bd9df8f9ac85033f8097"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_card.py",
-        "sha256": "d89bd40751fc60240dfc9335e58e9a8a42ad03fd39b63850a5ace8ea879e5510"
+        "sha256": "581db300996ab0a47411eca2bf17a91eb2bdc04dbe990f283172ac073b619f30"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_journey.py",
-        "sha256": "bb46a09c17c3f48fa47270290709618842641bf510ff8e59fc6d2a61e566f566"
+        "sha256": "5a97ecee6c378abb6c69fdb164e544b4c4471cf81d01d4e2abc8191aec38fb42"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/route_map.py",
@@ -643,7 +717,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/source_attribution.py",
-        "sha256": "8c3e02963981fe970d5699df6382c65e5bb89511acf225fe37af66e574f542fb"
+        "sha256": "0105fa33cbbea3b4867761e3f07381712991af55f922945949bc05c4730d76dc"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/source_details.py",
@@ -662,16 +736,28 @@
         "sha256": "f56714768dbfd4d5f80c5ee59e161885782894080cfe46486b15b5642027717d"
       },
       {
+        "source": "apps/api/src/domains/agents/display/components/ticket_contract.py",
+        "sha256": "c613862f14518ab752832726ca23856eae7d3dfd8b748b01dde32d1d78bacfb2"
+      },
+      {
         "source": "apps/api/src/domains/agents/display/components/ticket_details.py",
-        "sha256": "b5f40e7f124dd5ec58b58ba5a21d3fefe9e8d7891bb0010808f8a216a8d4fbae"
+        "sha256": "f49a46206d3f0c5a1b12af3cd5d1cd97f2dc6d5f51fce894256be26b9cd201ea"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_fields.py",
-        "sha256": "d243ac0633882769a526464319b53ac0a12657d0da61e905aac02f8ab3bb53e7"
+        "sha256": "6a29f6edfa1c8ae730b90bd0956ce9bacf39b7f6cf984daf785950341a0bd010"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/weather_alerts_banner.py",
+        "sha256": "0b769423445d0966abfd1dc69cc061921327b547cd596f73160f725846258c4c"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/components/weather_bands.py",
+        "sha256": "ea30571cd71582c96ca2342bb3211fdd03713ac4fded163424f8dbbbe5eaa086"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_card.py",
-        "sha256": "144b10ec18fffe7730e16adb2ac18615181e2cfee85853e382dba8697492b50c"
+        "sha256": "4e86e9eafdf5feec989bc8c25435c16bd917df54d338d175a6708b2e5cc50013"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_collection.py",
@@ -679,11 +765,11 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_details.py",
-        "sha256": "0465789e30f9dc1b2792070306cfc966fcd25a29909777fe70f14c63b3d24ad4"
+        "sha256": "8872f02566aef2104e5322646acba9f73e2da9a5bd5512f63151b468dc61b12e"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/weather_series.py",
-        "sha256": "3a446aea88623d33799af9c7062f72f6324863b4015fb8cb0081352a87eadd28"
+        "sha256": "6061985dc405bd0ef7b5c908a0188a1e0a40267b5e23d319b20c749e96b178a3"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/web_search_card.py",
@@ -699,19 +785,19 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/filter_evidence.py",
-        "sha256": "ffa0ad00c2607aa358ede1c85de794ac2f13a704bbae7cf4fa06c72293bd7d69"
+        "sha256": "2e0a3a4d2f721c90aa8ee1844827e4baf28f4599f03fc23ee7c7b73623e832cb"
       },
       {
         "source": "apps/api/src/domains/agents/display/html_renderer.py",
-        "sha256": "da97c4db96ac19b54c8eafbbb01e384be004f4d43ca1da411530a845423ac468"
+        "sha256": "824d04ff118049d51702e1aea3f9fc9e39a2906d0c83a30b16628125d17728eb"
       },
       {
         "source": "apps/api/src/domains/agents/display/icons.py",
-        "sha256": "a2b4419bebe2b10d0ca93f2b40a80b185f837a99b54ef5dfd4f8843e82b9e545"
+        "sha256": "dd856745236d5d11331c303b33fed1c8fa53c69bbd831f153c8185a8a179eefc"
       },
       {
         "source": "apps/api/src/domains/agents/display/llm_serializer.py",
-        "sha256": "db80a09ee6c9346b2221d28e2879abeab7b9c43d5d30e305dc5ef862e9334148"
+        "sha256": "5b29f04e6acc4604a4c72a44e977bc049d07debbcbad8d32fe6a818c1f119365"
       },
       {
         "source": "apps/api/src/domains/agents/display/mailbox_draft.py",
@@ -723,15 +809,27 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/places_position.py",
-        "sha256": "7041b3d5cc1b85de3b34b3902b1242db405c3b43aaf0ef434b0ada764bb18ff6"
+        "sha256": "3a52517551d23513fd057732f60ab3f36cb46f4d32db3abfdafb861696eee0f4"
       },
       {
         "source": "apps/api/src/domains/agents/display/plain_text.py",
-        "sha256": "60b5bb18f850a1968cdf8f09114560791b440c79093a9dcecf709f54300afccf"
+        "sha256": "1906aab8c460b20af61fee5b191a5fe5a0508aad56627f1ab06210efc9d63eab"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/response_structure.py",
+        "sha256": "bf504578e178583bcf77453bc9486e1b34440508c5829a72a650443285891421"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/response_vocabulary.py",
+        "sha256": "8825496742fff4263f7386520bfbdaf68af620dcd0077b311fea92905bf37b6c"
       },
       {
         "source": "apps/api/src/domains/agents/display/sentinel_filter.py",
         "sha256": "fc0e5d1f3f414fdaa0a1b3d5498fd35e2d4e12491c6cd085b054f5446baf35db"
+      },
+      {
+        "source": "apps/api/src/domains/agents/display/ticket_contract_labels.py",
+        "sha256": "34de11b6679774c7c80da3f73e1e7d7cf3227849d286f87b9dc4c98ffbc357e4"
       },
       {
         "source": "apps/api/src/domains/agents/display/ticket_labels.py",
@@ -743,93 +841,109 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/urls.py",
-        "sha256": "3d79b84590644e5d6acebea52c84399db7707cad49545d2fceeb5a47b610bc03"
+        "sha256": "d29f3fded2d6b754f1dab80473900195a1a86c8f8c2914783cfbf3f3684a918e"
       },
       {
         "source": "apps/api/src/domains/agents/display/values.py",
         "sha256": "6cfb7f83f92dac4edcac947b19da91cd9936fae98dc1a76902fd037b65dfff17"
+      },
+      {
+        "source": "apps/web/e2e/capture/render_trip_budget.py",
+        "sha256": "2b3ce4dfe95fa9e48ebadb05d1a228bbe26313436b0303a40b095e2621ba2509"
+      },
+      {
+        "source": "apps/api/src/domains/skills/output_builder.py",
+        "sha256": "32ea1c06ddec6e9bfaf588af2ed3aa09590069f743eabd2c0ed41b20e05ac229"
+      },
+      {
+        "source": "apps/api/src/domains/skills/script_output.py",
+        "sha256": "491acc35a53f523935125ec81725134bcd76c920ffc30d1dc766573de3afa214"
+      },
+      {
+        "source": "apps/api/src/domains/shared/frame_policy.py",
+        "sha256": "c4cef308489708882fc5cb33c3f27c2c6ac4643d3a6c8a86a75d52508c50e760"
       }
     ]
   },
   "visualReview": {
-    "reviewedAt": "2026-11-10T11:21:13.154137+00:00",
-    "method": "Visual inspection of the browser captures and corrected retakes; native layouts, readable content, fictional identities, coherent examples and no visible application error. Floating companion minimized through the native control where it obscures the demonstrated content.",
+    "reviewedAt": "2026-11-28T17:23:42+00:00",
+    "method": "Each PNG opened at full resolution and read for layout, cropping, chronology, readable text, fictional data and the companion's placement before approval.",
     "images": [
       {
         "file": "dossier.png",
-        "sha256": "b6a11097bb839bf4fade4735905758e42982bdc04aa41129606162d892b59a90",
+        "sha256": "2222d3d53425ec9903eee12c7e830611819012d518b5dda6485b418f96774bf0",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "approval.png",
-        "sha256": "c7aaf10f976f8d4aa786f1d3fdd73ab0566973242720bdfac6f8940c8f0f61b3",
+        "sha256": "0dc5bb14a4b70616a52eb145fe77c0a3f1fa4dd2a739518f370b55337ad26c78",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "knowledge.png",
-        "sha256": "f1741e98978379f322b2813b635302e2b3f2687f4b210eb623986323517bcf06",
+        "sha256": "c097c1dbfb3fdd19b2b6e50865249d8703465728d832f0b0164b521840dd0c25",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "skill.png",
-        "sha256": "160a5d0a49098ff5fca34df52c759f115025d6e8c14484489be83711057bc466",
+        "sha256": "b46a2c96f9d45a193055e35114eeaa7fee42f9742cff63a66c404ef52356d88e",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "memory.png",
-        "sha256": "b3a111d59d11c046feeef3397c6992f669a05ac25c2bd0710338cfba2595db9d",
+        "sha256": "b6354425e9a9f54c51bfd3dceaeb7c84437d8b53120442a76f9f181515cc4621",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "administration.png",
-        "sha256": "87086184f929d33535c049f49e3dcb1e513cb72cafcc1972ea3070a2de291d3f",
+        "sha256": "d23088ad044c63a47eed3bef99f6bbeae4b31e89c3e5dc4911c87f8e3f26f7cf",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "relations.png",
-        "sha256": "1911b9d630f1d5d69bb150793ea0ec26c52ec41490403d4db42fd3423f2cc002",
+        "sha256": "dcfb5b029d306306d810c6d5fa0cb59bee2e5c075d86ba6f420c1589b7adc634",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "meetings.png",
-        "sha256": "95205cb4591565f5a05a959968311fd1849e8dce0aa136db8b3493e335fa946c",
+        "sha256": "a10e54dc6ccfe2d370dad23995dd26cecca21fbbe45e87f5af851f85453cbf21",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "radio.png",
-        "sha256": "169ce8160c5721d416ad686e789c0eade7d12a545d53c80768660d5b33cf7d99",
+        "sha256": "74d27207e54b099ad06c37ec64fe62ba5a13bb49d3361ebd9631230a35814462",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "places.png",
-        "sha256": "da81dedbef594f81ec420f5c82b0b74fd2bfee0fd34b734192b036119b920d6e",
+        "sha256": "7ba82a7748e2e728b5a668096aca4bf0cb5aae7084af621bb9b54a6eaf00787a",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "maps.png",
-        "sha256": "b7d445bec53880c1423f19e0bca2a60a8951e75346b3f460d39858f177e38a34",
+        "sha256": "a32b23953187036cf372bcbfc50b787fe221f95583ed079dc7c4d74448c4db7f",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routes.png",
-        "sha256": "0bf8523901d14222db7cd2374a05dd09f86cf161aff9e9315f8046541c2d751f",
+        "sha256": "1d9eeae25977b17c4733c5fccd179d5f682966e90773e61c75eef38bf11749a0",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "weather.png",
-        "sha256": "cfede9c84799f02ac0a7121b8f84a5be80299b11f0b748ca5d2e7caa4e5c3673",
+        "sha256": "03d31301b8a83f1941419dc843144137b261fafc3f9ad4e3f02071294819b0bc",
         "approved": true,
         "avatarPainted": true
       }
@@ -838,79 +952,79 @@
   "images": [
     {
       "file": "dossier.png",
-      "sha256": "b6a11097bb839bf4fade4735905758e42982bdc04aa41129606162d892b59a90",
+      "sha256": "2222d3d53425ec9903eee12c7e830611819012d518b5dda6485b418f96774bf0",
       "width": 1600,
       "height": 1600
     },
     {
       "file": "approval.png",
-      "sha256": "c7aaf10f976f8d4aa786f1d3fdd73ab0566973242720bdfac6f8940c8f0f61b3",
+      "sha256": "0dc5bb14a4b70616a52eb145fe77c0a3f1fa4dd2a739518f370b55337ad26c78",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "knowledge.png",
-      "sha256": "f1741e98978379f322b2813b635302e2b3f2687f4b210eb623986323517bcf06",
+      "sha256": "c097c1dbfb3fdd19b2b6e50865249d8703465728d832f0b0164b521840dd0c25",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "skill.png",
-      "sha256": "160a5d0a49098ff5fca34df52c759f115025d6e8c14484489be83711057bc466",
+      "sha256": "b46a2c96f9d45a193055e35114eeaa7fee42f9742cff63a66c404ef52356d88e",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "memory.png",
-      "sha256": "b3a111d59d11c046feeef3397c6992f669a05ac25c2bd0710338cfba2595db9d",
+      "sha256": "b6354425e9a9f54c51bfd3dceaeb7c84437d8b53120442a76f9f181515cc4621",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "administration.png",
-      "sha256": "87086184f929d33535c049f49e3dcb1e513cb72cafcc1972ea3070a2de291d3f",
+      "sha256": "d23088ad044c63a47eed3bef99f6bbeae4b31e89c3e5dc4911c87f8e3f26f7cf",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "relations.png",
-      "sha256": "1911b9d630f1d5d69bb150793ea0ec26c52ec41490403d4db42fd3423f2cc002",
+      "sha256": "dcfb5b029d306306d810c6d5fa0cb59bee2e5c075d86ba6f420c1589b7adc634",
       "width": 1600,
       "height": 1700
     },
     {
       "file": "meetings.png",
-      "sha256": "95205cb4591565f5a05a959968311fd1849e8dce0aa136db8b3493e335fa946c",
+      "sha256": "a10e54dc6ccfe2d370dad23995dd26cecca21fbbe45e87f5af851f85453cbf21",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "radio.png",
-      "sha256": "169ce8160c5721d416ad686e789c0eade7d12a545d53c80768660d5b33cf7d99",
+      "sha256": "74d27207e54b099ad06c37ec64fe62ba5a13bb49d3361ebd9631230a35814462",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "places.png",
-      "sha256": "da81dedbef594f81ec420f5c82b0b74fd2bfee0fd34b734192b036119b920d6e",
+      "sha256": "7ba82a7748e2e728b5a668096aca4bf0cb5aae7084af621bb9b54a6eaf00787a",
       "width": 1600,
       "height": 1400
     },
     {
       "file": "maps.png",
-      "sha256": "b7d445bec53880c1423f19e0bca2a60a8951e75346b3f460d39858f177e38a34",
+      "sha256": "a32b23953187036cf372bcbfc50b787fe221f95583ed079dc7c4d74448c4db7f",
       "width": 1100,
       "height": 1100
     },
     {
       "file": "routes.png",
-      "sha256": "0bf8523901d14222db7cd2374a05dd09f86cf161aff9e9315f8046541c2d751f",
+      "sha256": "1d9eeae25977b17c4733c5fccd179d5f682966e90773e61c75eef38bf11749a0",
       "width": 1100,
       "height": 1300
     },
     {
       "file": "weather.png",
-      "sha256": "cfede9c84799f02ac0a7121b8f84a5be80299b11f0b748ca5d2e7caa4e5c3673",
+      "sha256": "03d31301b8a83f1941419dc843144137b261fafc3f9ad4e3f02071294819b0bc",
       "width": 1600,
       "height": 1100
     }

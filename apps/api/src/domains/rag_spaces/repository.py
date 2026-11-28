@@ -11,7 +11,8 @@ Created: 2026-03-14
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, or_, select, update
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import case, cast, delete, func, literal_column, or_, select, update
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -78,13 +79,17 @@ class RAGSpaceRepository(BaseRepository[RAGSpace]):
         result = await self.db.execute(stmt)
         return result.scalar_one()
 
-    async def get_active_for_user(self, user_id: UUID) -> list[RAGSpace]:
-        """Get all active spaces for a user."""
+    async def get_active_for_user(
+        self, user_id: UUID, *, only_ids: frozenset[UUID] | None = None
+    ) -> list[RAGSpace]:
+        """Get active owned spaces, bounded by an explicitly selected scope when present."""
         stmt = (
             select(RAGSpace)
             .where(RAGSpace.user_id == user_id, RAGSpace.is_active.is_(True))
             .order_by(RAGSpace.name)
         )
+        if only_ids is not None:
+            stmt = stmt.where(RAGSpace.id.in_(only_ids))
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
@@ -139,16 +144,12 @@ class RAGSpaceRepository(BaseRepository[RAGSpace]):
         return result.scalar_one_or_none()
 
     async def claim_system_space_for_reindex(self, space_id: UUID) -> RAGSpace | None:
-        """Take the exclusive right to re-index a system space, or decline.
+        """Lock a system row briefly to admit a rebuild owner, or decline.
 
-        ``FOR UPDATE SKIP LOCKED`` on the space row makes the re-indexation
-        single-writer without a distributed lock, and without any waiting: the
-        first caller holds the row until it commits, every concurrent caller gets
-        None immediately and returns "skipped". Production ran four uvicorn
-        workers that each executed the whole startup indexation because the
-        staleness check was a read with no claim — 269 chunks were embedded and
-        inserted four times, and the surviving rows piled up (measured
-        2026-07-27: 807 chunks for 269 distinct contents).
+        ``SystemIndexClaim.take`` records the owner and its deadline while this
+        lock is held, then commits before any provider call. The lease, not this
+        transaction, owns the long-running build. Concurrent admission returns
+        None immediately instead of waiting (ADR-162).
 
         ``populate_existing`` is what makes this correct rather than merely
         exclusive: the caller has already read this row, so without it SQLAlchemy
@@ -257,12 +258,16 @@ class RAGDriveSourceRepository(BaseRepository[RAGDriveSource]):
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_by_id_and_space(self, source_id: UUID, space_id: UUID) -> RAGDriveSource | None:
+    async def get_by_id_and_space(
+        self, source_id: UUID, space_id: UUID, *, for_update: bool = False
+    ) -> RAGDriveSource | None:
         """Get a Drive source by ID scoped to a specific space."""
         stmt = select(RAGDriveSource).where(
             RAGDriveSource.id == source_id,
             RAGDriveSource.space_id == space_id,
         )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -308,12 +313,16 @@ class RAGMailSourceRepository(BaseRepository[RAGMailSource]):
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_by_id_and_space(self, source_id: UUID, space_id: UUID) -> RAGMailSource | None:
+    async def get_by_id_and_space(
+        self, source_id: UUID, space_id: UUID, *, for_update: bool = False
+    ) -> RAGMailSource | None:
         """A label source by id, scoped to its space (ownership is the space's)."""
         stmt = select(RAGMailSource).where(
             RAGMailSource.id == source_id,
             RAGMailSource.space_id == space_id,
         )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -364,15 +373,22 @@ class RAGDocumentRepository(BaseRepository[RAGDocument]):
         return result.scalar_one()
 
     async def search_ready_for_user(
-        self, user_id: UUID, *, needle: str | None, limit: int, offset: int
+        self,
+        user_id: UUID,
+        *,
+        needle: str | None,
+        limit: int,
+        offset: int,
+        space_id: UUID | None = None,
     ) -> tuple[list[RAGDocument], int]:
         """The ``ready`` documents of EVERY space of one account — active or not.
 
         What the composer's « + » offers: a document whose extraction is proven,
         in any space the person owns (a paused space included; a system space
-        belongs to nobody and is never listed), optionally narrowed by a name
-        needle whose LIKE wildcards are escaped. The page and the EXACT total
-        come from one filtered statement (ADR-185); the order ends on the
+        belongs to nobody and is never listed), optionally narrowed to ONE of
+        those spaces and by a name needle whose LIKE wildcards are escaped — a
+        space of another account narrows to nothing. The page and the EXACT
+        total come from one filtered statement (ADR-185); the order ends on the
         primary key so a page is stable.
 
         Args:
@@ -380,6 +396,7 @@ class RAGDocumentRepository(BaseRepository[RAGDocument]):
             needle: A fragment of the display name, or None.
             limit: Page size.
             offset: Page start.
+            space_id: One of the account's spaces, or None for all of them.
 
         Returns:
             ``(rows, total)``; each row carries its ``space`` loaded.
@@ -390,6 +407,8 @@ class RAGDocumentRepository(BaseRepository[RAGDocument]):
             RAGSpace.user_id == user_id,
             RAGSpace.is_system.is_(False),
         ]
+        if space_id is not None:
+            filters.append(RAGDocument.space_id == space_id)
         if needle:
             filters.append(
                 RAGDocument.original_filename.ilike(f"%{escape_like(needle)}%", escape=LIKE_ESCAPE)
@@ -425,11 +444,8 @@ class RAGDocumentRepository(BaseRepository[RAGDocument]):
         stmt = (
             select(RAGDocument)
             .join(RAGSpace, RAGDocument.space_id == RAGSpace.id)
-            .where(
-                RAGDocument.status.in_([RAGDocumentStatus.READY, RAGDocumentStatus.ERROR]),
-                RAGSpace.is_system.is_(False),
-            )
-            .order_by(RAGDocument.created_at)
+            .where(RAGSpace.is_system.is_(False))
+            .order_by(RAGDocument.created_at, RAGDocument.id)
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
@@ -547,6 +563,15 @@ class RAGDocumentRepository(BaseRepository[RAGDocument]):
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def count_ready_drive_documents(self, drive_source_id: UUID) -> int:
+        """Exact number of READY documents a linked folder holds (the count it shows)."""
+        stmt = select(func.count(RAGDocument.id)).where(
+            RAGDocument.drive_source_id == drive_source_id,
+            RAGDocument.status == RAGDocumentStatus.READY,
+        )
+        result = await self.db.execute(stmt)
+        return result.scalar_one()
+
     async def count_ready_mail_documents(self, mail_source_id: UUID) -> int:
         """Exact number of READY documents a label source holds (the count it shows)."""
         stmt = select(func.count(RAGDocument.id)).where(
@@ -600,9 +625,16 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         if not space_ids:
             return []
 
-        cosine_distance = RAGChunk.embedding.cosine_distance(query_embedding)
+        dimensions = len(query_embedding)
+        cosine_distance = cast(RAGChunk.embedding, Vector(dimensions)).cosine_distance(
+            query_embedding
+        )
         user_filter = RAGChunk.user_id.is_(None) if user_id is None else RAGChunk.user_id == user_id
-        conditions = [user_filter, RAGChunk.space_id.in_(space_ids)]
+        conditions = [
+            user_filter,
+            RAGChunk.space_id.in_(space_ids),
+            func.vector_dims(RAGChunk.embedding) == literal_column(str(dimensions)),
+        ]
         if embedding_model is not None:
             conditions.append(RAGChunk.embedding_model == embedding_model)
         stmt = (
@@ -611,9 +643,16 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
             .order_by(cosine_distance)
             .limit(limit)
         )
-        result = await self.db.execute(stmt)
+        rows = (await self.db.execute(stmt)).all()
+        if len(rows) < limit:
+            # HNSW applies ownership/generation filters AFTER its bounded scan.
+            # Shadow vectors or another account can exhaust that scan without
+            # exhausting this corpus. An exact filtered ordering (+0 prevents
+            # the ANN order-by path) proves a short result, on the same snapshot.
+            exact = stmt.order_by(None).order_by(cosine_distance + 0, RAGChunk.id)
+            rows = (await self.db.execute(exact)).all()
         # Convert distance to similarity score: 1 - distance (clamped to [0, 1])
-        return [(row[0], max(0.0, 1.0 - float(row[1]))) for row in result.all()]
+        return [(row[0], max(0.0, 1.0 - float(row[1]))) for row in rows]
 
     async def delete_by_document(self, document_id: UUID) -> int:
         """Bulk delete all chunks for a document. Returns count deleted."""
@@ -658,7 +697,9 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         )
         return int(count)
 
-    async def delete_by_document_and_model(self, document_id: UUID, embedding_model: str) -> int:
+    async def delete_by_document_and_model(
+        self, document_id: UUID, embedding_model: str, embedding_dimensions: int | None = None
+    ) -> int:
         """Delete only one generation's chunks for a document (AC-001 side-by-side).
 
         During a same-dimension reindex the document keeps its stable (serving)
@@ -671,6 +712,8 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
             RAGChunk.document_id == document_id,
             RAGChunk.embedding_model == embedding_model,
         )
+        if embedding_dimensions is not None:
+            stmt = stmt.where(func.vector_dims(RAGChunk.embedding) == embedding_dimensions)
         result = await self.db.execute(stmt)
         count = getattr(result, "rowcount", 0) or 0
         logger.debug(
@@ -680,6 +723,33 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
             count=count,
         )
         return int(count)
+
+    async def passages_of(self, document_id: UUID, embedding_model: str | None) -> list[str]:
+        """The stored passages of one generation of a document, in their reading order.
+
+        What a document whose original is gone can still be re-embedded from
+        (ADR-395): the search reads these very texts, so encoding them again
+        under a new model keeps the document searchable without its file.
+
+        Args:
+            document_id: The document.
+            embedding_model: The generation to read (the document's own); None
+                reads none — a document never indexed has no passage to reuse.
+
+        Returns:
+            The passages ordered by ``chunk_index``, empty when there is none.
+        """
+        if embedding_model is None:
+            return []
+        rows = await self.db.scalars(
+            select(RAGChunk.content)
+            .where(
+                RAGChunk.document_id == document_id,
+                RAGChunk.embedding_model == embedding_model,
+            )
+            .order_by(RAGChunk.chunk_index, RAGChunk.id)
+        )
+        return list(rows)
 
     async def delete_by_space_and_model(self, space_id: UUID, embedding_model: str) -> int:
         """Delete one generation's chunks for a space (AC-001 post-flip cleanup).
@@ -716,6 +786,7 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         user_id: UUID | None,
         space_ids: list[UUID],
         embedding_model: str | None = None,
+        embedding_dimensions: int | None = None,
     ) -> list[tuple[UUID, str]]:
         """
         Get all chunk IDs and content for BM25 indexing.
@@ -740,6 +811,8 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         conditions = [user_filter, RAGChunk.space_id.in_(space_ids)]
         if embedding_model is not None:
             conditions.append(RAGChunk.embedding_model == embedding_model)
+        if embedding_dimensions is not None:
+            conditions.append(func.vector_dims(RAGChunk.embedding) == embedding_dimensions)
         stmt = select(RAGChunk.id, RAGChunk.content).where(*conditions).order_by(RAGChunk.id)
         result = await self.db.execute(stmt)
         return [(row[0], row[1]) for row in result.all()]

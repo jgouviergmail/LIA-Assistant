@@ -2,10 +2,10 @@
 
 When the user activated the Google Environment connector, a simple weather
 question also carries the air quality and any in-season pollen signal —
-no separate request needed. Strictly best-effort: a weather answer must
-never fail or slow down because an enrichment could not be fetched.
+no separate request needed. An enrichment failure is withheld from the
+weather answer; every request and its cleanup settles before returning.
 
-Cost control: both APIs are billed (AQ $5/1000, Pollen $10/1000), so the
+Cost control: both APIs are billed through the Google API ledger, so the
 result is Redis-cached per coordinate bucket (3 decimals ≈ 100 m) and
 language, with a weather-scale TTL. A cache hit costs nothing and is not
 tracked (only real API calls are billed).
@@ -21,12 +21,14 @@ from uuid import UUID
 import structlog
 
 from src.core.config import settings
+from src.core.constants import WEATHER_ENVIRONMENT_CACHE_PREFIX
 from src.domains.connectors.clients.google_environment_client import GoogleEnvironmentClient
 from src.domains.connectors.models import ConnectorType
+from src.infrastructure.async_utils import finish_owned_task
 
 logger = structlog.get_logger(__name__)
 
-_CACHE_PREFIX = "weather:environment:"
+_CACHE_PREFIX = f"{WEATHER_ENVIRONMENT_CACHE_PREFIX}:"
 
 
 async def _get_redis() -> Any:
@@ -111,7 +113,7 @@ async def environment_extras_or_none(
             return None
     except Exception as exc:
         # Best-effort by contract: the weather answer never breaks on this.
-        logger.warning("environment_enrichment_failed", error=str(exc))
+        logger.warning("environment_enrichment_failed", error_type=type(exc).__name__)
         return None
     return await fetch_environment_extras(user_id, lat, lon, language)
 
@@ -162,19 +164,32 @@ async def fetch_environment_extras(
             if cached:
                 return dict(json.loads(cached))
         except Exception as exc:
-            logger.debug("environment_enrichment_cache_read_failed", error=str(exc))
+            logger.debug("environment_enrichment_cache_read_failed", error_type=type(exc).__name__)
 
         # Two independent HTTP calls on the CHAT latency path — run them
         # together rather than back to back (no shared DB session involved,
         # so this is safe; the client paces itself internally).
         client = GoogleEnvironmentClient(user_id)
-        try:
-            air_quality, pollen = await asyncio.gather(
-                client.get_air_quality(lat=lat, lon=lon, language=language),
-                client.get_pollen_forecast(lat=lat, lon=lon, days=1, language=language),
-            )
-        finally:
+        air_quality_read = asyncio.create_task(
+            client.get_air_quality(lat=lat, lon=lon, language=language)
+        )
+        pollen_read = asyncio.create_task(
+            client.get_pollen_forecast(lat=lat, lon=lon, days=1, language=language)
+        )
+
+        async def close_requests() -> None:
+            await asyncio.gather(air_quality_read, pollen_read, return_exceptions=True)
             await client.close()
+
+        try:
+            # Wait does not detach a failed sibling or forward repeated
+            # cancellation into a request that is already closing.
+            await asyncio.wait({air_quality_read, pollen_read})
+            air_quality, pollen = air_quality_read.result(), pollen_read.result()
+        finally:
+            air_quality_read.cancel()
+            pollen_read.cancel()
+            await finish_owned_task(asyncio.create_task(close_requests()))
 
         aqi, category, label = _pick_aqi(air_quality.get("indexes", []))
         extras = {
@@ -197,12 +212,14 @@ async def fetch_environment_extras(
                     ex=settings.weather_environment_enrichment_ttl_seconds,
                 )
             except Exception as exc:
-                logger.debug("environment_enrichment_cache_write_failed", error=str(exc))
+                logger.debug(
+                    "environment_enrichment_cache_write_failed", error_type=type(exc).__name__
+                )
 
         return extras
     except Exception as exc:
         # Best-effort by contract: the weather answer never breaks on this.
-        logger.warning("environment_enrichment_failed", error=str(exc))
+        logger.warning("environment_enrichment_failed", error_type=type(exc).__name__)
         return None
 
 
@@ -256,7 +273,7 @@ async def attach_environment_extras(
         # WARNING, not debug: prod runs at INFO, and a silent attach failure
         # is exactly what made this enrichment look "not deployed" for an
         # afternoon (2026-08-21). Rare by construction, so no log noise.
-        logger.warning("environment_enrichment_attach_failed", error=str(exc))
+        logger.warning("environment_enrichment_attach_failed", error_type=type(exc).__name__)
 
 
 def environment_payload_fields(data: dict[str, Any]) -> dict[str, Any]:

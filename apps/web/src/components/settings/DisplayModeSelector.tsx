@@ -8,7 +8,8 @@ import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import type { DisplayMode } from '@/lib/theme-mode';
 import { ThemeScheduleEditor } from './ThemeScheduleEditor';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
+import { ChoiceMark } from '@/components/ui/option-card';
 
 /**
  * Manual, operating-system and civil-time display choices.
@@ -56,10 +57,14 @@ export function DisplayModeSelector({ lng }: { lng: Language }) {
             return (
               <label
                 key={name}
-                className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 p-3 text-center transition-all hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${
-                  selected ? 'border-primary bg-primary/5' : 'border-border bg-background'
+                // The option card's edge, ground and check (`OptionCard`), on a native radio.
+                className={`relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${
+                  selected
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border bg-background hover:border-primary/40 hover:bg-accent/40'
                 }`}
               >
+                {selected && <ChoiceMark className="absolute right-1.5 top-1.5 mt-0 size-4" />}
                 <input
                   type="radio"
                   name={groupId}
@@ -104,16 +109,10 @@ export function DisplayModeSelector({ lng }: { lng: Language }) {
           <p role="alert" className="text-sm text-destructive">
             {t('settings.theme.save_error')}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={saving}
-            onClick={() => {
-              if (!saving) void retrySave();
-            }}
-          >
+          {/* The failure stays said until the retry's answer lands: the Retry stays, busy. */}
+          <RetryButton type="button" busy={saving} onRetry={() => void retrySave()}>
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
     </div>

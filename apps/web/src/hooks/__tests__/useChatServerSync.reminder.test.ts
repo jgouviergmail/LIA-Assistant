@@ -8,7 +8,10 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { createInstance } from 'i18next';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import apiClient from '@/lib/api-client';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 
 import type { UseChatServerSyncOptions } from '@/hooks/useChatServerSync';
 import type { UseNotificationsOptions } from '@/hooks/useNotifications';
@@ -86,13 +89,14 @@ const OFFER = { firingId: 'firing-1', shortMinutes: 10 };
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.spyOn(apiClient, 'get').mockResolvedValue(appConfigFixture());
   resetFiringVerdicts();
   await language.changeLanguage('en');
 });
 
 describe('the toast of a reminder that rang', () => {
-  it('offers the short delay and stays long enough to be pressed', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('offers the short delay and stays long enough to be pressed', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onReminder?.('Call the bank', 'reminder-1', OFFER);
 
@@ -102,15 +106,15 @@ describe('the toast of a reminder that rang', () => {
 
   it('says a whole hour in hours, in the reader’s language', async () => {
     await language.changeLanguage('fr');
-    renderHook(() => useChatServerSync(options()));
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onReminder?.('Appeler la banque', 'reminder-1', { ...OFFER, shortMinutes: 60 });
 
     expect(shown().action?.label).toBe('Dans 1 h');
   });
 
-  it('offers nothing when the occurrence was not recorded', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('offers nothing when the occurrence was not recorded', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onReminder?.('Call the bank', 'reminder-1');
 
@@ -118,15 +122,17 @@ describe('the toast of a reminder that rang', () => {
     expect(shown().duration).toBe(5000);
   });
 
-  it('seen from an annex, it opens Main, whose bubble offers every delay', () => {
-    renderHook(() =>
-      useChatServerSync(
-        options({
-          isMain: false,
-          conversationId: 'annex-1',
-          selection: { conversation_id: 'annex-1', conversation_revision: 1 },
-          openDiscussion: vi.fn(),
-        })
+  it('seen from an annex, it opens Main, whose bubble offers every delay', async () => {
+    await act(async () =>
+      renderHook(() =>
+        useChatServerSync(
+          options({
+            isMain: false,
+            conversationId: 'annex-1',
+            selection: { conversation_id: 'annex-1', conversation_revision: 1 },
+            openDiscussion: vi.fn(),
+          })
+        )
       )
     );
 
@@ -141,7 +147,7 @@ describe('the toast of a reminder that rang', () => {
       snoozed_until: '2026-11-17T00:00:00Z',
       next_occurrence_at: null,
     });
-    renderHook(() => useChatServerSync(options()));
+    await act(async () => renderHook(() => useChatServerSync(options())));
     handlers().onReminder?.('Call the bank', 'reminder-1', OFFER);
 
     await act(async () => {
@@ -158,7 +164,7 @@ describe('the toast of a reminder that rang', () => {
 
   it('a press that cannot be made is said', async () => {
     mutate.mockRejectedValueOnce(new Error('offline'));
-    renderHook(() => useChatServerSync(options()));
+    await act(async () => renderHook(() => useChatServerSync(options())));
     handlers().onReminder?.('Call the bank', 'reminder-1', OFFER);
 
     await act(async () => {
@@ -168,10 +174,12 @@ describe('the toast of a reminder that rang', () => {
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(en.reminders.firing.failed));
   });
 
-  it('keeps the handler identity across renders', () => {
-    const { rerender } = renderHook((props: UseChatServerSyncOptions) => useChatServerSync(props), {
-      initialProps: options(),
-    });
+  it('keeps the handler identity across renders', async () => {
+    const { rerender } = await act(async () =>
+      renderHook((props: UseChatServerSyncOptions) => useChatServerSync(props), {
+        initialProps: options(),
+      })
+    );
     const first = handlers().onReminder;
 
     rerender(options({ owner: { id: 'owner-a', timezone: 'Europe/Paris' } }));
@@ -179,3 +187,6 @@ describe('the toast of a reminder that rang', () => {
     expect(handlers().onReminder).toBe(first);
   });
 });
+
+// Each test owns the configuration request its real notification hook starts.
+afterEach(() => vi.restoreAllMocks());

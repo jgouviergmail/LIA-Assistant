@@ -4,6 +4,7 @@ import { MessageSquareText } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { useSmsArchive } from '@/hooks/useSmsArchive';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Disclosure } from '@/components/ui/disclosure';
 import { SmsMessageList } from './SmsMessageList';
 import { SmsEraseButton } from './SmsErasure';
@@ -23,6 +24,10 @@ function SenderMessages({
   const [cursor, setCursor] = useState<string | undefined>();
   const resetCursor = useCallback(() => setCursor(undefined), []);
   const list = useSmsArchive({ sender_id: sender.id, cursor, limit: 20 }, true, resetCursor);
+  // Newest first, like every SMS list (owner, 2026-11-19): older pages load below, where the
+  // older messages are. A thread carries no answer field (owner, 2026-11-24): « New SMS » writes
+  // to anyone, and a received SMS keeps its own « Reply ».
+  const items = list.data?.items ?? [];
   return (
     <div className="space-y-3 py-3" aria-busy={list.loading}>
       <SmsEraseButton
@@ -30,25 +35,23 @@ function SenderMessages({
         target={sender.display_name}
         scope={() => ({ sender_id: sender.id })}
       />
-      {list.loading && !list.data && <p role="status">{t('common.loading')}</p>}
+      {cursor && (
+        <Button variant="outline" onClick={() => setCursor(undefined)}>
+          {t('sms.load_latest')}
+        </Button>
+      )}
+      {list.loading && !list.data && <ListSkeleton rows={3} label={t('common.loading')} />}
       {list.error && (
         <p role="alert" className="text-sm text-destructive">
           {t('sms.unavailable')}
         </p>
       )}
-      {list.data && <SmsMessageList messages={list.data.items} lng={lng} timezone={timezone} />}
-      <div className="flex flex-wrap gap-2">
-        {cursor && (
-          <Button variant="outline" onClick={() => setCursor(undefined)}>
-            {t('common.previous')}
-          </Button>
-        )}
-        {list.data?.next_cursor && (
-          <Button variant="outline" onClick={() => setCursor(list.data?.next_cursor ?? undefined)}>
-            {t('sms.load_more')}
-          </Button>
-        )}
-      </div>
+      {list.data && <SmsMessageList messages={items} lng={lng} timezone={timezone} />}
+      {list.data?.next_cursor && (
+        <Button variant="outline" onClick={() => setCursor(list.data?.next_cursor ?? undefined)}>
+          {t('sms.load_older')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -89,11 +92,13 @@ export function SmsSearchGroups({
   timezone: string;
 }) {
   const { t } = useTranslation();
+  // A person, whatever spelling their SMS came under and whatever was sent to them.
   const groups = new Map<string, SmsMessage[]>();
   for (const message of messages) {
-    const group = groups.get(message.sender) ?? [];
+    const key = message.relation_key ?? message.sender;
+    const group = groups.get(key) ?? [];
     group.push(message);
-    groups.set(message.sender, group);
+    groups.set(key, group);
   }
   return (
     <div className="space-y-3">

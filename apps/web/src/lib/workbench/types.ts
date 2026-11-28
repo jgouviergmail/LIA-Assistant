@@ -168,10 +168,6 @@ export interface WorkbenchScene {
   name: string;
   room_id: string | null;
   active: boolean;
-  /** Its palette can play in motion. */
-  dynamic: boolean;
-  /** It is playing in motion now. */
-  playing: boolean;
 }
 
 /** The bridge, read once. */
@@ -430,6 +426,7 @@ export interface MailDraft {
   bcc: MailAddress[];
   subject: string;
   body: string;
+  html?: string | null;
   attachments: MailAttachment[];
   updated_at: string | null;
 }
@@ -636,6 +633,14 @@ export interface WorkbenchContact extends WorkbenchContactSummary {
   website: string | null;
   /** An ISO day, or `--MM-DD` when the provider holds no year. */
   birthday: string | null;
+}
+
+/**
+ * A contact as a create or a change left it (`schemas/contacts.SavedContact`): a group the
+ * provider refused never fails the save, the contact is there and the group is named.
+ */
+export interface SavedWorkbenchContact extends WorkbenchContact {
+  groups_not_applied: string[];
 }
 
 /** What an import did: never all-or-nothing (`schemas/contacts.ContactsImported`). */

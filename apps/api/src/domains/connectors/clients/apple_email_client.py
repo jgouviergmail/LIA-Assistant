@@ -54,6 +54,7 @@ from src.domains.connectors.clients.apple_imap import (
     special_folder,
 )
 from src.domains.connectors.clients.apple_mail_html import AppleMailHtmlMixin
+from src.domains.connectors.clients.apple_mail_refs import AppleMailRefsMixin
 from src.domains.connectors.clients.apple_mail_state_mixin import AppleMailStateMixin
 from src.domains.connectors.clients.apple_mailbox_acts_mixin import AppleMailboxActsMixin
 from src.domains.connectors.clients.base_apple_client import (
@@ -90,6 +91,7 @@ class AppleEmailClient(
     AppleMailStateMixin,
     AppleMailboxActsMixin,
     AppleMailHtmlMixin,
+    AppleMailRefsMixin,
     BaseAppleClient,
 ):
     """

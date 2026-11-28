@@ -97,8 +97,8 @@ async def test_a_flash_reads_what_came_after_its_watermark_oldest_first(
             _message(listener.id, 20, "proactive_interest", hidden=True),  # a run's row
             _message(listener.id, 15, "live_turn"),
             _message(listener.id, 10, "proactive_birthday"),
-            _message(listener.id, 8, "proactive_interest"),
-            _message(listener.id, 5, "proactive_heartbeat"),
+            _message(listener.id, 8, "proactive_weather_alert"),
+            _message(listener.id, 5, "proactive_weather_alert"),
             _message(stranger.id, 2, "proactive_interest"),
         ]
     )
@@ -116,9 +116,12 @@ async def test_a_flash_reads_what_came_after_its_watermark_oldest_first(
         "Update 10 minutes ago",
         "Update 8 minutes ago",
     ]
-    assert [note.topic for note in notes] == ["interest", "birthday", "interest"]
+    assert [note.topic for note in notes] == ["interest", "birthday", "weather alert"]
     assert notes[0].sent_at == NOW - timedelta(minutes=30)
     assert all(isinstance(note.id, str) for note in notes)
+    next_notes = await module.read_flash_notes(listener.id, after=notes[-1].sent_at, limit=3)
+    assert [note.excerpt for note in next_notes] == ["Update 5 minutes ago"]
+    assert next_notes[0].topic == "weather alert"
 
 
 async def test_a_connections_words_relayed_by_lia_are_never_the_stations(

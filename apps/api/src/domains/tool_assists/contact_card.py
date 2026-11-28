@@ -34,6 +34,7 @@ from src.core.validators import validate_email
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.clients.protocols import EmailClientProtocol
+from src.domains.shared.sms_command_mail import without_sms_commands
 from src.domains.shared.text_normalization import fold_name
 from src.domains.tool_assists.catalogue import SECTION_CONTACTS, SECTION_MAIL
 from src.domains.tool_assists.door import AssistRun
@@ -47,6 +48,7 @@ from src.domains.workbench.errors import ASSIST_EMPTY, ASSIST_NOT_FOUND, refuse
 from src.domains.workbench.features import WorkbenchTool
 from src.domains.workbench.mail_projection import received_at
 from src.domains.workbench.schemas.contacts import Contact
+from src.infrastructure.llm.output_schema import OutputSchema
 
 #: What a card can gain from a message; a phone can be one more, the others only fill a blank.
 FIELD_PHONE: Final = "phone"
@@ -64,7 +66,7 @@ class FoundValue(BaseModel):
     message: int = Field(description="The number of the message holding it, from 1.")
 
 
-class FoundValues(BaseModel):
+class FoundValues(OutputSchema):
     """What the model read."""
 
     values: list[FoundValue] = Field(default_factory=list, description="The values found.")
@@ -80,7 +82,7 @@ class ProposedValue(BaseModel):
     received_at: datetime | None = Field(description="When it arrived.")
 
 
-class CardDraft(BaseModel):
+class CardDraft(OutputSchema):
     """What the model reads on a card; empty means it does not say."""
 
     found: bool = Field(description="The picture shows a business card.")
@@ -226,7 +228,10 @@ async def _latest_from(run: AssistRun, address: str) -> list[Exchange]:
                 use_cache=False,
                 headers_only=True,
             )
-            hits = (page.get("messages") or [])[:TOOL_ASSIST_CONTACT_MESSAGES_MAX]
+            # LIA's own SMS command e-mails are never read (spec 2026-11-18): their subject
+            # is the sending code, and this assist is a model.
+            listed, _commands = without_sms_commands(page.get("messages") or [])
+            hits = listed[:TOOL_ASSIST_CONTACT_MESSAGES_MAX]
             return [await _exchange(client, str(hit["id"])) for hit in hits]
 
 

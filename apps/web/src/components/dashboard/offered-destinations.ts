@@ -12,16 +12,23 @@
  */
 import { worldAvailable } from '@/features/world/availability';
 import type { AppConfig } from '@/hooks/useAppConfig';
+import { settingsCapabilityVerdicts } from '@/hooks/useSettingsAvailability';
 import {
+  navEntries,
   visibleDestinations,
   type DashboardDestination,
+  type DashboardNavEntry,
   type DestinationFeatures,
 } from '@/lib/dashboard-nav';
+import { isSectionAvailable, SETTINGS_SEARCH_META } from '@/lib/settings-search';
+import { mediaAvailable } from '@/lib/media/availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import { smsAvailable } from '@/lib/sms/availability';
 import { workbenchAvailable } from '@/lib/workbench/availability';
 import { workboardAvailable } from '@/lib/workboard/availability';
+import { writingAvailable } from '@/lib/writing/availability';
+import { languageQuarterAvailable, theatreAvailable } from '@/lib/training/availability';
 
 /** What the list is read from: the deployment's ceilings and the operator's switches. */
 export interface OfferConfig {
@@ -39,12 +46,45 @@ export function offeredDestinations(
   // `Required`: a flag added to the table with no door here fails the type
   // check, rather than hiding its destination or reading a ceiling.
   const offered: Required<DestinationFeatures> = {
+    language_quarter_enabled: languageQuarterAvailable(config),
+    theatre_enabled: theatreAvailable(config),
     world_enabled: worldAvailable(config),
+    media_enabled: mediaAvailable(config),
     workbench_enabled: workbenchAvailable(config),
     sms_enabled: smsAvailable(config),
     meetings_enabled: meetingsAvailable(config),
     workboard_enabled: workboardAvailable(config),
     rag_spaces_enabled: ragSpacesAvailable(config),
+    writing_enabled: writingAvailable(config),
   };
   return visibleDestinations(offered);
+}
+
+/**
+ * The header row this instance offers NOW: its destinations, and its groups
+ * with the members offered — a settings section among them only where the
+ * settings pane would mount it (`isSectionAvailable`, the pane's own gate).
+ *
+ * Read like the destinations: what is not known yet is closed, so a door never
+ * flashes in before the configuration answers. What the header cannot learn
+ * without a request of its own — the device's vibration, the debug panel's
+ * grant — is closed too: no group member depends on either.
+ *
+ * @param config - The layout's read of the app configuration, possibly not loaded.
+ * @param isSuperuser - Whether the account administers the instance.
+ * @returns The row's entries, in display order.
+ */
+export function offeredNavEntries(
+  config: AppConfig | null,
+  isSuperuser: boolean
+): readonly DashboardNavEntry[] {
+  const availability = {
+    isSuperuser,
+    ...settingsCapabilityVerdicts(config),
+    hapticsSupported: false,
+    debugUserAccess: false,
+  };
+  return navEntries(offeredDestinations(config), token =>
+    isSectionAvailable(SETTINGS_SEARCH_META[token].gate, availability)
+  );
 }

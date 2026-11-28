@@ -184,6 +184,34 @@ describe('AdminUsersSection — activate / deactivate', () => {
     expect(toggleUserActive).not.toHaveBeenCalled();
   });
 
+  it('forgets a deactivation whose prompt was cancelled: another row acting spins none of it', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue(null);
+    let release: (value: unknown) => void = () => {};
+    toggleUserActive.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const { user } = await renderLoaded([
+      adminUser({ is_active: true }),
+      adminUser({ id: 'u2', email: 'bob@example.com', is_active: false }),
+    ]);
+    const deactivate = screen.getByRole('button', {
+      name: `${ACT.deactivate} alice@example.com`,
+    });
+    await user.click(deactivate);
+    const activate = screen.getByRole('button', { name: `${ACT.activate} bob@example.com` });
+
+    await user.click(activate);
+
+    await waitFor(() => expect(toggleUserActive).toHaveBeenCalledWith('u2', true, null));
+    expect(activate).toHaveAttribute('aria-busy', 'true');
+    expect(deactivate).toHaveAttribute('aria-disabled', 'true');
+    expect(deactivate).not.toHaveAttribute('aria-busy');
+    release({ success: true, message: 'activated' });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('activated'));
+  });
+
   it('deactivates with the captured reason and confirms', async () => {
     vi.spyOn(window, 'prompt').mockReturnValue('spam');
     toggleUserActive.mockResolvedValue({ success: true, message: 'deactivated' });

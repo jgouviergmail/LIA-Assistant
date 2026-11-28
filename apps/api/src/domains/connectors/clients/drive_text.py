@@ -54,7 +54,7 @@ def text_file_held_whole(mime_type: str, name: str, size: int | None) -> bool:
     Returns:
         True for a text within the bound.
     """
-    return _is_text(mime_type, name) and size is not None and size <= DRIVE_TEXT_MAX_BYTES
+    return is_text_file(mime_type, name) and size is not None and size <= DRIVE_TEXT_MAX_BYTES
 
 
 async def read_text_file(drive: Any, file_id: str) -> DriveText:
@@ -135,7 +135,7 @@ class TextFileDocuments:
 
     async def _names_a_text(self, document_id: str) -> bool:
         item = await self._drive.get_file_metadata(document_id, fields=_VERSION_FIELDS)
-        return _is_text(str(item.get("mimeType") or ""), str(item.get("name") or ""))
+        return is_text_file(str(item.get("mimeType") or ""), str(item.get("name") or ""))
 
     async def read_text(self, document_id: str) -> dict[str, str]:
         """A document's name and its text."""
@@ -169,7 +169,8 @@ class TextFileDocuments:
         return await rewrite_text_file(self._drive, document_id, text, expected_tag)
 
 
-def _is_text(mime_type: str, name: str) -> bool:
+def is_text_file(mime_type: str, name: str) -> bool:
+    """Whether a drive's file is words a person typed (never a Google-native file)."""
     if mime_type.startswith(_GOOGLE_TYPE_PREFIX):
         return False
     return is_text_type(reading_type(mime_type, name))
@@ -177,7 +178,7 @@ def _is_text(mime_type: str, name: str) -> bool:
 
 async def _held(drive: Any, file_id: str) -> _Held:
     item: dict[str, Any] = await drive.get_file_metadata(file_id, fields=_VERSION_FIELDS)
-    if not _is_text(str(item.get("mimeType") or ""), str(item.get("name") or "")):
+    if not is_text_file(str(item.get("mimeType") or ""), str(item.get("name") or "")):
         raise OfficeContentRefusedError(OfficeRefusal.NOT_THIS_FORMAT)
     size = int(item.get("size") or 0)
     if size > DRIVE_TEXT_MAX_BYTES:

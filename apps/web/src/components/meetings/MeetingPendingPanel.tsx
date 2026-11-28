@@ -7,11 +7,13 @@
  * retry on the same template, a delete — rather than an empty page.
  */
 
+import { useState } from 'react';
 import { RefreshCw, Trash2 } from '@/lib/icons';
 
 import { MeetingProgress } from '@/components/meetings/MeetingProgress';
 import { type MeetingActions, meetingErrorLabel } from '@/components/meetings/useMeetingActions';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { MeetingDetail } from '@/types/meetings';
@@ -27,6 +29,9 @@ export interface MeetingPendingPanelProps {
 
 export function MeetingPendingPanel({ lng, meeting, actions }: MeetingPendingPanelProps) {
   const { t } = useTranslation(lng);
+  // The write asked again is on its way: its button says so and refuses another. Once the
+  // server writes, the failure leaves, and the keyboard its button held goes on.
+  const [retrying, setRetrying] = useState(false);
   if (meeting.stage !== null) {
     return (
       <section className="rounded-lg border border-primary/30 bg-primary/5 p-4">
@@ -43,6 +48,14 @@ export function MeetingPendingPanel({ lng, meeting, actions }: MeetingPendingPan
     );
   }
   const templateRef = meeting.template_ref;
+  async function retry(template: string) {
+    setRetrying(true);
+    try {
+      await actions.reformat({ template_ref: template, mode: 'replace' });
+    } finally {
+      setRetrying(false);
+    }
+  }
   return (
     <section className="rounded-lg border border-destructive/40 bg-destructive/10 p-4">
       <h2 className="text-sm font-semibold text-destructive">
@@ -53,14 +66,16 @@ export function MeetingPendingPanel({ lng, meeting, actions }: MeetingPendingPan
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {templateRef !== null && (
-          <Button
+          <RetryButton
             type="button"
             size="sm"
-            onClick={() => void actions.reformat({ template_ref: templateRef, mode: 'replace' })}
+            variant="default"
+            busy={retrying}
+            onRetry={() => void retry(templateRef)}
           >
             <RefreshCw className="mr-1 h-4 w-4" aria-hidden="true" />
             {t('meetings.detail.try_again')}
-          </Button>
+          </RetryButton>
         )}
         <Button type="button" size="sm" variant="destructive" onClick={() => void actions.remove()}>
           <Trash2 className="mr-1 h-4 w-4" aria-hidden="true" />

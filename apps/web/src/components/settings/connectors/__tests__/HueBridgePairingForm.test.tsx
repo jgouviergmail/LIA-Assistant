@@ -55,6 +55,28 @@ describe('HueBridgePairingForm — mode step', () => {
     expect(connectRemote).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the mode cards focusable while a request runs, and refuses another', async () => {
+    const discoverBridges = vi.fn();
+    const connectRemote = vi.fn();
+    useHueConnect.mockReturnValue(
+      hook({ step: 'mode', isLoading: true, discoverBridges, connectRemote })
+    );
+    const { user } = renderWithProviders(<HueBridgePairingForm lng="en" />);
+    const local = screen.getByRole('button', { name: /mode_local/ });
+    const remote = screen.getByRole('button', { name: /mode_remote/ });
+    for (const card of [local, remote]) {
+      expect(card).toHaveAttribute('aria-disabled', 'true');
+      expect(card).not.toBeDisabled();
+    }
+
+    await user.click(local);
+    expect(local).toHaveFocus();
+    await user.click(remote);
+
+    expect(discoverBridges).not.toHaveBeenCalled();
+    expect(connectRemote).not.toHaveBeenCalled();
+  });
+
   it('cancels from the mode step', async () => {
     const onCancel = vi.fn();
     useHueConnect.mockReturnValue(hook({ step: 'mode' }));

@@ -260,7 +260,7 @@ class ClientRegistry:
 
             cls.register_client(ConnectorType.GOOGLE_ENVIRONMENT, GoogleEnvironmentClient)
 
-            # Note: user-key clients (OpenWeatherMap, Wikipedia, Perplexity)
+            # Note: user-key clients (Wikipedia, Perplexity, Brave Search)
             # are not registered here as they use a different instantiation
             # pattern (APIKeyConnectorTool create_client with the user's key)
 

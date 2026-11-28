@@ -1,16 +1,22 @@
 """Where a document lives, and whether the caller may touch it (ADR-259).
 
 The place that turns a ``RAGDocument`` row into a file path: the storage
-root, the owner, the space, then the stored filename, each segment resolved
-and checked to stay inside the space directory — and, for the callers that
-delete, move or fingerprint a file, the stricter :func:`owned_document_path`
-that refuses a link anywhere on the way. The ownership check is the one every
+root, the owner, the space, then the stored filename. Every reader and writer
+uses :func:`owned_document_path`, which refuses links and paths escaping the
+exact account and space. The ownership check is the one every
 document operation shares — reading, deleting, downloading, moving.
+
+It is also the one place that says whether a row's stored original is still
+there (:func:`original_presence`) and the one refusal when it is not
+(:func:`raise_document_file_missing`): a document whose original is gone still
+exists, is still listed and searched, and is never told « not found » (ADR-395).
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -65,6 +71,22 @@ def raise_document_not_found(document_id: uuid.UUID) -> NoReturn:
     )
 
 
+#: The stable code the frontend translates when the row exists but its stored
+#: original is gone — never « not found », which tells the person the document
+#: itself does not exist while it is still listed and searched (ADR-395).
+DOCUMENT_FILE_MISSING_CODE = "document_file_missing"
+
+
+def raise_document_file_missing(document_id: uuid.UUID) -> NoReturn:
+    """404 with its code: the document exists, its stored original does not."""
+    raise BaseAPIException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": DOCUMENT_FILE_MISSING_CODE},
+        log_event="rag_document_file_missing",
+        document_id=str(document_id),
+    )
+
+
 def require_deletable_document(document: RAGDocument) -> None:
     """One source rule for single and exact batch deletion of domain projections."""
     if document.source_type in UNDELETABLE_DOCUMENT_KINDS:
@@ -83,21 +105,58 @@ def document_file_path(document: RAGDocument) -> Path:
     Raises:
         RuntimeError: When the filename would escape the space directory.
     """
-    root = Path(settings.rag_spaces_storage_path).resolve()
-    scope = (root / str(document.user_id) / str(document.space_id)).resolve()
-    path = (scope / document.filename).resolve()
-    if not path.is_relative_to(scope):
+    path = owned_document_path(document.user_id, document.space_id, document.filename)
+    if path is None:
         raise RuntimeError(
-            "RAG storage path integrity violation: resolved file escapes the space directory"
+            "RAG storage path integrity violation: file does not belong to its exact scope"
         )
     return path
 
 
-def owned_document_path(actor_id: uuid.UUID, space_id: uuid.UUID, filename: str) -> Path | None:
+def original_presence(documents: Iterable[RAGDocument]) -> dict[uuid.UUID, bool]:
+    """Whether each document's stored original is still a file on disk.
+
+    The one place that answers it (ADR-395): a listing marks what can no longer
+    be attached or downloaded, instead of letting the person find out by a
+    refusal. A name that would escape its space reads as absent, never as a
+    crash. Every check is a filesystem call — an async caller goes through
+    :func:`originals_present`.
+
+    Args:
+        documents: The rows to judge.
+
+    Returns:
+        ``{document id: present}``.
+    """
+    presence: dict[uuid.UUID, bool] = {}
+    for document in documents:
+        try:
+            presence[document.id] = document_file_path(document).is_file()
+        except RuntimeError, OSError:
+            presence[document.id] = False
+    return presence
+
+
+async def originals_present(documents: Iterable[RAGDocument]) -> dict[uuid.UUID, bool]:
+    """:func:`original_presence` for a page, in ONE worker thread (never on the loop)."""
+    return await asyncio.to_thread(original_presence, list(documents))
+
+
+def owned_space_path(root: Path, actor_id: uuid.UUID | None, space_id: uuid.UUID) -> Path | None:
+    """Return the exact unlinked space directory, including before its first file exists."""
+    account = root.resolve() / str(actor_id)
+    scope = account / str(space_id)
+    if account.is_symlink() or scope.is_symlink() or scope.resolve() != scope:
+        return None
+    return scope
+
+
+def owned_document_path(
+    actor_id: uuid.UUID | None, space_id: uuid.UUID, filename: str
+) -> Path | None:
     """The exact stored path of ``filename`` in the actor's space, or None when it is not that.
 
-    Stricter than :func:`document_file_path`, for the callers that delete, move or
-    fingerprint a file: a link on the account, the space or the file is refused
+    Shared by every document reader and writer: a link on the account, the space or the file is refused
     outright, and so is a filename that resolves outside its space — the two
     ``resolve`` checks are what refuse a Windows junction, which ``is_symlink``
     does not see. A file already gone keeps its exact path: the caller's open says so.
@@ -111,13 +170,15 @@ def owned_document_path(actor_id: uuid.UUID, space_id: uuid.UUID, filename: str)
     Returns:
         The path, unresolved, or None when any check refuses it.
     """
-    root = Path(settings.rag_spaces_storage_path).resolve()
-    account = root / str(actor_id)
-    scope = account / str(space_id)
-    path = scope / filename
-    if account.is_symlink() or scope.is_symlink() or path.is_symlink():
+    if not filename or filename in {".", ".."} or any(c in filename for c in "/\\:\x00"):
         return None
-    if scope.resolve() != scope or path.resolve().parent != scope or path.name != filename:
+    scope = owned_space_path(Path(settings.rag_spaces_storage_path), actor_id, space_id)
+    if scope is None:
+        return None
+    path = scope / filename
+    if path.is_symlink():
+        return None
+    if path.resolve().parent != scope or path.name != filename:
         return None
     return path
 

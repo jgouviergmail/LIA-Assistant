@@ -1,8 +1,9 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
-import { Loader2, Users } from '@/lib/icons';
+import { Users } from '@/lib/icons';
 import { connectionsSettingsPath } from '@/lib/peers/recipients';
+import { ListSkeleton } from '@/components/ui/skeleton';
 
 interface RecipientListProps {
   loading: boolean;
@@ -24,12 +25,7 @@ export function PeerRecipientList({
 }: RecipientListProps) {
   const { t } = useTranslation();
   if (loading && recipients.length === 0) {
-    return (
-      <div className="flex items-center gap-2 py-3 text-sm text-foreground/80" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        {t('settings.peers.recipients.loading')}
-      </div>
-    );
+    return <ListSkeleton rows={3} label={t('settings.peers.recipients.loading')} />;
   }
   if (failed && recipients.length === 0) {
     return (
@@ -49,7 +45,7 @@ export function PeerRecipientList({
     );
   }
   return (
-    <ul className="max-h-56 divide-y overflow-y-auto rounded-md border">
+    <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border">
       {recipients.map(peer => {
         const inputId = `${groupName}-${peer.id}`;
         return (

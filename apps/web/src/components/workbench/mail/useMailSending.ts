@@ -16,6 +16,7 @@ import {
   actOfDrop,
   movesFrom,
   nextAfter,
+  ticksAfter,
   type MailMoves,
   type MailSendAct,
 } from '@/lib/workbench/mail';
@@ -76,7 +77,13 @@ export function useMailSending({
     const staying = rows.filter(row => row.id === openId || !ids.includes(row.id));
     const next = desktop && openId && ids.includes(openId) ? nextAfter(staying, openId) : null;
     const done = await act();
-    selection.select(new Set([...selection.selected].filter(id => !done.includes(id))));
+    // A tick names a line (a message, or a conversation): it goes once nothing it names stays.
+    selection.select(
+      ticksAfter(
+        selection.selected,
+        rows.filter(row => !done.includes(row.id))
+      )
+    );
     if (!openId || !done.includes(openId)) return;
     if (next) address.replaceMessage(next);
     else address.closeMessage();

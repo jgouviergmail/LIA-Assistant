@@ -138,6 +138,7 @@ async def seed_weather_fixture(user: User, index: int) -> None:
     """Refresh only authored weather at proof login; production freshness stays intact."""
     from src.domains.briefing.constants import SECTION_WEATHER
     from src.domains.briefing.schemas import CardSection, CardStatus, WeatherData
+    from src.domains.briefing.section_outcomes import persist_live_outcome
     from src.domains.briefing.service import BriefingService
 
     condition = {1: "Rain", 2: "Clear", 3: "Snow"}.get(index)
@@ -157,7 +158,13 @@ async def seed_weather_fixture(user: User, index: int) -> None:
         ),
     )
     # Fixture-only use of the native cache serialization; no provider path.
-    await service._write_cache(service._cache_key(SECTION_WEATHER), section, 1800)
+    await persist_live_outcome(
+        SECTION_WEATHER,
+        section,
+        keys=service._section_keys(SECTION_WEATHER),
+        ttl=1800,
+        generation=None,
+    )
 
 
 def account(index: int) -> str:

@@ -16,6 +16,6 @@ scikit-learn==1.9.1
 tqdm==4.70.1
 # Security floor on a purely transitive package (ADR-331: a fix lives in its manifest,
 # never in a lockfile alone).
-filelock>=4.2.1  # GHSA-v4x8-3wr5-3wq8 (high) and thirteen more advisories fixed in 4.2.1, pulled by torch
+filelock>=4.3.0  # four advisories of November 2026 fixed in 4.3.0 (GHSA-jcf5-mpj4-xfg8, medium; GHSA-386w-3w6q-9c53, GHSA-69rv-9gxw-r2jh, GHSA-gvhc-qmqx-22pq), after GHSA-v4x8-3wr5-3wq8 (high) and thirteen more fixed in 4.2.1; pulled by torch
 certifi>=2026.10.18  # GHSA-6q48-6c7w-9gw2 (critical, distrusted emSign roots removed), pulled by requests
 setuptools>=84.1.0  # GHSA-xmj3-9gf7-h52w (low, Windows path escape via namespace_packages.txt), pulled by torch

@@ -3,6 +3,7 @@
 import { Activity } from '@/lib/icons';
 import { SeriesChart } from '@/components/effects/SeriesChart';
 import { Disclosure } from '@/components/ui/disclosure';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { InfoBox } from '@/components/ui/info-box';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -105,27 +106,23 @@ export function JevUsageStatisticsPanel({
           {t(`${PREFIX}.error`)}
         </InfoBox>
       )}
-      {!failed && !statistics && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('common.loading')}
-        </p>
-      )}
+      {!failed && !statistics && <ListSkeleton rows={3} label={t('common.loading')} />}
       {statistics && (
         <div className="space-y-3">
           <dl className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-md border border-border p-2">
+            <div className="rounded-lg border border-border p-2">
               <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.calls`)}</dt>
               <dd className="text-sm font-medium tabular-nums">
                 {formatNumber(statistics.calls, lng)}
               </dd>
             </div>
-            <div className="rounded-md border border-border p-2">
+            <div className="rounded-lg border border-border p-2">
               <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.cost`)}</dt>
               <dd className="text-sm font-medium tabular-nums">
                 {formatEuro(statistics.cost_eur, 4, lng)}
               </dd>
             </div>
-            <div className="rounded-md border border-border p-2">
+            <div className="rounded-lg border border-border p-2">
               <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.latency`)}</dt>
               <dd className="text-sm font-medium tabular-nums">
                 {latency === null || latency === undefined

@@ -7,47 +7,32 @@ from time import perf_counter
 from typing import Never
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.exceptions import AuthorizationError, ResourceConflictError, ResourceNotFoundError
-from src.domains.feature_switches.guard import require_capability_fresh
-from src.domains.feature_switches.registry import PlatformCapability
+from src.core.exceptions import ResourceConflictError, ResourceNotFoundError
 from src.domains.ingestion.key_material import key_for_owner
+from src.domains.sms.constants import ReadDirection
 from src.domains.sms.content import read_sms_content
-from src.domains.sms.cursors import SmsCursor, cursor_for
+from src.domains.sms.cursors import SmsCursor, cursor_for, require_same_identities
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.preferences import SmsPreferences
-from src.domains.sms.read_schemas import SmsPage, SmsQuery, SmsSenderPage, SmsSenderView, SmsView
+from src.domains.sms.outgoing_views import with_hand_offs
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.read_schemas import SmsPage, SmsQuery, SmsView
 from src.domains.sms.repository import (
     after_cursor,
     count_messages,
     lexical_candidates,
     message_query,
     project,
+    received_only,
 )
 from src.domains.sms.search import blind_digest, blind_terms, tokenize
 from src.domains.sms.search_limits import bounded_candidates
 from src.domains.sms.sender_policy import normalize_sender
+from src.domains.sms.threads import thread_digests_of, thread_map
 from src.domains.users.models import User
-
-
-async def require_read(db: AsyncSession, owner: UUID, *, assistant: bool = False) -> User:
-    # Short shared owner fence: no provider I/O while held. Withdrawal and erase
-    # acquire the exclusive counterpart, so a publication cannot straddle them.
-    actor = await db.scalar(
-        select(User)
-        .where(User.id == owner, User.is_active.is_(True), User.deleted_at.is_(None))
-        .with_for_update(read=True)
-        .execution_options(populate_existing=True)
-    )
-    if actor is None:
-        raise AuthorizationError(detail={"error_code": "FORBIDDEN"})
-    await require_capability_fresh(db, PlatformCapability.SMS)
-    if assistant and not SmsPreferences.from_stored(actor.sms_preferences).assistant_enabled:
-        raise AuthorizationError(detail={"error_code": "SMS_CONSENT_REQUIRED"})
-    return actor
 
 
 class SmsReadService:
@@ -60,44 +45,45 @@ class SmsReadService:
         query: SmsQuery,
         *,
         assistant: bool,
+        direction: ReadDirection,
         unmentioned_only: bool = False,
         on_read: Callable[[], None] | None = None,
     ) -> SmsPage:
+        if unmentioned_only and direction != "received":
+            raise ValueError("A proactive candidate is a RECEIVED message")
         actor = await require_read(self.db, owner, assistant=assistant)
         cursor = cursor_for(owner, query, actor.extraction_revision or 0)
         if on_read is not None:
             on_read()
-        if actor.ingestion_key_encrypted is None and (
-            query.sender is not None or query.query is not None
-        ):
-            existing = await self.db.scalar(
-                select(SmsMessage.id).where(SmsMessage.user_id == owner).limit(1)
-            )
-            if existing is None:
-                if query.query is not None:
-                    _required_terms(query.query)
-                await require_read(self.db, owner, assistant=assistant)
-                return SmsPage(items=[], total=0, as_of=cursor.as_of, revision=cursor.revision)
+        empty = await self._unkeyed_empty_page(actor, query, cursor, assistant=assistant)
+        if empty is not None:
+            return empty
         sender_digest = (
             blind_digest(owner, "sender", normalize_sender(query.sender), key=key_for_owner(actor))
             if query.sender is not None
             else None
         )
-        statement = await message_query(self.db, owner, query, cursor, sender_digest=sender_digest)
+        thread_digests, identities = await self._thread(
+            owner, query, cursor, direction=direction, assistant=assistant
+        )
+        require_same_identities(cursor, query, identities)
+        statement = await message_query(
+            self.db,
+            owner,
+            query,
+            cursor,
+            direction=direction,
+            sender_digest=sender_digest,
+            thread_digests=thread_digests,
+        )
         if unmentioned_only:
             statement = statement.where(SmsMessage.proactive_mentioned_at.is_(None))
-        if query.query is not None:
-            rows, total = await self._search(actor, query, statement, cursor)
-        else:
-            total = await count_messages(self.db, statement)
-            rows = list(
-                (
-                    await self.db.scalars(after_cursor(statement, cursor).limit(query.limit + 1))
-                ).all()
-            )
-        views = [project(row) for row in rows[: query.limit]]
+        rows, total = await self._rows(actor, query, statement, cursor)
+        views = await with_hand_offs(self.db, owner, [project(row) for row in rows[: query.limit]])
         next_cursor = (
-            _next(cursor, views[-1].received_at, views[-1].id) if len(rows) > query.limit else None
+            _next(cursor, views[-1].received_at, views[-1].id, identities)
+            if len(rows) > query.limit
+            else None
         )
         await require_read(self.db, owner, assistant=assistant)
         return SmsPage(
@@ -107,6 +93,67 @@ class SmsReadService:
             revision=cursor.revision,
             next_cursor=next_cursor,
         )
+
+    async def _thread(
+        self,
+        owner: UUID,
+        query: SmsQuery,
+        cursor: SmsCursor,
+        *,
+        direction: ReadDirection,
+        assistant: bool,
+    ) -> tuple[tuple[str, ...] | None, str | None]:
+        """The digests of the thread ``query.sender_id`` names, and the grouping's fingerprint.
+
+        A thread is a person (``threads``): every spelling they were read under, and what was
+        sent to them when the reader reads the conversation.
+
+        Returns:
+            ``(None, None)`` without a thread filter.
+        """
+        if query.sender_id is None:
+            return None, None
+        archive = await message_query(self.db, owner, SmsQuery(), cursor, direction=direction)
+        threads = await thread_map(self.db, owner, archive, cursor.revision, assistant=assistant)
+        digests = await thread_digests_of(self.db, owner, query.sender_id, threads)
+        return digests, threads.fingerprint if threads is not None else None
+
+    async def _unkeyed_empty_page(
+        self, actor: User, query: SmsQuery, cursor: SmsCursor, *, assistant: bool
+    ) -> SmsPage | None:
+        """An archive that never held an SMS answers a sender or text filter with nothing.
+
+        Without the owner's key no digest can be computed; an archive that holds no row needs
+        none. A text query is still validated, so a malformed one is refused as everywhere.
+
+        Returns:
+            The empty page, or None when the filter must run on a real archive.
+        """
+        if actor.ingestion_key_encrypted is not None or (
+            query.sender is None and query.query is None
+        ):
+            return None
+        existing = await self.db.scalar(
+            select(SmsMessage.id).where(SmsMessage.user_id == actor.id).limit(1)
+        )
+        if existing is not None:
+            return None
+        if query.query is not None:
+            _required_terms(query.query)
+        await require_read(self.db, actor.id, assistant=assistant)
+        return SmsPage(items=[], total=0, as_of=cursor.as_of, revision=cursor.revision)
+
+    async def _rows(
+        self, actor: User, query: SmsQuery, statement: Select[tuple[SmsMessage]], cursor: SmsCursor
+    ) -> tuple[builtins.list[SmsMessage], int]:
+        """One page past the cursor and the exact total: searched, or read in order."""
+        if query.query is not None:
+            return await self._search(actor, query, statement, cursor)
+        total = await count_messages(self.db, statement)
+        rows = list(
+            (await self.db.scalars(after_cursor(statement, cursor).limit(query.limit + 1))).all()
+        )
+        return rows, total
 
     async def _search(
         self, actor: User, query: SmsQuery, statement: Select[tuple[SmsMessage]], cursor: SmsCursor
@@ -133,6 +180,7 @@ class SmsReadService:
         message_id: UUID,
         *,
         assistant: bool,
+        direction: ReadDirection,
         on_read: Callable[[], None] | None = None,
     ) -> SmsView:
         """Read one of the owner's SMS, the read guard checked before and after.
@@ -141,6 +189,7 @@ class SmsReadService:
             owner: The account.
             message_id: The SMS.
             assistant: Whether the assistant reads it, which needs the person's consent.
+            direction: ``received`` refuses a sent SMS as if it did not exist.
             on_read: Called once the guard passed, before the row is read.
 
         Returns:
@@ -148,80 +197,28 @@ class SmsReadService:
 
         Raises:
             AuthorizationError: SMS are off, or the assistant may not read them.
-            ResourceNotFoundError: The SMS is not the owner's.
+            ResourceNotFoundError: The SMS is not the owner's, or not of that direction.
         """
         await require_read(self.db, owner, assistant=assistant)
         if on_read is not None:
             on_read()
-        message = await self.db.scalar(
-            select(SmsMessage).where(SmsMessage.id == message_id, SmsMessage.user_id == owner)
+        statement = select(SmsMessage).where(
+            SmsMessage.id == message_id, SmsMessage.user_id == owner
         )
+        if direction == "received":
+            statement = statement.where(received_only())
+        message = await self.db.scalar(statement)
         if message is None:
             raise ResourceNotFoundError("sms", message_id)
-        result = project(message)
+        [result] = await with_hand_offs(self.db, owner, [project(message)])
         await require_read(self.db, owner, assistant=assistant)
         return result
 
-    async def senders(
-        self, owner: UUID, *, assistant: bool, limit: int = 20, cursor: str | None = None
-    ) -> SmsSenderPage:
-        actor = await require_read(self.db, owner, assistant=assistant)
-        selected = SmsQuery(limit=limit, cursor=cursor)
-        window = cursor_for(owner, selected, actor.extraction_revision or 0, surface="senders")
-        ranked = (
-            select(
-                SmsMessage.id.label("id"),
-                func.row_number()
-                .over(
-                    partition_by=SmsMessage.sender_hash,
-                    order_by=(SmsMessage.received_at.desc(), SmsMessage.id.desc()),
-                )
-                .label("rank"),
-                func.count().over(partition_by=SmsMessage.sender_hash).label("total"),
-            )
-            .where(SmsMessage.user_id == owner, SmsMessage.created_at <= window.as_of)
-            .subquery()
-        )
-        statement = select(SmsMessage).where(
-            SmsMessage.user_id == owner,
-            SmsMessage.id.in_(select(ranked.c.id).where(ranked.c.rank == 1)),
-        )
-        total = await count_messages(self.db, statement)
-        rows = (
-            await self.db.execute(
-                after_cursor(statement, window)
-                .add_columns(ranked.c.total)
-                .join(ranked, ranked.c.id == SmsMessage.id)
-                .limit(limit + 1)
-            )
-        ).all()
-        items = []
-        for row, count in rows[:limit]:
-            sender = read_sms_content(row.sender_encrypted)
-            items.append(
-                SmsSenderView(
-                    id=row.id,
-                    sender=sender,
-                    display_name=sender,
-                    total=count,
-                    latest_at=row.received_at,
-                )
-            )
-        next_cursor = (
-            _next(window, items[-1].latest_at, items[-1].id) if len(rows) > limit else None
-        )
-        await require_read(self.db, owner, assistant=assistant)
-        return SmsSenderPage(
-            items=items,
-            total=total,
-            as_of=window.as_of,
-            revision=window.revision,
-            next_cursor=next_cursor,
-        )
 
-
-def _next(cursor: SmsCursor, stamp: datetime, identifier: UUID) -> str:
-    return cursor.model_copy(update={"stamp": stamp, "id": identifier}).encode()
+def _next(cursor: SmsCursor, stamp: datetime, identifier: UUID, identities: str | None) -> str:
+    return cursor.model_copy(
+        update={"stamp": stamp, "id": identifier, "identities": identities}
+    ).encode()
 
 
 def _too_broad() -> Never:

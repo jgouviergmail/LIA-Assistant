@@ -3,6 +3,8 @@
 import { useId, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { languageOf } from '@/i18n/settings';
+import { formatCompactNumber, formatEuro } from '@/lib/format';
 import { toast } from 'sonner';
 
 import { apiClient } from '@/lib/api-client';
@@ -195,7 +197,7 @@ export function AdminUsageLimitsEditModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             {t('usage_limits.edit.cancel')}
           </Button>
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} isLoading={saving}>
             {saving ? t('common.saving') : t('usage_limits.edit.save')}
           </Button>
         </DialogFooter>
@@ -232,14 +234,15 @@ function LimitField({
   // would be duplicated across every row of the modal.
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
+  const { i18n } = useTranslation();
+  const language = languageOf(i18n.language);
 
   const formatUsage = (v: number | string) => {
     const n = typeof v === 'string' ? parseFloat(v) : v;
     if (isNaN(n)) return String(v);
-    if (isCost) return `${n.toFixed(2)} €`;
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 100_000) return `${(n / 1_000).toFixed(0)}K`;
-    return n.toLocaleString();
+    // The app's language, never the browser's nor a hand-written « 1.2M ».
+    if (isCost) return formatEuro(n, 2, language);
+    return formatCompactNumber(n, language);
   };
 
   return (

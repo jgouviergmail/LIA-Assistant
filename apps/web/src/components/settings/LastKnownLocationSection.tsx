@@ -15,6 +15,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { languageOf } from '@/i18n/settings';
+import { formatDate } from '@/lib/format';
 import { Info, Trash2 } from '@/lib/icons';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
@@ -32,6 +35,7 @@ interface LastKnownLocationSectionProps {
 }
 
 export function LastKnownLocationSection({ t }: LastKnownLocationSectionProps) {
+  const { i18n } = useTranslation();
   const { user, refreshUser } = useAuth();
   const { isEnabled: geolocEnabled } = useGeolocation();
 
@@ -75,7 +79,10 @@ export function LastKnownLocationSection({ t }: LastKnownLocationSectionProps) {
   const formatUpdatedAt = (iso: string | null) => {
     if (!iso) return '—';
     try {
-      return new Date(iso).toLocaleString();
+      return formatDate(iso, languageOf(i18n.language), {
+        dateStyle: 'short',
+        timeStyle: 'medium',
+      });
     } catch {
       return iso;
     }
@@ -111,7 +118,7 @@ export function LastKnownLocationSection({ t }: LastKnownLocationSectionProps) {
 
           {!geolocEnabled && (
             <InfoBox variant="warning">
-              <p className="text-xs text-yellow-700 dark:text-yellow-400">
+              <p className="text-xs text-warning">
                 {t('settings.location.last_known.geoloc_required_hint')}
               </p>
             </InfoBox>
@@ -138,9 +145,7 @@ export function LastKnownLocationSection({ t }: LastKnownLocationSectionProps) {
                   <span>{formatUpdatedAt(stored.updated_at)}</span>
                 </div>
                 {stored.stale && (
-                  <p className="text-amber-600 dark:text-amber-500">
-                    {t('settings.location.last_known.stored_stale')}
-                  </p>
+                  <p className="text-warning">{t('settings.location.last_known.stored_stale')}</p>
                 )}
                 <div className="pt-2">
                   <Button

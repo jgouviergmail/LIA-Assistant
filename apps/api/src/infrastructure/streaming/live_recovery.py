@@ -5,8 +5,7 @@ from uuid import UUID
 
 import structlog
 
-from src.core.conversation_execution import ExecutionKind, ExecutionPhase
-from src.domains.conversations.execution_repository import ConversationExecutionRepository
+from src.core.conversation_execution import ExecutionPhase
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.streaming.reservation_work import release_closed_record
@@ -25,11 +24,9 @@ class LiveRecoveryStatus:
 async def inspect_live(activity_id: UUID, worker_id: UUID) -> LiveRecoveryStatus:
     """Read exact operational coordinates without a TTL or an automatic takeover."""
     async with get_db_context() as db:
-        admission, phase = await ConversationExecutionRepository(db).recovery_record(
+        admission, phase = await ConversationReservationRepository(db).recovery_record(
             activity_id, worker_id
         )
-        if admission.kind != ExecutionKind.LIVE:
-            raise ValueError("This recovery door accepts only Live reservations")
         workers = await ConversationReservationRepository(db).outstanding_workers(admission)
         return LiveRecoveryStatus(phase, workers)
 
@@ -37,7 +34,7 @@ async def inspect_live(activity_id: UUID, worker_id: UUID) -> LiveRecoveryStatus
 async def quarantine_live(activity_id: UUID, worker_id: UUID) -> LiveRecoveryStatus:
     """Withdraw new work without pretending a provider's pending operation has ended."""
     async with get_db_context() as db:
-        admission, _ = await ConversationExecutionRepository(db).recovery_record(
+        admission, _ = await ConversationReservationRepository(db).recovery_record(
             activity_id, worker_id
         )
         await ConversationReservationRepository(db).quarantine(admission)
@@ -49,7 +46,7 @@ async def close_live_stopped(
 ) -> LiveRecoveryStatus:
     """Close only after explicit attestation about every unjoined worker; never replay a relay."""
     async with get_db_context() as db:
-        admission, _ = await ConversationExecutionRepository(db).recovery_record(
+        admission, _ = await ConversationReservationRepository(db).recovery_record(
             activity_id, worker_id
         )
         await ConversationReservationRepository(db).close_stopped(

@@ -48,6 +48,7 @@ function overridesOf(setup: Record<string, unknown>): {
 export class ElevenLabsWebRtcTransport implements LiveTransport {
   readonly audio = ELEVENLABS_WEBRTC_AUDIO;
   private conversation: VoiceConversation | null = null;
+  private closing: Promise<void> | null = null;
   private events: LiveTransportEvents = {};
   private pending = new Map<string, (result: string) => void>();
   private nextToolId = 0;
@@ -114,7 +115,7 @@ export class ElevenLabsWebRtcTransport implements LiveTransport {
         if (role === 'user') events.onTranscript?.('user', message);
         if (role === 'agent') {
           events.onTranscript?.('assistant', message);
-          events.onTurnComplete?.();
+          events.onTurnComplete?.('provider_turn_complete');
         }
       },
       onModeChange: ({ mode }) => {
@@ -184,11 +185,20 @@ export class ElevenLabsWebRtcTransport implements LiveTransport {
   }
 
   async close(): Promise<void> {
+    if (this.closing) return this.closing;
     this.generation += 1;
     this.releasePending();
     const conversation = this.conversation;
-    this.conversation = null;
-    if (conversation) await conversation.endSession();
+    if (!conversation) return;
+    const closing = conversation.endSession().then(() => {
+      if (this.conversation === conversation) this.conversation = null;
+    });
+    this.closing = closing;
+    try {
+      await closing;
+    } finally {
+      if (this.closing === closing) this.closing = null;
+    }
   }
 
   private releasePending(): void {

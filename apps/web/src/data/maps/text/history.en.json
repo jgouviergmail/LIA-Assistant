@@ -845,8 +845,8 @@
     },
     "150": {
       "title": "Searching during a reindex",
-      "summary": "Reindexing a space left it partly empty. Two generations coexist, and a pointer only switches over once the new one is ready.",
-      "src": "d478f783ae28"
+      "summary": "The previous generation remains searchable while its replacement is built, even when vector sizes change. The switch waits until the new set is ready, and a compact index identifies generations without rereading every passage.",
+      "src": "2ecc35a656aa"
     },
     "151": {
       "title": "CI calls what the developer runs",
@@ -905,8 +905,8 @@
     },
     "162": {
       "title": "A single worker indexes the system FAQ",
-      "summary": "Four workers were reindexing the system knowledge at the same time and overwhelming the provider. Only one claims the right to index, and its cache survives a deployment.",
-      "src": "bc751adfff36"
+      "summary": "A PostgreSQL lease assigns indexing to one worker and renews without holding a transaction during provider calls. The previous corpus stays available; only the still-valid owner may publish its replacement. The tool cache survives deployment.",
+      "src": "1245439d67d0"
     },
     "163": {
       "title": "A single worker computes the tool embeddings",
@@ -1620,8 +1620,8 @@
     },
     "305": {
       "title": "Several image providers",
-      "summary": "Every image model family declares what it accepts and how it is billed: OpenAI and Qwen Image are each served by a single client, and an image can be edited.",
-      "src": "a06d68d95f8a"
+      "summary": "Every image model family declares what it accepts and how it is billed: OpenAI, Qwen Image and Gemini are each served by a single client, and an image can be edited.",
+      "src": "d828ed16be52"
     },
     "306": {
       "title": "Claude models, billed at the right price",
@@ -1850,8 +1850,8 @@
     },
     "352": {
       "title": "Put places in context before their details",
-      "summary": "One Position card groups selected Google Places before their individual cards, including in HTML and Markdown. The interactive map starts only after a click with its cost shown; a source list remains usable if Maps is unavailable.",
-      "src": "b00abdd45dc8"
+      "summary": "One Position card groups selected Google Places before their individual cards, including in HTML and Markdown. The interactive map loads by itself once the card is looked at on screen, its cost shown beside it, never for a card left off screen; a refused load gives back a button to ask for it. A source list remains usable if Maps is unavailable.",
+      "src": "21df2f5aaf04"
     },
     "353": {
       "title": "Temporarily block API scans",
@@ -1870,8 +1870,8 @@
     },
     "356": {
       "title": "A readable map with matching numbers in the list and on pins",
-      "summary": "The map waits for explicit activation without reserving a large empty space. The same details open in a desktop popup or a phone dialog, each with a single scrolling region. The list and pins share the numbers from the original order; a place without coordinates keeps its number and link without shifting the others. With unchanged content, an activated map stays active during automatic display updates.",
-      "src": "86fdd7895d3b"
+      "summary": "The map keeps its place while it loads and folds away, with no large empty space, when its load is refused. The same details open in a desktop popup or a phone dialog, each with a single scrolling region. The list and pins share the numbers from the original order; a place without coordinates keeps its number and link without shifting the others. With unchanged content, a loaded map stays loaded during automatic display updates.",
+      "src": "42323a21a192"
     },
     "357": {
       "title": "Generic phone ingestion and personal SMS",
@@ -2047,6 +2047,56 @@
       "title": "ntfy brings the notifications to any device",
       "summary": "ntfy offers another route for LIA's notifications: each person can subscribe on the instance's server or on a public server whose address is checked before every publication. By default, only a content-free notice leaves; full text is the person's choice, while sensitive topics remain masked. Subscription topics and tokens stay encrypted, because a topic can act as a password.",
       "src": "6854697b101e"
+    },
+    "392": {
+      "title": "Focus keeps time private and execution owned",
+      "summary": "The timer works without a model. Each person starts their own time, keeps private notes and separately requests paid help. A lost answer never relaunches the model; erasing words does not release an executor whose closure is unknown.",
+      "src": "6ab3344eff05"
+    },
+    "393": {
+      "title": "Fish Audio, a second voice service",
+      "summary": "You can hold a Live or Live direct session, and have LIA place its calls, with your Fish Audio agent as with ElevenLabs. At Fish Audio an agent runs its last published version: LIA publishes its tools there only when needed, never over your pending settings, and then tells you what to do. Telephony now goes through one seam shared by both services; no real call has been placed with Fish Audio yet.",
+      "src": "396ffb8aa144"
+    },
+    "394": {
+      "title": "An SMS leaves from your iPhone",
+      "summary": "You can write and answer an SMS from LIA. She doesn't send it herself: she writes a command e-mail from your mailbox, and a Shortcut on your iPhone sends it from your number. Sending is turned on in the settings, the watched address is proven by a code, and LIA says « handed to your iPhone », never « sent ». The assistant prepares an SMS on a card you confirm, and can suggest a reply.",
+      "src": "b340866dce71"
+    },
+    "395": {
+      "title": "Your files outlive the updates",
+      "summary": "The originals of your knowledge-space documents lived inside the application's container and vanished at every update, while the search hid it. Every folder where LIA keeps files is now declared and kept on a volume that survives updates, and the application refuses to start when one is not. A document that lost its original says so; those that come from Drive, Gmail, a meeting or a kept answer can come back with one click from the administration, and deleting your account also erases your export archives.",
+      "src": "77269ffd7733"
+    },
+    "396": {
+      "title": "Practice without a conversation: the Theatre and the Language Quarter",
+      "summary": "You rehearse a delicate conversation or practise a language with LIA, but a session is not a discussion: it feeds neither your memory nor your journals, and other screens see only how many, how long and under which titles over the week. Aloud, a session runs on your own Live key, on an empty rehearsal agent. Preparing, reviewing your notebook and answering exercises cost nothing; every paid call shows its cost.",
+      "src": "67e6b7149919"
+    },
+    "397": {
+      "title": "Weather alerts with no model",
+      "summary": "You set your thresholds on your places' weather — frost, gusts, rain likely — and the level of official warnings that concerns you. A regular sweep checks them without calling a model and tells you once per event, within your notification hours; a critical rule or an extreme warning overrides them. LIA can manage them for you in the chat, a rule being written only after your confirmation.",
+      "src": "2ab338d65fe6"
+    },
+    "398": {
+      "title": "Writing proposals need revision authority",
+      "summary": "LIA drafts against a saved version. The person reviews the proposed passage before it becomes an edit, and the original and prior versions remain available.",
+      "src": "759c7a5e1f42"
+    },
+    "399": {
+      "title": "Each mail judged once",
+      "summary": "Every mail that reaches your inbox is classed once — urgent, action expected, important, information, billing or unneeded — and summarised with what LIA knows of its sender and of what it changes in your calendar. The panel above the mailbox in the Tools, the list's sort, the assistant and the settings all read that same judgement: nothing is paid for twice. Your correction always wins, and you can give it for every mail of a sender.",
+      "src": "900a437a6209"
+    },
+    "400": {
+      "title": "A document read whole, even scanned",
+      "summary": "A document is now read whole, in announced parts, instead of being cut without a word. A scanned PDF, a photo of a page or a Word file of pasted scans is read by an AI model that reads pictures, page by page, wherever LIA reads a document: knowledge spaces, drive files, attachments. What it costs is counted for the person and every reading is filed in the register; a page that could not be read is named.",
+      "src": "a72df8aa53c6"
+    },
+    "401": {
+      "title": "TV and the cinema, never a wrong hour",
+      "summary": "LIA reads each country's TV guide from a declared source, checked against programmes at a fixed hour, and the films showing from TMDB; the page, the assistant and its cards read the same facts, and what LIA does not know is said, never guessed. A film kept in your list is announced at most once a TV day, within your hours, when it airs.",
+      "src": "93bed5b3d64c"
     }
   }
 }

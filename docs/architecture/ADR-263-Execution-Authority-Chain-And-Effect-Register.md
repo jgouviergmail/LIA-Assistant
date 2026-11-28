@@ -1193,3 +1193,186 @@ is terminal, never a fresh generation. See the [retention amendment](ADR-186-Rel
 Evidence: `test_direct_authority.py`, the strict-draft family matrix, peer manifest
 and MCP policy guards, and `tests/integration/test_peer_message_command.py` (real
 PostgreSQL, concurrent actors, cancellation, crash boundaries and migration cycle).
+
+## Amendment 2026-11-25 — a voice connection nobody bills is still a run; only what was opened is a read
+
+An audit of the five features that call a model outside the graph (the Focus
+coach, the Theatre, the Language Quarter, the writing assist, the inbox
+analysis) read every model call, every source and every register door of each.
+The written paths were filed as declared; five defects were found, none of them
+visible to a guard, because each lived between two declarations that were both
+true.
+
+**A private voice connection filed no decision.** `decision_filers` lists the
+modules that open an ACCOUNTING, and a Theatre rehearsal or a Language session
+held by voice opens none: it runs on the person's own Live key, which the
+platform never bills. So the list was complete and the run was absent — while
+an ordinary Live session on that same key files its own
+(`voice_session_closing`), each written call of the same rehearsal files one,
+and the selected ticket's consultation was already collected under the
+connection's run, pointing at a decision that did not exist. The connection is
+now filed once, when the person closes it (`training/decision.file_live_decision`,
+called by the close route after its transaction committed): under the
+reservation's run, a route of its own (`theatre_live`, `language_live` — never a
+platform slot's name, which would say a platform model answered), the person's
+authorship, dated from the observation row an issued credential leaves. The row
+states what the connection MEASURED, never what the wall clock suggests: the
+workspace keeps a connection whose transport was lost until the person joins it,
+so a close may come days late — its end is the opening plus the connected time
+the close finalized (bounded by the time since the opening), and it reads
+`answered` only when some was measured, a credential the browser never connected
+with keeping the register's `interrupted`. A run filed after it ended states its
+end (`TurnDecision.ended_at`; the filing instant otherwise, which is the end of
+every run filed as it stops). A
+connection whose credential was never issued leaves no such row and files
+nothing; a close replayed after a lost response files nothing more; the filing
+never raises, the connection being closed already. « No model spend, no turn »
+stays the rule for a SWEEP that concluded without a model; it was never meant
+for a model the person pays for themselves.
+
+**Four reads were filed for what was not opened, or not filed for what was.**
+
+- A discussion LIA opened that read the person's week of Focus or of Theatre
+  filed nothing. The gateway files a native source's read when the source marks
+  it opened (`core/read_budget.mark_read_opened`); every native source did,
+  except the private workspaces' (`proactive/private_session_discussion`). The
+  surface declared `discussion:focus` and `discussion:theatre`, and no row was
+  ever written — on the one surface that is LIA's own initiative. The source now
+  marks its read once its workspace's reader ran; a workspace switched off
+  opened nothing and still files nothing.
+- The writing assist filed `writing:knowledge` for every request of an account
+  with no knowledge space: the retrieval answers `None` there, which the
+  research read as « searched, found nothing ». A search that did not run is no
+  read (`writing/research._knowledge` now says whether a space was searched).
+- The inbox analysis filed `mail_analysis:address_book` when the contacts
+  directory came from its cache. A cache hit is not a consultation; the e-mail
+  recipients' suggestions already held this same book to that rule
+  (`ContactDirectory.from_cache`).
+- A selected ticket that could no longer be read was meant to be filed as a
+  failed consultation by the Focus coach and the Theatre (`failed=["ticket"]`),
+  but with nothing in `opened` the seam files nothing: `failed` only marks a
+  section that was opened. The ticket is now filed as opened and failed.
+
+**The cold review of that lot (2026-11-26) found three more of the same kind.**
+
+- The writing assist filed a FAILED web read, under a section `web`, for a
+  search refused before any provider was asked: none connected, or a query no
+  provider takes. Only the provider the Tools' door was reading is a read
+  (`AssistRun.read_sections`); `web` left the surface's vocabulary, nothing
+  filing it any more.
+- The heartbeat sweep and the radio's day file what they PLANNED, and a
+  capability the operator switched off is asked by the reader itself, at call
+  time (ADR-280): the Focus and Theatre readers answered « switched off » as
+  « nothing to tell », and both surfaces filed a read of a week nobody opened —
+  the sweep's under LIA's own initiative. A reader that finds its own gate closed
+  now says so (`shared/consultation_surfaces.SourceNotOpened`), and its surface
+  files neither a read nor a failure for it. The briefing and the phone call
+  already told the two apart. Only the two private workspaces were audited: any
+  other planned source whose reader asks an operator's switch has the same seam
+  to use.
+
+**What made the class a guard's business.** Two openers were invisible to every
+declaration, and each has one now, read from the AST and proven on a fixture:
+
+- a voice connection on the person's own key opens no accounting, so
+  `DECISION_FILERS` cannot see it; its opener is the door minting the provider's
+  credential (`LiveService._mint`), and every module calling it names who files
+  its run (`VOICE_CONNECTION_FILERS`, same guard);
+- a native discussion source must mark its read opened; every registered
+  source's module calls a marking door or declares why its client claims the
+  read for it (`test_discussion_source_read_mark_guard.py`) — a floor, the
+  behavioural test of each source remaining the proof.
+
+**Limits, stated.** A browser-held voice connection is filed at its explicit
+end, like an ordinary Live session: one the person never closes is filed when
+they do, and the workspace asks for that close before any new voice connection.
+The close carries the person's disposition (pause, stop), not why the browser
+ended: the outcome reads the measure, so a connection that ran and whose final
+observation was refused reads `interrupted`, never the reverse.
+
+Two conventions of the inbox analysis were read and LEFT, because they are
+written decisions and changing them would cost more than it gives: a read of the
+mailbox that listed no new mail files nothing, and neither does one the mailbox
+refused. A read that failed leaves `synced_at` as it was
+(`preferences_repository.record_sync_failed`), so it stays due
+(`due_people`) and is asked again sweep after sweep: a failed row each time
+would bury the register under a fact the panel already states.
+
+Evidence: `tests/integration/domains/training/test_live_decision.py` (real
+PostgreSQL, the HTTP close itself, a replayed close, a close three days late, a
+connection that measured nothing, an impossible measure, an opening that failed,
+another account), `tests/unit/domains/training/test_training_register.py`,
+`tests/unit/domains/focus/test_coach_register.py`,
+`tests/unit/domains/writing/test_assist_register.py` and `test_research.py`,
+`tests/unit/domains/mail_analysis/test_context.py`,
+`tests/unit/infrastructure/proactive/test_private_session_discussion.py` (the
+real gateway and the real source),
+`tests/unit/domains/heartbeat/test_heartbeat_consultations.py` (the real sweep),
+`tests/unit/domains/radio/test_day_source.py` and
+`test_private_sessions_reader.py`, and the two guards. The Focus coach, the
+writing assist, the private workspaces' discussion source and the radio's two
+readers had no test of what they file; they have one now, each proven red by
+removing the line it guards.
+
+## Amendment 2026-11-27 — a two-way act says which way it went, and the boot's guards are proven with every gate open
+
+**What was measured.** The development instance refused every start:
+`update_watchlist_tool` (Media, a `reversible` tool) had no effect label, and
+`assert_effect_label_completeness` stopped the boot, as it must. Every
+completeness test was green. They build the catalogue under the default
+settings, and a family mounted behind a flag that is off by default (Media,
+Peers, Telephony, Diagnostics) is in none of them: 19 manifests of the 361 a
+deployment can mount, four of them acting, that no guard had ever read outside
+a boot. The boot's guards also stop at the first refusal, so the guards after
+the label one had never run on those families either.
+
+**A label says the way its call carries.** `update_watchlist_tool(tmdb_id, keep)`
+keeps a film or takes it out; a line reading « watch list updated » would
+withhold a fact the register holds. The label door (`effects/labels.py`) gains
+a second kind of variant beside `_named` (amendment 2026-10-30):
+`_WAY_VARIANTS` names, for a two-way act, the boolean argument that says the way
+and the two suffixes of its wording (`…_kept`, `…_removed`, then `…_kept_named`
+when the turn showed the film). Only a real boolean says the way: a value
+nobody validated is never read as one. The neutral key stays, for a call that
+does not say the way and for every row written before this amendment, which
+still reads. The mark-as-read act, which carried its way since ADR-369, says it
+by the same door (`…_read`, `…_unread`). The routine switch keeps one wording
+for both ways, and rightly: its call inverts the state it observes and does not
+know the way.
+
+A film's call carries TMDB's NUMBER. Matched against every id field of every
+published item, a bare number could name an item of another kind, so
+`item_title(identifier, field=…)` looks it up under its own field alone, and a
+flag is never an id (`True == 1`). The number is read on each published item and
+on what the item holds inside: a broadcast carries the film it airs, so a film
+kept from the TV guide is named by its own title, never the programme's. A
+string id is still read on the item alone.
+
+**The boot step is run with every gate open.**
+`tests/unit/infrastructure/startup/test_boot_step_every_gate_open.py` asks a
+fresh interpreter to run `init_agent_registry` itself, never a copy of its
+sequence, with every gate of the catalogue open. Two nets keep it from going
+blind in its turn:
+
+- the gates are READ from the code that mounts the catalogue (any `*_enabled`
+  setting named by a module that registers a manifest, by the tool registry or
+  by the boot step): a hand-written list missed `diagnostics_enabled` the day
+  it was written, read through another accessor than the one searched;
+- every `ToolManifest` alive once the modules that build one are imported must
+  be in the catalogue the guards read, or be declared `NOT_MOUNTED` with its
+  reason: a gate of another shape cannot hide a manifest in silence.
+
+**Limits, stated.** The test proves the guards of the boot STEP, not the boot:
+the lifespan's other steps, the database and the network are a running
+container's to prove. A manifest built inside a function and kept nowhere is
+invisible to the census. Opening every `*_enabled` setting of the model at once
+is not possible (`PUSH_RELAY_ENABLED` refuses to load without its keys), which
+is why the gates are the catalogue's.
+
+Evidence: `test_effect_label_two_way.py` (each way, a film shown or not, a call
+that does not say the way, the six languages), `test_effect_label_targets.py`
+(a number under its own field, a flag that is no id), the existing
+`test_effect_label_parity_guard.py` (the web's keys and placeholders are the
+backend's), and the boot-step test: red on the missing label with the
+boot's own words, red again with `media_enabled` left shut (seven manifests
+named). The development container then started to `application_ready`.

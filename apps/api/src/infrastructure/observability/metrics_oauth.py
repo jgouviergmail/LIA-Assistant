@@ -21,6 +21,8 @@ Reference:
 
 from prometheus_client import Counter, Histogram
 
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
 # ============================================================================
 # OAUTH CALLBACK METRICS
 # ============================================================================
@@ -113,6 +115,8 @@ oauth_user_creation_total = Counter(
     "New users created via OAuth",
     ["provider"],
 )
+# RegistrationBurst reads a burst from its first account (ADR-119).
+export_at_zero(oauth_user_creation_total, provider=("google",))
 
 oauth_user_login_total = Counter(
     "oauth_user_login_total",

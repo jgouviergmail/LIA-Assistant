@@ -1,11 +1,11 @@
 'use client';
 
-import { DashboardLink as Link } from './DashboardNavigation';
+import { useContext } from 'react';
+import { DashboardLink as Link, useDashboardNavigation } from './DashboardNavigation';
 import {
   ChevronRight,
   ClipboardList,
   HelpCircle,
-  KanbanSquare,
   LayoutGrid,
   Settings,
   Sparkles,
@@ -13,11 +13,14 @@ import {
 import type { LucideIcon } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { HeadingRule } from '@/components/ui/heading-rule';
+import { worldAvailable } from '@/features/world/availability';
+import { AppConfigSeedContext } from '@/hooks/useAppConfig';
+import { DESTINATION_ICONS } from '@/lib/dashboard-nav-icons';
 import { cn } from '@/lib/utils';
 
 /**
- * Quick access to Help, the constellation, the registers and Settings — a
- * compact bar above the briefing.
+ * Quick access to Help, the constellation, LIA's world, the registers and
+ * Settings — a compact bar above the briefing.
  *
  * These are SECONDARY destinations sitting right before the day's content. As
  * large cards they would cost the briefing its vertical space; one bar says the
@@ -29,9 +32,18 @@ import { cn } from '@/lib/utils';
  * need a tile: two doors make the bar longer without making anything more
  * reachable.
  *
+ * 2026-11-20 (owner): « Le monde de LIA » takes the workboard's tile, which the
+ * header has carried since 2026-11-11. The world is a header destination too:
+ * the owner wants it one gesture from the home page, the one exception to the
+ * rule above, asked for by name. The world's tile is drawn where the
+ * header draws the world — the layout's read of the configuration, the
+ * operator's switch included — and never in the world's own dashboard, where
+ * the reader already stands.
+ *
  * Container width determines the columns: a modal can be narrower than its
  * desktop viewport. Rows remain full width on a phone, then two columns,
- * then five only when the actual bar has room for labels and departure icons.
+ * then one per tile only when the actual bar has room for labels and
+ * departure icons.
  *
  * Links, not buttons: these are navigations. `<Link>` gives middle-click,
  * open-in-new-tab, the URL on hover and the "link" role — matching the rest of
@@ -42,8 +54,18 @@ export interface QuickAccessCompactProps {
   lng: string;
 }
 
+/** One column per tile on a wide bar. Whole literals: Tailwind only generates what it reads. */
+const WIDE_COLUMNS = {
+  4: '@[70rem]:grid-cols-4',
+  5: '@[70rem]:grid-cols-5',
+} as const;
+
 export function QuickAccessCompact({ lng }: QuickAccessCompactProps) {
   const { t } = useTranslation();
+  const config = useContext(AppConfigSeedContext);
+  // The embedded dashboard is the world's (`DashboardNavigationProvider`).
+  const insideWorld = useDashboardNavigation() !== undefined;
+  const showWorld = worldAvailable(config) && !insideWorld;
 
   return (
     <nav aria-labelledby="dashboard-shortcuts-heading" className="@container space-y-3">
@@ -56,7 +78,12 @@ export function QuickAccessCompact({ lng }: QuickAccessCompactProps) {
         {/* The rubrique hairline every screen draws (owner request 2026-10-21). */}
         <HeadingRule />
       </h2>
-      <div className="grid grid-cols-1 overflow-hidden rounded-xl border bg-card shadow-sm @[36rem]:grid-cols-2 @[70rem]:grid-cols-5">
+      <div
+        className={cn(
+          'grid grid-cols-1 overflow-hidden rounded-surface border bg-card shadow-sm @[36rem]:grid-cols-2',
+          WIDE_COLUMNS[showWorld ? 5 : 4]
+        )}
+      >
         <QuickAccessAction
           href={`/${lng}/dashboard/faq`}
           icon={HelpCircle}
@@ -74,16 +101,16 @@ export function QuickAccessCompact({ lng }: QuickAccessCompactProps) {
           sublabel={t('dashboard.quick_access_compact.capabilities_sub')}
           tone="primary"
         />
-        {/* ADR-276: the board of what LIA is DOING, between what it can do and
-          what it has done — the three answer one question each, in that order,
-          and the middle one is the only one that is still moving. */}
-        <QuickAccessAction
-          href={`/${lng}/dashboard/workboard`}
-          icon={KanbanSquare}
-          label={t('dashboard.quick_access_compact.workboard')}
-          sublabel={t('dashboard.quick_access_compact.workboard_sub')}
-          tone="primary"
-        />
+        {/* LIA's world, with the header's own name and glyph for it. */}
+        {showWorld && (
+          <QuickAccessAction
+            href={`/${lng}/dashboard/world`}
+            icon={DESTINATION_ICONS.world}
+            label={t('navigation.world')}
+            sublabel={t('dashboard.quick_access_compact.world_sub')}
+            tone="primary"
+          />
+        )}
         {/* ADR-263: the register of what LIA actually did. It earns a door here
           for the same reason the constellation does — a place you visit to
           check something, not a place you live. */}

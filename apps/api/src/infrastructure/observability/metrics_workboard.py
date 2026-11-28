@@ -1,6 +1,6 @@
 """Prometheus metrics for the workboard (ADR-276).
 
-Six instruments, and each answers a question an operator would otherwise have
+Seven instruments, and each answers a question an operator would otherwise have
 to guess at:
 
 - **is LIA getting through the board?** ``workboard_runs_total`` splits by
@@ -17,6 +17,9 @@ to guess at:
   through only when the rebuilt draft is IDENTICAL to what they were shown
   (lot 7); a mismatch asks again, safely, and this counts how often that
   safety costs the person a second confirmation.
+- **are the contracts kept?** ``workboard_contract_checks_total`` by decision
+  and reason (lot 29b): a wall of ``unverified`` says the check cannot judge —
+  its slot, a ceiling, the register — never that the work was bad.
 - **what do the hidden transcripts cost?** ``lia_hidden_run_rows`` and
   ``lia_hidden_run_bytes``. The owner accepted archiving a run's rows instead
   of dropping them, on the condition that the volume be WATCHED rather than
@@ -57,6 +60,17 @@ workboard_run_duration_seconds = Histogram(
     buckets=(1.0, 5.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0),
 )
 
+workboard_contract_checks_total = Counter(
+    "workboard_contract_checks_total",
+    "Checks of a ticket's contract after a run, by decision (lot 29b).",
+    ["outcome", "reason"],
+    # outcome: met | retry | unmet | blocked | unverified
+    # reason: judged on a judgement; judge_failed | quota | record_unreadable |
+    # malformed when nothing could be judged — said, never guessed past. `changed`
+    # (the owner rewrote the contract mid-run) is decided at the settle and logged
+    # there: the check had judged, and this counter counts checks.
+)
+
 workboard_notifications_total = Counter(
     "workboard_notifications_total",
     "Chat notifications sent about a ticket, by event and delivery.",
@@ -89,6 +103,7 @@ lia_hidden_run_bytes = Gauge(
 __all__ = [
     "lia_hidden_run_bytes",
     "lia_hidden_run_rows",
+    "workboard_contract_checks_total",
     "workboard_notifications_total",
     "workboard_replays_total",
     "workboard_run_duration_seconds",

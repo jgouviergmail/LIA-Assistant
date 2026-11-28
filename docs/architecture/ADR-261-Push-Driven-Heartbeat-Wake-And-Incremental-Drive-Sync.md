@@ -139,3 +139,23 @@ opened message.
 person already answered and says when an answer sits unsent in their drafts
 ([ADR-379](ADR-379-A-Listed-Mail-Says-Whether-It-Was-Answered.md)). The source lives
 in `domains/heartbeat/mail_context.py`.
+
+## Amendment 2026-11-21 — handing over a window is not successful indexing
+
+The wake still hands work to the durable source claim outside the bounded sweep.
+Its handover verdict is distinct from the source's result: a returned ingestion
+or embedding failure closes that source as `error`, never `completed`. Targeted
+original restoration also reports partial work as failure while retaining its
+successful documents. The source's error remains visible for an explicit retry;
+a handover does not promise that every changed file is already searchable.
+
+A completed window reads its ready-document count from PostgreSQL. Adding the
+number embedded to the previous count counted replacements twice and retained
+deleted documents in the displayed total. Failed windows retain their prior
+routing set. Failure settlement refreshes ORM state after rollback and still
+requires the exact live source owner.
+
+Proof: `test_drive_push.py`, `test_drive_restore_files.py` and PostgreSQL
+`test_drive_window_outcome.py`, over Google Drive and OneDrive routing identities.
+Provider responses are controlled doubles; no real provider qualification is
+claimed by these tests.

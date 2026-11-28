@@ -1,3 +1,4 @@
+import { revealWorldActions } from '../fixtures/world-admission';
 import { openNativeWorld } from '../fixtures/world-admission';
 import { createWorldDevice, closeWorldDevices, type WorldDevice } from '../fixtures/world-device';
 /** Native no-send, passive owner weather and a bounded private peer gallery. */
@@ -195,6 +196,7 @@ test('polished world: personal cached atmosphere, E interaction, native draft, p
     await page.keyboard.down('ArrowDown');
     await page.waitForTimeout(500); // Bounded held human input, not an infrastructure wait.
     await page.keyboard.up('ArrowDown');
+    await revealWorldActions(page);
     await page.getByRole('button', { name: t('world.call_bip'), exact: true }).click();
     await expect(
       page.getByRole('button', { name: t('world.call_bip'), exact: true })

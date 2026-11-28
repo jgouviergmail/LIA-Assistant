@@ -327,6 +327,55 @@ jobs:
 
 ---
 
+## Amendment — 24 November 2026: the production bundle carries what CI builds
+
+**Measured.** `scripts/deploy/prepare-prod.ps1` composed the folder shipped to the Pi from
+hand-kept lists (the directories and files of `apps/web`, the scripts of the build command, the
+modules the tests under `src/` import). CI builds the images from the whole repository, so a file
+missing from those lists only showed at the build on the Pi: six web deployments failed that way
+between 1 October and 24 November 2026. The other way round, the recursive copy of
+`apps/web/public/` carried what git ignores, and the bundle held no `.dockerignore`: the Pi built
+both images from unfiltered contexts. On 24 November the production web image served 661 MB of
+development media, the API image held what its own filter keeps out, and the bundle weighed
+1,126 MB, sent whole at every deployment and copied into every backup on the Pi.
+
+**Decision.**
+
+- `apps/web` travels as git holds it: every file tracked or new, never one it ignores
+  (`git ls-files --cached --others --exclude-standard`, read as UTF-8 outside the console's code
+  page, `[lng]` route directories included).
+- `public/` also carries what an operator places there and git ignores (a search-console
+  verification page, and the runtime copies the build makes there again), except the paths
+  `.dockerignore` drops from the build context by their literal path: they never reach the image.
+  A `!` rule that puts a file back travels with it, read as Docker reads it (the text after the
+  bang trimmed, a slash at either end ignored) and matched loosely on purpose. A pattern is left
+  to Docker, which reads the same file on the Pi: this reading can ship more than the image
+  keeps, never less.
+- Every `*dockerignore` git holds travels with its build context (the bundle root for the web
+  image, `apps/api` for the API): the Pi filters as CI does.
+- The preparation stops when git cannot answer, when what this run copied holds no
+  `apps/web/package.json`, or when git lists a directory as one entry (a submodule, or a link to
+  a directory): it copies files, and the build would not find what such an entry holds.
+
+**Consequences.** The bundle goes from 1,126 MB to 385 MB, measured on the tree of 24 November:
+103 files fewer (those of the two dropped directories), 463 more (what git holds as source,
+mostly `e2e/`), 11,393 identical to the byte. The guard `test_prepare_prod_web_imports_guard.py`
+is removed: what it checked holds by construction. What remains a list is guarded elsewhere: the
+root paths (derived from the Dockerfiles' COPY), the `infrastructure/` directories (derived from
+the compose mounts), the content of `apps/api`.
+
+**Proofs.** `deploy-prod.Tests.ps1` (« ships apps/web as git holds it », « carries the filter of
+each build context »), run under Windows PowerShell 5.1 too; nineteen mutants of the new code
+(twelve, then seven for the fixes of the deployment review of 25 November), written outside the
+repository, each killed by a test; the spellings of a `!` rule the test reads, played in a real
+Docker build, which keeps exactly the files the test requires; local builds of the production
+images from the new bundle: the web image passes its TypeScript check and renders its 512 pages
+without the development media, the API image no longer holds what its filter excludes.
+
+**Not verified.** The arm64 build on the Pi itself, at the next deployment.
+
+---
+
 ## Validation
 
 **Acceptance Criteria**:

@@ -30,12 +30,15 @@ Ce document définit les patterns obligatoires pour l'implémentation de nouveau
 - Maintenabilité à long terme
 
 **Deux connecteurs ne portent aucun outil** et suivent un patron plus court, celui d'une
-CAPACITÉ à clé personnelle : la téléphonie (`ELEVENLABS_TELEPHONY`, [TELEPHONY.md](./TELEPHONY.md))
-et le mode Live (`GEMINI_LIVE`, `GPT_LIVE`, `ELEVENLABS_LIVE`, catégorie `live`,
-[LIVE_MODE.md](./LIVE_MODE.md), ADR-299, ADR-300). Leur clé est vérifiée par un vérificateur
+CAPACITÉ à clé personnelle : la téléphonie (`ELEVENLABS_TELEPHONY` ou `FISHAUDIO_TELEPHONY`,
+catégorie exclusive `telephony`, un vendeur par compte derrière une couture —
+[TELEPHONY.md](./TELEPHONY.md), ADR-393)
+et le mode Live (`GEMINI_LIVE`, `GPT_LIVE`, `ELEVENLABS_LIVE`, `FISHAUDIO_LIVE`, catégorie `live`,
+[LIVE_MODE.md](./LIVE_MODE.md), ADR-299, ADR-300, ADR-393). Leur clé est vérifiée par un vérificateur
 fonctionnel (`connectors/api_key_verifiers.py` — pour le Live, la liste même des modèles qui
 remplit le formulaire, partagée dans `infrastructure/llm/providers/gemini_live_listing.py`,
-`openai_live_listing.py` et `elevenlabs_live_listing.py` — les agents de l'espace de travail —
+`openai_live_listing.py`, `elevenlabs_live_listing.py` et `fishaudio_agents.py` — les agents de
+l'espace de travail —
 pour que `connectors` n'importe jamais `live` ni `telephony`), leurs choix vivent dans
 `connector_metadata` (modèle — ou AGENT pour ElevenLabs, dont la voix est celle du portail —,
 voix, niveau de réflexion, et ce que LIA tient sur l'agent de la personne : ses outils client
@@ -370,7 +373,6 @@ pièces jointes d'un e-mail (amendement d'ADR-194 du 2026-10-22).
 | Connecteur | Lines | Key Features |
 |------------|-------|--------------|
 | **PerplexityClient** | 420 | AI web search (Sonar models) |
-| **OpenWeatherMapClient** | 630 | Current weather, forecast, geocoding |
 | **WikipediaClient** | 644 | Search, articles, multi-language |
 
 #### Platform-Key Clients (global GOOGLE_API_KEY — provided by the instance, ADR-307)
@@ -378,7 +380,7 @@ pièces jointes d'un e-mail (amendement d'ADR-194 du 2026-10-22).
 | Connecteur | Key Features |
 |------------|--------------|
 | **GoogleWeatherClient** | Current conditions + hourly forecast, normalized to the OWM shape AT THE CLIENT BOUNDARY (icons mapped to OWM codes, km/h → m/s) so the 19 weather call sites are provider-agnostic |
-| **GoogleEnvironmentClient** | Air quality (universal + LOCAL national index) and pollen forecast; deliberately OUTSIDE the "weather" functional category, so an OpenWeatherMap user keeps it |
+| **GoogleEnvironmentClient** | Air quality (universal + LOCAL national index) and pollen forecast, outside the "weather" functional category |
 
 #### Keyless user connectors — provided by the instance (ADR-307)
 
@@ -393,8 +395,8 @@ the administrator disabled the type globally, a platform-key type runs on an ins
 with no `GOOGLE_API_KEY`, the browser runs where `BROWSER_ENABLED=false`, or the
 operator runs no SearXNG (`SEARXNG_URL` empty — [WEB_SEARCH.md](./WEB_SEARCH.md)).
 `ConnectorService.is_connector_active` returns that predicate for every keyless type
-without reading rows; in the « weather » category the person's own OpenWeatherMap wins
-and Google Weather is the default (`provider_resolver._instance_default`).
+without reading rows; in the « weather » category Google Weather is the instance's one
+source since OpenWeatherMap was retired (2026-11-20).
 `APIKeyActivationRequest` refuses a keyless type, and
 `tests/unit/domains/connectors/test_keyless_connectors_not_offered_by_frontend.py`
 refuses one in the frontend's `API_KEY_CONNECTOR_TYPES` / `API_KEY_CONNECTORS`. A tool

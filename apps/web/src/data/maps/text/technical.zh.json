@@ -224,6 +224,12 @@
       "stack": ["Google", "Microsoft 365", "Apple iCloud", "Brave", "Perplexity", "Wikipedia"],
       "src": "aabad59a9764"
     },
+    "t.media": {
+      "name": "媒体：电视节目单与影院",
+      "role": "每个国家的电视节目单来自一个经过声明和验证的 XMLTV 来源：其时间已用固定时段播出的新闻节目核对过。节目单按“代”保存：一次刷新会在一旁构建新的节目表，再一次性启用，在此之前仍由上一版提供服务。影院数据来自 TMDB，这是一个无需个人密钥、使用实例自身密钥的连接器；各地区的片单会被完整读取并为整个实例缓存，影片页面只保留它要展示的内容。节目单中的电影要么通过精确判定（片名、年份、时段长度）与某部 TMDB 电影关联，要么不关联任何电影。图片经由一个中继获取，它只取服务器自己指定的内容。",
+      "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
+      "src": "26972c0f2602"
+    },
     "t.mcp": {
       "name": "MCP 客户端",
       "role": "每个用户独立的客户端池、标准工具模式及与原生工具相同的守卫；来源和方法元数据随每种输出形式传递。个人服务器的目录是一份快照：重新验证期间照常提供，并在调用时核对；服务器声明的冷却期通过 Redis 共享。",
@@ -263,15 +269,16 @@
         "AudioWorklet",
         "Gemini Live",
         "GPT-Live",
-        "ElevenLabs Agents"
+        "ElevenLabs Agents",
+        "Fish Audio Agents"
       ],
-      "src": "b145ce9d3202"
+      "src": "e7ff6a0b6c39"
     },
     "t.phone": {
       "name": "电话",
       "role": "给用户本人或第三方打电话，为语音提供只读工具，并通过唯一一个收尾流程把对话转交到聊天中。",
-      "stack": ["ElevenLabs 语音智能体", "Webhooks", "已验证号码"],
-      "src": "0fd8eabc3515"
+      "stack": ["ElevenLabs 或 Fish Audio 语音智能体", "Webhooks", "已验证号码"],
+      "src": "5c80d949266a"
     },
     "t.push": {
       "name": "推送通知",
@@ -422,6 +429,30 @@
       "role": "浏览器绘制有界 Canvas 场景；Redis 仲裁准入、排队、移动、动作和街机对局，故障时暂停指令。原生面板保留权限与审批。临时文字留在 Redis 中；PostgreSQL 为计费尝试设置持久边界，不保存其内容。照片是经过许可的投影，绝不是屏幕截图。",
       "stack": ["Canvas 2D", "WebSocket", "Redis CAS", "PostgreSQL", "LIA"],
       "src": "b2d40a86066c"
+    },
+    "t.focus": {
+      "name": "私密时间与有明确负责方的执行",
+      "role": "SQL 锁保护私有指令和经同意的邀请；原始请求负责原生模型调用，持久用量可在不重新生成的情况下恢复，临时内容与单独保存的副本各有保留规则。",
+      "stack": ["FastAPI", "PostgreSQL", "Native LLM", "React"],
+      "src": "8bef951b6f10"
+    },
+    "t.writing": {
+      "name": "文档版本与审阅",
+      "role": "加密版本、经确认的修改，以及持久保存的请求和导出回执。",
+      "stack": ["FastAPI", "PostgreSQL", "React", "OOXML"],
+      "src": "c81d4a7ea993"
+    },
+    "t.languages": {
+      "name": "语言学习",
+      "role": "按语言管理学习档案、情境目录、加密笔记本和间隔复习；进展来自已记录的练习会话与复习。对话使用排练领域。",
+      "stack": ["FastAPI", "PostgreSQL", "FSRS", "React"],
+      "src": "c38c9cb4d7d1"
+    },
+    "t.training": {
+      "name": "私密对话练习",
+      "role": "书面对话角色与独立教练、经同意使用的文档和搜索、每次练习的 SQL 执行权限、原生费用记录及独立保留的内容。Live 仍需完成验证。",
+      "stack": ["FastAPI", "PostgreSQL", "React"],
+      "src": "9109d3542798"
     }
   },
   "flows": {

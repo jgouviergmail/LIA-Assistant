@@ -120,6 +120,8 @@ export interface MailAddress {
   openId: string | null;
   folderHref: (folderId: string) => string;
   messageHref: (message: MailSummary) => string;
+  /** Where a message of the inbox opens, by its provider id (the inbox analysis' rows). */
+  inboxMessageHref: (messageId: string) => string;
   openMessage: (message: MailSummary) => void;
   /** Opens another message in the place of the open one (« back » skips it). */
   replaceMessage: (message: MailSummary) => void;
@@ -152,6 +154,7 @@ export function useMailAddress(lng: Language): MailAddress {
     (message: MailSummary) => hrefOf({ ...folderQuery, id: message.id }),
     [folderQuery, hrefOf]
   );
+  const inboxMessageHref = useCallback((messageId: string) => hrefOf({ id: messageId }), [hrefOf]);
   const openMessage = useCallback(
     (message: MailSummary) => router.push(messageHref(message), { scroll: false }),
     [messageHref, router]
@@ -173,6 +176,7 @@ export function useMailAddress(lng: Language): MailAddress {
     openId,
     folderHref,
     messageHref,
+    inboxMessageHref,
     openMessage,
     replaceMessage,
     closeMessage,
@@ -181,29 +185,34 @@ export function useMailAddress(lng: Language): MailAddress {
 }
 
 /**
- * What a large screen shows when the mailbox opens: the inbox's newest message, as a mail
- * application does. The person did not open it, so it rides no address and is never marked read;
- * a message arriving does not take its place. Whatever the person does with the reader then
- * (closing it, opening a message, leaving the inbox) lets go of it for the rest of the visit.
+ * What a large screen shows while no message is asked for: the first one of the list, in every
+ * folder and every search, as a mail application does — the reader is never empty there (owner
+ * request 2026-11-27, superseding « once per visit, in the inbox » of 2026-11-06). The person did
+ * not open it, so it rides no address and is never marked read. It stays while its listing holds
+ * it: a re-read, a message arriving above it or a sort does not take its place; once it leaves
+ * the list (sent elsewhere), the new first one does — and another listing (a folder, a search)
+ * starts on its own first, even one that holds the message shown too.
  *
  * @param address - What the person asked for.
- * @param rows - The inbox as it lists, the newest first; none while a search narrows it.
+ * @param rows - The listing, the newest first.
  * @param wide - The reader stands beside the list, which it would otherwise replace.
+ * @param listing - What is listed (its folder and search): another one is another first.
  * @returns The address the screen reads, what it shows by itself included.
  */
 export function useFirstLook(
   address: MailAddress,
   rows: readonly MailSummary[],
-  wide: boolean
+  wide: boolean,
+  listing: string
 ): MailAddress {
-  const atInbox = address.openId === null && address.folder === MAIL_INBOX;
-  const [waiting, setWaiting] = useState(atInbox);
-  const [firstId, setFirstId] = useState<string | null>(null);
-  const newest = rows[0]?.id ?? null;
-  if (waiting && !atInbox) setWaiting(false);
-  if (waiting && firstId === null && newest !== null) setFirstId(newest);
-  if (!waiting || !wide || !atInbox || firstId === null) return address;
-  return { ...address, openId: firstId, closeMessage: () => setWaiting(false) };
+  const [shown, setShown] = useState<{ listing: string; id: string } | null>(null);
+  const ours = shown !== null && shown.listing === listing;
+  const kept = ours && rows.some(row => row.id === shown.id);
+  const first = kept ? shown.id : (rows[0]?.id ?? null);
+  // Remembered during render: the next listing is weighed against what is on screen now.
+  if (first !== null && (!ours || shown.id !== first)) setShown({ listing, id: first });
+  if (address.openId !== null || !wide || first === null) return address;
+  return { ...address, openId: first };
 }
 
 export interface ComposerSlot {

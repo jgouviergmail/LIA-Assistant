@@ -28,9 +28,11 @@ import {
   WORKSPACE_SELECTION,
   dashboardEntry,
   workspaceAvailable,
+  type ActivityEntry,
   type WorldSelection,
 } from './activity-entry';
 import { WorldLiaMenu } from './WorldLiaMenu';
+import { trainingDeparture } from '@/lib/live/training-departure';
 import { useAuth } from '@/hooks/useAuth';
 import { useSettingsAvailability } from '@/hooks/useSettingsAvailability';
 import { useTranslation } from '@/i18n/client';
@@ -45,6 +47,7 @@ import type { SettingsSearchAvailability } from '@/lib/settings-search';
 import { useWorldAccountIdentity } from './WorldAccountGuard';
 import { useWorldActivityState } from './useWorldActivityState';
 import { WorldActivityPanel } from './WorldActivityPanel';
+import { WorldWorkspacePanel } from './WorldWorkspacePanel';
 import type { WorldGameClient } from './game-client';
 import type { CabinetId } from './game-catalogue';
 import { useWorldArcadeActivity } from './useWorldArcadeActivity';
@@ -68,10 +71,6 @@ const DashboardPanel = dynamic(
 const RadioPanel = dynamic(
   () => import('@/components/radio/RadioPage').then(module => module.RadioPage),
   { ssr: false }
-);
-const WorkspacePanel = dynamic(
-  () => import('./WorldWorkspacePanel').then(module => module.WorldWorkspacePanel),
-  { ssr: false, loading: () => <Skeleton className="h-40 w-full" /> }
 );
 const NativePanel = dynamic(
   () => import('./WorldNativePanel').then(module => module.WorldNativePanel),
@@ -235,7 +234,15 @@ function OwnedWorldFunctionControls({
     },
   }));
   const title = arcadeActivity.title ?? selectionTitle(selection, catalogue, t);
-  const onBack = history.length > 0 ? back : undefined;
+  function finishActivity(next: () => void) {
+    if (selection !== WORKSPACE_SELECTION.theatre && selection !== WORKSPACE_SELECTION.language)
+      return next();
+    void trainingDeparture.close(ownerId).then(joined => {
+      if (joined && isCurrent()) next();
+    });
+  }
+  const closeActivity = () => finishActivity(close);
+  const onBack = history.length > 0 ? () => finishActivity(back) : undefined;
   return (
     <>
       <FunctionTriggers
@@ -268,11 +275,12 @@ function OwnedWorldFunctionControls({
         title={title}
         description={arcadeActivity.description}
         compact={arcadeActivity.cabinet !== undefined}
+        autoHeight={arcadeActivity.cabinet !== undefined}
         icon={arcadeActivity.icon}
         opener={opener}
         fallbackToScene
         dock={dock}
-        onClose={close}
+        onClose={closeActivity}
         onBack={onBack}
       >
         {nativeOpen && selection && (
@@ -292,7 +300,10 @@ function OwnedWorldFunctionControls({
                 initialMeetingId={entry.meetingId}
                 initialFilters={entry.workboardFilters}
                 initialTicketId={entry.ticketId}
+                venue={entry.venue}
+                npc={entry.npc}
                 initialMessageId={entry.smsMessageId}
+                initialReply={entry.smsReply}
                 getScope={getScope}
                 presenceKey={presenceKey}
                 onSelect={navigate}
@@ -341,7 +352,10 @@ function FunctionContent({
   initialMeetingId,
   initialFilters,
   initialTicketId,
+  venue,
+  npc,
   initialMessageId,
+  initialReply,
   getScope,
   presenceKey,
   onSelect,
@@ -362,7 +376,10 @@ function FunctionContent({
   initialMeetingId?: string;
   initialFilters?: BoardFilters;
   initialTicketId?: string;
+  venue?: ActivityEntry['venue'];
+  npc?: ActivityEntry['npc'];
   initialMessageId?: string;
+  initialReply?: boolean;
   getScope?: () => MailboxScope | null;
   presenceKey?: string;
   onSelect(selection: Selection): void;
@@ -405,14 +422,17 @@ function FunctionContent({
   const workspace = workspaceFromSelection(selection);
   if (workspace && workspace !== 'dashboard')
     return (
-      <WorkspacePanel
+      <WorldWorkspacePanel
         lng={lng}
         ownerId={ownerId}
         workspace={workspace}
         initialMeetingId={initialMeetingId}
         initialFilters={initialFilters}
         initialTicketId={initialTicketId}
+        venue={venue}
+        npc={npc}
         initialMessageId={initialMessageId}
+        initialReply={initialReply}
         onNavigate={next => onSelect(WORKSPACE_SELECTION[next])}
         onCompose={() => onCompose('')}
       />

@@ -117,7 +117,9 @@ class PlaceCard(BaseComponent):
 
         # Build place URL for name link (opens Google Maps place page, not directions)
         query = f"{name}, {address}" if name and address else (name or address)
-        url = build_place_url(place_id=place_id, query=query)
+        url = build_place_url(
+            place_id=place_id, query=query, maps_url=scalar_text(data.get("google_maps_url"))
+        )
 
         # Build default actions if not provided
         if suggested_actions is None:
@@ -239,7 +241,7 @@ class PlaceCard(BaseComponent):
         open_class = self._open_status_class(is_open)
 
         # --- Hero photo ---
-        hero_html = render_place_photo(data, name, ctx.language)
+        hero_html = render_place_photo(data, name)
 
         # --- Card top: illustration + name ---
         illus_color = "green" if is_open else ("red" if is_open is False else "gray")

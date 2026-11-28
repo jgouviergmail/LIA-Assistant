@@ -38,6 +38,7 @@ from src.domains.tool_assists.mail import read_as_shown
 from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import ASSIST_FAILED, ASSIST_NOT_FOUND, refuse
 from src.domains.workbench.features import WorkbenchTool
+from src.infrastructure.llm.output_schema import OutputSchema
 
 logger = structlog.get_logger(__name__)
 
@@ -52,7 +53,7 @@ _HIGH: Final = "high"
 _LINK: Final = re.compile(r"https?://", re.IGNORECASE)
 
 
-class EventDraft(BaseModel):
+class EventDraft(OutputSchema):
     """What the model says of an event; empty means it was not said."""
 
     found: bool = Field(description="The text describes something to put in a calendar.")
@@ -85,7 +86,7 @@ class EventDraft(BaseModel):
     )
 
 
-class TaskDraft(BaseModel):
+class TaskDraft(OutputSchema):
     """What the model says of a task; empty means it was not said."""
 
     found: bool = Field(description="The text holds something for the person to do.")
@@ -104,7 +105,7 @@ class TaskDraft(BaseModel):
     importance: str = Field(default="", description="high when the text says it is urgent.")
 
 
-class StepsDraft(BaseModel):
+class StepsDraft(OutputSchema):
     """The steps the model proposes, in order."""
 
     steps: list[str] = Field(default_factory=list, description="Short concrete actions.")
@@ -277,6 +278,7 @@ async def _event(
         weekday=clock.today.strftime("%A"),
         zone=clock.zone,
         focus_note=focus_note,
+        description_max_chars=WORKBENCH_EVENT_DESCRIPTION_MAX_CHARS,
         source=source,
     )
     draft = await ask_slot(run, prompt, EventDraft)
@@ -327,6 +329,7 @@ async def _task(
         zone=clock.zone,
         lists=", ".join(lists) or _NO_LISTS,
         focus_note=focus_note,
+        notes_max_chars=WORKBENCH_TASK_NOTES_MAX_CHARS,
         source=source,
     )
     draft = await ask_slot(run, prompt, TaskDraft)

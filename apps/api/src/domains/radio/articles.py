@@ -39,7 +39,7 @@ from typing import Any, Final, Protocol
 from uuid import UUID, uuid4
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ConfigDict, Field, ValidationError
 
 from src.core.config import settings
 from src.core.i18n import get_language_name, normalize_language
@@ -58,6 +58,7 @@ from src.domains.radio.repository import NewsStory, read_story
 from src.domains.radio.schemas import RadioArticleResponse
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.llm.factory import LLMType
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.observability.callbacks import TokenTrackingCallback
 from src.infrastructure.utils.shared_flight import (
     CLAIM_PREFIX,
@@ -74,7 +75,7 @@ RADIO_TRANSLATOR_SLOT: Final[LLMType] = "radio_translator"
 _SENTENCE_END: Final[re.Pattern[str]] = re.compile(r"[.!?…](?=\s)|[。！？]")
 
 
-class ArticleTranslation(BaseModel):
+class ArticleTranslation(OutputSchema):
     """What the translator returns: the article in the listener's language."""
 
     model_config = ConfigDict(frozen=True)

@@ -11,9 +11,9 @@
  * Two rules the hook obeys, both learned elsewhere in this app:
  *
  * - `firstLoad` covers a pending read without data, never a completed failure:
- *   a refetch clears the error, and a spinner keyed on it unmounts the grid
- *   mid-refresh (`usePagedSection`'s doctrine, measured on
- *   `PeerConnectionsSettings`).
+ *   an error says a read failed, not that nothing is on screen, so a spinner
+ *   keyed on it would unmount the grid (`usePagedSection`'s doctrine, measured
+ *   on `PeerConnectionsSettings`).
  * - The page resets to its start whenever the family or a filter changes, so
  *   changing a filter never lands on page 4 of a set that now has one page.
  */
@@ -118,11 +118,12 @@ export function useGeneratedAssets(
     setPage(1);
   }
 
-  const { data, loading, error, refetch, ownerId } = useApplicationAccountQuery<GeneratedAssetList>(
-    galleryPath(family, filters, (effectivePage - 1) * GALLERY_PAGE_SIZE),
-    'GeneratedAssetsSettings',
-    enabled
-  );
+  const { data, loading, refreshing, error, refetch, ownerId } =
+    useApplicationAccountQuery<GeneratedAssetList>(
+      galleryPath(family, filters, (effectivePage - 1) * GALLERY_PAGE_SIZE),
+      'GeneratedAssetsSettings',
+      enabled
+    );
   useApplicationResourceSync(ownerId, 'generated_assets', refetch, releaseGalleryOverride);
 
   // The page FOLLOWS the data. Deleting the last file of the last page used to
@@ -139,7 +140,8 @@ export function useGeneratedAssets(
     page: shownPage,
     setPage: useCallback((next: number) => setPage(Math.max(1, next)), []),
     firstLoad: loading && data == null,
-    loading,
+    // Any read in flight, a re-read of the shown list included (`aria-busy`).
+    loading: loading || refreshing,
     error,
     refetch,
   };

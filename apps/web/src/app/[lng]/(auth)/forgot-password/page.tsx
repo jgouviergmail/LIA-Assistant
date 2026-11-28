@@ -23,6 +23,9 @@ export default function ForgotPasswordPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // The busy submit button refuses Enter's implicit submission itself; a submit that reaches
+    // the form all the same (`requestSubmit`) is refused here.
+    if (status === 'loading') return;
     setErrorMessage('');
     if (!botCheck.ready) {
       // Waiting cannot load a widget that failed: say which it is.
@@ -105,6 +108,8 @@ export default function ForgotPasswordPage() {
             onChange={e => setEmail(e.target.value)}
             placeholder={t('auth.forgot_password.email_placeholder')}
             required
+            // The address asked for is the one shown: kept while the request is on its way.
+            readOnly={status === 'loading'}
           />
         </div>
 
@@ -118,7 +123,7 @@ export default function ForgotPasswordPage() {
           />
         )}
 
-        <Button type="submit" className="w-full" disabled={status === 'loading'}>
+        <Button type="submit" className="w-full" isLoading={status === 'loading'}>
           {status === 'loading'
             ? t('auth.forgot_password.submitting')
             : t('auth.forgot_password.submit')}

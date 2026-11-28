@@ -16,11 +16,13 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InfoBox } from '@/components/ui/info-box';
+import { AdminLostOriginalsPanel } from '@/components/settings/AdminLostOriginalsPanel';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useTranslation } from '@/i18n/client';
 import { ApiError } from '@/lib/api-client';
+import { getApiErrorFields } from '@/lib/api-error';
 
 import type { BaseSettingsProps } from '@/types/settings';
 
@@ -31,6 +33,12 @@ const SYSTEM_SPACES_ENDPOINT = '/rag-spaces/admin/system-spaces';
 const SYSTEM_STALENESS_ENDPOINT = (name: string) =>
   `/rag-spaces/admin/system-spaces/${name}/staleness`;
 const SYSTEM_REINDEX_ENDPOINT = (name: string) => `/rag-spaces/admin/system-spaces/${name}/reindex`;
+
+/**
+ * The refusal of a reindex that would purge the passages of documents whose
+ * original is gone (ADR-395): it carries how many, so the toast can say it.
+ */
+const REINDEX_ORIGINALS_MISSING = 'reindex_originals_missing';
 
 interface ReindexResponse {
   message: string;
@@ -216,7 +224,14 @@ export default function AdminRAGSpacesSection({ lng }: BaseSettingsProps) {
         await fetchReindexStatus();
         startPolling();
       }
-    } catch {
+    } catch (error) {
+      const refusal = getApiErrorFields(error);
+      if (refusal?.code === REINDEX_ORIGINALS_MISSING && typeof refusal.count === 'number') {
+        toast.error(
+          t('settings.admin.ragSpaces.reindexOriginalsMissing', { count: refusal.count })
+        );
+        return;
+      }
       toast.error(t('settings.admin.ragSpaces.reindexError'));
     }
   };
@@ -251,18 +266,18 @@ export default function AdminRAGSpacesSection({ lng }: BaseSettingsProps) {
               return (
                 <div
                   key={space.id}
-                  className="flex flex-col gap-3 rounded-md border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex-1 space-y-1">
                     <div className="flex items-center gap-2">
                       <Database className="h-4 w-4 text-muted-foreground" />
                       <span className="font-medium">{space.name}</span>
                       {spaceStale?.is_stale ? (
-                        <Badge variant="outline" className="text-orange-600 border-orange-300">
+                        <Badge variant="warning">
                           {t('settings.admin.ragSpaces.systemSpaces.stale')}
                         </Badge>
                       ) : spaceStale ? (
-                        <Badge variant="outline" className="text-green-600 border-green-300">
+                        <Badge variant="success">
                           <CheckCircle className="h-3 w-3 mr-1" />
                           {t('settings.admin.ragSpaces.systemSpaces.upToDate')}
                         </Badge>
@@ -289,12 +304,10 @@ export default function AdminRAGSpacesSection({ lng }: BaseSettingsProps) {
                     variant="outline"
                     size="sm"
                     onClick={() => handleSystemReindex(space.name)}
-                    disabled={isReindexing}
+                    isLoading={isReindexing}
                     className="shrink-0"
                   >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 mr-1.5 ${isReindexing ? 'animate-spin' : ''}`}
-                    />
+                    <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                     {isReindexing
                       ? t('settings.admin.ragSpaces.systemSpaces.reindexing')
                       : t('settings.admin.ragSpaces.systemSpaces.reindexButton')}
@@ -316,12 +329,13 @@ export default function AdminRAGSpacesSection({ lng }: BaseSettingsProps) {
             {t('settings.admin.ragSpaces.embeddingModelDescription')}
           </div>
           <div className="mt-1">
-            <Badge variant="secondary" className="font-mono text-xs">
-              {embeddingModel}
-            </Badge>
+            <Badge className="font-mono text-xs">{embeddingModel}</Badge>
           </div>
         </div>
       </div>
+
+      {/* Lost originals: the reindex that changes the dimension waits for them */}
+      <AdminLostOriginalsPanel lng={lng} />
 
       {/* Reindex Section */}
       <div className="p-4 border border-border rounded-lg bg-background [--lia-field-background:var(--color-card)] space-y-4">
@@ -334,14 +348,14 @@ export default function AdminRAGSpacesSection({ lng }: BaseSettingsProps) {
               {t('settings.admin.ragSpaces.reindexDescription')}
             </div>
           </div>
+          {/* Busy, never disabled, while the reindex runs: the confirmation closing on the
+              press that starts it hands the focus back to this button. */}
           <Button
             onClick={() => setShowReindexConfirm(true)}
-            disabled={reindexing || reindexStatus?.in_progress}
+            isLoading={reindexing || Boolean(reindexStatus?.in_progress)}
             className="shrink-0"
           >
-            <RefreshCw
-              className={`h-4 w-4 mr-2 ${reindexStatus?.in_progress ? 'animate-spin' : ''}`}
-            />
+            <RefreshCw className="h-4 w-4 mr-2" />
             {t('settings.admin.ragSpaces.reindexButton')}
           </Button>
         </div>

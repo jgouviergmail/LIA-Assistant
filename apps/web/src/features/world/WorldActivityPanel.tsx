@@ -18,7 +18,10 @@ import { WorldActingStatus } from './WorldActingStatus';
 import type { WorldActingState } from './types';
 
 /**
- * The private-activity shell, with one stable instance for each retained modal mode.
+ * The private-activity shell, with one stable instance for each retained modal mode. One title
+ * is seen per panel: a hosted page that shows its own (`h1`) titles it, and the shell's title
+ * then names the dialog for assistive technology alone (`world.css`).
+ *
  * A World transport suspension never hides it: hiding would tear down its effects and
  * cut a streamed LIA answer. It stays mounted and busy, under the session dialog that
  * already says, modally, that the World reconnects.
@@ -34,6 +37,7 @@ export function WorldActivityPanel({
   title,
   description,
   compact = false,
+  autoHeight = false,
   icon = LayoutGrid,
   opener,
   dock,
@@ -52,6 +56,7 @@ export function WorldActivityPanel({
   title: string;
   description?: string;
   compact?: boolean;
+  autoHeight?: boolean;
   icon?: LucideIcon;
   opener: RefObject<HTMLElement | null>;
   dock?: Ref<HTMLDivElement>;
@@ -75,11 +80,7 @@ export function WorldActivityPanel({
         <DialogContent
           ref={dock}
           data-world-native-panel
-          className={
-            conversation
-              ? 'world-conversation flex flex-col overflow-hidden p-3 sm:p-4'
-              : `flex h-[min(52rem,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] ${compact ? 'max-w-xl' : 'max-w-5xl'} flex-col overflow-hidden p-4 sm:p-6`
-          }
+          className={panelClassName(conversation, compact, autoHeight)}
           onInteractOutside={event => {
             if (conversation) event.preventDefault();
           }}
@@ -92,7 +93,7 @@ export function WorldActivityPanel({
           }}
         >
           <DialogHeader className="shrink-0">
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2" data-world-panel-title>
               <Icon className="size-5 text-primary" aria-hidden="true" />
               {title}
             </DialogTitle>
@@ -105,13 +106,19 @@ export function WorldActivityPanel({
               {t('common.back')}
             </Button>
           )}
-          <div className="min-h-0 flex-1" aria-busy={suspended}>
+          <div className="min-h-0 flex-1" aria-busy={suspended} data-world-panel-content>
             {children}
           </div>
         </DialogContent>
       </Dialog>
     </WorldPrivateActivity>
   );
+}
+function panelClassName(conversation: boolean, compact: boolean, autoHeight: boolean): string {
+  if (conversation) return 'world-conversation flex flex-col overflow-hidden p-3 sm:p-4';
+  const height = autoHeight ? 'max-h-[calc(100dvh-1.5rem)]' : 'h-[min(52rem,calc(100dvh-1.5rem))]';
+  const width = compact ? 'max-w-xl' : 'max-w-5xl';
+  return `flex ${height} w-[calc(100%-1.5rem)] ${width} flex-col overflow-hidden p-4 sm:p-6`;
 }
 function focusOpener(opener: HTMLElement | null, fallback: boolean): HTMLElement | null {
   if (opener?.isConnected && !opener.matches('body, html, :disabled')) return opener;

@@ -17,6 +17,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 
 # =============================================================================
 # Agent Manifest: document_agent
@@ -29,7 +30,7 @@ DOCUMENT_AGENT_MANIFEST = AgentManifest(
         "notes, synced files). Semantic search over their content: quotes, "
         "contracts, guides, personal knowledge. Read-only."
     ),
-    tools=["search_user_documents_tool"],
+    tools=["search_user_documents_tool", "read_user_document_tool"],
     max_parallel_runs=2,
     default_timeout_ms=settings.default_tool_timeout_ms,
     display=DisplayMetadata(
@@ -52,10 +53,12 @@ search_user_documents_catalogue_manifest = ToolManifest(
     agent="document_agent",
     description=(
         "Semantic (hybrid RAG) search over the USER'S OWN uploaded document "
-        "spaces. Returns relevant excerpts with space, filename and score. "
-        "Use for 'in my documents/notes/contracts/quotes' questions and to "
-        "cross-check personal documents against emails or web results. NOT "
-        "for cloud-drive file browsing (file domain) or the public web."
+        "spaces. Returns relevant excerpts with space, filename, document_id and "
+        "score. Use for 'in my documents/notes/contracts/quotes' questions and to "
+        "cross-check personal documents against emails or web results. To "
+        "summarize or answer about a WHOLE document, read it with "
+        "read_user_document_tool (its document_id). NOT for cloud-drive file "
+        "browsing (file domain) or the public web."
     ),
     parameters=[
         ParameterSchema(
@@ -115,6 +118,11 @@ search_user_documents_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="documents[].score", type="number", description="Hybrid retrieval relevance score"
         ),
+        OutputFieldSchema(
+            path="documents[].document_id",
+            type="string",
+            description="The document the excerpt comes from: read_user_document_tool reads it whole",
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=60,
@@ -145,6 +153,90 @@ search_user_documents_catalogue_manifest = ToolManifest(
     # Vectors plus a BM25 bonus (ADR-242): conceptual terms are legitimate here,
     # never a leak the validator should strip (ADR-318).
     text_search_mode="hybrid",
+    version="1.0.0",
+    updated_at=datetime.now(UTC),
+)
+
+
+# =============================================================================
+# Tool Manifest: read_user_document_tool
+# =============================================================================
+
+read_user_document_catalogue_manifest = ToolManifest(
+    name="read_user_document_tool",
+    agent="document_agent",
+    mutation_policy="read",
+    description=(
+        "Read ONE document of the user's own spaces WHOLE, by windows: for a summary, a "
+        "complete answer, or anything excerpts cannot settle. Chain from "
+        "search_user_documents_tool: pass documents[].document_id. A long document comes in "
+        "windows: read on with offset=next_offset until next_offset is null."
+    ),
+    parameters=[
+        ParameterSchema(
+            name="document_id",
+            type="string",
+            required=True,
+            description="The document_id a search_user_documents_tool excerpt returned",
+        ),
+        ParameterSchema(
+            name="offset",
+            type="integer",
+            required=False,
+            description=READ_OFFSET_DESCRIPTION,
+            constraints=[ParameterConstraint(kind="minimum", value=0)],
+        ),
+    ],
+    outputs=[
+        OutputFieldSchema(
+            path="content",
+            type="string",
+            description="A window of the document's text",
+            semantic_type="file_content",
+        ),
+        OutputFieldSchema(
+            path="filename",
+            type="string",
+            description="Original document filename",
+            semantic_type="file_name",
+        ),
+        OutputFieldSchema(path="space", type="string", description="Knowledge-space name"),
+        OutputFieldSchema(
+            path="total_chars", type="integer", description="Length of the whole text"
+        ),
+        OutputFieldSchema(
+            path="next_offset",
+            type="integer",
+            description="Where the next window starts; null once the end is read",
+            nullable=True,
+        ),
+    ],
+    cost=CostProfile(
+        est_tokens_in=40,
+        est_tokens_out=4000,
+        est_cost_usd=0.0001,
+        est_latency_ms=300,
+    ),
+    permissions=PermissionProfile(
+        required_scopes=[],
+        data_classification="CONFIDENTIAL",
+        hitl_required=False,
+    ),
+    semantic_keywords=[
+        "summarize a whole document from my spaces",
+        "read my uploaded document from start to end",
+        "what does the whole report I gave you say",
+        "give me a complete summary of my file",
+        "read the full minutes stored in my documents",
+    ],
+    reference_examples=[],
+    display=DisplayMetadata(
+        emoji="📖",
+        i18n_key="read_user_document",
+        visible=True,
+        category="tool",
+    ),
+    tool_category="readonly",
     version="1.0.0",
     updated_at=datetime.now(UTC),
 )

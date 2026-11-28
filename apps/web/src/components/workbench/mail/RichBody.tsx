@@ -14,9 +14,11 @@ import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { FieldFrame, useFieldA11y } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { cn } from '@/lib/utils';
 import { linkOf } from '@/lib/workbench/mail-compose';
 import { CancelButton, ToolActions, ToolDialogHeader } from '../ToolForm';
 
@@ -31,13 +33,28 @@ const MARKS: readonly { command: string; icon: LucideIcon; label: string }[] = [
 
 export interface RichBodyProps {
   lng: Language;
-  /** What it opens on: read once, the browser edits from there. */
+  /** Trusted formatting at opening. The browser edits from there. */
   html: string;
   onChange: (html: string, text: string) => void;
+  id?: string;
+  label?: string;
+  describedBy?: string;
+  error?: string;
+  readOnly?: boolean;
 }
 
-export function RichBody({ lng, html, onChange }: RichBodyProps) {
+export function RichBody({
+  lng,
+  html,
+  onChange,
+  id,
+  label,
+  describedBy,
+  error,
+  readOnly = false,
+}: RichBodyProps) {
   const { t } = useTranslation(lng);
+  const { fieldId, errorId, hasError, controlProps } = useFieldA11y({ id, error, describedBy });
   const editor = useRef<HTMLDivElement>(null);
   const opening = useRef(html);
   const selection = useRef<Range | null>(null);
@@ -52,6 +69,7 @@ export function RichBody({ lng, html, onChange }: RichBodyProps) {
     if (field) onChange(field.innerHTML, field.innerText ?? field.textContent ?? '');
   };
   const run = (command: string, value?: string) => {
+    if (readOnly) return;
     editor.current?.focus();
     document.execCommand(command, false, value);
     emit();
@@ -62,6 +80,7 @@ export function RichBody({ lng, html, onChange }: RichBodyProps) {
     emit();
   };
   const openLink = () => {
+    if (readOnly) return;
     const current = window.getSelection();
     selection.current = current?.rangeCount ? current.getRangeAt(0).cloneRange() : null;
     setLinking(true);
@@ -91,6 +110,7 @@ export function RichBody({ lng, html, onChange }: RichBodyProps) {
             variant="ghost"
             size="icon"
             className="h-8 w-8"
+            aria-disabled={readOnly}
             aria-label={t(`workbench.mail.compose.${label}`)}
             onMouseDown={event => event.preventDefault()}
             onClick={() => run(command)}
@@ -103,6 +123,7 @@ export function RichBody({ lng, html, onChange }: RichBodyProps) {
           variant="ghost"
           size="icon"
           className="h-8 w-8"
+          aria-disabled={readOnly}
           aria-label={t('workbench.mail.compose.format_link')}
           onMouseDown={event => event.preventDefault()}
           onClick={openLink}
@@ -110,17 +131,25 @@ export function RichBody({ lng, html, onChange }: RichBodyProps) {
           <Link2 className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
-      <div
-        ref={editor}
-        role="textbox"
-        aria-multiline="true"
-        aria-label={t('workbench.mail.compose.body')}
-        contentEditable
-        suppressContentEditableWarning
-        onInput={emit}
-        onPaste={paste}
-        className="min-h-36 overflow-y-auto rounded-md border bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
-      />
+      <FieldFrame fieldId={fieldId} error={error} errorId={errorId}>
+        <div
+          {...controlProps}
+          ref={editor}
+          role="textbox"
+          aria-multiline="true"
+          aria-label={label ?? t('workbench.mail.compose.body')}
+          aria-readonly={readOnly}
+          contentEditable={!readOnly}
+          tabIndex={readOnly ? 0 : undefined}
+          suppressContentEditableWarning
+          onInput={emit}
+          onPaste={paste}
+          className={cn(
+            'min-h-36 max-h-[45dvh] overflow-y-auto rounded-lg border bg-background p-3 text-sm wrap-break-word focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_h1]:mb-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p+p]:mt-2 [&_ul]:list-disc [&_ul]:pl-6',
+            hasError && 'border-destructive focus-visible:ring-destructive'
+          )}
+        />
+      </FieldFrame>
       {linking && <LinkDialog lng={lng} onClose={() => setLinking(false)} onAdd={addLink} />}
     </div>
   );

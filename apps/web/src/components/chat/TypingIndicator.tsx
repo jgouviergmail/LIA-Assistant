@@ -94,7 +94,7 @@ export const TypingIndicator: React.FC<TypingIndicatorProps> = ({ className }) =
       aria-live="polite"
       aria-label={t('chat.assistant_typing')}
       data-variant={variant}
-      className={cn('flex items-center gap-2 text-gray-400', className)}
+      className={cn('flex items-center gap-2 text-muted-foreground', className)}
     >
       <div className="motion-reduce:hidden">
         <VariantShapes variant={variant} />

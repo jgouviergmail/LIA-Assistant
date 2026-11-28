@@ -81,6 +81,8 @@ def test_space_read_schema_and_authorities_are_bound_to_both_modes():
                 "content_type",
                 "file_size",
                 "created_at",
+                # Reviewed 2026-11-19 (ADR-395): a boolean fact, no path, no content.
+                "original_available",
             },
         ),
         (
@@ -117,6 +119,14 @@ def test_space_read_schema_and_authorities_are_bound_to_both_modes():
                 "drive_file_id",
                 "mail_thread_id",
                 "created_at",
+                # Reviewed 2026-11-19 (ADR-395): a boolean fact, no path, no content.
+                "original_available",
+                # Reviewed 2026-11-26 (ADR-400): what reading the pictures read and cost —
+                # counts and a cost, no content.
+                "ocr_pages",
+                "ocr_unread_pages",
+                "ocr_tokens",
+                "ocr_cost_eur",
             },
         ),
         (

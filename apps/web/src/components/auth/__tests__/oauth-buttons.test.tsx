@@ -13,7 +13,9 @@ import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 const { initiateGoogleOAuth } = vi.hoisted(() => ({ initiateGoogleOAuth: vi.fn() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ initiateGoogleOAuth }) }));
 
-const authFeatures = vi.hoisted(() => ({ value: { mfa_enabled: true, federated_signin_enabled: true } }));
+const authFeatures = vi.hoisted(() => ({
+  value: { mfa_enabled: true, federated_signin_enabled: true },
+}));
 vi.mock('@/hooks/useWebAuthn', () => ({
   useAuthFeatures: () => ({ features: authFeatures.value, loading: false }),
 }));
@@ -57,9 +59,16 @@ describe('OAuthButtons — initiation', () => {
     // Never settles: the real flow ends in a browser redirect.
     initiateGoogleOAuth.mockReturnValue(new Promise(() => {}));
     const { user } = renderWithProviders(<OAuthButtons />);
-    await user.click(screen.getByRole('button', { name: SIGN_IN }));
+    const button = screen.getByRole('button', { name: SIGN_IN });
+    await user.click(button);
     expect(initiateGoogleOAuth).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByRole('button', { name: SIGN_IN })).toBeDisabled());
+    // Busy, never disabled: a disabled button would throw the keyboard to <body>.
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    // Locked all the same: a second redirect cannot be queued.
+    await user.click(button);
+    expect(initiateGoogleOAuth).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed initiation and gives the button back', async () => {
@@ -71,8 +80,8 @@ describe('OAuthButtons — initiation', () => {
         description: 'auth.oauth.error_message',
       })
     );
-    // Not left permanently disabled — the user can retry.
-    expect(screen.getByRole('button', { name: SIGN_IN })).toBeEnabled();
+    // Not left permanently busy — the user can retry.
+    expect(screen.getByRole('button', { name: SIGN_IN })).not.toHaveAttribute('aria-disabled');
   });
 });
 

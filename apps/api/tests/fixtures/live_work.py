@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from src.core.conversation_execution import ExecutionKind, ReservedWork, RunAdmission
+from src.core.conversation_execution import LiveAdmission, ReservedWork
 from src.core.conversation_selection import ConversationSelection
 from src.core.conversation_target import ConversationKind, ConversationRef
 from src.core.reservation_work import reservation_work_scope
@@ -18,16 +18,14 @@ from src.domains.users.models import User
 def _work(user_id: UUID, target_id: UUID, revision: int, session_id: str) -> ReservedWork:
     """Provide a complete server-owned identity, never a loose dictionary or cast."""
     target = ConversationRef(user_id, target_id, ConversationKind.MAIN, revision, uuid4())
-    admission = RunAdmission(
+    admission = LiveAdmission(
         uuid4(),
         target,
-        ExecutionKind.LIVE,
         f"live_session_{session_id}",
         session_id,
         uuid4(),
         uuid4(),
         1,
-        False,
     )
     return ReservedWork(admission, uuid4(), uuid4(), uuid4(), "request")
 
@@ -46,6 +44,19 @@ def detached_live_work(monkeypatch: pytest.MonkeyPatch) -> None:
         """Native tests cover the SQL fence; this suite exercises provider decisions."""
 
     monkeypatch.setattr("src.domains.live.service.require_live_work", provider_ready)
+    monkeypatch.setattr("src.domains.live.offer_exchange.require_live_work", provider_ready)
+    monkeypatch.setattr(
+        "src.domains.live.standby.release_live_capacity_when_joined", provider_ready
+    )
+
+    async def capacity_ready(*, language: str) -> None:
+        """Provider unit tests receive capacity; native tests race the real SQL claim."""
+
+    monkeypatch.setattr("src.infrastructure.streaming.live_capacity._claim", capacity_ready)
+    monkeypatch.setattr(
+        "src.infrastructure.streaming.live_capacity.release_live_capacity_when_joined",
+        provider_ready,
+    )
 
     @asynccontextmanager
     async def session_scope(

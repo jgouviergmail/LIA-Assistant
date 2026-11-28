@@ -58,11 +58,13 @@ def _register_sms_catalogue(registry: AgentRegistry, *, enabled: bool) -> None:
         return
     from src.domains.agents.sms.catalogue_manifests import (
         SMS_AGENT_MANIFEST,
+        SMS_SEND_TOOL_MANIFESTS,
         SMS_TOOL_MANIFESTS,
     )
 
     registry.register_agent_manifest(SMS_AGENT_MANIFEST)
-    for tool_manifest in SMS_TOOL_MANIFESTS:
+    # The sending tools are offered per turn by their live conditions (sms/availability).
+    for tool_manifest in (*SMS_TOOL_MANIFESTS, *SMS_SEND_TOOL_MANIFESTS):
         registry.register_tool_manifest(tool_manifest)
 
 
@@ -278,6 +280,19 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
         for manifest in HEALTH_AGENT_MANIFESTS:
             registry.register_agent_manifest(manifest)
         for tool_manifest in HEALTH_TOOL_MANIFESTS:
+            registry.register_tool_manifest(tool_manifest)
+
+    # The Media section (lot F): the TV guide's and the cinema's agents, where the
+    # deployment mounts the section (the operator's switch hides them per turn).
+    if getattr(_app_settings, "media_enabled", False):
+        from src.domains.agents.media.catalogue_manifests import (
+            MEDIA_AGENT_MANIFESTS,
+            MEDIA_TOOL_MANIFESTS,
+        )
+
+        for manifest in MEDIA_AGENT_MANIFESTS:
+            registry.register_agent_manifest(manifest)
+        for tool_manifest in MEDIA_TOOL_MANIFESTS:
             registry.register_tool_manifest(tool_manifest)
 
     # Register family manifest tuples: contacts (lot C), Gmail settings

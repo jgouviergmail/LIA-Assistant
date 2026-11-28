@@ -84,7 +84,10 @@ async def main() -> None:
     if processed is not None:
         print(f"  Documents: {processed} reindexed, {failed} failed")
 
-    sys.exit(1 if failed else 0)
+    if result.get("completed") is not True:
+        print("Rebuild incomplete: serving data is retained; inspect pending or failed documents.")
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

@@ -72,7 +72,9 @@ async def read_space_ui(db: AsyncSession, actor_id: UUID, query: SpaceUIQuery) -
         result.spaces, result.total = await ui_queries.spaces_page(db, actor_id, **paging)
         identities = [space.id for space in result.spaces]
     elif selected.section == "attachable_documents":
-        catalogue = await read_document_catalogue(db, actor_id, q=selected.q, **paging)
+        catalogue = await read_document_catalogue(
+            db, actor_id, q=selected.q, limit=selected.limit, offset=selected.offset
+        )
         result.attachable_documents, result.total = catalogue.items, catalogue.total
         identities = list(dict.fromkeys(item.space_id for item in catalogue.items))
     else:

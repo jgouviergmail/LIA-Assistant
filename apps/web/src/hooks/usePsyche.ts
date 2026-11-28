@@ -63,6 +63,7 @@ export function usePsyche(enabled = true) {
   const {
     data: stateData,
     loading: stateLoading,
+    refreshing: stateRefreshing,
     error: stateError,
     acceptData: acceptStateData,
     refetch: refetchState,
@@ -75,6 +76,7 @@ export function usePsyche(enabled = true) {
   const {
     data: settingsData,
     loading: settingsLoading,
+    refreshing: settingsRefreshing,
     error: settingsError,
     acceptData: acceptSettings,
     refetch: refetchSettings,
@@ -188,8 +190,10 @@ export function usePsyche(enabled = true) {
     settingsError,
     isLoading:
       (stateLoading && stateData === undefined) || (settingsLoading && settingsData === undefined),
+    // Any read while its answer is shown: a re-read, or a new personality's read.
     isRefreshing:
-      (stateLoading && stateData !== undefined) || (settingsLoading && settingsData !== undefined),
+      ((stateLoading || stateRefreshing) && stateData !== undefined) ||
+      ((settingsLoading || settingsRefreshing) && settingsData !== undefined),
     isUpdatingSettings: pendingMutation === 'settings',
     isResetting: pendingMutation === 'reset',
     updateSettings,

@@ -1,23 +1,17 @@
-"""Shared weather normalization helpers (lot E, 2026-08).
+"""Shared weather normalization: the condition vocabulary and the 3-hour blocks.
 
-The internal weather shape of LIA is the OpenWeatherMap JSON (19 call sites
-consume it). Every weather provider client normalizes to that shape at its
-boundary; the daily aggregation over a 3-hourly forecast list lives here so
-OpenWeatherMap and Google Weather share one implementation.
+The internal weather shape of LIA is the OpenWeatherMap JSON (its consumers read
+the OWM ``main`` codes). The provider's condition types become those codes here,
+one ranking of their severity serves every reader that must pick ONE condition
+for a period (the dashboard strip, a 3-hour block), and the hourly forecast is
+grouped into 3-hour blocks that keep what happens within them.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, datetime, tzinfo
 from math import isfinite
 from typing import Any
-from zoneinfo import ZoneInfo
-
-import structlog
-
-logger = structlog.get_logger(__name__)
-
 
 # Google condition enums must become OWM `weather[0].main` values at the
 # provider boundary. Older cached briefing payloads may still hold the enum;
@@ -91,124 +85,121 @@ def canonical_weather_main(value: str) -> str:
     return _GOOGLE_TO_OWM_MAIN.get(value, "Unknown")
 
 
-def _samples(entries: list[dict[str, object]], block: str, field: str) -> list[float]:
-    values = [entry.get(block) for entry in entries]
-    candidates = [value.get(field) for value in values if isinstance(value, dict)]
-    return [
+#: Conditions ranked by severity: when a period mixes several, the most notable
+#: one represents it (rain dominates clear). An unranked code weighs 20.
+CONDITION_SEVERITY: dict[str, int] = {
+    "Thunderstorm": 100,
+    "Tornado": 100,
+    "Snow": 90,
+    "Rain": 80,
+    "Drizzle": 70,
+    "Squall": 60,
+    "Fog": 50,
+    "Mist": 50,
+    "Haze": 50,
+    "Smoke": 50,
+    "Dust": 50,
+    "Sand": 50,
+    "Ash": 50,
+    "Clouds": 30,
+    "Clear": 10,
+}
+_UNRANKED_SEVERITY = 20
+
+#: Hours one forecast block covers.
+BLOCK_HOURS = 3
+
+
+def dominant_condition(condition_codes: list[str]) -> str:
+    """The most representative OWM main code of a period.
+
+    The most severe code wins; between equally severe codes, the most frequent
+    one. Nothing at all is ``Unknown``.
+    """
+    if not condition_codes:
+        return "Unknown"
+    counts = Counter(condition_codes)
+    return max(
+        counts, key=lambda code: (CONDITION_SEVERITY.get(code, _UNRANKED_SEVERITY), counts[code])
+    )
+
+
+def _number(value: object) -> float | None:
+    return (
         float(value)
-        for value in candidates
         if isinstance(value, int | float) and not isinstance(value, bool) and isfinite(value)
-    ]
-
-
-def _average(values: list[float], digits: int) -> float | None:
-    if not values:
-        return None
-    mean = sum(values) / len(values)
-    return round(mean, digits) if isfinite(mean) else None
-
-
-def _day_summary(date: str, entries: list[dict[str, object]]) -> dict[str, object]:
-    temps = _samples(entries, "main", "temp")
-    return {
-        "date": date,
-        "temp_min": round(min(temps), 1) if temps else None,
-        "temp_max": round(max(temps), 1) if temps else None,
-        "temp_avg": _average(temps, 1),
-        **_daily_condition(entries),
-        "humidity_avg": _average(_samples(entries, "main", "humidity"), 0),
-        "wind_speed_avg": _average(_samples(entries, "wind", "speed"), 1),
-    }
-
-
-def _primary_conditions(entries: list[dict[str, object]]) -> list[dict[str, object]]:
-    """OWM's first weather object is the primary condition for each slot."""
-    conditions: list[dict[str, object]] = []
-    for entry in entries:
-        block = entry.get("weather")
-        if isinstance(block, list) and block and isinstance(block[0], dict):
-            conditions.append(block[0])
-    return conditions
-
-
-def _condition_text(condition: dict[str, object], field: str) -> str:
-    value = condition.get(field)
-    return value if isinstance(value, str) else ""
-
-
-def _most_common(values: list[str]) -> str:
-    supplied = [value for value in values if value]
-    return Counter(supplied).most_common(1)[0][0] if supplied else ""
-
-
-def _daily_icon(icons: list[str]) -> str:
-    """Select the dominant icon family, keeping any supplied daylight variant."""
-    # Day/night variants of the same condition count together. A full-day
-    # summary prefers a supplied daytime glyph; a remaining nighttime-only
-    # forecast retains the provider's actual night observation.
-    family = _most_common([code[:2] for code in icons])
-    codes = [code for code in icons if code and code[:2] == family]
-    return next((code for code in codes if code.endswith("d")), codes[0] if codes else "")
-
-
-def _daily_condition(entries: list[dict[str, object]]) -> dict[str, object]:
-    """Represent the available daytime hours, keeping condition and glyph paired."""
-    conditions = _primary_conditions(entries)
-    # A daily card describes daytime weather. Google may call CLEAR "Sunny"
-    # by day and "Clear" at night, so selecting the most frequent description
-    # first can discard every daylight observation. Both providers' normalized
-    # icon suffix already carries their actual sunrise/sunset classification.
-    # If the remaining forecast contains only night, retain that observation.
-    daytime = [
-        condition for condition in conditions if _condition_text(condition, "icon").endswith("d")
-    ]
-    conditions = daytime or conditions
-    description = _most_common(
-        [_condition_text(condition, "description") for condition in conditions]
+        else None
     )
-    matching = [
-        condition
-        for condition in conditions
-        if _condition_text(condition, "description") == description
-    ]
-    selected = _daily_icon([_condition_text(condition, "icon") for condition in matching])
-    representative = next(
-        (condition for condition in matching if condition.get("icon") == selected), {}
-    )
-    return {
-        "condition": description,
-        "icon": selected,
-        "weather_main": representative.get("main", ""),
+
+
+def _main_code(entry: dict[str, Any]) -> str:
+    block = entry.get("weather")
+    first = block[0] if isinstance(block, list) and block and isinstance(block[0], dict) else {}
+    code = first.get("main")
+    return code if isinstance(code, str) else ""
+
+
+def _values(group: list[dict[str, Any]], *path: str) -> list[float]:
+    values: list[float] = []
+    for entry in group:
+        value: object = entry
+        for key in path:
+            value = value.get(key) if isinstance(value, dict) else None
+        if (number := _number(value)) is not None:
+            values.append(number)
+    return values
+
+
+def _block(group: list[dict[str, Any]]) -> dict[str, Any]:
+    """One 3-hour block from its three hourly entries (none of them rewritten)."""
+    severities = [CONDITION_SEVERITY.get(_main_code(e), _UNRANKED_SEVERITY) for e in group]
+    worst = group[severities.index(max(severities))]
+    block: dict[str, Any] = {
+        key: value
+        for key, value in group[0].items()
+        if key not in {"pop", "thunder_pop", "rain", "snow", "uvi", "visibility", "wind"}
     }
+    block["weather"] = worst.get("weather", group[0].get("weather"))
+    for key in ("pop", "thunder_pop", "uvi"):
+        if values := _values(group, key):
+            block[key] = max(values)
+    for key in ("rain", "snow"):
+        if amounts := _values(group, key, "1h"):
+            block[key] = {f"{BLOCK_HOURS}h": round(sum(amounts), 2)}
+    if visibility := _values(group, "visibility"):
+        block["visibility"] = int(min(visibility))
+    block["wind"] = _block_wind(group)
+    return block
 
 
-def _slot_date(entry: dict[str, object], tz: tzinfo) -> str:
-    value = entry.get("dt")
-    if not isinstance(value, int | float) or isinstance(value, bool) or not isfinite(value):
-        return ""
-    try:
-        return datetime.fromtimestamp(value, UTC).astimezone(tz).date().isoformat()
-    except ValueError, OverflowError, OSError:
-        return ""
+def _block_wind(group: list[dict[str, Any]]) -> dict[str, Any]:
+    """The block's strongest wind and gust, from the direction of its strongest hour."""
+    wind: dict[str, Any] = {}
+    for key in ("speed", "gust"):
+        if speeds := _values(group, "wind", key):
+            wind[key] = max(speeds)
+    strongest = max(group, key=lambda e: _number((e.get("wind") or {}).get("speed")) or 0.0)
+    if (degrees := (strongest.get("wind") or {}).get("deg")) is not None:
+        wind["deg"] = degrees
+    return wind
 
 
-def aggregate_daily_forecast(
-    forecast: dict[str, Any], days: int, user_timezone: str
-) -> dict[str, Any]:
-    """Group received slots on the user's calendar; missing samples never become zero."""
-    try:
-        tz: tzinfo = ZoneInfo(user_timezone)
-    except KeyError, ValueError:
-        logger.warning("invalid_user_timezone", timezone=user_timezone, fallback="UTC")
-        tz = UTC
-    groups: dict[str, list[dict[str, object]]] = {}
-    slots = forecast.get("list")
-    for entry in slots if isinstance(slots, list) else []:
-        if isinstance(entry, dict) and (date := _slot_date(entry, tz)):
-            groups.setdefault(date, []).append(entry)
-    city = forecast.get("city")
-    return {
-        "daily": [_day_summary(date, entries) for date, entries in sorted(groups.items())[:days]],
-        "city": city if isinstance(city, dict) else {},
-        "source": forecast.get("source", "openweathermap"),
-    }
+def three_hour_blocks(hours: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Hourly forecast entries grouped into 3-hour blocks, in order.
+
+    A block starts at its first hour and carries that hour's temperatures and
+    humidity; its condition is the most severe of its hours (first one on a
+    tie), its rain and thunderstorm chances, UV and wind the highest, its rain
+    and snow the SUM over the block (``{"3h": mm}``, OWM's 3-hour key) and its
+    visibility the lowest. A measure no hour supplied stays absent. A trailing
+    fragment of fewer than three hours is no block: its accumulation would be
+    stated over three hours it does not cover.
+
+    Args:
+        hours: OWM-shaped hourly entries, the hour under way first.
+
+    Returns:
+        One OWM-shaped entry per whole block.
+    """
+    whole = len(hours) - len(hours) % BLOCK_HOURS
+    return [_block(hours[start : start + BLOCK_HOURS]) for start in range(0, whole, BLOCK_HOURS)]

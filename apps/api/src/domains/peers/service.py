@@ -42,6 +42,7 @@ from src.domains.peers.schemas import (
     PeerEvent,
     ShareItem,
 )
+from src.domains.shared.focus_lifecycle import focus_lifecycle
 from src.domains.shared.peer_release_sink import release_tickets_between
 from src.domains.shared.text_normalization import fold_email, fold_name
 from src.domains.users.models import User
@@ -472,6 +473,7 @@ class PeersService:
             db=self.db, user_a=updated.user_a_id, user_b=updated.user_b_id
         )
         self._emit("connection_removed", updated, user_id, released=released)
+        await focus_lifecycle().pair(self.db, updated.user_a_id, updated.user_b_id)
         logger.info(
             "peers_connection_removed",
             connection_id=str(connection_id),
@@ -525,6 +527,7 @@ class PeersService:
                 await release_tickets_between(
                     db=self.db, user_a=connection.user_a_id, user_b=connection.user_b_id
                 )
+        await focus_lifecycle().pair(self.db, blocker_id, blocked_id)
         # Deliberately NO event: the blocked user must observe nothing — and
         # handing tickets back must not become the notification a block refuses
         # to send.

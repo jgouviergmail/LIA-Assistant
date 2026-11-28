@@ -42,10 +42,10 @@ function connectorLabel(connectorType: string): string {
 
 /** Shared row chrome — one amber line, whatever it carries. */
 const ROW =
-  'flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground/90';
+  'flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground/90';
 
 const RECONNECT_LINK =
-  'shrink-0 rounded-md bg-amber-500/20 px-2.5 py-1 font-medium text-amber-700 transition-colors hover:bg-amber-500/30 dark:text-amber-300';
+  'shrink-0 rounded-lg bg-warning/15 px-2.5 py-1 font-medium text-warning transition-colors hover:bg-warning/25';
 
 export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBannerProps) {
   const { t, i18n } = useTranslation();
@@ -69,7 +69,7 @@ export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBan
         : t('chat.connector_notice.rate_limit_message', { connector: label });
     return (
       <div key={`${notice.connectorType}-${notice.action}`} className={ROW}>
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
         <span className="min-w-0 flex-1">{message}</span>
         {notice.action === 'reconnect' && (
           <Link href={settingsHref} className={RECONNECT_LINK}>
@@ -80,7 +80,7 @@ export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBan
           type="button"
           aria-label={t('chat.connector_notice.dismiss')}
           onClick={() => onDismiss(notice.connectorType, notice.action)}
-          className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 rounded-lg p-0.5 text-muted-foreground transition-colors hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -106,7 +106,7 @@ export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBan
   return (
     <div className="space-y-1.5 px-4 pb-1.5" role="status">
       <div className={ROW}>
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
         <span className="min-w-0 flex-1">{summaryText}</span>
         {summary.action === 'reconnect' && (
           <Link href={settingsHref} className={RECONNECT_LINK}>
@@ -122,7 +122,7 @@ export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBan
               : t('chat.connector_notice.summary_expand')
           }
           onClick={() => setExpanded(open => !open)}
-          className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 rounded-lg p-0.5 text-muted-foreground transition-colors hover:text-foreground"
         >
           {expanded ? (
             <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -137,7 +137,7 @@ export function ConnectorNoticeBanner({ notices, onDismiss }: ConnectorNoticeBan
           type="button"
           aria-label={t('chat.connector_notice.dismiss')}
           onClick={() => notices.forEach(n => onDismiss(n.connectorType, n.action))}
-          className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 rounded-lg p-0.5 text-muted-foreground transition-colors hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

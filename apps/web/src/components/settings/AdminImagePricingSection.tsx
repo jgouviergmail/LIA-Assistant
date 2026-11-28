@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffectRequest } from '@/hooks/useEffectRequest';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
+import { usePressedButton } from '@/hooks/usePressedButton';
 
-import { useState, useCallback, useOptimistic, useTransition } from 'react';
+import { useState, useCallback, useOptimistic, useRef, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Receipt, RefreshCw } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { SearchInput } from '@/components/ui/search-input';
 import { Pagination } from '@/components/ui/pagination';
@@ -106,9 +109,30 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
   );
 
   const [isPending, startTransition] = useTransition();
+  // A row's act on its way says so on the button pressed; the others refuse, focusable.
+  const rowAct = usePressedButton<string>(isPending);
+  /**
+   * Starts `work` as a transition; the promise settles once it is over, so a pressed act that
+   * returns it is forgotten when the act ends, not when it starts.
+   */
+  const runTransition = (work: () => Promise<void>): Promise<void> =>
+    new Promise(settle => {
+      startTransition(async () => {
+        try {
+          await work();
+        } finally {
+          settle();
+        }
+      });
+    });
   // W4b: replaces the native `confirm()` — an OS dialog whose buttons
   // ignore the app's language and theme, on irreversible admin actions.
   const { confirm, confirmDialog } = useConfirm();
+  // A deactivated row leaves at once, holding the focus its confirmation gives back: the
+  // keyboard goes to the control of the same kind now at its place, else to « Add an entry ».
+  const tableRegionRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  useFocusKeeper(tableRegionRef, { fallbacks: () => [addButtonRef.current] });
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -257,7 +281,7 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
     });
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       updateOptimisticEntries({ id: pricingId, deleted: true });
       try {
         const result = await deactivateImagePricing(pricingId);
@@ -302,11 +326,11 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
           />
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
-          <Button onClick={handleReloadCache} disabled={reloadingCache}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${reloadingCache ? 'animate-spin' : ''}`} />
+          <Button onClick={handleReloadCache} isLoading={reloadingCache}>
+            <RefreshCw className="h-4 w-4 mr-2" />
             {t('settings.admin.image_pricing.reload_cache')}
           </Button>
-          <Button onClick={() => setShowAddModal(true)}>
+          <Button ref={addButtonRef} onClick={() => setShowAddModal(true)}>
             {t('settings.admin.image_pricing.add_entry')}
           </Button>
         </div>
@@ -319,7 +343,7 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div ref={tableRegionRef} className="overflow-x-auto rounded-lg border border-border">
         <table className="min-w-full divide-y divide-border" role="table">
           <thead className="bg-muted/50">
             <tr>
@@ -406,8 +430,12 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setEditingEntry(entry)}
-                      disabled={isPending}
+                      {...rowAct(`edit:${entry.id}`, () => {
+                        setEditingEntry(entry);
+                        // It only opens the modal: no act of the row is on its way.
+                        return false;
+                      })}
+                      {...focusKeyProps('edit', entry.id)}
                       className="min-w-[80px] justify-center"
                     >
                       {t('settings.admin.image_pricing.edit')}
@@ -415,10 +443,10 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
                     <Button
                       variant="destructive"
                       size="sm"
-                      onClick={() =>
+                      {...rowAct(`disable:${entry.id}`, () =>
                         handleDeactivate(entry.id, `${entry.model}/${entry.quality}/${entry.size}`)
-                      }
-                      disabled={isPending}
+                      )}
+                      {...focusKeyProps('disable', entry.id)}
                       className="min-w-[80px] justify-center"
                     >
                       {t('settings.admin.image_pricing.disable')}
@@ -453,6 +481,7 @@ export default function AdminImagePricingSection({ lng }: BaseSettingsProps) {
         <ImagePricingModal
           lng={lng}
           entry={editingEntry}
+          pending={isPending}
           onClose={() => {
             setShowAddModal(false);
             setEditingEntry(null);
@@ -527,6 +556,8 @@ interface ImagePricingFormData {
 interface ImagePricingModalProps {
   lng: Language;
   entry: ImagePricing | null;
+  /** The section's change is on its way: the submit says so and refuses another. */
+  pending: boolean;
   onClose: () => void;
   onSubmit: (data: ImagePricingFormData) => void;
 }
@@ -553,7 +584,7 @@ function initialFormData(entry: ImagePricing | null): ImagePricingFormData {
   };
 }
 
-function ImagePricingModal({ lng, entry, onClose, onSubmit }: ImagePricingModalProps) {
+function ImagePricingModal({ lng, entry, pending, onClose, onSubmit }: ImagePricingModalProps) {
   const { t } = useTranslation(lng, 'translation');
   const isEdit = entry !== null;
 
@@ -561,6 +592,9 @@ function ImagePricingModal({ lng, entry, onClose, onSubmit }: ImagePricingModalP
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // The busy submit cancels its own click, Enter's implicit one included: this refuses a
+    // submit that reaches the form otherwise.
+    if (pending) return;
     onSubmit(formData);
   };
 
@@ -576,7 +610,7 @@ function ImagePricingModal({ lng, entry, onClose, onSubmit }: ImagePricingModalP
       aria-labelledby="modal-title"
     >
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-xl border border-border shadow-xl p-6 max-w-md w-full">
+        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-surface border border-border shadow-xl p-6 max-w-md w-full">
           <h3 id="modal-title" className="text-lg font-bold mb-4 text-foreground">
             {isEdit
               ? t('settings.admin.image_pricing.modal.title_edit')
@@ -585,28 +619,22 @@ function ImagePricingModal({ lng, entry, onClose, onSubmit }: ImagePricingModalP
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label
-                htmlFor="img-provider"
-                className="block text-sm font-medium text-foreground mb-3"
-              >
-                {t('settings.admin.image_pricing.modal.provider_label')}
-              </label>
-              <select
+              <NativeSelect
                 id="img-provider"
+                label={t('settings.admin.image_pricing.modal.provider_label')}
                 value={formData.provider}
                 onChange={e =>
                   setFormData({ ...formData, provider: e.target.value as LLMProviderName })
                 }
                 disabled={isEdit}
                 required
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {PROVIDER_OPTIONS.map(p => (
                   <option key={p} value={p}>
                     {p}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               {isEdit && (
                 <p className="text-xs text-muted-foreground mt-1">
                   {t('settings.admin.image_pricing.modal.provider_immutable_hint')}
@@ -703,7 +731,7 @@ function ImagePricingModal({ lng, entry, onClose, onSubmit }: ImagePricingModalP
               <Button type="button" variant="outline" onClick={onClose} className="flex-1">
                 {t('settings.admin.image_pricing.modal.cancel')}
               </Button>
-              <Button type="submit" variant="default" className="flex-1">
+              <Button type="submit" variant="default" className="flex-1" isLoading={pending}>
                 {entry
                   ? t('settings.admin.image_pricing.modal.submit_edit')
                   : t('settings.admin.image_pricing.modal.submit_create')}

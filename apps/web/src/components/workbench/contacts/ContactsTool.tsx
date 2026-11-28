@@ -25,6 +25,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
+import { useAuth } from '@/hooks/useAuth';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWorkbenchContacts, type ContactsListing } from '@/hooks/useWorkbenchContacts';
@@ -52,6 +54,7 @@ import {
   WORKBENCH_PANE_HEIGHT,
 } from '@/lib/workbench/tools';
 import type {
+  SavedWorkbenchContact,
   WorkbenchContact,
   WorkbenchContactGroup,
   WorkbenchContactSummary,
@@ -67,13 +70,12 @@ import { useHandoff } from '@/hooks/useHandoff';
 import { useToolBridges } from '../useToolBridges';
 import { PANE_SEPARATOR_CLASS, paneWidth, useWorkbenchPane } from '../useWorkbenchPane';
 import { ContactDetail } from './ContactDetail';
-import { ContactEditor } from './ContactEditor';
+import { ContactEditor, type ContactEditorGroups } from './ContactEditor';
 import { ContactGroupActions } from './ContactGroupActions';
 import { ContactImport } from './ContactImport';
 import { useToolConfirm } from '../ToolForm';
 import { NativeSelect } from '@/components/ui/native-select';
 
-const NO_PARAMS = {};
 const OTHER = 'other';
 
 export function ContactsTool({ lng }: { lng: Language }) {
@@ -112,18 +114,21 @@ function useContactAddress(lng: Language) {
   };
 }
 
-/** The Relations page on this person, when a relation folds exactly to the contact's name. */
-function useRelationHref(lng: Language, contact: WorkbenchContact | undefined): string | null {
-  const overview = useWorkbenchItem<{ relations: { display_name: string; name_key: string }[] }>(
-    contact ? '/relations' : null,
-    NO_PARAMS
+/** The Relations page for the exact identity that the API found for this contact. */
+function useContactRelation(lng: Language, contact: WorkbenchContact | undefined) {
+  const { user } = useAuth();
+  const name = contact?.name_key ? contact.name : undefined;
+  const { item, refresh } = useWorkbenchItem<string | null>(
+    name ? '/relations/lookup/name' : null,
+    { name }
   );
-  const relation = contact?.name_key
-    ? overview.item?.relations.find(item => item.name_key === contact.name_key)
-    : undefined;
-  if (!relation) return null;
-  const search = new URLSearchParams({ name: relation.display_name });
-  return `${buildLocalizedPath('/dashboard/relations', lng)}?${search}`;
+  const ownerId = name ? user?.id : undefined;
+  useApplicationResourceSync(ownerId, 'relations', refresh);
+  useApplicationResourceSync(ownerId, 'sms', refresh);
+  const href = item
+    ? `${buildLocalizedPath('/dashboard/relations', lng)}?${new URLSearchParams({ name: item })}`
+    : null;
+  return { href, refresh };
 }
 
 /** The contact open: read by its id, or taken from the search that listed one met in mail. */
@@ -157,11 +162,24 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
   // One key per contact until it is saved: a retry after a lost answer saves nothing twice.
   const saveKeys = useRef(new Map<string, string>());
   const groupsOffered = tool.features.includes('contact_groups');
+  // Moves after each save, so the open contact's groups are read again in place.
+  const [groupsVersion, setGroupsVersion] = useState(0);
+  // A group the provider refused never fails the save: the contact is there, the group is named.
+  const sayGroupsNotApplied = (saved: SavedWorkbenchContact | undefined) => {
+    const missed = saved?.groups_not_applied ?? [];
+    if (missed.length === 0) return;
+    toast.warning(
+      t('workbench.contacts.groups.not_applied', {
+        count: missed.length,
+        names: new Intl.ListFormat(lng, { type: 'conjunction' }).format(missed),
+      })
+    );
+  };
   const state = useWorkbenchContacts(listingOf(words, filter), groupsOffered);
   const groups = state.groups.item?.groups;
   const chosen = groups?.find(group => group.id === filter);
   const { metInMail, open, shown } = useOpenContact(address.openId, state.list.items);
-  const relationHref = useRelationHref(lng, shown);
+  const relation = useContactRelation(lng, shown);
   const linkRef = useDrillDownFocus(address.openId, {
     enabled: !desktop,
     opened: closeRef,
@@ -254,6 +272,7 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
             state.list.refresh(options),
             state.groups.refresh(options),
             open.refresh(options),
+            relation.refresh(options),
           ]);
         }}
       >
@@ -281,7 +300,7 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
       <section
         aria-label={t('workbench.tools.contacts.label')}
         className={cn(
-          'flex min-h-[28rem] overflow-hidden rounded-lg border bg-card',
+          'flex min-h-[28rem] overflow-hidden rounded-surface border bg-card',
           WORKBENCH_PANE_HEIGHT
         )}
       >
@@ -340,19 +359,12 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
               photoMaxBytes={tool.bounds.photo_max_bytes}
               historyAddresses={tool.bounds.history_addresses}
               historyPhones={tool.bounds.history_phones}
-              groups={
-                groupsOffered
-                  ? {
-                      known: groups ?? [],
-                      onChanged: () => state.groups.refresh(),
-                      nameMax: tool.bounds.name_max_chars,
-                    }
-                  : undefined
-              }
-              relationHref={relationHref}
+              groupsVersion={groupsOffered ? groupsVersion : undefined}
+              relationHref={relation.href}
               closeRef={closeRef}
               onClose={address.close}
               onRetry={() => void open.refresh()}
+              retrying={open.refreshing}
               onEdit={() => open.item && edit(open.item)}
               onDelete={() => open.item && void remove(open.item)}
               onCopy={copy}
@@ -381,14 +393,18 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
           prefill={editor.prefill}
           found={editor.found}
           bounds={tool.bounds}
+          groups={editorGroups(groupsOffered, groups, tool.bounds)}
           onCreate={async body => {
-            await state.create(body);
+            const made = await state.create(body);
             toast.success(t('workbench.contacts.created'));
+            sayGroupsNotApplied(made);
           }}
           onUpdate={async body => {
-            await state.update(body);
+            const changed = await state.update(body);
             await open.refresh();
+            setGroupsVersion(version => version + 1);
             toast.success(t('workbench.contacts.saved'));
+            sayGroupsNotApplied(changed);
           }}
           onClose={() => setEditor(null)}
         />
@@ -396,6 +412,16 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
       {confirmDialog}
     </>
   );
+}
+
+/** What the form is told of groups where the provider holds them: the account's, and the bounds. */
+function editorGroups(
+  offered: boolean,
+  known: readonly WorkbenchContactGroup[] | undefined,
+  bounds: Readonly<Record<string, number>>
+): ContactEditorGroups | undefined {
+  if (!offered) return undefined;
+  return { known: known ?? [], max: bounds.groups_max, nameMax: bounds.name_max_chars };
 }
 
 interface ContactFinderProps {
@@ -494,15 +520,20 @@ function ContactRows({ lng, state, other, lettered, openId, hrefOf, linkRef }: C
       </div>
     );
   }
-  if (list.error) {
-    const refusal = workbenchRefusal(list.error);
+  const refusal = list.error ? workbenchRefusal(list.error) : null;
+  const failure = refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.contacts.failed');
+  // A failed read with nothing to keep replaces the list; a failed « more » keeps the rows
+  // already shown and says it beside the button that asks again.
+  if (list.error && list.items.length === 0) {
     return (
       <EmptyState
         className="flex-1"
-        description={
-          refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.contacts.failed')
-        }
-        action={{ label: t('workbench.states.retry'), onClick: () => void list.refresh() }}
+        description={failure}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void list.refresh(),
+          busy: list.refreshing,
+        }}
       />
     );
   }
@@ -555,6 +586,11 @@ function ContactRows({ lng, state, other, lettered, openId, hrefOf, linkRef }: C
           {t('workbench.contacts.truncated')}
         </p>
       )}
+      {list.error ? (
+        <p role="alert" className="px-4 pt-3 text-sm text-destructive">
+          {failure}
+        </p>
+      ) : null}
       {list.nextToken && (
         <div className="p-3">
           <Button

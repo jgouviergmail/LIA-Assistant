@@ -11,7 +11,10 @@
 #   4. on failure  -> restore the captured images, recreate, re-check /ready, and
 #      exit non-zero either way so the operator is never left guessing;
 #   5. when the skill-sandbox overlay is deployed, prove the API reaches the
-#      Docker socket — /ready cannot see it — and fail (without rollback) if not.
+#      Docker socket — /ready cannot see it — and fail (without rollback) if not;
+#   6. recreate the stack the ONE way the deploy and the rollback share: the
+#      collectors last (recreate_services_collectors_last). The deploy requires
+#      this library and stops before the build when it is missing.
 #
 # Every command is guarded so a missing previous image (first deploy) degrades
 # gracefully. All the docker/curl calls are indirected through functions so the
@@ -45,6 +48,46 @@ _curl_ready() { curl -fsk "$READY_URL" >/dev/null 2>&1 || curl -fs "$READY_URL_H
 _api_reaches_docker() { _dc exec -T api docker version --format '{{.Server.Version}}' >/dev/null 2>&1; }
 _now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# --- Recreation, the collectors last ----------------------------------------
+# The services that SHIP what the others emit are recreated after every other
+# one (ADR-211 amendment 2026-11-25). `up --force-recreate` alone stops a
+# receiver before its sender: Loki before Alloy (promtail), killed at 10 s on 33
+# deployments out of 33 from 2026-11-15 to 11-24; Prometheus beside Tempo, whose
+# metrics generator then waits on its remote write until killed (16 of 33).
+# Kept running, a collector follows the old containers to their last line;
+# recreated last, it drains to a live receiver. Whatever depends on a collector
+# goes last too (grafana on tempo): listed first, it would drag a changed
+# collector into the first wave as its dependency. A name absent from the
+# active profiles is simply not there (a host without observability).
+: "${DEPLOY_COLLECTOR_SERVICES:=promtail tempo grafana}"
+
+# Recreate every service of the active profiles, the collectors last. The
+# arguments go to both `up` calls (the deploy passes --wait, the rollback
+# --no-build). Returns non-zero at the first failure, and when compose lists
+# nothing: an empty list would start nothing and still read as a success.
+recreate_services_collectors_last() {
+    local listed service
+    local -a others=() collectors=()
+    listed="$(_dc config --services)" || return 1
+    while IFS= read -r service; do
+        [ -n "$service" ] || continue
+        case " $DEPLOY_COLLECTOR_SERVICES " in
+            *" $service "*) collectors+=("$service") ;;
+            *) others+=("$service") ;;
+        esac
+    done <<<"$listed"
+    if [ "${#others[@]}" -eq 0 ] && [ "${#collectors[@]}" -eq 0 ]; then
+        echo "ERREUR: docker compose ne liste aucun service a recreer." >&2
+        return 1
+    fi
+    if [ "${#others[@]}" -gt 0 ]; then
+        _dc up -d --force-recreate "$@" "${others[@]}" || return 1
+    fi
+    if [ "${#collectors[@]}" -gt 0 ]; then
+        _dc up -d --force-recreate --no-deps "$@" "${collectors[@]}" || return 1
+    fi
+}
+
 # --- Rollback point ----------------------------------------------------------
 # Tag each current image as ``<image>__rollback`` BEFORE the new build overwrites
 # it, so a failed deploy can be reverted without a rebuild.
@@ -69,7 +112,7 @@ restore_rollback_point() {
         fi
     done
     [ "$restored" -eq 1 ] || { echo "  -> no rollback point to restore" >&2; return 1; }
-    _dc up -d --force-recreate --no-build >/dev/null 2>&1 || return 1
+    recreate_services_collectors_last --no-build >/dev/null 2>&1 || return 1
     return 0
 }
 

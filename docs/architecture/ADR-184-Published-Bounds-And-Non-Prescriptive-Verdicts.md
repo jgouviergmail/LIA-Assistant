@@ -413,3 +413,33 @@ de ce silence : un désépinglage tenté à l'aveugle, une raison que rien n'ava
 `tests/integration/test_memory_management_update.py`,
 `apps/web/src/lib/memories/__tests__/text-bounds.test.ts`,
 `apps/web/e2e/smoke/settings-memory-bounds.spec.ts`.
+
+## Amendement 2026-11-25 — chaque borne d'une réponse de modèle est dite, tolérée ou hors d'atteinte
+
+**Constat** (production 2026-11-24). La consigne privée d'une fiche du Quartier des
+langues était bornée à 1 200 caractères dans le seul schéma JSON ; le modèle en a
+écrit de 1 724 à 1 904 et cinq fiches payées ont été refusées entières. Le `maxLength`
+d'un schéma n'est pas lu par tous les modèles : une borne que le modèle ne lit pas
+est une borne qu'il ne peut pas tenir.
+
+**Décision.** `apps/api/tests/unit/test_model_output_bounds_guard.py` trouve chaque
+schéma de réponse (le `response_schema` des prompts d'entraînement, chaque appel de la
+porte des réponses structurées et de `ask_slot` dont le schéma est un nom, et les
+modules qui transmettent un schéma, déclarés) et exige pour chaque borne une
+déclaration : **dite** (le prompt rend `{paramètre}` et un `.format` lui passe la
+constante ou le réglage égal à la borne), **dite plus serrée** (une valeur calculée,
+avec sa raison), **tolérée** (une partie hors borne quitte la réponse ou est coupée,
+jamais la réponse) ou **hors d'atteinte** (avec la raison). Une borne sans
+déclaration, une déclaration périmée ou un appel de porte non déclaré font échouer la
+garde, prouvée sur un schéma de démonstration. Elle ne garde aucune dette différée :
+les treize bornes des discussions proactives, écrites en dur dans leurs schémas, sont
+devenues des constantes de contrat `DISCUSSION_*` (jamais des réglages), lues par le
+schéma et passées aux trois prompts par `discussion_llm._system_prompt`, avec le délai
+d'un report trouvé en route. Les noms des paramètres sont lus dans tous les prompts :
+chaque sens a le sien.
+
+**Réparation mécanique** (décision du propriétaire, 2026-11-25). Un texte obligatoire
+de l'entraînement au plus 25 % au-delà de sa borne garde ses phrases entières sous la
+borne (`training/tolerant.prose_within`, journal `training_answer_parts_cut`, longueurs
+seulement) ; au-delà, ou sans fin de phrase qui garde au moins la moitié, le refus
+reste. Le schéma publié ne change pas.

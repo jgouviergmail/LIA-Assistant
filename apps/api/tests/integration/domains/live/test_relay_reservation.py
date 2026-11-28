@@ -26,6 +26,7 @@ from src.core.field_names import (
 from src.domains.chat.repository import ChatRepository
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
 from src.domains.conversations.lifecycle import ConversationLifecycle
+from src.domains.conversations.live_models import ConversationReservationRecap
 from src.domains.conversations.models import ConversationMessage
 from src.domains.conversations.reservation_models import ConversationReservationWork
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
@@ -330,9 +331,8 @@ async def test_standby_recap_and_spend_reach_the_same_card_in_both_orders(
             await asyncio.wait_for(joined.wait(), 10)
             async with connection() as db:
                 encrypted = await db.scalar(
-                    select(ConversationReservationWork.standby_recap).where(
-                        ConversationReservationWork.activity_id == admission.activity_id,
-                        ConversationReservationWork.purpose == "relay",
+                    select(ConversationReservationRecap.content_encrypted).where(
+                        ConversationReservationRecap.execution_id == admission.activity_id,
                     )
                 )
                 assert encrypted and "Synthetic standby recap" not in encrypted
@@ -374,4 +374,13 @@ async def test_standby_recap_and_spend_reach_the_same_card_in_both_orders(
                 ConversationReservationWork.purpose == "relay",
             )
         )
-        assert work is not None and work.standby_relay_settled and work.standby_recap is None
+        assert (
+            work is not None
+            and work.standby_relay_settled
+            and await db.scalar(
+                select(ConversationReservationRecap.id).where(
+                    ConversationReservationRecap.work_id == work.id
+                )
+            )
+            is None
+        )

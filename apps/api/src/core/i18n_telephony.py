@@ -25,7 +25,7 @@ from src.core.i18n import resolve_language
 # old long disclosure (identity + objective) caused the opposite bug: the
 # agent considered its opening done and stalled. Why + first question come
 # from the LLM at the person's first response (prompt's Opening mandate).
-# Contains the {{user_name}} ElevenLabs dynamic-variable marker.
+# Contains the {{user_name}} marker: a dynamic variable the voice vendor fills at call time.
 
 GREETING_FIRST_MESSAGE: dict[str, str] = {
     "fr": "Bonjour, je suis l'assistant vocal de {{user_name}}.",
@@ -138,13 +138,13 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "Le service de téléphonie a refusé l'appel : sa configuration doit être corrigée (numéro émetteur non vérifié, crédit épuisé…). Réessayer n'y changera rien tant que ce n'est pas réglé côté fournisseur."
         ),
-        "call_refused": "Le service de téléphonie a refusé cette demande d'appel : ce n'est pas un incident passager, réessayer tel quel n'y changera rien. Vérifie le connecteur ElevenLabs (agent, numéro émetteur) et le numéro appelé.",
+        "call_refused": "Le service de téléphonie a refusé cette demande d'appel : ce n'est pas un incident passager, réessayer tel quel n'y changera rien. Vérifie ton connecteur de téléphonie (agent, numéro émetteur) et le numéro appelé.",
         "call_unknown": "Le service de téléphonie n'a pas répondu à ma demande d'appel : je ne sais pas si l'appel est parti. S'il a abouti, son compte rendu arrivera ici ; sinon, je te le dirai.",
         "call_failed": "Je n'ai pas pu passer l'appel pour le moment. Réessaie dans un instant.",
         "auth_failed": (
             "Le service de téléphonie a rejeté la clé API enregistrée : elle n'est plus valide. "
-            "Reconnecte ElevenLabs dans Préférences → Mes connecteurs avec une clé API valide "
-            "(elle commence par « sk_ ») — réessayer sans cela ne servira à rien."
+            "Reconnecte ton connecteur de téléphonie dans Préférences → Mes connecteurs avec une "
+            "clé API valide — réessayer sans cela ne servira à rien."
         ),
         "number_not_verified": (
             "Ton numéro n'est pas encore vérifié. Déclare-le et vérifie-le dans Préférences → Téléphonie → Mon identité, puis redemande-moi de t'appeler."
@@ -155,8 +155,10 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "agent_sync_failed": (
             "Je n'ai pas pu préparer l'agent vocal pour cet appel (le service de téléphonie n'a pas accepté la mise à jour). Réessaie dans un instant."
         ),
+        "agent_unpublished": "L'agent vocal de ton connecteur de téléphonie n'a jamais été publié : publie-le sur le portail de ton service de téléphonie, puis redemande-moi l'appel.",
+        "agent_draft_pending": "L'agent vocal de ton connecteur de téléphonie a des modifications non publiées sur le portail de ton service de téléphonie. Publie-les ou annule-les là-bas, puis redemande-moi l'appel : je ne publie jamais tes modifications à ta place.",
         "not_configured": (
-            "La téléphonie n'est pas activée. Active le connecteur ElevenLabs dans "
+            "La téléphonie n'est pas activée. Active un connecteur de téléphonie dans "
             "Préférences → Mes connecteurs pour que je puisse passer des appels."
         ),
         "not_found": "Je n'ai trouvé aucun contact nommé « {name} ».",
@@ -174,13 +176,13 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "The telephony provider declined the call: its configuration needs fixing (source number not verified, credit exhausted…). Retrying will not help until that is sorted out on the provider side."
         ),
-        "call_refused": "The telephony provider refused this call request: it is not a passing incident, and retrying as is will not help. Check the ElevenLabs connector (agent, caller number) and the number called.",
+        "call_refused": "The telephony provider refused this call request: it is not a passing incident, and retrying as is will not help. Check your telephony connector (agent, caller number) and the number called.",
         "call_unknown": "The telephony provider did not answer my call request, so I don't know whether the call went out. If it did, its summary will arrive here; if not, I'll tell you.",
         "call_failed": "I couldn't place the call right now. Please try again in a moment.",
         "auth_failed": (
             "The telephony provider rejected the stored API key: it is no longer valid. "
-            "Reconnect ElevenLabs in Preferences → My connectors with a valid API key "
-            "(it starts with “sk_”) — retrying without that will not help."
+            "Reconnect your telephony connector in Preferences → My connectors with a valid "
+            "API key — retrying without that will not help."
         ),
         "number_not_verified": (
             "Your number is not verified yet. Declare and verify it in Preferences → Telephony → My identity, then ask me to call you again."
@@ -191,8 +193,10 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "agent_sync_failed": (
             "I could not prepare the voice agent for this call (the telephony service refused the update). Try again in a moment."
         ),
+        "agent_unpublished": "The voice agent of your telephony connector has never been published: publish it on your telephony provider's portal, then ask me for the call again.",
+        "agent_draft_pending": "The voice agent of your telephony connector has unpublished changes on your telephony provider's portal. Publish or discard them there, then ask me for the call again: I never publish your changes for you.",
         "not_configured": (
-            "Telephony is not enabled. Activate the ElevenLabs connector in "
+            "Telephony is not enabled. Activate a telephony connector in "
             "Preferences → My connectors so I can place calls."
         ),
         "not_found": "I couldn't find a contact named “{name}”.",
@@ -210,15 +214,15 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "Der Telefonie-Dienst hat den Anruf abgelehnt: seine Konfiguration muss korrigiert werden (Absendernummer nicht verifiziert, Guthaben aufgebraucht …). Ein erneuter Versuch hilft erst danach."
         ),
-        "call_refused": "Der Telefoniedienst hat diese Anrufanfrage abgelehnt: Das ist keine vorübergehende Störung, ein erneuter Versuch ändert daran nichts. Prüfe den ElevenLabs-Connector (Agent, Absendernummer) und die angerufene Nummer.",
+        "call_refused": "Der Telefoniedienst hat diese Anrufanfrage abgelehnt: Das ist keine vorübergehende Störung, ein erneuter Versuch ändert daran nichts. Prüfe deinen Telefonie-Connector (Agent, Absendernummer) und die angerufene Nummer.",
         "call_unknown": "Der Telefoniedienst hat auf meine Anrufanfrage nicht geantwortet, daher weiß ich nicht, ob der Anruf rausgegangen ist. Falls ja, kommt die Zusammenfassung hierher; falls nicht, sage ich es dir.",
         "call_failed": (
             "Ich konnte den Anruf gerade nicht tätigen. Bitte versuche es gleich noch einmal."
         ),
         "auth_failed": (
             "Der Telefonie-Dienst hat den gespeicherten API-Schlüssel abgelehnt: er ist nicht "
-            "mehr gültig. Verbinde ElevenLabs unter Einstellungen → Meine Connectoren neu mit "
-            "einem gültigen API-Schlüssel (er beginnt mit „sk_“) — ein erneuter Versuch ohne "
+            "mehr gültig. Verbinde deinen Telefonie-Connector unter Einstellungen → Meine "
+            "Connectoren neu mit einem gültigen API-Schlüssel — ein erneuter Versuch ohne "
             "das hilft nicht."
         ),
         "number_not_verified": (
@@ -230,8 +234,10 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "agent_sync_failed": (
             "Ich konnte den Sprachagenten für diesen Anruf nicht vorbereiten (der Telefoniedienst hat die Aktualisierung abgelehnt). Versuche es gleich noch einmal."
         ),
+        "agent_unpublished": "Der Sprachagent deines Telefonie-Connectors wurde nie veröffentlicht: Veröffentliche ihn im Portal deines Telefoniedienstes und bitte mich dann erneut um den Anruf.",
+        "agent_draft_pending": "Der Sprachagent deines Telefonie-Connectors hat unveröffentlichte Änderungen im Portal deines Telefoniedienstes. Veröffentliche oder verwirf sie dort und bitte mich dann erneut um den Anruf: Ich veröffentliche deine Änderungen nie an deiner Stelle.",
         "not_configured": (
-            "Telefonie ist nicht aktiviert. Aktiviere den ElevenLabs-Connector unter "
+            "Telefonie ist nicht aktiviert. Aktiviere einen Telefonie-Connector unter "
             "Einstellungen → Meine Connectoren, damit ich anrufen kann."
         ),
         "not_found": "Ich habe keinen Kontakt namens „{name}“ gefunden.",
@@ -248,13 +254,13 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "El servicio de telefonía rechazó la llamada: su configuración debe corregirse (número emisor no verificado, crédito agotado…). Reintentar no servirá de nada hasta que se resuelva en el proveedor."
         ),
-        "call_refused": "El servicio de telefonía rechazó esta solicitud de llamada: no es un fallo pasajero y reintentarlo tal cual no servirá de nada. Revisa el conector de ElevenLabs (agente, número de origen) y el número llamado.",
+        "call_refused": "El servicio de telefonía rechazó esta solicitud de llamada: no es un fallo pasajero y reintentarlo tal cual no servirá de nada. Revisa tu conector de telefonía (agente, número de origen) y el número llamado.",
         "call_unknown": "El servicio de telefonía no respondió a mi solicitud de llamada, así que no sé si la llamada salió. Si fue así, su resumen llegará aquí; si no, te lo diré.",
         "call_failed": "No pude realizar la llamada ahora mismo. Inténtalo de nuevo en un momento.",
         "auth_failed": (
             "El servicio de telefonía rechazó la clave API guardada: ya no es válida. "
-            "Vuelve a conectar ElevenLabs en Preferencias → Mis conectores con una clave API "
-            "válida (empieza por «sk_»); reintentar sin eso no servirá de nada."
+            "Vuelve a conectar tu conector de telefonía en Preferencias → Mis conectores con "
+            "una clave API válida; reintentar sin eso no servirá de nada."
         ),
         "number_not_verified": (
             "Tu número aún no está verificado. Decláralo y verifícalo en Preferencias → Telefonía → Mi identidad, y vuelve a pedirme que te llame."
@@ -265,8 +271,10 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "agent_sync_failed": (
             "No he podido preparar el agente de voz para esta llamada (el servicio de telefonía rechazó la actualización). Inténtalo de nuevo en un momento."
         ),
+        "agent_unpublished": "El agente de voz de tu conector de telefonía nunca se ha publicado: publícalo en el portal de tu servicio de telefonía y vuelve a pedirme la llamada.",
+        "agent_draft_pending": "El agente de voz de tu conector de telefonía tiene cambios sin publicar en el portal de tu servicio de telefonía. Publícalos o descártalos allí y vuelve a pedirme la llamada: nunca publico tus cambios por ti.",
         "not_configured": (
-            "La telefonía no está activada. Activa el conector de ElevenLabs en "
+            "La telefonía no está activada. Activa un conector de telefonía en "
             "Preferencias → Mis conectores para que pueda llamar."
         ),
         "not_found": "No encontré ningún contacto llamado «{name}».",
@@ -283,13 +291,13 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "Il servizio di telefonia ha rifiutato la chiamata: la sua configurazione va corretta (numero mittente non verificato, credito esaurito…). Riprovare non servirà finché non è risolto lato fornitore."
         ),
-        "call_refused": "Il servizio di telefonia ha rifiutato questa richiesta di chiamata: non è un problema passeggero e riprovare così com'è non servirà. Controlla il connettore ElevenLabs (agente, numero chiamante) e il numero chiamato.",
+        "call_refused": "Il servizio di telefonia ha rifiutato questa richiesta di chiamata: non è un problema passeggero e riprovare così com'è non servirà. Controlla il tuo connettore di telefonia (agente, numero chiamante) e il numero chiamato.",
         "call_unknown": "Il servizio di telefonia non ha risposto alla mia richiesta di chiamata, quindi non so se la chiamata sia partita. Se è così, il resoconto arriverà qui; altrimenti te lo dirò.",
         "call_failed": "Non sono riuscito a effettuare la chiamata al momento. Riprova tra poco.",
         "auth_failed": (
             "Il servizio di telefonia ha rifiutato la chiave API salvata: non è più valida. "
-            "Ricollega ElevenLabs in Preferenze → I miei connettori con una chiave API valida "
-            "(inizia con «sk_»); riprovare senza questo non servirà a nulla."
+            "Ricollega il tuo connettore di telefonia in Preferenze → I miei connettori con "
+            "una chiave API valida; riprovare senza questo non servirà a nulla."
         ),
         "number_not_verified": (
             "Il tuo numero non è ancora verificato. Dichiaralo e verificalo in Preferenze → Telefonia → La mia identità, poi chiedimi di nuovo di chiamarti."
@@ -300,8 +308,10 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "agent_sync_failed": (
             "Non sono riuscito a preparare l'agente vocale per questa chiamata (il servizio di telefonia ha rifiutato l'aggiornamento). Riprova tra un istante."
         ),
+        "agent_unpublished": "L'agente vocale del tuo connettore di telefonia non è mai stato pubblicato: pubblicalo nel portale del tuo servizio di telefonia, poi chiedimi di nuovo la chiamata.",
+        "agent_draft_pending": "L'agente vocale del tuo connettore di telefonia ha modifiche non pubblicate nel portale del tuo servizio di telefonia. Pubblicale o annullale lì, poi chiedimi di nuovo la chiamata: non pubblico mai le tue modifiche al posto tuo.",
         "not_configured": (
-            "La telefonia non è attivata. Attiva il connettore ElevenLabs in "
+            "La telefonia non è attivata. Attiva un connettore di telefonia in "
             "Preferenze → I miei connettori così posso effettuare chiamate."
         ),
         "not_found": "Non ho trovato nessun contatto di nome «{name}».",
@@ -316,19 +326,21 @@ TOOL_PHRASES: dict[str, dict[str, str]] = {
         "call_rejected": (
             "电话服务拒绝了这次通话：其配置需要修正（主叫号码未验证、余额不足等）。在服务商侧解决之前，重试不会有帮助。"
         ),
-        "call_refused": "电话服务拒绝了这次通话请求：这不是暂时性故障，原样重试也没有用。请检查 ElevenLabs 连接器（代理、主叫号码）以及所拨打的号码。",
+        "call_refused": "电话服务拒绝了这次通话请求：这不是暂时性故障，原样重试也没有用。请检查你的电话连接器（代理、主叫号码）以及所拨打的号码。",
         "call_unknown": "电话服务没有回应我的通话请求，所以我不知道电话有没有打出去。如果打出去了，通话结果会在这里出现；如果没有，我会告诉你。",
         "call_failed": "我暂时无法拨打这通电话，请稍后再试。",
         "auth_failed": (
             "电话服务拒绝了已保存的 API 密钥：它已失效。请在“偏好设置 → 我的连接器”中"
-            "用有效的 API 密钥（以“sk_”开头）重新连接 ElevenLabs——在此之前重试没有用。"
+            "用有效的 API 密钥重新连接你的电话连接器——在此之前重试没有用。"
         ),
         "number_not_verified": (
             "你的号码尚未验证。请在“偏好设置 → 电话 → 我的身份”中登记并验证，然后再让我给你打电话。"
         ),
         "calling_you": ("我现在就拨打你的号码。通话结束后，我们聊的内容都会出现在这里。"),
         "agent_sync_failed": ("我无法为本次通话准备语音助手（电话服务拒绝了更新）。请稍后再试。"),
-        "not_configured": "电话功能未启用。请在“偏好设置 → 我的连接器”中激活 ElevenLabs 连接器，我才能拨打电话。",
+        "agent_unpublished": "你的电话连接器的语音助手从未发布：请在你的电话服务门户中发布它，然后再让我拨打。",
+        "agent_draft_pending": "你的电话连接器的语音助手在电话服务门户中有尚未发布的修改。请在那里发布或放弃这些修改，然后再让我拨打：我绝不会替你发布你的修改。",
+        "not_configured": "电话功能未启用。请在“偏好设置 → 我的连接器”中激活一个电话连接器，我才能拨打电话。",
         "not_found": "我没有找到名为“{name}”的联系人。",
         "no_phone": "我找到了“{name}”，但没有登记电话号码。",
         "ambiguous": "有多个联系人与“{name}”匹配：{candidates}。请告诉我是哪一个（或直接给我号码）。",
@@ -358,7 +370,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         ),
         "voicemail_not_left": (
             "J'ai appelé {callee}, mais je suis tombé sur sa messagerie et je n'y ai laissé aucun "
-            "message : aucun message de répondeur n'est configuré dans le portail ElevenLabs. "
+            "message : aucun message de répondeur n'est configuré dans le portail de ton service de téléphonie. "
             "Dis-moi si tu veux que je rappelle plus tard."
         ),
         "voicemail_unknown": (
@@ -427,7 +439,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         ),
         "voicemail_not_left": (
             "I called {callee} but reached their voicemail, and left no message: no voicemail "
-            "message is set up in the ElevenLabs portal. Let me know if you'd like me to call "
+            "message is set up in your telephony provider's portal. Let me know if you'd like me to call "
             "back later."
         ),
         "voicemail_unknown": (
@@ -493,7 +505,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         ),
         "voicemail_not_left": (
             "Ich habe {callee} angerufen, bin aber bei der Mailbox gelandet und habe keine "
-            "Nachricht hinterlassen: Im ElevenLabs-Portal ist keine Mailbox-Nachricht "
+            "Nachricht hinterlassen: Im Portal deines Telefoniedienstes ist keine Mailbox-Nachricht "
             "eingerichtet. Sag Bescheid, wenn ich später noch einmal anrufen soll."
         ),
         "voicemail_unknown": (
@@ -566,7 +578,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         ),
         "voicemail_not_left": (
             "Llamé a {callee}, pero saltó su buzón de voz y no le dejé ningún mensaje: no hay "
-            "ningún mensaje de buzón configurado en el portal de ElevenLabs. Dime si quieres que "
+            "ningún mensaje de buzón configurado en el portal de tu servicio de telefonía. Dime si quieres que "
             "vuelva a llamar más tarde."
         ),
         "voicemail_unknown": (
@@ -632,7 +644,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         ),
         "voicemail_not_left": (
             "Ho chiamato {callee}, ma ha risposto la segreteria e non ci ho lasciato alcun "
-            "messaggio: nel portale ElevenLabs non è configurato nessun messaggio di segreteria. "
+            "messaggio: nel portale del tuo servizio di telefonia non è configurato nessun messaggio di segreteria. "
             "Dimmi se vuoi che richiami più tardi."
         ),
         "voicemail_unknown": (
@@ -697,7 +709,7 @@ RETURN_PHRASES: dict[str, dict[str, str]] = {
         "fallback": "我已为你拨打了电话，但无法生成详细小结。需要我再试一次的话告诉我。",
         "voicemail_left": "我给{callee}打了电话，但转到了语音信箱，我在里面留了言。需要我稍后再打的话告诉我。",
         "voicemail_not_left": (
-            "我给{callee}打了电话，但转到了语音信箱，我没有留言：ElevenLabs 门户中没有设置"
+            "我给{callee}打了电话，但转到了语音信箱，我没有留言：你的电话服务门户中没有设置"
             "语音信箱留言。需要我稍后再打的话告诉我。"
         ),
         "voicemail_unknown": "我给{callee}打了电话，但转到了语音信箱。需要我稍后再打的话告诉我。",
@@ -749,6 +761,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "Ton agenda (36 prochaines heures)",
         "reminders": "Tes rappels en attente",
         "open_loops": "Tes fils en suspens",
+        "focus": "Ta semaine de concentration",
+        "theatre": "Tes répétitions de la semaine",
         "recent_exchanges": "Nos derniers échanges",
         "more_not_shown": "(… {count} de plus, non affichés)",
     },
@@ -757,6 +771,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "Your agenda (next 36 hours)",
         "reminders": "Your pending reminders",
         "open_loops": "Your open threads",
+        "focus": "Your focus week",
+        "theatre": "Your rehearsals this week",
         "recent_exchanges": "Our latest exchanges",
         "more_not_shown": "(… {count} more not shown)",
     },
@@ -765,6 +781,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "Dein Kalender (nächste 36 Stunden)",
         "reminders": "Deine offenen Erinnerungen",
         "open_loops": "Deine offenen Fäden",
+        "focus": "Deine Fokus-Woche",
+        "theatre": "Deine Proben dieser Woche",
         "recent_exchanges": "Unsere letzten Gespräche",
         "more_not_shown": "(… {count} weitere, nicht angezeigt)",
     },
@@ -773,6 +791,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "Tu agenda (próximas 36 horas)",
         "reminders": "Tus recordatorios pendientes",
         "open_loops": "Tus asuntos abiertos",
+        "focus": "Tu semana de concentración",
+        "theatre": "Tus ensayos de la semana",
         "recent_exchanges": "Nuestros últimos intercambios",
         "more_not_shown": "(… {count} más, no mostrados)",
     },
@@ -781,6 +801,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "La tua agenda (prossime 36 ore)",
         "reminders": "I tuoi promemoria in sospeso",
         "open_loops": "Le tue questioni aperte",
+        "focus": "La tua settimana di concentrazione",
+        "theatre": "Le tue prove della settimana",
         "recent_exchanges": "I nostri ultimi scambi",
         "more_not_shown": "(… altri {count}, non mostrati)",
     },
@@ -789,6 +811,8 @@ CONTEXT_HEADINGS: dict[str, dict[str, str]] = {
         "agenda": "你的日程（未来 36 小时）",
         "reminders": "你的待办提醒",
         "open_loops": "你的未决事项",
+        "focus": "你本周的专注",
+        "theatre": "你本周的演练",
         "recent_exchanges": "我们最近的对话",
         "more_not_shown": "（……还有 {count} 条未显示）",
     },

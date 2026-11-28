@@ -11,7 +11,6 @@ Created: 2026-03-14
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
 from pathlib import Path
 from typing import NoReturn
@@ -26,12 +25,22 @@ from src.core.exceptions import BaseAPIException, raise_not_found_or_unauthorize
 from src.domains.connectors.service import ConnectorService
 from src.domains.rag_spaces import space_creation, space_deletion
 from src.domains.rag_spaces.document_access import (
-    document_file_path,
+    originals_present,
     owned_document,
     require_deletable_document,
 )
 from src.domains.rag_spaces.document_deletion import delete_selected_document_rows
 from src.domains.rag_spaces.drive_provider import active_drive_provider
+from src.domains.rag_spaces.file_lifecycle import (
+    FileWriteReceipt,
+    capture_file,
+    cleanup_retired_files,
+    close_failed_file,
+    observe_file,
+    reserve_file,
+    retire_document_file,
+)
+from src.domains.rag_spaces.file_repository import RAGFileRepository
 from src.domains.rag_spaces.listing import SpaceListingRepository
 from src.domains.rag_spaces.models import (
     RAGDocument,
@@ -77,6 +86,17 @@ _EXT_TO_MIME: dict[str, str] = {
     ".epub": "application/epub+zip",
     ".json": "application/json",
     ".xml": "application/xml",
+    # Pictures of pages, read by OCR (2026-11-26): a browser often declares HEIC as octet-stream.
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".heic": "image/heic",
+    ".heif": "image/heif",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+    ".bmp": "image/bmp",
 }
 
 
@@ -311,10 +331,14 @@ class RAGSpaceService:
         drive_sources = await self.source_repo.get_all_for_space(space_id)
         mail_sources = await self.mail_source_repo.get_all_for_space(space_id)
         active_drive = await active_drive_provider(user_id, ConnectorService(self.db))
+        # Whether each original is still stored (ADR-395), in one worker thread.
+        presence = await originals_present(documents)
         return {
             **space.dict(),
             **stats,
-            "documents": [doc.dict() for doc in documents],
+            "documents": [
+                {**doc.dict(), "original_available": presence[doc.id]} for doc in documents
+            ],
             "drive_sources": [src.dict() for src in drive_sources],
             "mail_sources": [src.dict() for src in mail_sources],
             "active_drive": active_drive,
@@ -377,7 +401,7 @@ class RAGSpaceService:
 
     async def delete_space(
         self, space_id: uuid.UUID, user_id: uuid.UUID, *, commit: bool = True
-    ) -> None:
+    ) -> uuid.UUID:
         """Delete a space with all its documents, chunks, and files.
 
         A space another domain manages by role (meetings, kept answers) is
@@ -394,16 +418,17 @@ class RAGSpaceService:
         # Snapshot document statuses BEFORE cascade delete (for gauge updates)
         documents = await self.doc_repo.get_all_for_space(space_id)
         active, statuses = space.is_active, tuple(doc.status for doc in documents)
+        retirement_id = await RAGFileRepository(self.db).retire_space(user_id, space_id)
 
         # DB operations in a single transaction: bulk-delete chunks, then cascade space → docs
         await self.chunk_repo.delete_by_space(space_id)
         await self.space_repo.delete(space)
         if not commit:
-            return
+            return retirement_id
         await self.db.commit()
 
-        # Physical files cleaned up AFTER successful DB commit (best-effort)
-        if not await space_deletion.cleanup_space_files(user_id, space_id):
+        # The journal resumes even when this caller loses the commit acknowledgement.
+        if not await cleanup_retired_files(only_ids=(retirement_id,)):
             logger.warning("rag_space_file_cleanup_pending", space_id=str(space_id))
         space_deletion.publish_space_deletion(active, statuses)
 
@@ -412,6 +437,7 @@ class RAGSpaceService:
             space_id=str(space_id),
             user_id=str(user_id),
         )
+        return retirement_id
 
     async def toggle_space(self, space_id: uuid.UUID, user_id: uuid.UUID) -> RAGSpace:
         """Toggle space activation."""
@@ -453,6 +479,7 @@ class RAGSpaceService:
         *,
         commit: bool = True,
         document_id: uuid.UUID | None = None,
+        file_receipt: FileWriteReceipt | None = None,
     ) -> RAGDocument:
         """
         Upload a document to a space.
@@ -460,9 +487,11 @@ class RAGSpaceService:
         Validates format/size, writes to disk, creates DB record with
         status=pending, and returns the document. The caller is
         responsible for launching the background processing task.
-        With commit=False the caller owns commit acknowledgment, rollback
-        cleanup and post-ACK telemetry; files are retained until that decision.
+        With commit=False the caller must keep the receipt to reconcile its
+        exact file on rollback; row and file publication still share its commit.
         """
+        if not commit and file_receipt is None:
+            raise ValueError("A deferred file publication requires its caller's receipt")
         async with account_file_write(self.db, user_id):
             space = await self.get_space(
                 space_id, user_id, for_update=True
@@ -486,14 +515,15 @@ class RAGSpaceService:
                 settings.rag_spaces_storage_path, user_id, space_id
             )
             file_path = storage_dir / stored_filename
-            # Offload the (potentially multi-MB) disk write so the event loop stays
-            # free for concurrent requests (CA-4).
-            await write_uploaded_file(file_path, content)
-
-            # Row creation failure has a known rollback; a lost commit ACK does
-            # not. Never remove a file a committed durable job may already own.
-            committing = False
+            ticket = await reserve_file(user_id, space_id, stored_filename)
+            if file_receipt is not None:
+                file_receipt.ticket = ticket
             try:
+                await write_uploaded_file(file_path, content)
+                _, digest = await capture_file(stored_filename, user_id, space_id)
+                if digest is None:
+                    raise FileNotFoundError("The completed upload is no longer present")
+                await observe_file(ticket, digest)
                 document = await self.doc_repo.create(
                     {
                         **({"id": document_id} if document_id is not None else {}),
@@ -509,17 +539,18 @@ class RAGSpaceService:
                         "status": RAGDocumentStatus.PENDING,
                     }
                 )
+                await RAGFileRepository(self.db).publish(ticket)
                 if not commit:
                     return document
-                committing = True
                 await self.db.commit()
-            except Exception, asyncio.CancelledError:
-                # Rollback DB and remove orphan file on failure
-                if not committing:
-                    await self.db.rollback()
-                    await finish_owned_task(
-                        asyncio.create_task(asyncio.to_thread(file_path.unlink, missing_ok=True))
+            except (Exception, asyncio.CancelledError) as error:
+                await finish_owned_task(
+                    asyncio.create_task(
+                        close_failed_file(
+                            self.db, ticket, unwritten=isinstance(error, FileExistsError)
+                        )
                     )
+                )
                 raise
 
             rag_documents_total_count.labels(status="processing").inc()
@@ -540,7 +571,7 @@ class RAGSpaceService:
         user_id: uuid.UUID,
         *,
         commit: bool = True,
-    ) -> None:
+    ) -> uuid.UUID:
         """Delete a document with its chunks and physical file.
 
         A kept answer's projection is refused: the bookmark is the record, and
@@ -548,20 +579,19 @@ class RAGSpaceService:
         With ``commit=False``, only transactional rows are removed; the caller
         owns verification, commit acknowledgment, file cleanup and telemetry.
         """
+        await self.get_space(space_id, user_id, for_update=True)
         document = await owned_document(self, space_id, document_id, user_id)
+        await self.db.refresh(document, with_for_update=True)
         require_deletable_document(document)
+        retirement = await retire_document_file(self.db, document)
 
         # DB operations in a single transaction: chunks + document record
         await self.chunk_repo.delete_by_document(document_id)
         await self.doc_repo.delete(document)
         if not commit:
-            return
+            return retirement
         await self.db.commit()
-
-        # Physical file cleaned up AFTER successful DB commit (best-effort)
-        file_path = document_file_path(document)
-        if file_path.exists():
-            os.remove(file_path)
+        await cleanup_retired_files(only_ids=(retirement,))
 
         rag_documents_total_count.labels(status=document.status).dec()
 
@@ -571,12 +601,13 @@ class RAGSpaceService:
             document_id=str(document_id),
             space_id=str(space_id),
         )
+        return retirement
 
     async def delete_selected_document_rows(
         self, space_id: uuid.UUID, document_ids: tuple[uuid.UUID, ...], user_id: uuid.UUID
-    ) -> None:
+    ) -> tuple[uuid.UUID, ...]:
         """Remove the exact batch in the caller's transaction, without commit or file effects."""
-        await delete_selected_document_rows(self.db, space_id, document_ids, user_id)
+        return await delete_selected_document_rows(self.db, space_id, document_ids, user_id)
 
     async def get_document_status(
         self,

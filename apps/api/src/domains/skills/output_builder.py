@@ -79,10 +79,12 @@ _USER_SKILL_CSP_META = (
 #         works because the snippet ALSO keeps OS pref applied).
 #
 # The snippet is idempotent, self-contained, CSP-compatible (``script-src
-# 'unsafe-inline'``). The CSS reset (``html,body { margin:0; padding:0 }``)
-# neutralizes default browser margins that would inflate the measurement.
+# 'unsafe-inline'``). The CSS reset (``html,body { margin:0 }``) neutralizes the
+# browser's default margins, which sit OUTSIDE the measured box and would cut the
+# frame short. Padding is left to the skill: it lies inside the box the bridge
+# measures, and a skill's own padding is its layout (every system skill sets one).
 _AUTORESIZE_SCRIPT = """<style>
-html,body{margin:0!important;padding:0!important;}
+html,body{margin:0!important;}
 html{height:auto!important;}
 body{height:auto!important;overflow:hidden!important;background:transparent!important;}
 </style><script>(function(){

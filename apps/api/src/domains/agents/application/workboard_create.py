@@ -27,6 +27,8 @@ from src.domains.peers.models import PeerConnection, canonical_pair
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.domains.workboard.creation_fence import lock_creation_scope
+from src.domains.workboard.link_queries import predecessor_ids
+from src.domains.workboard.link_service import order_titles
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.schemas import TicketRow
 from src.domains.workboard.service import WorkboardService
@@ -89,6 +91,9 @@ async def _creation_selection(
         holder_name=name,
         parent_title=parent_title,
         category_name=lanes.get(normalized.category_id) if normalized.category_id else None,
+        # `normalized.after` is the order the service accepted: the owner's own
+        # tickets, once each. Their titles are what the card says.
+        comes_after=await order_titles(db, actor.id, normalized.after),
         owned_count=await service.repo.count_owned(actor.id),
         max_tickets=settings.workboard_max_tickets_per_user,
         state_digest=payload_digest(
@@ -147,11 +152,14 @@ async def _verify_created_ticket(
     ):
         raise ValueError("Source creation differs from approved configuration")
     for name, value in expected.request.model_dump(
-        exclude={"assignee", "assignee_user_id"}
+        exclude={"assignee", "assignee_user_id", "after"}
     ).items():
         field = "follow_owner" if name == "follow" else name
         if getattr(actual, field) != value:
             raise ValueError("Source creation differs from an approved source field")
+    # The order is no column of the ticket: it is proven from the links.
+    if set(await predecessor_ids(db, identity)) != set(expected.request.after):
+        raise ValueError("Source creation differs from the approved order")
     return TicketRow.model_validate(actual)
 
 

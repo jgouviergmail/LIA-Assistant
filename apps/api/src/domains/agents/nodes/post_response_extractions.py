@@ -34,6 +34,20 @@ from src.domains.proactive_discussions.reply_receipts import acknowledge_extract
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.llm.message_view import as_model_messages
 from src.infrastructure.observability.metrics_extractions import (
+    KIND_INTERESTS,
+    KIND_JOURNAL,
+    KIND_MEMORY,
+    KIND_OPEN_LOOPS,
+    KIND_PSYCHE,
+    KIND_RECURRENCE,
+    OUTCOME_AUTOMATED_SOURCE,
+    OUTCOME_ERROR,
+    OUTCOME_FEATURE_DISABLED,
+    OUTCOME_NO_USER,
+    OUTCOME_NOT_APPLICABLE,
+    OUTCOME_SCHEDULED,
+    OUTCOME_TRIVIAL,
+    OUTCOME_USER_DISABLED,
     post_response_extraction_scheduled_total,
 )
 
@@ -50,7 +64,9 @@ logger = structlog.get_logger(__name__)
 # Extraction observability (metric label vocabulary)
 # ---------------------------------------------------------------------------
 # Every branch of the scheduler below emits exactly one (kind, outcome) pair, so
-# a skipped extraction is countable instead of merely logged at debug level.
+# a skipped extraction is countable instead of merely logged at debug level. The
+# vocabulary lives with the counter (``metrics_extractions``), which exports every
+# pair at zero from boot.
 #
 # Not every kind emits every outcome — the guards genuinely differ:
 #   memory      : scheduled | automated_source | user_disabled | trivial | no_user | error
@@ -64,21 +80,6 @@ logger = structlog.get_logger(__name__)
 #
 # `recurrence` deliberately has no `no_user`: its walrus guard has no else branch,
 # and adding one would grow a CC-41 hotspot for an outcome the code never reached.
-KIND_MEMORY = "memory"
-KIND_INTERESTS = "interests"
-KIND_OPEN_LOOPS = "open_loops"
-KIND_JOURNAL = "journal"
-KIND_PSYCHE = "psyche"
-KIND_RECURRENCE = "recurrence"
-
-OUTCOME_SCHEDULED = "scheduled"
-OUTCOME_AUTOMATED_SOURCE = "automated_source"
-OUTCOME_USER_DISABLED = "user_disabled"
-OUTCOME_FEATURE_DISABLED = "feature_disabled"
-OUTCOME_TRIVIAL = "trivial"
-OUTCOME_NO_USER = "no_user"
-OUTCOME_NOT_APPLICABLE = "not_applicable"
-OUTCOME_ERROR = "error"
 
 
 def _record_extraction(kind: str, outcome: str) -> None:

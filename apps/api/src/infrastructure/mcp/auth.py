@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Generator
 from contextlib import suppress
@@ -28,7 +29,7 @@ from secrets import token_urlsafe
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-import httpx
+import anyio
 import httpx2
 import structlog
 
@@ -39,7 +40,10 @@ from src.core.constants import (
 )
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.infrastructure.mcp.catalogue_fingerprint import canonical_fingerprint
-from src.infrastructure.mcp.oauth_flow import safe_oauth_error_code
+from src.infrastructure.mcp.oauth_error_codes import safe_oauth_error_code
+from src.infrastructure.mcp.oauth_flow import is_safe_oauth_endpoint
+from src.infrastructure.mcp.oauth_http import PinnedOAuthClient
+from src.infrastructure.mcp.oauth_transport import send_following_redirects
 from src.infrastructure.mcp.utils import MCPAuthRequiredError
 
 if TYPE_CHECKING:
@@ -96,6 +100,60 @@ class MCPStaticTokenAuth(httpx2.Auth):
 def _fingerprint(secret: str) -> str:
     """A secret's identity for comparison, never the secret itself."""
     return hashlib.sha256(secret.encode()).hexdigest()
+
+
+#: RFC 6750 §3.1: the challenge of a bearer that is expired, revoked or malformed.
+_INVALID_TOKEN_CHALLENGE = re.compile(r'error\s*=\s*"?invalid_token\b', re.IGNORECASE)
+
+
+def _bearer_refused_for_good(response: httpx2.Response, creds: dict[str, Any]) -> bool:
+    """Whether a 401 says the stored bearer can never authenticate again.
+
+    Two facts say it, never the refusal alone: the token's own expiry has
+    passed (``expires_at``, written when it was issued), or the server names it
+    invalid (``WWW-Authenticate: Bearer error="invalid_token"``). A bare 401 on
+    a token still within its lifetime may be a server's passing fault: it is
+    logged, and the person is not asked to reconnect for it.
+
+    Args:
+        response: The refusal.
+        creds: The stored credentials the request carried.
+
+    Returns:
+        True when one of the two facts holds.
+    """
+    expires_at = creds.get("expires_at")
+    if isinstance(expires_at, int | float) and expires_at <= time.time():
+        return True
+    return bool(_INVALID_TOKEN_CHALLENGE.search(response.headers.get("www-authenticate", "")))
+
+
+async def _outside_transport_cancellation[T](make: Callable[[], Awaitable[T]]) -> T:
+    """Run one database read or write of the auth flow to its end, then let a cancellation in.
+
+    The MCP SDK sends every request from a task of its transport's AnyIO task
+    group and cancels that group when the session ends or fails. AnyIO
+    re-delivers the cancellation at EVERY await of the cancelled task, so a
+    query cut there could not even terminate its connection: SQLAlchemy logged
+    « Exception terminating connection » and the garbage collector reclaimed a
+    connection nobody had checked in (production, 2026-11-19; 20 replays out of
+    20 on the dev database). Shielded, the unit of work ends and the
+    cancellation is delivered at the flow's next await. What bounds the wait is
+    the database's alone — the pool's checkout timeout, asyncpg's connect
+    timeout, the server's lock and idle-transaction bounds (ADR-304); there is
+    no statement timeout, and an enclosing deadline waits for the unit to end.
+    A native asyncio cancellation still cuts through: it is delivered once, and
+    SQLAlchemy's own shielded termination then closes the connection cleanly.
+
+    Args:
+        make: Builds the database read or write; called once.
+
+    Returns:
+        What the read or write returned.
+    """
+    with anyio.CancelScope(shield=True):
+        result = await make()
+    return result
 
 
 class MCPOAuth2Auth(httpx2.Auth):
@@ -155,8 +213,16 @@ class MCPOAuth2Auth(httpx2.Auth):
     async def async_auth_flow(
         self, request: httpx2.Request
     ) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
-        """Inject Bearer token, retry with refresh on 401."""
-        creds = await self._get_creds_fn()
+        """Inject Bearer token, retry with refresh on 401.
+
+        A 401 that no refresh token can answer requires the person when the
+        bearer is refused for good (:func:`_bearer_refused_for_good`): the
+        credentials can no longer authenticate and nothing can renew them.
+        Before 2026-11-20 it ended the flow in silence — measured on Dropbox,
+        which grants no refresh token by default: 106 refusals in 7 days, the
+        server « active », offered to every turn, never shown to reconnect.
+        """
+        creds = await _outside_transport_cancellation(self._get_creds_fn)
         if not creds or "access_token" not in creds:
             await self._mark_required(creds)
             yield request
@@ -165,7 +231,18 @@ class MCPOAuth2Auth(httpx2.Auth):
         request.headers["Authorization"] = f"Bearer {creds['access_token']}"
         response = yield request
 
-        if response.status_code == 401 and creds.get("refresh_token"):
+        if response.status_code == 401 and not creds.get("refresh_token"):
+            for_good = _bearer_refused_for_good(response, creds)
+            logger.warning(
+                "mcp_oauth_bearer_refused_without_refresh_token",
+                server_id=str(self.server_id),
+                requires_person=for_good,
+            )
+            if for_good:
+                await self._mark_required(creds)
+            return
+
+        if response.status_code == 401:
             refresh = _fingerprint(creds["refresh_token"])
             if refresh == self._refused_refresh:
                 await self._mark_required(creds)  # still said; the dead grant is not sent
@@ -195,6 +272,9 @@ class MCPOAuth2Auth(httpx2.Auth):
         Uses a Redis distributed lock to prevent concurrent refreshes from
         invalidating tokens (an MCP server's tokens are not the connectors': the
         connector refresh door is ``connectors/oauth_refresh.py``).
+
+        The token endpoint may redirect to the host that answers (``oauth_transport``): the
+        refresh follows it where the method is kept, one checked hop at a time.
         """
         lock_key = f"mcp_oauth_refresh_lock:{self.server_id}"
         lock_owner = token_urlsafe(24)
@@ -208,11 +288,20 @@ class MCPOAuth2Auth(httpx2.Auth):
             # missing) client_id after a re-registration updated the store.
             data = self._refresh_form(creds)
 
-            async with httpx.AsyncClient(follow_redirects=False) as client:
-                resp = await client.post(
+            # SEC-008: the endpoint was checked when the server was authorized, which may be
+            # months ago; it is checked again where it is used, like every other OAuth call.
+            # A refusal is transient: it proves nothing about the person's grant.
+            if not await is_safe_oauth_endpoint(self._token_endpoint, phase="refresh"):
+                raise MCPRefreshTransientError("MCP OAuth refresh endpoint failed its check")
+            async with PinnedOAuthClient() as client:
+                resp, _ = await send_following_redirects(
+                    lambda target: client.post(
+                        target, data=data, timeout=settings.mcp_oauth_http_timeout_seconds
+                    ),
                     self._token_endpoint,
-                    data=data,
-                    timeout=settings.mcp_oauth_http_timeout_seconds,
+                    method="POST",
+                    phase="refresh",
+                    is_safe=lambda target: is_safe_oauth_endpoint(target, phase="refresh_redirect"),
                 )
 
             if resp.status_code != 200:
@@ -293,23 +382,25 @@ class MCPOAuth2Auth(httpx2.Auth):
 
     async def _mark_required(self, expected: dict | None) -> None:
         if self._guarded_persistence is not None:
-            await self._guarded_persistence(expected, None)
+            guarded = self._guarded_persistence
+            await _outside_transport_cancellation(lambda: guarded(expected, None))
         else:
-            await self._mark_auth_required_fn()
+            await _outside_transport_cancellation(self._mark_auth_required_fn)
 
     async def _persist_refresh(self, expected: dict, replacement: dict) -> None:
         if self._guarded_persistence is not None:
-            if not await self._guarded_persistence(expected, replacement):
+            guarded = self._guarded_persistence
+            if not await _outside_transport_cancellation(lambda: guarded(expected, replacement)):
                 raise MCPRefreshTransientError("MCP authentication changed during refresh")
         else:
-            await self._update_creds_fn(replacement)
+            await _outside_transport_cancellation(lambda: self._update_creds_fn(replacement))
 
     async def _wait_for_peer_refresh(self, creds: dict) -> None:
         """Never replay a refresh token while another request rotates it."""
         logger.info("mcp_oauth_refresh_lock_contention", server_id=str(self.server_id))
         for _ in range(5):
             await asyncio.sleep(0.1)
-            fresh = await self._get_creds_fn()
+            fresh = await _outside_transport_cancellation(self._get_creds_fn)
             if fresh and fresh.get("access_token") != creds.get("access_token"):
                 raise MCPRefreshCompletedByPeer(fresh)
         raise MCPRefreshTransientError("MCP OAuth refresh is already in progress")

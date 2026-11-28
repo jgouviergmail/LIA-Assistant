@@ -14,8 +14,6 @@ from __future__ import annotations
 from typing import Final
 from uuid import UUID
 
-import httpx
-
 from src.core.constants import WORKBENCH_UNSUBSCRIBE_TIMEOUT_SECONDS
 from src.domains.connectors.clients.mail_unsubscribe import ONE_CLICK_BODY, Unsubscribe
 from src.domains.connectors.clients.protocols import EmailClientProtocol
@@ -24,6 +22,7 @@ from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import NOT_SUPPORTED_BY_PROVIDER, PROVIDER_REFUSED, refuse
 from src.domains.workbench.features import WorkbenchTool
 from src.domains.workbench.schemas.mail import MailUnsubscribe
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.utils.url_validation import pinned_stream, validate_url
 
 _TOOL = WorkbenchTool.MAIL
@@ -61,7 +60,7 @@ async def leave(user_id: UUID, message_id: str) -> None:
         refuse(PROVIDER_REFUSED)
     async with (
         provider_call(_TOOL, "unsubscribe", act=True),
-        httpx.AsyncClient(follow_redirects=False) as http,
+        PinnedAsyncClient(follow_redirects=False) as http,
         pinned_stream(
             http,
             "POST",

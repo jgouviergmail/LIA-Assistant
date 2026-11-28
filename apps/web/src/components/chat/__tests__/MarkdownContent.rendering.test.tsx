@@ -134,7 +134,7 @@ describe('MarkdownContent — place photos', () => {
     }
   );
 
-  it('keeps the author beside the current photo and in the full-screen view', () => {
+  it('draws no caption under the photo and credits its author in the full-screen view', () => {
     const data = JSON.stringify([
       { url: PLACE_PHOTO, authors: [{ name: 'Author one', url: 'https://example.test/one' }] },
       { url: `${PLACE_PHOTO}&i=2`, authors: [{ name: 'Author two', url: 'javascript:alert(1)' }] },
@@ -143,13 +143,18 @@ describe('MarkdownContent — place photos', () => {
       `<div class="lia-place__photo lia-card-hero" data-place-photos='${data}'><img src="${PLACE_PHOTO}"></div>`
     );
     expect(container.querySelector('.lia-place__photo')).toHaveClass('lia-card-hero');
-    expect(screen.getByText('Author one')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'common.next' }));
-    expect(screen.getByText('Author two')).toBeVisible();
+    // Owner request 2026-11-25: the card names no source under its images.
+    expect(container.querySelector('.lia-photo-attribution')).toBeNull();
+    expect(screen.queryByText('Google Maps')).not.toBeInTheDocument();
     expect(screen.queryByText('Author one')).not.toBeInTheDocument();
-    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'common.next' }));
+    expect(screen.queryByText('Author two')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'gallery.expand_photo' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('Author two');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Google Maps');
+    expect(dialog).toHaveTextContent('Author two');
+    expect(dialog).not.toHaveTextContent('Author one');
+    expect(dialog.querySelector('a[href^="javascript:"]')).toBeNull();
   });
   it('keeps lazy card avatars local to the visible detail, without a JavaScript prefetch', () => {
     const constructor = vi.spyOn(globalThis, 'Image');
@@ -200,6 +205,30 @@ describe('MarkdownContent — place photos', () => {
 
     expect(container.querySelector('div.lia-place__photo')).not.toBeNull();
     expect(screen.getByText('Sans photo')).toBeInTheDocument();
+  });
+});
+
+describe('MarkdownContent — headings', () => {
+  // A card's heading is styled by its own class, as a card's paragraph is: the
+  // prose style replaced it, and the Position card's title read as a chat
+  // heading of another size (measured 2026-11-24).
+  it.each(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])("keeps a LIA component's class on %s", tag => {
+    const { container } = render(
+      `<div class="lia-card"><${tag} class="lia-card-top__title">Lyon</${tag}></div>`
+    );
+    const heading = container.querySelector(tag);
+    expect(heading).not.toBeNull();
+    expect(heading?.className).toBe('lia-card-top__title');
+  });
+
+  it('keeps the prose style of a heading the answer writes', () => {
+    const { container } = render('### Étapes');
+    expect(container.querySelector('h3')).toHaveClass('text-lg', 'font-semibold');
+  });
+
+  it('keeps the prose style when a class is not a LIA component', () => {
+    const { container } = render('<h3 class="decorative">Étapes</h3>');
+    expect(container.querySelector('h3')).toHaveClass('text-lg');
   });
 });
 

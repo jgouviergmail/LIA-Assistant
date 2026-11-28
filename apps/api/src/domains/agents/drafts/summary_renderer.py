@@ -223,6 +223,16 @@ def _summarize_phone_call(content: dict[str, Any], format_dt: _FormatDt) -> _Sum
     }
 
 
+def _summarize_sms(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
+    """An SMS about to be handed to the person's iPhone: whom to, and its first words."""
+    names = [
+        str(item.get("name") or item.get("line") or "")
+        for item in content.get("recipients") or []
+        if isinstance(item, dict)
+    ]
+    return "sms", {"name": ", ".join(filter(None, names)), "excerpt": _text(content, "body")}
+
+
 def _summarize_scheduled_action(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
     """A recurring automation about to be created."""
     return "scheduled_action", {"title": _text(content, "title")}
@@ -333,6 +343,7 @@ _SUMMARY_RENDERERS: dict[DraftType, _SummaryRenderer] = {
     DraftType.LABEL_DELETE: _summarize_label_delete,
     DraftType.REMINDER_DELETE: _summarize_reminder_delete,
     DraftType.PHONE_CALL: _summarize_phone_call,
+    DraftType.SMS: _summarize_sms,
     DraftType.SCHEDULED_ACTION: _summarize_scheduled_action,
     DraftType.DEVOPS_TASK: _summarize_devops_task,
     DraftType.PEER_MESSAGE: _summarize_peer_message,

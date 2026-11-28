@@ -9,7 +9,6 @@ import apiClient from '@/lib/api-client';
 import { toast } from 'sonner';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { ChevronLeft, ChevronRight, Sparkles } from '@/lib/icons';
 import { ONBOARDING_TOTAL_PAGES, ONBOARDING_SCROLL_BEHAVIOR } from '@/lib/constants';
 import { OnboardingDialogContent } from './OnboardingDialogContent';
@@ -205,10 +204,9 @@ export function OnboardingTutorial({ lng, open, onComplete }: OnboardingTutorial
             <Button
               variant="ghost"
               onClick={handleDismiss}
-              disabled={isLoading}
+              isLoading={isLoading}
               className="min-h-[44px] text-muted-foreground"
             >
-              {isLoading && <LoadingSpinner size="sm" className="mr-2" />}
               {t('onboarding.skip')}
             </Button>
 

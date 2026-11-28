@@ -19,7 +19,7 @@ from urllib.parse import quote
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, MARKDOWN_SPAN_MAX_CHARS
 from src.core.i18n import resolve_language
 from src.core.time_utils import convert_to_user_timezone
-from src.domains.agents.display.card_collection import fold_card_collection, render_collection_item
+from src.domains.agents.display.card_collection import render_collection_item
 
 if TYPE_CHECKING:
     pass
@@ -128,8 +128,6 @@ class BaseComponent(ABC):
     - CSS classes only (no inline styles)
     """
 
-    collection_initial_limit: int | None = None
-
     @abstractmethod
     def render(
         self,
@@ -200,9 +198,7 @@ class BaseComponent(ABC):
             # Filter out empty cards (validation failures return "")
             if rendered.strip():
                 html_parts.append(compact_html(rendered))
-        return fold_card_collection(
-            html_parts, ctx.max_items, ctx.language, initial_limit=self.collection_initial_limit
-        )
+        return "\n".join(html_parts)
 
     @staticmethod
     def _nested_class(ctx: RenderContext) -> str:
@@ -407,11 +403,11 @@ def format_date(
         try:
             from zoneinfo import ZoneInfo
 
-            now = _now(ZoneInfo(timezone) if isinstance(timezone, str) else timezone)
+            now = display_now(ZoneInfo(timezone) if isinstance(timezone, str) else timezone)
         except Exception:
             # parsed_dt is always aware (convert_to_user_timezone guarantees it);
             # UTC is a pure defensive fallback that keeps `now` aware regardless.
-            now = _now(parsed_dt.tzinfo or UTC)
+            now = display_now(parsed_dt.tzinfo or UTC)
 
         diff = now.date() - parsed_dt.date()
 
@@ -434,11 +430,13 @@ def format_date(
         return f"{base}{time_suffix}"
 
 
-def _now(tz: tzinfo) -> datetime:
-    """The instant a relative label (« Aujourd'hui », « Hier », a weekday) is measured from.
+def display_now(tz: tzinfo) -> datetime:
+    """The instant a card reading « now » measures from: a relative label (« Aujourd'hui »,
+    « Hier », a weekday), whether an official alert is already in force.
 
-    The module's one clock: a reference rendering pins it (the cards' browser
-    corpus), so a label written today still reads true tomorrow.
+    The display's one clock, read at call time (never bound at import): a
+    reference rendering pins it (the cards' browser corpus), so a label written
+    today still reads true tomorrow.
 
     Args:
         tz: The zone the instant is expressed in.
@@ -1313,6 +1311,7 @@ def render_card_top(
     title_html: str,
     badges_html: str = "",
     subtitle_html: str = "",
+    overline_html: str = "",
 ) -> str:
     """Render a standardized card header: illustration + title + optional badges.
 
@@ -1322,10 +1321,13 @@ def render_card_top(
         title_html: Pre-built HTML for the title (may include <a> link)
         badges_html: Optional pre-built HTML for inline badges/chips
         subtitle_html: Optional subtitle line (company, description, etc.)
+        overline_html: Optional pre-built badges read BEFORE the title (what
+            the item is and where it stands), on a line of their own above it
 
     Returns:
         HTML for the lia-card-top component
     """
+    overline = f'<div class="lia-card-top__overline">{overline_html}</div>' if overline_html else ""
     subtitle = f'<div class="lia-card-top__subtitle">{subtitle_html}</div>' if subtitle_html else ""
     badges = f'<div class="lia-card-top__badges">{badges_html}</div>' if badges_html else ""
 
@@ -1335,29 +1337,11 @@ def render_card_top(
                 <span class="material-symbols-outlined">{escape_html(icon_name)}</span>
             </div>
             <div class="lia-card-top__info">
+                {overline}
                 {title_html}
                 {subtitle}
                 {badges}
             </div>
-        </div>
-    """)
-
-
-def render_card_hero(image_url: str, alt_text: str = "") -> str:
-    """Render a full-width hero image at the top of a card.
-
-    Args:
-        image_url: URL of the image
-        alt_text: Alt text for accessibility
-
-    Returns:
-        HTML for the lia-card-hero component, or empty string if no URL
-    """
-    if not image_url:
-        return ""
-    return compact_html(f"""
-        <div class="lia-card-hero">
-            <img src="{safe_url(image_url)}" alt="{escape_html(alt_text)}" loading="lazy">
         </div>
     """)
 
@@ -1441,21 +1425,20 @@ def render_d_item(
     )
 
 
-def render_desc_block(
-    content_html: str,
-    with_border: bool = True,
-) -> str:
-    """Render a description/quote block with subtle background.
+def render_desc_block(content_html: str) -> str:
+    """Render a description block: received text on a subtle ground.
+
+    The block carries no side rule (owner rule 2026-11-23, ADR-332): the
+    stylesheet of the current cards draws none, so the renderer no longer asks
+    for one or against one.
 
     Args:
         content_html: HTML content (already formatted)
-        with_border: If True, adds indigo left border. If False, just background.
 
     Returns:
         HTML for a lia-desc-block div
     """
-    border_class = "" if with_border else " lia-desc-block--no-border"
-    return f'<div class="lia-desc-block{border_class}">{content_html}</div>'
+    return f'<div class="lia-desc-block">{content_html}</div>'
 
 
 def render_att_row(

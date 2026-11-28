@@ -44,6 +44,41 @@ describe('BulkReconnectDialog', () => {
     expect(onSubmit).toHaveBeenCalledWith(['google_gmail', 'google_calendar']);
   });
 
+  it('keeps the confirm focused and asks once while the reconnection starts', async () => {
+    const onSubmit = vi.fn();
+    const connectors = [
+      candidate({ id: 'mail', connector_type: 'google_gmail', oauth_grant_id: 'a' }),
+    ];
+    const dialog = (busy: boolean) => (
+      <BulkReconnectDialog
+        open
+        onOpenChange={vi.fn()}
+        provider="google"
+        connectors={connectors}
+        busy={busy}
+        onSubmit={onSubmit}
+        t={t}
+      />
+    );
+    const { user, rerender } = renderWithProviders(dialog(false));
+    await user.click(screen.getByRole('checkbox', { name: /Gmail/ }));
+    const submit = screen.getByRole('button', {
+      name: 'settings.connectors.bulk_reconnect.confirm',
+    });
+    await user.click(submit);
+
+    rerender(dialog(true));
+
+    // Busy, never disabled: the button pressed keeps the keyboard.
+    expect(submit).toHaveFocus();
+    expect(submit).not.toBeDisabled();
+    expect(submit).toHaveAttribute('aria-busy', 'true');
+    // Cancel, which holds no focus, waits disabled.
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeDisabled();
+    await user.click(submit);
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('does not mix known different accounts and identifies legacy account as unverified', async () => {
     const onSubmit = vi.fn();
     const { user } = renderWithProviders(

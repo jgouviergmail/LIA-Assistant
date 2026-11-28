@@ -808,8 +808,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* What is a skill */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Lightbulb className="h-4 w-4 text-violet-500" />}
-                  iconBg="bg-violet-500/10"
+                  icon={<Lightbulb className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_modal_what_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
@@ -820,8 +820,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* 3 Archetypes */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Sparkles className="h-4 w-4 text-amber-500" />}
-                  iconBg="bg-amber-500/10"
+                  icon={<Sparkles className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_archetypes_title')}
                 />
                 <div className="grid gap-3 pl-9">
@@ -831,7 +831,7 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
                         <span className="text-sm font-semibold">
                           {t(`settings.skills.guide_archetype_${arch}_name`)}
                         </span>
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                        <span className="text-xs px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
                           {t(`settings.skills.guide_archetype_${arch}_badge`)}
                         </span>
                       </div>
@@ -846,14 +846,14 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Activation model */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Zap className="h-4 w-4 text-orange-500" />}
-                  iconBg="bg-orange-500/10"
+                  icon={<Zap className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_activation_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
                   {t('settings.skills.guide_activation_body')}
                 </p>
-                <div className="rounded-xl bg-card border p-4 ml-9 space-y-2">
+                <div className="rounded-lg bg-card border p-4 ml-9 space-y-2">
                   {(['l1', 'l2', 'l3'] as const).map(tier => (
                     <div key={tier} className="flex gap-3 text-xs">
                       <code className="shrink-0 font-mono text-primary/90 w-6 font-bold">
@@ -870,14 +870,14 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Best practices */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<CheckCircle2 className="h-4 w-4 text-green-500" />}
-                  iconBg="bg-green-500/10"
+                  icon={<CheckCircle2 className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_modal_tips_title')}
                 />
                 <ul className="space-y-2 pl-9">
                   {[1, 2, 3, 4, 5, 6].map(i => (
                     <li key={i} className="flex gap-2.5 text-sm text-muted-foreground">
-                      <span className="text-green-500 shrink-0 mt-0.5">✓</span>
+                      <span className="text-success shrink-0 mt-0.5">✓</span>
                       <span>{t(`settings.skills.guide_modal_tip_${i}`)}</span>
                     </li>
                   ))}
@@ -895,8 +895,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* SKILL.md format */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<FileCode2 className="h-4 w-4 text-blue-500" />}
-                  iconBg="bg-blue-500/10"
+                  icon={<FileCode2 className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_modal_format_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9">
@@ -904,7 +904,7 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
                 </p>
 
                 {/* Frontmatter fields */}
-                <div className="rounded-xl bg-card border p-4 space-y-2">
+                <div className="rounded-lg bg-card border p-4 space-y-2">
                   <p className="text-xs font-semibold text-foreground/80 mb-2">
                     {t('settings.skills.guide_frontmatter_title')}
                   </p>
@@ -924,7 +924,7 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
                       <div key={key} className="flex gap-2 items-start">
                         <code className="shrink-0 font-mono text-primary/90 w-28">
                           {key}
-                          {req && <span className="text-red-400 ml-0.5">*</span>}
+                          {req && <span className="text-destructive ml-0.5">*</span>}
                         </code>
                         <span className="text-muted-foreground w-20 shrink-0">{type}</span>
                         <span className="text-muted-foreground">
@@ -939,8 +939,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Simple example: Prompt Expert */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Lightbulb className="h-4 w-4 text-violet-500" />}
-                  iconBg="bg-violet-500/10"
+                  icon={<Lightbulb className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_example_simple_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9">
@@ -952,8 +952,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Advisory example */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Sparkles className="h-4 w-4 text-amber-500" />}
-                  iconBg="bg-amber-500/10"
+                  icon={<Sparkles className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_example_advisory_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9">
@@ -965,8 +965,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Rich Outputs: frames + images */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Sparkles className="h-4 w-4 text-emerald-500" />}
-                  iconBg="bg-emerald-500/10"
+                  icon={<Sparkles className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_rich_outputs_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9 leading-relaxed">
@@ -1000,14 +1000,14 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Directory structure */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<FolderOpen className="h-4 w-4 text-amber-500" />}
-                  iconBg="bg-amber-500/10"
+                  icon={<FolderOpen className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_modal_struct_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
                   {t('settings.skills.guide_modal_struct_body')}
                 </p>
-                <div className="rounded-xl bg-card border p-4 text-xs font-mono space-y-1 ml-9">
+                <div className="rounded-lg bg-card border p-4 text-xs font-mono space-y-1 ml-9">
                   <div className="text-foreground font-medium">mon-skill/</div>
                   <div className="pl-5 text-foreground">
                     SKILL.md{' '}
@@ -1045,8 +1045,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* How to use references, scripts, assets */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Code2 className="h-4 w-4 text-teal-500" />}
-                  iconBg="bg-teal-500/10"
+                  icon={<Code2 className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_resources_title')}
                 />
                 <div className="space-y-3 pl-9">
@@ -1069,9 +1069,9 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               </section>
 
               {/* Import process */}
-              <section className="rounded-xl border bg-blue-500/5 p-5 space-y-2">
+              <section className="rounded-lg border bg-primary/5 p-5 space-y-2">
                 <div className="flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4 text-blue-500 shrink-0" />
+                  <FolderOpen className="h-4 w-4 text-primary shrink-0" />
                   <h3 className="font-semibold text-sm">
                     {t('settings.skills.guide_import_title')}
                   </h3>
@@ -1089,8 +1089,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Localization, theming and runtime conventions */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Languages className="h-4 w-4 text-emerald-500" />}
-                  iconBg="bg-emerald-500/10"
+                  icon={<Languages className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_runtime_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9 leading-relaxed">
@@ -1162,8 +1162,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Frame security */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Shield className="h-4 w-4 text-rose-500" />}
-                  iconBg="bg-rose-500/10"
+                  icon={<Shield className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_rich_outputs_security_title')}
                 />
                 <div className="space-y-2 pl-9 text-sm text-muted-foreground leading-relaxed">
@@ -1183,8 +1183,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Plan template */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Zap className="h-4 w-4 text-orange-500" />}
-                  iconBg="bg-orange-500/10"
+                  icon={<Zap className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_modal_plan_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
@@ -1193,7 +1193,7 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
                 <CodeBlock>{PLAN_TEMPLATE_EXAMPLE}</CodeBlock>
 
                 {/* Step fields legend */}
-                <div className="rounded-xl bg-card border p-4 space-y-2">
+                <div className="rounded-lg bg-card border p-4 space-y-2">
                   <p className="text-xs font-semibold text-foreground/80 mb-2">
                     {t('settings.skills.guide_modal_plan_fields_title')}
                   </p>
@@ -1219,7 +1219,7 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
                 </div>
 
                 {/* Auto-trigger explanation */}
-                <div className="rounded-xl border bg-orange-500/5 p-4 space-y-1">
+                <div className="rounded-lg border bg-warning/5 p-4 space-y-1">
                   <p className="text-xs font-semibold text-foreground/80">
                     {t('settings.skills.guide_autotrigger_title')}
                   </p>
@@ -1232,8 +1232,8 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Complete Tools Reference */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Puzzle className="h-4 w-4 text-blue-500" />}
-                  iconBg="bg-blue-500/10"
+                  icon={<Puzzle className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_tools_title')}
                 />
                 <p className="text-sm text-muted-foreground pl-9">
@@ -1268,15 +1268,15 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Scripts */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Terminal className="h-4 w-4 text-green-500" />}
-                  iconBg="bg-green-500/10"
+                  icon={<Terminal className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_scripts_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
                   {t('settings.skills.guide_scripts_body')}
                 </p>
                 <CodeBlock>{SCRIPT_EXAMPLE}</CodeBlock>
-                <div className="rounded-xl bg-card border p-4 space-y-1.5 text-xs">
+                <div className="rounded-lg bg-card border p-4 space-y-1.5 text-xs">
                   <p className="font-semibold text-foreground/80">
                     {t('settings.skills.guide_scripts_rules_title')}
                   </p>
@@ -1292,14 +1292,14 @@ export function SkillGuideModal({ lng, open, onOpenChange }: SkillGuideModalProp
               {/* Skill tools (activate, read_resource, run_script) */}
               <section className="space-y-3">
                 <SectionHeader
-                  icon={<Code2 className="h-4 w-4 text-teal-500" />}
-                  iconBg="bg-teal-500/10"
+                  icon={<Code2 className="h-4 w-4 text-primary" />}
+                  iconBg="bg-primary/10"
                   title={t('settings.skills.guide_skill_tools_title')}
                 />
                 <p className="text-sm text-muted-foreground leading-relaxed pl-9">
                   {t('settings.skills.guide_skill_tools_body')}
                 </p>
-                <div className="rounded-xl bg-card border p-4 space-y-3 text-xs">
+                <div className="rounded-lg bg-card border p-4 space-y-3 text-xs">
                   {(
                     [
                       ['activate_skill_tool', 'guide_skilltool_activate'],
@@ -1348,7 +1348,7 @@ function SectionHeader({
 
 function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="rounded-xl bg-card border p-4 text-xs font-mono overflow-x-auto leading-relaxed text-foreground/80">
+    <pre className="rounded-lg bg-card border p-4 text-xs font-mono overflow-x-auto leading-relaxed text-foreground/80">
       {children}
     </pre>
   );
@@ -1358,13 +1358,11 @@ function AgentToolsBlock({ agent, t }: { agent: AgentDef; t: (key: string) => st
   return (
     <div className="rounded-lg border bg-card p-3 space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
-        <code className="font-mono text-xs text-blue-600 dark:text-blue-400 font-semibold">
-          {agent.agent}
-        </code>
+        <code className="font-mono text-xs text-primary font-semibold">{agent.agent}</code>
         <span className="text-xs text-muted-foreground">— {agent.label}</span>
         {agent.oauth && (
-          <span className="text-px-10 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            Connector
+          <span className="text-px-10 px-1.5 py-0.5 rounded-full bg-warning/10 text-warning">
+            {t('settings.skills.guide_agent_connector')}
           </span>
         )}
       </div>
@@ -1383,7 +1381,7 @@ function AgentToolsBlock({ agent, t }: { agent: AgentDef; t: (key: string) => st
                   <div key={p.name} className="flex gap-1.5 items-baseline">
                     <code className="font-mono text-primary/60 shrink-0">
                       {p.name}
-                      {p.required && <span className="text-red-400">*</span>}
+                      {p.required && <span className="text-destructive">*</span>}
                     </code>
                     <span className="text-muted-foreground shrink-0">({p.type})</span>
                     <span className="text-muted-foreground truncate">
@@ -1402,7 +1400,7 @@ function AgentToolsBlock({ agent, t }: { agent: AgentDef; t: (key: string) => st
 
 function CompatBanner({ t }: { t: (key: string) => string }) {
   return (
-    <section className="rounded-xl border bg-primary/5 p-5 space-y-2.5">
+    <section className="rounded-lg border bg-primary/5 p-5 space-y-2.5">
       <div className="flex items-center gap-2">
         <Globe className="h-4 w-4 text-primary shrink-0" />
         <h3 className="font-semibold text-sm">{t('settings.skills.guide_modal_compat_title')}</h3>

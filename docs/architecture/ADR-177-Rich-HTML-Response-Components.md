@@ -255,6 +255,126 @@ et `rehype-raw` sortait la fin du bloc de `<code>`. Le bouton Copier rendait un 
 Toutes ces passes sont linéaires par construction (ADR-326), tenues par
 `flatteners-linear.test.ts`.
 
+## Amendement 2026-11-23 — le vocabulaire est déclaré, une réponse y est tenue, la page est habillée
+
+Constat en production : le briefing quotidien du 23 novembre (routine, mode HTML + cartes)
+était illisible sur ordinateur comme sur téléphone. Le modèle avait ouvert deux listes
+clé-valeur sur `<div class="lia-kv">` et les avait fermées par `</dl>`. Un navigateur ignore
+une balise de fin qui ne ferme rien : les deux `div` ne se fermaient jamais, et `.lia-kv` étant
+une grille, tout le reste de la réponse devenait ses cellules. Mesuré dans le composant réel du
+chat : 3 enfants à la racine au lieu de 26, 19 blocs avalés par la seconde liste (5 titres sur
+6, les 2 tableaux) ; à 1280 px, des colonnes de 461/674 puis 244/413 px ; à 390 px, une piste
+de 384 px dans une bulle de 325 px, 76 éléments coupés à droite sans défilement. Preuve à une
+variable : la seule balise d'ouverture corrigée, la page est propre aux deux largeurs.
+
+Fréquence, sur les 669 réponses HTML alors conservées : une classe de composant écrite sur la
+mauvaise balise, 0 fois sur 184 listes avant le 12 octobre, 0 sur 43 jusqu'au 10 novembre, 5
+sur 60 (et 2 `lia-steps`) depuis ; trois pages cassées en six jours. Le créneau `response`
+avait changé de réglage le 10 novembre ; le même nom de modèle tournait alors à la température
+par défaut du code (1.0, contre 0,3 à 0,5 auparavant) sur un prompt deux fois plus lourd. La
+part de chaque facteur n'est pas isolée, et **aucun réglage d'échantillonnage n'est retenu
+comme correction** : certains modèles n'en utilisent plus, une correction doit tenir quel que
+soit le modèle. C'était le quatrième incident de la même classe (indentation, colonne écrasée,
+`<pre>`), chacun corrigé pour une seule forme : rien ne vérifiait la structure qu'un prompt
+demandait « 100 % valide ».
+
+- **Le vocabulaire est déclaré une fois** : `display/response_vocabulary.py` dit, pour chaque
+  composant, la balise sur laquelle il s'écrit et les blocs qu'il peut contenir. La directive
+  l'enseigne et la feuille le dessine ; `test_html_directive_css_sync.py` tient les trois dans
+  les deux sens (une classe enseignée est déclarée, un composant déclaré est enseigné, chaque
+  composant y est écrit sur sa balise, chaque nom d'icône cité est au catalogue du chat), et
+  chaque extrait de la directive passe le normaliseur sans un octet de changement (ADR-284).
+- **Une réponse y est tenue par UN normaliseur, pour le flux et pour l'archive** :
+  `display/response_structure.py`, assis à côté de `services/streaming/machine_tags.py` et sur
+  sa doctrine. Le service de streaming y fait passer chaque jeton, le nœud de réponse y règle le
+  texte final (`settle_response_structure`), avant d'ajouter les cartes. Ses règles ne nomment
+  aucun incident : un composant s'écrit sur la balise de sa classe et sa fin suit ; un composant
+  resté ouvert finit là où commence le premier bloc qu'il ne peut contenir ; un titre de section
+  ferme tout composant resté ouvert (une simple enveloppe n'est pas un composant) ; un composant ouvert d'emblée dans son jumeau est écrit une fois ; ce
+  qui est fermé par implication est fermé par écrit, une fin qui ne ferme rien est retirée.
+  Hors d'une racine `lia-response`, rien n'est lu. Pas de jumeau dans le navigateur.
+- **Trois propriétés tenues par les tests** : une réponse conforme ressort à l'octet près ;
+  seules des balises changent, jamais un mot ; chaque caractère est lu un nombre borné de fois
+  (ADR-326), seule une balise inachevée est retenue, jusqu'à `HTML_RESPONSE_TAG_MAX_CHARS`.
+  Rejoué sur les 669 réponses de production : 660 inchangées, les 9 fautives réparées, 669 sur
+  669 relues propres par l'analyseur du navigateur, flux et bloc identiques pour trois
+  découpages aléatoires de chacune.
+- **Une réparation se voit** : `html_response_structure_answers_total{verdict}` et
+  `html_response_structure_repairs_total{kind}` (tableau « 07 - Agent Orchestration
+  Pipeline »). La part réparée dit à quelle fréquence le modèle du créneau s'écarte du
+  vocabulaire : elle bouge quand le créneau change.
+- **Une réponse archivée avant cela se dégrade, elle n'explose plus** : la piste de valeur de
+  `.lia-kv` est `minmax(0, 1fr)`, et un bloc qui n'est ni libellé ni valeur prend toute la
+  ligne. Mesuré sur le message fautif : aucun élément hors de la bulle à 1280 et 390 px.
+- **La page est habillée comme les cartes** : mêmes papier, encre, filet et police de titre
+  (`--lia-craft-*`), la police de l'application pour le texte. Titres de section à filet,
+  listes clé-valeur réglées, tuiles au libellé au-dessus du chiffre, tableaux à en-tête clair,
+  encadrés avec leur signe (un disque et un caractère, ni police ni image à attendre). Une
+  page COMPOSÉE est un conteneur de taille : sa bulle prend sa colonne, comme celle d'une
+  carte, et ses composants se recomposent sur SA largeur, jamais celle de l'écran ; une réponse
+  de simples paragraphes garde une bulle à la largeur de ses mots.
+  `styles/__tests__/response-craft.guard.test.ts` mesure le confinement et, sur les cinq
+  thèmes en clair, sombre et OLED, le contraste de chaque mélange, lu dans la feuille.
+- **Le vocabulaire s'enrichit** : une accroche (`lia-lead`), une frise (`ol.lia-timeline`),
+  des lignes (`ul.lia-rows`), un ton sur une tuile, une icône en tête de chaque `<h2>`, prise
+  dans une liste que le chat sait dessiner. Mesuré sur le modèle et la température du créneau
+  de production, 48 réponses par directive (96 appels, 0,079 $) : accroche sur 48/48, icône
+  sur 130/130 titres, aucun nom d'icône inconnu (5 noms auparavant) ; 3 réponses réparées
+  sur 48 contre 0, toutes trois sur les composants neufs (une liste écrite sur un `div`),
+  toutes trois rendues propres ; 20 % de jetons de sortie en plus (846 contre 706).
+- **Chaque surface qui aplatit la réponse la lit de même** : une heure est un mot à part
+  (`html_flatten.py`, `html-plain-text.ts`, `html-markdown.ts`, tenus par le corpus partagé de
+  la voix) ; le nom d'une icône et un chiffre collé à son libellé n'atteignent plus le
+  Markdown d'une réponse conservée (`core/html_markdown.py`).
+
+Limites dites : une valeur d'attribut contenant « > » trompe la lecture d'une balise, comme
+le lecteur du navigateur ; la mesure de la directive porte sur des prompts courts, loin des
+85 000 jetons du briefing réel ; la preuve navigateur est faite sous Chromium.
+
+## Amendement 2026-11-26 — une réponse se recompose avec la fenêtre, jamais contre elle
+
+Constat propriétaire, captures à l'appui : l'accroche d'une réponse tenait sur une ligne sur
+une fenêtre large, passait sur deux en la rétrécissant, puis revenait sur une seule, plus
+petite, sous 880 px ; le drapeau 🇯🇲 qui finissait le paragraphe (deux lettres sous Windows,
+qui ne dessine pas les drapeaux) restait seul sur sa ligne. « Pourquoi ce n'est pas simplement
+responsive ? »
+
+Mesuré dans le chat réel (Chromium, la réponse telle qu'archivée, échelle de texte 1) : le
+texte d'une réponse faisait 13 px sous 880 px et 14 px au-dessus, alors qu'à ce même seuil la
+bulle perdait 119 px (la colonne de l'avatar, la marge du fil passant de 8 à 24 px, les 95 %
+à côté de l'avatar) : à 880 px, 694 px et 14 px ; à 879 px, 813 px et 13 px. Les deux
+réglages tiraient en sens contraire. La marge des pages montait en marches, 16, 24 puis 32 px
+à 640 et 1024 px : élargir la fenêtre d'un pixel retirait 10 puis 14 px à la réponse. Aucun
+seuil à « 1008 px » n'existe : c'est la largeur où cette phrase-là cesse de tenir.
+
+- **Une seule taille de texte dans le chat, à toutes les largeurs** (`MarkdownContent`, le
+  message système) : l'échelle de texte des réglages est le seul levier. Sur un téléphone, une
+  réponse passe de 13 à 14 px ; les réponses conservées, le lecteur de documents et les
+  démonstrations publiques, qui passent par le même composant, suivent.
+- **Les marges d'un cadre croissent avec la fenêtre** : `gutter-page` (16 px jusqu'à 640 px,
+  32 px dès 1024 px, en proportion entre les deux) pour chaque page, l'en-tête et les pages
+  publiques ; `gutter-chat` (8 px jusqu'à 640 px, 24 px dès 880 px) pour la barre, le fil, les
+  propositions et la saisie du chat. Leur pente reste loin de 1/2 : ce qu'un cadre contient ne
+  rétrécit jamais quand la fenêtre s'élargit. Les cartes et les dialogues gardent leurs marges.
+- **Un paragraphe ne finit pas sur un mot seul** : `text-wrap-style: pretty` sur les
+  paragraphes et les items du rendu Markdown ; le titre d'une accroche garde son `balance`.
+- **Un seul seuil reste, voulu** : à 880 px, l'avatar prend sa colonne à côté de la réponse
+  (amendement du 2026-10-22). Une phrase plus courte que celle du constat peut encore y gagner
+  une ligne en passant du téléphone au bureau, comme sous toute barre latérale qui apparaît.
+
+Oracles : `e2e/smoke/chat-answer-reflow.spec.ts` (une taille à chaque largeur ; la bulle ne
+rétrécit jamais quand la fenêtre s'élargit, le seuil de l'avatar excepté ; l'accroche ne
+gagne que des lignes en rétrécissant et ne finit jamais sur un mot seul) et
+`e2e/smoke/desktop-widths.spec.ts` (la marge des pages, largeur par largeur).
+
+Mesuré après, sur un build de production, la réponse du constat parcourue de 320 à 1280 px
+par pas de 4 px : une seule taille (14 px) ; la bulle ne rétrécit à aucun pas hors du seuil de
+l'avatar ; le titre passe d'une à deux lignes vers 1050 px puis ne fait que gagner des lignes ;
+la dernière ligne du paragraphe porte toujours au moins deux mots. L'ancien comportement,
+réinjecté par une feuille de style, fait échouer les trois tests, le troisième à 876 px contre
+880 px (une ligne contre deux), le symptôme du constat. Preuve sous Chromium seulement ;
+Firefox n'implémente pas `text-wrap-style: pretty` et garde alors le mot seul.
+
 ## Alternatives considérées
 
 - **Composants React interceptés** (tabs, accordéons animés — pattern

@@ -43,8 +43,11 @@ describe('EditorialChapters', () => {
     expect(first).toHaveAttribute('id', 'chapter-tools');
     expect(within(first!).getByTestId('screenshot-tools')).toBeInTheDocument();
     expect(CHAPTERS[0]?.num).toBe('01');
-    expect(CHAPTERS.find(chapter => chapter.id === 'act')?.num).toBe('02');
-    expect(CHAPTERS.at(-1)?.num).toBe('08');
+    // The two workshops follow the tools; personal growth comes just before the World.
+    expect(CHAPTERS[1]?.id).toBe('studio');
+    expect(CHAPTERS.find(chapter => chapter.id === 'act')?.num).toBe('03');
+    expect(CHAPTERS.at(-2)?.id).toBe('practice');
+    expect(CHAPTERS.at(-1)?.num).toBe('10');
   });
 
   it('shows each chapter its capture, and the others their scene', async () => {
@@ -58,6 +61,9 @@ describe('EditorialChapters', () => {
     expect(shown('c3', 'scene-watch')).toBeInTheDocument();
     expect(shown('c4', 'scene-call')).toBeInTheDocument();
     expect(shown('c5', 'screenshot-knowledge')).toBeInTheDocument();
+    // The two v6.0.0 chapters open on the real pages: a proposal in Writing, the quarter.
+    expect(shown('c9', 'screenshot-writing')).toBeInTheDocument();
+    expect(shown('c10', 'screenshot-language_quarter')).toBeInTheDocument();
   });
 
   it('files the detailed tools under their chapter, the overview first', () => {

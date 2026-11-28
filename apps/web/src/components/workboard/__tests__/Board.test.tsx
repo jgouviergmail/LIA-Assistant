@@ -183,9 +183,16 @@ describe('below lg', () => {
     const { user } = render();
 
     // `todo` is the second column: previous is available, and lands on `idea`.
-    await user.click(screen.getByRole('button', { name: 'workboard.board.previous_column' }));
+    const previous = screen.getByRole('button', { name: 'workboard.board.previous_column' });
+    await user.click(previous);
     expect(screen.getByRole('region', { name: 'workboard.columns.idea' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'workboard.board.previous_column' })).toBeDisabled();
+    // The end is said without `disabled`, which would blur the arrow just pressed
+    // and throw the keyboard to the page; a press there changes nothing.
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
+    expect(previous).not.toBeDisabled();
+    expect(previous).toHaveFocus();
+    await user.click(previous);
+    expect(screen.getByRole('region', { name: 'workboard.columns.idea' })).toBeInTheDocument();
   });
 
   it('never picks a card up on the narrow layout: a press is a tap that opens it', () => {

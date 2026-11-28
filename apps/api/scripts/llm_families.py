@@ -9,11 +9,13 @@ database configures it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import cast
+from dataclasses import dataclass, field
+from typing import Any, cast
 
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
+from langchain_core.outputs import LLMResult
 
 from src.core.config import settings
 from src.core.llm_agent_config import LLMAgentConfig
@@ -159,3 +161,89 @@ def price_response(response: BaseMessage, model: str) -> Priced:
         cache_write_tokens=usage.cache_write,
     )
     return Priced(usage.prompt, usage.completion, cost_usd, cost_eur)
+
+
+def cold_cost_eur(response: BaseMessage, model: str) -> float:
+    """What one response would have cost had nothing been read from the provider's cache.
+
+    A bench asks its calls minutes apart at most, so every call after the first reads the
+    prompt's static part from the provider's cache; a call that leaves alone — one mail
+    arriving, one notification — finds that cache expired. An ESTIMATE from the response's
+    own usage: what it read from the cache is priced as input again, and written again
+    where the tariff bills a write (the write surcharge is the tariff's, one for a
+    provider that bills none).
+
+    Args:
+        response: The model's message, carrying its ``usage_metadata``.
+        model: The model asked — priced only when the response names none.
+
+    Returns:
+        The cost in EUR (the pricing cache must be loaded).
+    """
+    usage = tokens_from_usage_metadata(getattr(response, "usage_metadata", None))
+    _usd, cost_eur = get_cached_cost_usd_eur(
+        model_name_of_response(response) or model,
+        usage.prompt + usage.cached,
+        usage.completion,
+        0,
+        cache_write_tokens=max(usage.cached, usage.cache_write),
+    )
+    return cost_eur
+
+
+@dataclass(eq=False)
+class UsageCapture(AsyncCallbackHandler):
+    """What the calls made under one config cost, read where LangChain hands each response.
+
+    A bench that asks through a production door (``get_structured_output``) is handed the
+    parsed answer, never the model's message: passed as a callback of the call's config,
+    this keeps every response the door received, so its usage is the provider's own.
+
+    Hashed by identity (``eq=False``): a provider's native structured output keeps its
+    callbacks in a set, and an unhashable handler fails every call there.
+    """
+
+    responses: list[BaseMessage] = field(default_factory=list)
+
+    async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        """Keep the message of every generation that carries one."""
+        for generations in response.generations:
+            for generation in generations:
+                message = getattr(generation, "message", None)
+                if isinstance(message, BaseMessage):
+                    self.responses.append(message)
+
+    def priced(self, model: str) -> Priced:
+        """Everything the calls cost together, each priced at the model that answered.
+
+        Args:
+            model: The model asked — priced only when a response names none.
+
+        Returns:
+            The summed tokens and costs (the pricing cache must be loaded).
+        """
+        parts = [price_response(message, model) for message in self.responses]
+        return Priced(
+            sum(part.tokens_in for part in parts),
+            sum(part.tokens_out for part in parts),
+            sum(part.cost_usd for part in parts),
+            sum(part.cost_eur for part in parts),
+        )
+
+    def cached_tokens(self) -> int:
+        """The prompt tokens the calls read from the provider's cache, priced apart."""
+        return sum(
+            tokens_from_usage_metadata(getattr(message, "usage_metadata", None)).cached
+            for message in self.responses
+        )
+
+    def cold_eur(self, model: str) -> float:
+        """What the calls would have cost with nothing read from the cache (an estimate).
+
+        Args:
+            model: The model asked — priced only when a response names none.
+
+        Returns:
+            The summed :func:`cold_cost_eur` of every response.
+        """
+        return sum(cold_cost_eur(message, model) for message in self.responses)

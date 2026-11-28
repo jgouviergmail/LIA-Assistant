@@ -21,6 +21,14 @@ import structlog
 from src.core.config import settings
 from src.core.constants import SCHEDULER_JOB_PRODUCT_ROLLUP
 
+# At module level: the scheduler step imports this module at boot whenever product
+# analytics are on, and this import is what makes the product series exist before the
+# first outcome of a worker's life — RecurrenceLedgerSilent reads them (ADR-119).
+from src.infrastructure.observability.metrics_product import (
+    refresh_product_gauges,
+    track_outcome_event,
+)
+
 logger = structlog.get_logger(__name__)
 
 
@@ -34,10 +42,6 @@ async def run_product_rollup() -> None:
     from src.infrastructure.observability.metrics import (
         background_job_duration_seconds,
         background_job_errors_total,
-    )
-    from src.infrastructure.observability.metrics_product import (
-        refresh_product_gauges,
-        track_outcome_event,
     )
 
     started = time.monotonic()

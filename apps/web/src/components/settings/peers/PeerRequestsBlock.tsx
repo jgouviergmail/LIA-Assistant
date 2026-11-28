@@ -62,7 +62,7 @@ export function PeerRequestsBlock({
           {requests.map(request => (
             <li
               key={request.id}
-              className="space-y-3 rounded-xl border border-border bg-card p-4 [--lia-field-background:var(--color-background)]"
+              className="space-y-3 rounded-lg border border-border bg-card p-4 [--lia-field-background:var(--color-background)]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-3">

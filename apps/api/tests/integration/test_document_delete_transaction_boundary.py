@@ -89,7 +89,9 @@ async def test_selected_document_batch_has_constant_sql_and_can_rollback(
     # The hermetic fixture opens a SAVEPOINT for each transaction; count the
     # real data reads/writes rather than its test-isolation bookkeeping.
     data_calls = [statement for statement in calls if not statement.startswith("SAVEPOINT ")]
-    assert len(data_calls) == 4, calls
+    # One additional bulk INSERT retains physical cleanup beside the row deletion.
+    # The bound is independent of the number of selected files.
+    assert len(data_calls) == 5, calls
     assert (
         await async_session.scalar(select(RAGDocument.id).where(RAGDocument.id.in_(identities)))
         is None

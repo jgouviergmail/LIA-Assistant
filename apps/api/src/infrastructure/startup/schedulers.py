@@ -73,14 +73,20 @@ from src.infrastructure.scheduler.unverified_account_cleanup import (
 )
 from src.infrastructure.startup.scheduler_conversations import register_conversation_cleanup
 from src.infrastructure.startup.scheduler_discussions import register_discussion_jobs
+from src.infrastructure.startup.scheduler_focus import register_focus_cleanup
 from src.infrastructure.startup.scheduler_ingestion import register_ingestion_jobs
 from src.infrastructure.startup.scheduler_jitter import jitter_seconds_for
 from src.infrastructure.startup.scheduler_ledger import register_ledger_jobs
+from src.infrastructure.startup.scheduler_mail_analysis import register_mail_analysis_jobs
+from src.infrastructure.startup.scheduler_media import register_media_jobs
 from src.infrastructure.startup.scheduler_meetings import register_meetings_jobs
 from src.infrastructure.startup.scheduler_peers import register_peer_maintenance
 from src.infrastructure.startup.scheduler_push import register_push_jobs
 from src.infrastructure.startup.scheduler_radio import register_radio_jobs
 from src.infrastructure.startup.scheduler_telephony import register_telephony_jobs
+from src.infrastructure.startup.scheduler_training import register_training_cleanup
+from src.infrastructure.startup.scheduler_usage_batches import register_usage_batch_recovery
+from src.infrastructure.startup.scheduler_weather_alerts import register_weather_alerts_jobs
 
 if TYPE_CHECKING:
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -610,27 +616,27 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         # The same tick also backfills the kept-answers projections (2026-09-16
         # design, part A) — one job, one lock; the composition module keeps
         # the reaper first and each half independently best-effort.
-        if getattr(settings, "rag_spaces_enabled", False):
-            from src.infrastructure.scheduler.rag_maintenance import (
-                rag_maintenance_tick,
-            )
+        # Retired private bytes remain cleanable when new RAG work is disabled.
+        from src.infrastructure.scheduler.rag_maintenance import (
+            rag_maintenance_tick,
+        )
 
-            scheduler.add_job(
-                rag_maintenance_tick,
-                trigger="interval",
-                seconds=settings.rag_job_reaper_interval_seconds,
-                jitter=jitter_seconds_for(seconds=settings.rag_job_reaper_interval_seconds),
-                id=SCHEDULER_JOB_RAG_JOB_REAPER,
-                name="RAG durable-job recovery and kept-answers backfill",
-                replace_existing=True,
-                max_instances=1,
-                misfire_grace_time=60,
-                next_run_time=datetime.now(UTC),
-            )
-            logger.info(
-                "rag_job_reaper_scheduled",
-                interval_seconds=settings.rag_job_reaper_interval_seconds,
-            )
+        scheduler.add_job(
+            rag_maintenance_tick,
+            trigger="interval",
+            seconds=settings.rag_job_reaper_interval_seconds,
+            jitter=jitter_seconds_for(seconds=settings.rag_job_reaper_interval_seconds),
+            id=SCHEDULER_JOB_RAG_JOB_REAPER,
+            name="RAG durable-job recovery and kept-answers backfill",
+            replace_existing=True,
+            max_instances=1,
+            misfire_grace_time=60,
+            next_run_time=datetime.now(UTC),
+        )
+        logger.info(
+            "rag_job_reaper_scheduled",
+            interval_seconds=settings.rag_job_reaper_interval_seconds,
+        )
 
         # Schedule psyche weekly narrative (Psyche Engine — self-reflection)
         if getattr(settings, "psyche_enabled", False):
@@ -679,6 +685,9 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         )
 
         register_conversation_cleanup(scheduler)
+        register_focus_cleanup(scheduler)
+        register_training_cleanup(scheduler)
+        register_usage_batch_recovery(scheduler)
 
         # Schedule nightly habit-profile recompute (ADR-214). One aggregate
         # query + one upsert per enabled user; per-user sessions and error
@@ -768,6 +777,16 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         # The personal radio's newsroom pass and media sweep (ADR-324), in
         # scheduler_radio.py for the same reason.
         register_radio_jobs(scheduler)
+
+        # The weather alerts' sweep (2026-11-20), in scheduler_weather_alerts.py
+        # for the same reason.
+        register_weather_alerts_jobs(scheduler)
+
+        # The inbox analysis' sweep (2026-11-24), in scheduler_mail_analysis.py.
+        register_mail_analysis_jobs(scheduler)
+
+        # The Media section's TV guide sweep (2026-11-26), in scheduler_media.py.
+        register_media_jobs(scheduler)
 
         # Acquire leadership and start scheduler (or start background re-election).
         # All jobs are registered above — scheduler.start() is called inside the elector.

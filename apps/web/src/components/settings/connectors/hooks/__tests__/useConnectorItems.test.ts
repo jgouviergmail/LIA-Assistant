@@ -71,6 +71,46 @@ describe('useConnectorItems — read lifetime', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('keeps the shown list through a re-read and says it is refreshing', async () => {
+    const { result } = renderHook(() => useConnectorItems('c-1', 'google_calendar'));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(result.current.loading).toBe(true);
+    await act(async () =>
+      answers[0]({ items: [{ name: 'Work', is_default: true, access_role: 'owner' }] })
+    );
+
+    act(() => result.current.refetch());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.items.map(item => item.name)).toEqual(['Work']);
+
+    await act(async () =>
+      answers[1]({ items: [{ name: 'Home', is_default: false, access_role: 'owner' }] })
+    );
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.items.map(item => item.name)).toEqual(['Home']);
+  });
+
+  it('keeps a failure said while its retry runs', async () => {
+    get.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useConnectorItems('c-1', 'google_calendar'));
+    await waitFor(() => expect(result.current.error).toBe(true));
+    expect(result.current.loading).toBe(false);
+
+    act(() => result.current.refetch());
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(result.current.error).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.refreshing).toBe(true);
+
+    await act(async () =>
+      answers[0]({ items: [{ name: 'Back', is_default: true, access_role: 'owner' }] })
+    );
+    expect(result.current.error).toBe(false);
+    expect(result.current.items.map(item => item.name)).toEqual(['Back']);
+  });
+
   it('aborts the request in flight when the picker unmounts', async () => {
     const { unmount } = renderHook(() => useConnectorItems('c-1', 'google_tasks'));
     await waitFor(() => expect(answers).toHaveLength(1));

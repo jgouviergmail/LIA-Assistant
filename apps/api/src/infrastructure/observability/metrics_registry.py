@@ -78,6 +78,26 @@ widget_sentinels_stripped_total = Counter(
     ["source"],  # response_llm | react_history | agent_results
 )
 
+html_response_structure_answers_total = Counter(
+    "html_response_structure_answers_total",
+    (
+        "Model-authored HTML answers (a lia-response document) by the verdict of "
+        "the structure normaliser: conformant to the declared vocabulary, or "
+        "repaired. The repaired share is the rate at which the response model "
+        "departs from the vocabulary: it moves when a slot changes model."
+    ),
+    ["verdict"],  # conformant | repaired
+)
+
+html_response_structure_repairs_total = Counter(
+    "html_response_structure_repairs_total",
+    (
+        "Repairs the structure normaliser applied to model-authored HTML "
+        "answers, by kind (StructureRepair): what the model got wrong."
+    ),
+    ["kind"],
+)
+
 skill_detection_suppressed_total = Counter(
     "skill_detection_suppressed_total",
     (

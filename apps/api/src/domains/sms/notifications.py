@@ -13,6 +13,7 @@ from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.ingestion.models import IngestionReceipt, IngestionSource, IngestionToken
 from src.domains.sms.models import SmsMessage, SmsSenderBlock
 from src.domains.sms.preferences import SmsPreferences
+from src.domains.sms.repository import received_only
 from src.domains.users.models import User
 
 _WORDS: dict[str, tuple[str, str]] = {
@@ -56,6 +57,7 @@ async def notice_for(db: AsyncSession, owner: UUID, receipt_id: UUID) -> SmsNoti
             .join(IngestionSource, IngestionSource.id == IngestionReceipt.source_id)
             .where(
                 SmsMessage.user_id == owner,
+                received_only(),
                 IngestionReceipt.id == receipt_id,
                 IngestionReceipt.user_id == owner,
                 IngestionReceipt.verdict == "stored",

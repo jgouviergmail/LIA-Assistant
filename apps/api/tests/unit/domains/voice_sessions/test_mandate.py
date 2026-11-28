@@ -18,6 +18,7 @@ from src.core.prompt_store import read_prompt_file
 from src.domains.live.direct_mandate import DirectMandateInputs, render_direct_mandate
 from src.domains.live.mandate import MandateInputs as LiveMandateInputs
 from src.domains.live.mandate import render_live_mandate
+from src.domains.telephony.elevenlabs_vendor import ELEVENLABS_TOOLBOX
 from src.domains.telephony.mandates import MandateInputs as PhoneMandateInputs
 from src.domains.telephony.mandates import build_override
 from src.domains.telephony.models import CallKind
@@ -117,6 +118,7 @@ def _four_mandates(personality: str) -> dict[str, str]:
         availability_summary="",
         now=_NOW,
         timezone="Europe/Paris",
+        toolbox=ELEVENLABS_TOOLBOX,
         personality=personality,
         result_budget_tokens=350,
     )
@@ -125,7 +127,7 @@ def _four_mandates(personality: str) -> dict[str, str]:
     for mode in modes:
         override = build_override(CallKind.SELF, phone, mode=mode)
         assert override is not None
-        rendered[f"phone_{mode}"] = override["agent"]["prompt"]["prompt"]
+        rendered[f"phone_{mode}"] = override.prompt
     return rendered
 
 

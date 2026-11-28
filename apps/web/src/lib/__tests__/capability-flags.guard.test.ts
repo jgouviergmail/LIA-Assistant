@@ -41,11 +41,17 @@ const OWN_DOORS: Readonly<Record<string, string>> = {
   meetings_enabled: 'lib/meetings/availability.ts',
   workboard_enabled: 'lib/workboard/availability.ts',
   rag_spaces_enabled: 'lib/rag-spaces/availability.ts',
+  writing_enabled: 'lib/writing/availability.ts',
   radio_enabled: 'lib/radio/availability.ts',
   bookmarks_enabled: 'lib/bookmarks/availability.ts',
   email_share_enabled: 'lib/email-share/share.ts',
   peers_enabled: 'lib/peers/image-share.ts',
   skill_library_enabled: 'lib/skill-library/availability.ts',
+  theatre_enabled: 'lib/training/availability.ts',
+  language_quarter_enabled: 'lib/training/availability.ts',
+  media_enabled: 'lib/media/availability.ts',
+  // The section's AI (lot H): its door is the section's, which composes both switches.
+  media_ai_enabled: 'lib/media/availability.ts',
 };
 
 /** The generic door's flags: a capability with no published flag carries none. */

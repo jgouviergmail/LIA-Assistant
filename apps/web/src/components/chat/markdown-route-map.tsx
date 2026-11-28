@@ -1,15 +1,24 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useState, type ComponentPropsWithoutRef } from 'react';
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+} from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { useTranslation } from 'react-i18next';
-import { MapPinned, LocateFixed } from '@/lib/icons';
+import { LocateFixed } from '@/lib/icons';
 import { AppConfigSeedContext, type AppConfig } from '@/hooks/useAppConfig';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { usePaidMap } from '@/hooks/usePaidMap';
 import { AuthContext } from '@/lib/auth';
 import { parseRouteMap, type MapRoute, type RouteMapData } from '@/lib/route-map-data';
 import { loadRouteMaps, mountRouteMap } from '@/lib/google-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
+import { PaidMapOffer } from './paid-map-offer';
 
 type Props = ComponentPropsWithoutRef<'div'> & ExtraProps & { 'data-route-map'?: string };
 
@@ -56,11 +65,14 @@ function RouteMap({ data, children }: { data: RouteMapData; children: React.Reac
   // The authenticated layout owns the config read; a family of cards adds none.
   const config = useContext(AppConfigSeedContext);
   const [selected, setSelected] = useState(data.primary_id);
-  const { state, reportFailed, element, controller, activate, retryReport } = usePaidMap({
-    prepare: grant => loadRouteMaps(grant.api_key),
-    mount: (maps, element, _grant, failure, construct) =>
-      mountRouteMap(maps, element, data, select, failure, construct),
-  });
+  const cost = mapOffer(config, i18n.language);
+  const { state, reportFailed, element, sentinel, controller, explicit, activate, retryReport } =
+    usePaidMap({
+      offered: cost !== null,
+      prepare: grant => loadRouteMaps(grant.api_key),
+      mount: (maps, element, _grant, failure, construct) =>
+        mountRouteMap(maps, element, data, select, failure, construct),
+    });
   function select(id: string) {
     setSelected(id);
     controller.current?.select(id);
@@ -68,9 +80,8 @@ function RouteMap({ data, children }: { data: RouteMapData; children: React.Reac
   useEffect(() => {
     controller.current?.select(selected);
   }, [controller, selected, state]);
-  const cost = mapOffer(config, i18n.language);
   return (
-    <div className="lia-route-map__content">
+    <div ref={sentinel} className="lia-route-map__content">
       <div
         className="lia-route-map__stage"
         data-map-shown={state === 'loading' || state === 'ready'}
@@ -87,15 +98,12 @@ function RouteMap({ data, children }: { data: RouteMapData; children: React.Reac
       </div>
       {cost && (
         <div className="lia-route-map__toolbar">
-          <button
-            type="button"
-            className="lia-route-map__activate"
-            aria-disabled={state === 'loading' || state === 'ready'}
-            onClick={() => void activate()}
-          >
-            <MapPinned aria-hidden="true" size={18} />
-            {state === 'loading' ? t('common.loading') : t('chat.route_map.activate')}
-          </button>
+          <PaidMapOffer
+            state={state}
+            explicit={explicit}
+            label={t('chat.route_map.activate')}
+            onActivate={activate}
+          />
           <span className="lia-route-map__cost">{t('chat.route_map.cost', { cost })}</span>
         </div>
       )}
@@ -117,15 +125,28 @@ function RouteMap({ data, children }: { data: RouteMapData; children: React.Reac
           {t('chat.route_map.omitted', { count: data.omitted_count })}
         </p>
       )}
-      {reportFailed && (
-        <p role="alert" className="lia-route-map__notice">
-          {t('chat.route_map.report_error')}{' '}
-          <button type="button" onClick={retryReport}>
-            {t('common.retry')}
-          </button>
-        </p>
-      )}
+      {reportFailed && <MapReportFailure onRetry={retryReport} />}
     </div>
+  );
+}
+
+/**
+ * A map load that could not be reported, with its Retry: the notice every paid map card shows.
+ * Once a report lands the notice leaves, and the keyboard its Retry held goes on to what follows
+ * (`useHandOnLeave`). A press while a report is on its way sends nothing: `usePaidMap` reports
+ * each load once at a time.
+ */
+export function MapReportFailure({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  const retry = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(retry);
+  return (
+    <p role="alert" className="lia-route-map__notice">
+      {t('chat.route_map.report_error')}{' '}
+      <button ref={retry} type="button" onClick={onRetry}>
+        {t('common.retry')}
+      </button>
+    </p>
   );
 }
 

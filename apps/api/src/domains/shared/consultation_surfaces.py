@@ -51,6 +51,17 @@ from src.domains.shared.phone_domains import PHONE_DOMAINS
 logger = structlog.get_logger(__name__)
 
 
+class SourceNotOpened(Exception):
+    """A reader's own gate closed once its read was planned: nothing was opened.
+
+    A surface that plans its reads ahead (the heartbeat's gather, the radio's desk) files
+    what it PLANNED, and a capability the operator switched off is asked by the reader
+    itself, at call time (ADR-280). A reader that finds it closed raises this: its surface
+    files no consultation for it — a switched-off capability is not a read (ADR-263) — and
+    no failure either, which is what any other exception of a reader means.
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class ConsultationSurface:
     """One surface that opens the person's sources without going through a tool.
@@ -110,6 +121,28 @@ class ConsultationSurface:
 #: Keys match ``user_data_readers.CONSULTATION_RECORDERS`` exactly; the guard
 #: refuses a surface declared in one and absent from the other.
 CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
+    "training": ConsultationSurface(
+        key="training",
+        prefix="training:",
+        source="user",
+        domains={"ticket": "ticket", "brave": "brave", "searxng": "web_search"},
+    ),
+    "focus_coach": ConsultationSurface(
+        key="focus_coach", prefix="focus:", source="user", domains={"ticket": "ticket"}
+    ),
+    "writing_assist": ConsultationSurface(
+        key="writing_assist",
+        prefix="writing:",
+        source="user",
+        domains={
+            "document": "document",
+            "knowledge": "document",
+            "brave": "brave",
+            "searxng": "web_search",
+            "perplexity": "perplexity",
+            "wikipedia": "wikipedia",
+        },
+    ),
     "proactive_discussions": ConsultationSurface(
         key="proactive_discussions",
         prefix="discussion:",
@@ -152,6 +185,12 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "documents": "document",
             # The person's own board, read the way the heartbeat reads it.
             "workboard": "ticket",
+            # Tonight on the person's screens (Media, lot I): the guide's picks, the cinema's
+            # best rated and the airings of their kept films.
+            "media": "broadcast",
+            # The week in the private workspaces: counts, time, titles (2026-11-18).
+            "focus": "focus",
+            "theatre": "theatre",
         },
     ),
     # The reader opened the card; the debrief answers that view — the same
@@ -196,6 +235,53 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
     # that OPENS a source is one row — nobody asked at that minute, but nobody
     # else decided either.
     # Checked twice a day before ADR-322, those reads were filed nowhere.
+    # The weather alerts (2026-11-20): the sweep reads the places' weather of a
+    # person who set it up (their instruction, deferred), the preview at their
+    # request. One section each: the places' weather.
+    "weather_alerts": ConsultationSurface(
+        key="weather_alerts",
+        prefix="weather_alerts:",
+        source="scheduled",
+        domains={"weather": "weather"},
+    ),
+    "weather_alert_preview": ConsultationSurface(
+        key="weather_alert_preview",
+        prefix="weather_alert_preview:",
+        source="user",
+        domains={"weather": "weather"},
+    ),
+    # The airing alerts (Media, lot I): the sweep reads the TV guide for the films a person
+    # keeps, who turned the alert on (their instruction, deferred) - the read the home card
+    # files on request as ``briefing:media``.
+    "media_airing_alerts": ConsultationSurface(
+        key="media_airing_alerts",
+        prefix="media_airing_alerts:",
+        source="scheduled",
+        domains={"guide": "broadcast"},
+    ),
+    # The inbox analysis (2026-11-24): a read of the mailbox that opened new mail, for a
+    # person who turned the analysis on (their instruction, deferred), and what a brief read
+    # around a mail: the address book, the calendar's days, the tasks, the reminders, and the
+    # sender's relationship overview section by section, named as ``relation_debrief`` names
+    # them (``mail_analysis.context``).
+    "mail_analysis": ConsultationSurface(
+        key="mail_analysis",
+        prefix="mail_analysis:",
+        source="scheduled",
+        domains={
+            "mail": "email",
+            "address_book": "contact",
+            "calendar": "event",
+            "tasks": "task",
+            "reminders": "reminder",
+            "open_loops": "peer",
+            "calls": "telephony",
+            "peer_messages": "peer",
+            "memories": "context",
+            "contact": "contact",
+            "events": "event",
+        },
+    ),
     "routine_condition": ConsultationSurface(
         key="routine_condition",
         prefix="routine_condition:",
@@ -272,6 +358,8 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "agenda": "event",
             "reminders": "reminder",
             "open_loops": "peer",
+            "focus": "focus",
+            "theatre": "theatre",
             "recent_exchanges": "automation",
             # A live lookup during the call (lot 7) files under the section of
             # what it read; the tasks list is the one the context block does
@@ -298,6 +386,8 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "agenda": "event",
             "reminders": "reminder",
             "open_loops": "peer",
+            "focus": "focus",
+            "theatre": "theatre",
             "recent_exchanges": "automation",
             "tasks": "task",
             **{domain: domain for domain in PHONE_DOMAINS},
@@ -341,6 +431,9 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "birthdays": "contact",
             "health": "health",
             "commitments": "automation",
+            # Counts, time and titles only (owner rule 2026-11-18).
+            "focus": "focus",
+            "theatre": "theatre",
         },
     ),
     # What LIA does from the Tools (ADR-372): a click asked it to read the thing open,
@@ -359,6 +452,8 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             # The instance's web search, for a person with no search key (lot 18).
             "searxng": "web_search",
             "wikipedia": "wikipedia",
+            # « Suggest a reply » reads the SMS answered and its thread (spec 2026-11-18, § 5.9).
+            "sms": "sms",
         },
     ),
     # Geocoding the address the person is setting: their own action, their own
@@ -437,6 +532,9 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "birthdays": "contact",
             "open_loops": "peer",
             "workboard": "ticket",
+            # Counts, time and Focus titles only (owner rule 2026-11-18).
+            "focus": "focus",
+            "theatre": "theatre",
             "habits": "automation",
             # Second pass — a dynamic query rather than the static one the
             # historical implementation anchored on (ADR-135).
@@ -585,6 +683,7 @@ __all__ = [
     "CONSULTATION_SURFACES",
     "IN_TURN_CAPABILITIES",
     "ConsultationSurface",
+    "SourceNotOpened",
     "capability_domains",
     "record_surface_consultations",
     "surface_of",

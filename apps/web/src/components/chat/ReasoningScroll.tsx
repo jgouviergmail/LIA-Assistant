@@ -43,7 +43,7 @@ export function ReasoningScroll({ children }: ReasoningScrollProps) {
       ref={scrollRef}
       className={cn(
         'lia-reasoning',
-        'my-3 max-h-32 overflow-y-auto rounded-md border-l-4 border-primary/30',
+        'my-3 max-h-32 overflow-y-auto rounded-lg border-l-4 border-primary/30',
         'bg-muted/20 px-3 py-2',
         'text-px-13 italic text-muted-foreground',
         // Bottom fade so older lines dim out as new ones stream in.

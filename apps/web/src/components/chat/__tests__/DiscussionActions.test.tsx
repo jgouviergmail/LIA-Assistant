@@ -103,7 +103,7 @@ it.each(ICON_STYLES)(
     );
     const useful = screen.getByRole('button', { name: 'discussions.feedback.useful' });
     // The same box as Copy or Keep, told apart by its ground alone.
-    expect(useful.className).toContain('rounded-md');
+    expect(useful.className).toContain('rounded-lg');
     expect(useful.className).toContain('border-border/30');
     expect(useful.className).toContain('color-mix');
     expect(useful).not.toHaveClass('border-primary', 'bg-primary/10');

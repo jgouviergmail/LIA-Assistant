@@ -273,6 +273,8 @@ def normalize_graph_message(msg: dict[str, Any], *, keep_quoted: bool = False) -
         "cc": cc_str,
         "bcc": bcc_str,
         "date": msg.get("receivedDateTime", ""),
+        # Graph changes a message's id when it moves; its Message-ID stays (the way back).
+        "rfc_message_id": msg.get("internetMessageId") or None,
         "body": body_text,
         "hasAttachment": msg.get("hasAttachments", False),
         "attachments": attachments,

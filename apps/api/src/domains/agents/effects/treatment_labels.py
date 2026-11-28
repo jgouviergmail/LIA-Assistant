@@ -97,6 +97,7 @@ _TOOL_DOMAIN_OVERRIDES: Final[dict[str, str]] = {
     "run_skill_command": "skill",
     "run_python_tool": "python_sandbox",
     "search_user_documents_tool": "document",
+    "read_user_document_tool": "document",
     "get_open_loops_tool": "peer",
     "get_person_overview_tool": "contact",
     # ``place_phone_call`` starts with a segment that IS a domain: without this

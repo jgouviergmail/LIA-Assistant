@@ -25,6 +25,15 @@ function gallerySymbol(m: Model, o: WorldProp, y: number): void {
       ],
       '#d55950'
     );
+  } else if (o.key === 'quarter-easel') {
+    // The quarter's painter paints the fountain he looks at: the square, the basin, its jet.
+    m.panel(0.12, y, 1.16, 0.76, 0.6, '#a9d8e8');
+    m.panel(0.12, y + 0.001, 1.08, 0.76, 0.16, '#d9b48c');
+    m.panel(0.12, y + 0.001, 0.86, 0.76, 0.24, '#b7aa95');
+    m.panel(0.3, y + 0.002, 0.95, 0.4, 0.13, '#3f8f8c');
+    m.panel(0.47, y + 0.003, 1.06, 0.06, 0.22, '#d7ccb6');
+    m.panel(0.36, y + 0.004, 1.27, 0.28, 0.05, '#eef8fb');
+    m.panel(0.74, y + 0.004, 1.58, 0.08, 0.08, '#ffe18a');
   } else {
     m.panel(0.23, y, 0.98, 0.85, 0.65, '#74c6d5');
     m.face(

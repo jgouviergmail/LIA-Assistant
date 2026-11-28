@@ -9,20 +9,32 @@ from src.domains.ingestion.models import IngestionDelivery, IngestionReceipt
 from src.domains.sms.ingestion import SmsIngestionService
 from src.domains.sms.models import SmsMessage, SmsSearchTerm
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from tests.integration.test_application_memory_independent_transactions import (
+    committed_actor as committed_actor,
+)
 from tests.integration.test_sms_ingestion import authority, message
+from tests.integration.test_sms_relations import sms_actor_session as sms_actor_session
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize("scope", ["message", "sender", "day"])
 async def test_targeted_erasure_selects_the_entire_scope_and_preserves_other_messages(
-    db_session, test_user, scope
+    sms_actor_session, monkeypatch, scope
 ):
     from datetime import UTC, datetime, timedelta
+    from unittest.mock import AsyncMock
 
+    from src.domains.sms.identity import IdentityBook
     from src.domains.sms.management_commands import erase_sms, prepare_sms_erasure
     from src.domains.sms.management_schemas import SmsEraseRequest
 
+    # A sender scope is a person's thread, resolved through the identities (2026-11-18): an
+    # empty address book keeps « Alice » and « Bob » two people.
+    empty = AsyncMock(return_value=IdentityBook(complete=True))
+    monkeypatch.setattr("src.domains.sms.identity_resolution.load_identity_book", empty)
+    monkeypatch.setattr("src.domains.sms.identity_resolution.load_relation_book", empty)
+    db_session, test_user = sms_actor_session
     actor = await authority(db_session, test_user)
     day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=2)
     await SmsIngestionService(db_session).ingest(

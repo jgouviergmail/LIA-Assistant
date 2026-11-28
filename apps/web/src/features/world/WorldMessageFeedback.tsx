@@ -1,6 +1,9 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
+
 import { Button } from '@/components/ui/button';
+import { focusInto, focusIsLost } from '@/hooks/useFocusKeeper';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { PUBLIC_THREAD } from './public-message-protocol';
@@ -47,21 +50,91 @@ export function composerEnabled(props: WorldMessagePanelProps): boolean {
   return props.recipient !== PUBLIC_THREAD || props.state.mailbox?.public_available === true;
 }
 
+/**
+ * Focus the first control after `marker` in its conversation, else its first one — never the
+ * composer's field, where typing would land unasked and a phone would raise its keyboard.
+ */
+function focusAfter(marker: HTMLElement): void {
+  const scope = marker.closest<HTMLElement>('section, [role="dialog"]') ?? marker.parentElement;
+  if (!scope) return;
+  if (focusInto(scope, { fields: false, after: marker })) return;
+  focusInto(scope, { fields: false });
+}
+
+/** The offline line's Retry; it says when it leaves the screen holding the keyboard. */
+function RetryButton({
+  label,
+  busy,
+  onRetry,
+  onLeftFocused,
+}: {
+  label: string;
+  busy: boolean;
+  onRetry(): void;
+  onLeftFocused(): void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const left = useRef(onLeftFocused);
+  useLayoutEffect(() => {
+    left.current = onLeftFocused;
+  });
+  // A layout cleanup runs before React takes the node out: the focus is still on it then.
+  useLayoutEffect(() => {
+    const node = button.current;
+    return () => {
+      if (node && document.activeElement === node) left.current();
+    };
+  }, []);
+  return (
+    <Button
+      ref={button}
+      size="sm"
+      variant="outline"
+      className="min-h-11"
+      isLoading={busy}
+      onClick={onRetry}
+    >
+      {label}
+    </Button>
+  );
+}
+
 /** Transport/permission feedback remains independent of the conversation layout. */
 export function MessageFeedback(props: WorldMessagePanelProps) {
   const { t } = useTranslation(props.lng);
   const { state } = props;
+  // The offline line stays said, its Retry busy, while the line reconnects: taken away, the
+  // Retry would throw the keyboard to the page (owner rule 2026-11-26). Back online, it leaves,
+  // and if it held the keyboard, the keyboard goes to what follows it.
+  const [said, setSaid] = useState(false);
+  const shown =
+    state.status === 'unavailable' || props.feedback || (said && state.status === 'connecting');
+  if (shown !== said) setSaid(shown);
+  const reconnecting = shown && state.status === 'connecting';
+  const marker = useRef<HTMLSpanElement>(null);
+  const handOff = useRef(false);
+  useLayoutEffect(() => {
+    if (!handOff.current) return;
+    handOff.current = false;
+    if (focusIsLost() && marker.current) focusAfter(marker.current);
+  });
   return (
     <>
-      {(state.status === 'unavailable' || props.feedback) && (
+      <span ref={marker} hidden />
+      {shown && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm"
         >
           {t('world.messages.offline')}
-          <Button size="sm" variant="outline" className="min-h-11" onClick={props.onRetry}>
-            {t('common.retry')}
-          </Button>
+          <RetryButton
+            label={t('common.retry')}
+            busy={reconnecting}
+            onRetry={props.onRetry}
+            onLeftFocused={() => {
+              handOff.current = true;
+            }}
+          />
         </div>
       )}
       {state.sending === 'rejected' && (

@@ -2,9 +2,9 @@
  * HitlActionCard — approval card (Lot 1 P1-V1).
  *
  * Oracles are role/name and visible state (repo a11y contract): backend-driven
- * buttons with translated accessible names, per-kind content, disabled
- * submitting state, terminal resolved/expired states, and the wire action id
- * passed through verbatim on click.
+ * buttons with translated accessible names, per-kind content, a busy
+ * submitting state that keeps the focus, terminal resolved/expired states,
+ * and the wire action id passed through verbatim on click.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -223,16 +223,34 @@ describe('HitlActionCard — rendering by kind', () => {
 });
 
 describe('HitlActionCard — lifecycle states', () => {
-  it('submitting disables every button', () => {
-    render(
+  it('submitting keeps every button focusable and refuses a second answer', async () => {
+    const onAction = vi.fn();
+    const { rerender } = render(<HitlActionCard hitl={cardState()} onAction={onAction} />);
+    const confirm = screen.getByRole('button', { name: 'chat.hitl.actions.confirm' });
+    await userEvent.click(confirm);
+    expect(onAction).toHaveBeenCalledOnce();
+
+    rerender(
       <HitlActionCard
         hitl={cardState({ status: 'submitting', submittedAction: 'confirm' })}
-        onAction={vi.fn()}
+        onAction={onAction}
       />
     );
 
-    expect(screen.getByRole('button', { name: 'chat.hitl.actions.confirm' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' })).toBeDisabled();
+    // Busy, never disabled: the button the click landed on keeps the keyboard, and only
+    // that one says its answer is on its way.
+    for (const name of ['chat.hitl.actions.confirm', 'chat.hitl.actions.cancel']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+    }
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' })).not.toHaveAttribute(
+      'aria-busy'
+    );
+    expect(confirm).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' }));
+    expect(onAction).toHaveBeenCalledOnce();
   });
 
   it('resolved shows the outcome badge instead of buttons', () => {
@@ -324,6 +342,30 @@ describe('HitlActionCard — draft inline edit (P1-V2)', () => {
     expect(onAction).toHaveBeenCalledWith('edit', 'Raccourcis le message', 'Raccourcis le message');
   });
 
+  it('submitting while editing keeps the instructions focused, read-only and open', async () => {
+    const onAction = vi.fn();
+    const editing = draftWithEdit();
+    const { rerender } = render(<HitlActionCard hitl={editing} onAction={onAction} />);
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.edit' }));
+    const field = screen.getByRole('textbox', { name: 'chat.hitl.edit.placeholder' });
+    await userEvent.type(field, 'Plus court');
+
+    rerender(<HitlActionCard hitl={{ ...editing, status: 'submitting' }} onAction={onAction} />);
+
+    // Read-only, never disabled: the field keeps the focus and what was typed.
+    expect(field).toHaveFocus();
+    expect(field).not.toBeDisabled();
+    expect(field).toHaveAttribute('readonly');
+    await userEvent.type(field, ' encore');
+    expect(field).toHaveValue('Plus court');
+    await userEvent.keyboard('{Escape}');
+    expect(field).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'chat.hitl.edit.submit' });
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(submit);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
   it('escape leaves edit mode and restores the buttons', async () => {
     render(<HitlActionCard hitl={draftWithEdit()} onAction={vi.fn()} />);
 
@@ -332,6 +374,60 @@ describe('HitlActionCard — draft inline edit (P1-V2)', () => {
 
     expect(screen.getByRole('button', { name: 'chat.hitl.actions.confirm' })).toBeVisible();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('gives the keyboard back to Edit when the form closes, never to the page', async () => {
+    render(<HitlActionCard hitl={draftWithEdit()} onAction={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.edit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.edit.cancel' }));
+
+    expect(screen.getByRole('button', { name: 'chat.hitl.actions.edit' })).toHaveFocus();
+  });
+
+  it('a later card never takes the keyboard the person let go of', async () => {
+    const onAction = vi.fn();
+    const first = draftWithEdit();
+    const { rerender } = render(<HitlActionCard hitl={first} onAction={onAction} />);
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.edit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.edit.cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.confirm' }));
+    rerender(
+      <HitlActionCard
+        hitl={{ status: 'none', payload: null, resolution: null, submittedAction: null }}
+        onAction={onAction}
+      />
+    );
+    // The person lets the keyboard go (a click on the page).
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    const next = draftWithEdit();
+    next.payload = { ...next.payload!, messageId: 'hitl_next' };
+    rerender(<HitlActionCard hitl={next} onAction={onAction} />);
+
+    expect(screen.getByRole('button', { name: 'chat.hitl.actions.edit' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('a card re-armed after a failure spins only the answer given next', async () => {
+    const onAction = vi.fn();
+    const card = draftWithEdit();
+    const { rerender } = render(<HitlActionCard hitl={card} onAction={onAction} />);
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' }));
+    rerender(<HitlActionCard hitl={{ ...card, status: 'submitting' }} onAction={onAction} />);
+    // The stream failed: the same card is offered again.
+    rerender(<HitlActionCard hitl={card} onAction={onAction} />);
+    // An answer given elsewhere (the composer) is on its way.
+    rerender(
+      <HitlActionCard
+        hitl={{ ...card, status: 'submitting', submittedAction: 'confirm' }}
+        onAction={onAction}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' })).not.toHaveAttribute(
+      'aria-busy'
+    );
   });
 
   it('a re-presented draft (new messageId) leaves edit mode automatically', async () => {

@@ -59,6 +59,64 @@ class TestTheItemAnIdDesignates:
             assert item_title(None) is None
             assert item_title(42) is None
 
+    def test_a_number_names_the_item_carrying_it_under_its_own_field(self) -> None:
+        """A provider's NUMBER is looked up under the field it lives in, and nowhere else.
+
+        A film is called by TMDB's number: matched against every id field, ``27205``
+        would name whichever item of another kind happens to carry it.
+        """
+        shown: dict[str, Any] = {
+            "task_27205": {
+                "payload": {"id": 27205, "task_id": 27205, "title": "Appeler le garage"}
+            },
+            "film_27205": {"payload": {"id": "film_27205", "tmdb_id": 27205, "title": "Inception"}},
+        }
+        with publishing_label_items(shown):
+            assert item_title(27205, field="tmdb_id") == "Inception"
+            assert item_title(27205) is None  # a bare number still names nothing by itself
+        with publishing_label_items({"task_27205": shown["task_27205"]}):
+            assert item_title(27205, field="tmdb_id") is None
+
+    def test_a_flag_is_never_an_id(self) -> None:
+        """``True == 1`` in Python: a boolean must not name the film numbered 1."""
+        with publishing_label_items({"film_1": {"payload": {"tmdb_id": 1, "title": "Un"}}}):
+            assert item_title(1, field="tmdb_id") == "Un"
+            assert item_title(True, field="tmdb_id") is None
+            assert item_title("", field="tmdb_id") is None
+
+    def test_a_number_names_the_thing_an_item_carries_inside_it(self) -> None:
+        """A broadcast carries the film it airs, as ``broadcast_payload`` builds it.
+
+        Kept from the TV guide, the film is named by ITS title — never by the
+        programme's, which is the broadcast's own.
+        """
+        guide: dict[str, Any] = {
+            "broadcast_tf1": {
+                "payload": {
+                    "id": "broadcast_tf1_2026-11-29T20:10:00+00:00",
+                    "channel": "TF1",
+                    "title": "Le film du dimanche soir",
+                    "film": {"tmdb_id": 27205, "title": "Inception", "year": 2010},
+                }
+            },
+            "broadcast_news": {
+                "payload": {"id": "broadcast_f2", "title": "Journal de 20 heures", "film": None}
+            },
+        }
+        with publishing_label_items(guide):
+            assert item_title(27205, field="tmdb_id") == "Inception"
+            assert item_title(603, field="tmdb_id") is None
+
+    def test_a_string_id_is_never_looked_up_inside_an_item(self) -> None:
+        """The descent is the numbered lookup's alone: a message id names its message."""
+        nested: dict[str, Any] = {
+            "thread_1": {
+                "payload": {"id": "th-1", "last": {"message_id": "18f0", "subject": "Dedans"}}
+            }
+        }
+        with publishing_label_items(nested):
+            assert item_title("18f0") is None
+
 
 class TestTheLabelNamesTheTarget:
     def test_the_reply_draft_names_the_message_it_answers(self) -> None:

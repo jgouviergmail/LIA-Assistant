@@ -36,6 +36,7 @@ from src.domains.agents.effects.draft_approval import valid_draft_approval
 from src.domains.agents.effects.gate import (
     ERROR_CONFIRMATION_IMPOSSIBLE,
     ERROR_CONFIRMATION_MISSING,
+    LEDGERED_POLICIES,
     STRICT_LEDGER_POLICIES,
     GateAction,
     GateDecision,
@@ -61,12 +62,30 @@ from src.infrastructure.observability.metrics_effects import (
     effect_refusals_total,
     effect_unrecorded_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 #: The draft-executor contract, kept intact by the gate: a wrapper that changed
 #: the signature would break the 19 executors and the registry's typing.
 ExecutorFnT = Callable[[dict[str, Any], uuid.UUID, Any], Coroutine[Any, Any, dict[str, Any]]]
 
 logger = structlog.get_logger(__name__)
+
+#: Why an effect ran with no ledger row: a claim was attempted and failed, or no
+#: run context named anybody to claim for.
+_UNRECORDED_NO_CLAIM: Final[str] = "no_claim"
+_UNRECORDED_NO_CONTEXT: Final[str] = "no_context"
+#: The acts that may run unrecorded: a ledgered policy that is not strict, and a
+#: confirmed draft (the person's explicit instruction outweighs our bookkeeping).
+_UNRECORDED_POLICIES: Final[frozenset[str]] = (LEDGERED_POLICIES - STRICT_LEDGER_POLICIES) | {
+    "draft"
+}
+# EffectLedgerUnavailable adds this sum to the ledger failures one: a side with no
+# series is an empty vector, and so is the sum (ADR-119).
+export_at_zero(
+    effect_unrecorded_total,
+    policy=sorted(_UNRECORDED_POLICIES),
+    reason=(_UNRECORDED_NO_CLAIM, _UNRECORDED_NO_CONTEXT),
+)
 
 #: Marker the boot-time completeness assert looks for. A tool whose coroutine
 #: does not carry it was registered through a path that forgot the gate.
@@ -877,7 +896,7 @@ async def _unrecorded_or_refused(
             "Tell the user it must be retried.",
         )
 
-    reason = "no_claim" if request is not None else "no_context"
+    reason = _UNRECORDED_NO_CLAIM if request is not None else _UNRECORDED_NO_CONTEXT
     effect_unrecorded_total.labels(policy=policy, reason=reason).inc()
     logger.warning("effect_unrecorded", tool_name=tool_name, policy=policy, unscoped=unscoped)
     # The metric counts; the row says WHICH account and WHICH turn (ADR-263
@@ -1076,7 +1095,7 @@ def gated_executor(draft_type: str, executor: ExecutorFnT, *, strict: bool = Fal
             # user's explicit instruction: refusing it here would lose what
             # they asked for over OUR bookkeeping. It runs, and the gap is
             # loud rather than silent.
-            draft_reason = "no_claim" if request is not None else "no_context"
+            draft_reason = _UNRECORDED_NO_CLAIM if request is not None else _UNRECORDED_NO_CONTEXT
             effect_unrecorded_total.labels(policy="draft", reason=draft_reason).inc()
             logger.warning("effect_unrecorded_draft", draft_type=draft_type)
             await record_integrity_event(

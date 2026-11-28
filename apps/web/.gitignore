@@ -61,3 +61,4 @@ certificates
 /public/ort/
 # PDF.js's worker and data, derived from the lockfile (scripts/copy-pdf-runtime.mjs).
 /public/pdfjs/
+/public/word/

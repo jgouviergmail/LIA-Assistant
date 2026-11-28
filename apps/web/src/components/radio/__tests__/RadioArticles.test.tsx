@@ -8,7 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import { RADIO_ARTICLE_TIMEOUT_MS } from '@/lib/constants';
 import type { RadioArticleRef } from '@/lib/radio/articles';
 import type { RadioArticle } from '@/lib/radio/types';
@@ -126,7 +126,9 @@ describe('RadioArticles', () => {
     api.get.mockReturnValue(new Promise(() => undefined));
     const { user } = renderWithProviders(<RadioArticles lng="en" articles={[RAIN]} />);
     await user.click(screen.getByText('Example News'));
-    expect(await screen.findByRole('status')).toHaveTextContent('radio.article.loading');
+    expect(
+      await screen.findByRole('status', { name: 'radio.article.loading' })
+    ).toBeInTheDocument();
   });
 
   it('says when the page holds the outlet’s summary alone, or a cut article', async () => {
@@ -196,6 +198,29 @@ describe('RadioArticles', () => {
       await screen.findByRole('article', { name: 'De la pluie sur la capitale' })
     ).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads once while its Retry is on its way, then hands the keyboard on', async () => {
+    const answer = Promise.withResolvers<RadioArticle>();
+    api.get.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(answer.promise);
+    const { user } = renderWithProviders(<RadioArticles lng="en" articles={[RAIN]} />);
+    await user.click(screen.getByText('Example News'));
+    const retry = within(await screen.findByRole('alert')).getByRole('button', {
+      name: 'common.retry',
+    });
+    await user.click(retry);
+
+    // The failure stays said while the read runs: the Retry says so and refuses a second read.
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    await user.click(retry);
+    expect(api.get).toHaveBeenCalledTimes(2);
+
+    await act(async () => answer.resolve(article()));
+    expect(
+      await screen.findByRole('article', { name: 'De la pluie sur la capitale' })
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveFocus();
   });
 
   it('keeps an opened article open while the programme cites new ones', async () => {

@@ -64,7 +64,7 @@ function StartCard({ lng }: { lng: Language }) {
   const timerId = useId();
   const companyId = useId();
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
+    <section className="space-y-4 rounded-surface border bg-card p-4 shadow-sm">
       <p className="text-sm text-muted-foreground">{t('radio.page.start_description')}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-3">
@@ -137,13 +137,13 @@ function NowPlaying({ lng }: { lng: Language }) {
   const position = usePosition(view.status === 'playing');
   if (view.current === null) {
     return (
-      <section className="rounded-xl border bg-card p-4 text-sm text-muted-foreground shadow-sm">
+      <section className="rounded-surface border bg-card p-4 text-sm text-muted-foreground shadow-sm">
         {t('radio.page.between_programmes')}
       </section>
     );
   }
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+    <section className="space-y-3 rounded-surface border bg-card p-4 shadow-sm">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t(`radio.formats.${view.current.format}`)}
@@ -188,7 +188,7 @@ export function RadioPage({ lng, available }: { lng: Language; available: boolea
       {onAir && <NowPlaying lng={lng} />}
       {!onAir && available === true && <StartCard lng={lng} />}
       {!onAir && available === false && (
-        <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground shadow-sm">
+        <p className="rounded-surface border bg-card p-4 text-sm text-muted-foreground shadow-sm">
           {t('radio.page.unavailable')}
         </p>
       )}

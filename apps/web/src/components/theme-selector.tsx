@@ -5,10 +5,10 @@ import { useHydrated } from '@/hooks/useHydrated';
 import { useEffect } from 'react';
 import { useTheme } from 'next-themes';
 import { useColorTheme } from '@/lib/theme-context';
-import { Check, Palette } from '@/lib/icons';
-import { MonochromeIcons } from '@/lib/icon-style-context';
+import { Palette } from '@/lib/icons';
 import { InfoBox } from '@/components/ui/info-box';
-import { Label } from '@/components/ui/label';
+import { ListSkeleton } from '@/components/ui/skeleton';
+import { OptionCard } from '@/components/ui/option-card';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -100,7 +100,7 @@ export function ThemeSelector({ lng }: ThemeSelectorProps) {
   const content = (
     <div className="space-y-4">
       {!mounted ? (
-        <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+        <ListSkeleton rows={4} label={t('common.loading')} />
       ) : (
         <>
           {/* Display mode first: it decides WHICH variant of the accents below
@@ -116,59 +116,20 @@ export function ThemeSelector({ lng }: ThemeSelectorProps) {
                 : themeOption.primaryColor;
 
               return (
-                <button
+                <OptionCard
                   key={themeOption.name}
-                  type="button"
+                  selected={isSelected}
                   onClick={() => handleThemeChange(themeOption.name)}
-                  className={`
-                    relative flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-all
-                    hover:bg-accent hover:shadow-sm
-                    ${
-                      isSelected ? 'border-primary bg-primary/5 shadow-sm' : 'border-border bg-card'
-                    }
-                  `}
                   aria-label={t(`settings.theme.themes.${themeOption.name}.label`)}
-                >
-                  {/* Selection indicator */}
-                  <div
-                    className={`
-                      mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors
-                      ${
-                        isSelected
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-muted-foreground/30'
-                      }
-                    `}
-                  >
-                    {isSelected && (
-                      <MonochromeIcons>
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </MonochromeIcons>
-                    )}
-                  </div>
-
-                  {/* Color preview */}
-                  <div
-                    className="mt-0.5 h-5 w-5 shrink-0 rounded-full border border-border shadow-sm"
-                    style={{ backgroundColor: previewColor }}
-                    aria-hidden="true"
-                  />
-
-                  {/* Theme details */}
-                  <div className="flex-1 space-y-1">
-                    <Label
-                      htmlFor={themeOption.name}
-                      className={`cursor-pointer text-sm font-medium ${
-                        isSelected ? 'text-primary' : 'text-foreground'
-                      }`}
-                    >
-                      {t(`settings.theme.themes.${themeOption.name}.label`)}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      {t(`settings.theme.themes.${themeOption.name}.description`)}
-                    </p>
-                  </div>
-                </button>
+                  icon={
+                    <span
+                      className="block size-5 rounded-full border border-border shadow-sm"
+                      style={{ backgroundColor: previewColor }}
+                    />
+                  }
+                  title={t(`settings.theme.themes.${themeOption.name}.label`)}
+                  description={t(`settings.theme.themes.${themeOption.name}.description`)}
+                />
               );
             })}
           </div>

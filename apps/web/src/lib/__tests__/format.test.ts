@@ -12,22 +12,22 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import {
-  formatCycleDates,
-  formatDate,
-  formatEuro,
-  formatFileSize,
-  formatNumber,
-  formatPhone,
-  formatPhonesInText,
-  getCycleDates,
-} from '../format';
+import { fallbackLng } from '@/i18n/settings';
+import { formatCompactNumber, formatCycleDates, formatDate, formatEuro, formatFileSize, formatNumber, formatPercent, formatPhone, formatPhonesInText, getCycleDates } from '../format';
 
 describe('formatNumber', () => {
   it('groups thousands with the locale separator (spaces normalized for fr)', () => {
     expect(formatNumber(1234567)).toBe('1 234 567');
     expect(formatNumber(1234567, 'en')).toBe('1,234,567');
     expect(formatNumber(150)).toBe('150');
+  });
+});
+
+describe('formatPercent', () => {
+  it('writes a share as a whole percent in the app language', () => {
+    expect(formatPercent(0.856, 'en')).toBe('86%');
+    expect(formatPercent(0.856, 'fr')).toBe('86 %');
+    expect(formatPercent(1, 'de')).toBe('100 %');
   });
 });
 
@@ -46,13 +46,63 @@ describe('formatEuro', () => {
   });
 });
 
-describe('formatFileSize', () => {
-  it('escalates B → KB → MB', () => {
-    expect(formatFileSize(0)).toBe('0 B');
-    expect(formatFileSize(512)).toBe('512 B');
-    expect(formatFileSize(1023)).toBe('1023 B');
-    expect(formatFileSize(1536)).toBe('1.5 KB');
-    expect(formatFileSize(2_621_440)).toBe('2.5 MB');
+describe('formatCompactNumber — a large count, short, in the reader’s language', () => {
+  const plain = (text: string) => text.replace(/[  ]/g, ' ');
+
+  it('writes a count below a hundred thousand whole, grouped as the language groups', () => {
+    expect(formatCompactNumber(1234, 'fr')).toBe('1 234');
+    expect(formatCompactNumber(99_999, 'en')).toBe('99,999');
+  });
+
+  it('shortens a larger one with the language’s own words', () => {
+    expect(formatCompactNumber(120_000, 'en')).toBe('120K');
+    expect(formatCompactNumber(1_234_567, 'en')).toBe('1.2M');
+    expect(plain(formatCompactNumber(1_234_567, 'fr'))).toBe('1,2 M');
+    expect(plain(formatCompactNumber(1_234_567, 'de'))).toBe('1,2 Mio.');
+    expect(formatCompactNumber(1_500_000_000, 'zh')).toBe('15亿');
+  });
+});
+
+describe('formatFileSize — the one size door, in the reader’s language', () => {
+  /** The value as read, the no-break spaces seen as spaces. */
+  const plain = (text: string) => text.replace(/[  ]/g, ' ');
+
+  it('speaks the reader’s language and units', () => {
+    expect(plain(formatFileSize(412_000, 'fr'))).toBe('402 ko');
+    expect(plain(formatFileSize(412_000, 'en'))).toBe('402 kB');
+    expect(plain(formatFileSize(2_411_725, 'fr'))).toBe('2,3 Mo');
+    expect(plain(formatFileSize(2_411_725, 'de'))).toBe('2,3 MB');
+    expect(plain(formatFileSize(2_411_725, 'es'))).toBe('2,3 MB');
+    expect(plain(formatFileSize(2_411_725, 'it'))).toBe('2,3 MB');
+    expect(plain(formatFileSize(2_411_725, 'zh'))).toBe('2.3 MB');
+  });
+
+  it('keeps one decimal under ten units, whole numbers above, never a trailing zero', () => {
+    expect(plain(formatFileSize(1536, 'en'))).toBe('1.5 kB');
+    expect(plain(formatFileSize(10 * 1024, 'en'))).toBe('10 kB');
+    expect(plain(formatFileSize(2_621_440, 'en'))).toBe('2.5 MB');
+    expect(plain(formatFileSize(3 * 1024 ** 2, 'en'))).toBe('3 MB');
+    expect(plain(formatFileSize(1.5 * 1024 ** 3, 'en'))).toBe('1.5 GB');
+  });
+
+  it('writes bytes out, singular and plural as each language says', () => {
+    expect(plain(formatFileSize(512, 'en'))).toBe('512 bytes');
+    expect(plain(formatFileSize(1, 'en'))).toBe('1 byte');
+    expect(plain(formatFileSize(0, 'fr'))).toBe('0 octet');
+    expect(plain(formatFileSize(1023, 'fr'))).toBe('1 023 octets');
+  });
+
+  it('never lets a line part a number from its unit, in any language', () => {
+    for (const lng of ['en', 'fr', 'de', 'es', 'it', 'zh']) {
+      for (const bytes of [512, 1_436_000, 2_411_725]) {
+        expect(formatFileSize(bytes, lng)).not.toContain(' ');
+      }
+    }
+  });
+
+  it('reads a regional tag as its language, anything else as the default one', () => {
+    expect(formatFileSize(1536, 'fr-FR')).toBe(formatFileSize(1536, 'fr'));
+    expect(formatFileSize(1536, 'cimode')).toBe(formatFileSize(1536, fallbackLng));
   });
 });
 

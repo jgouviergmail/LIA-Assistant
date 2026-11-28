@@ -10,6 +10,11 @@ its end, so the guard sees one map.
 from src.domains.users.user_data_types import ExportPolicy, TableDataClass, TableRule
 
 GLOBAL_TABLE_RULES: dict[str, TableRule] = {
+    "focus_rhythms": TableRule(
+        data_class=TableDataClass.GLOBAL,
+        export=ExportPolicy.EXCLUDED,
+        reason="Content-free shared timing with no owner identity; bounded expiry cleanup.",
+    ),
     "admin_audit_log": TableRule(
         data_class=TableDataClass.GLOBAL,
         export=ExportPolicy.EXCLUDED,
@@ -119,4 +124,20 @@ GLOBAL_TABLE_RULES: dict[str, TableRule] = {
         export=ExportPolicy.EXCLUDED,
         reason="Admin-managed connector configuration.",
     ),
+    **{
+        table: TableRule(
+            data_class=TableDataClass.GLOBAL,
+            export=ExportPolicy.EXCLUDED,
+            reason="The Media section's public TV guide and its TMDB matches (design "
+            "2026-11-26): what declared XMLTV sources and TMDB publish, no user column, "
+            "read again from the sources.",
+        )
+        for table in (
+            "media_tv_sources",
+            "media_tv_generations",
+            "media_tv_channels",
+            "media_tv_broadcasts",
+            "media_title_matches",
+        )
+    },
 }

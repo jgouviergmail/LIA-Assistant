@@ -81,7 +81,7 @@ export function AvatarDemonstration({ frame, fps, width = 1100, height = 690, du
   const gallery = mode === 'ensemble' || mode === 'all' && seconds >= galleryAt;
   const context = avatarContextAt(seconds, lumoSeconds);
   const samples = useMemo(() => Object.fromEntries(
-    (['cozmo','capsules','billes','amande','traits','anneaux','smiley'] as const)
+    (['cozmo','capsules','billes','amande','traits','anneaux'] as const)
       .map(style=>[style,sampleContextRig(style,fps,Math.max(durationSeconds,0.1))])
   ) as Record<RigEyeStyleId,ChannelValues[]>, [fps,durationSeconds]);
   const lumoSamples = useMemo(()=>sampleContextRig('billes',fps,Math.max(lumoSeconds,0.1)),[fps,lumoSeconds]);
@@ -113,7 +113,7 @@ export function AvatarDemonstration({ frame, fps, width = 1100, height = 690, du
         const column=index%7;
         const row=Math.floor(index/7);
         const center=width*(column+.5)/7;
-        const style=character.renderer==='rig'?character.id:character.id==='smiley'?'smiley':'billes';
+        const style=character.renderer==='rig'?character.id:'billes';
         const values=samples[style][sampleFrame];
         return <div key={character.id} data-avatar-id={character.id} style={{ position: 'absolute', left: center-gallerySize/2, top:height*(.25+row*.35),width:gallerySize,textAlign:'center' }}>
           {character.renderer==='rig'?<NativeMonitor style={character.id} size={gallerySize} values={values}/>:<NativeAvatarPose kind={character.id} size={gallerySize} values={values}/>}

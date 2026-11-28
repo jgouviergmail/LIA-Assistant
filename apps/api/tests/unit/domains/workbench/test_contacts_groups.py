@@ -1,8 +1,8 @@
 """Contact groups by the person's own hand (ADR-369, lot 9).
 
-A group is made by adding someone to a name, on every provider: an empty group would exist on one
-and vanish on another. The name is matched as a person would (folded), so « famille » joins
-« Famille » rather than making a second one. Google's own groups can be read, never changed.
+What reads a contact's groups and what renames or deletes a group. Joining and leaving are a
+contact's save now (owner request 2026-11-26): ``test_contact_group_membership.py`` holds the one
+door, ``test_contacts_service_groups.py`` the save. Google's own groups can be read, never changed.
 """
 
 from __future__ import annotations
@@ -14,14 +14,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 
 from src.core.exceptions import BaseAPIException
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.models import ConnectorType
 from src.domains.workbench import contacts_groups
 from src.domains.workbench.errors import NOT_SUPPORTED_BY_PROVIDER, refusal_code_of
-from src.domains.workbench.schemas.contacts import GroupJoin, GroupLeave, GroupRename
+from src.domains.workbench.schemas.contacts import GroupRename
 
 pytestmark = pytest.mark.unit
 
@@ -79,62 +78,6 @@ class TestTheGroupsOfAContact:
             await contacts_groups.groups_of(USER, "otherContacts/c9")
 
         client.groups_of_contact.assert_not_awaited()
-
-
-class TestJoining:
-    async def test_a_name_held_is_joined_however_it_is_written(self) -> None:
-        client = _client()
-
-        with _door(client):
-            joined = await contacts_groups.join_group(
-                USER, GroupJoin(contact_id="people/c1", name=" famille ")
-            )
-
-        assert joined.id == "contactGroups/f"
-        client.create_contact_group.assert_not_awaited()
-        client.change_group_members.assert_awaited_once_with(
-            "contactGroups/f", add=["people/c1"], remove=[]
-        )
-
-    async def test_a_new_name_makes_the_group_with_them_in_it(self) -> None:
-        client = _client(create_contact_group={"resourceName": "contactGroups/n"})
-
-        with _door(client):
-            joined = await contacts_groups.join_group(
-                USER, GroupJoin(contact_id="people/c1", name="Work")
-            )
-
-        assert joined.id == "contactGroups/n"
-        assert joined.name == "Work"
-        client.create_contact_group.assert_awaited_once_with("Work")
-
-    async def test_google_s_own_groups_are_no_name_to_join(self) -> None:
-        client = _client(create_contact_group={"resourceName": "contactGroups/n"})
-
-        with _door(client):
-            await contacts_groups.join_group(
-                USER, GroupJoin(contact_id="people/c1", name="Starred")
-            )
-
-        client.create_contact_group.assert_awaited_once_with("Starred")
-
-    def test_an_empty_name_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
-            GroupJoin(contact_id="people/c1", name="   ")
-
-
-class TestLeaving:
-    async def test_a_contact_leaves(self) -> None:
-        client = _client()
-
-        with _door(client):
-            await contacts_groups.leave_group(
-                USER, GroupLeave(contact_id="people/c1", group_id="contactGroups/f")
-            )
-
-        client.change_group_members.assert_awaited_once_with(
-            "contactGroups/f", add=[], remove=["people/c1"]
-        )
 
 
 class TestAGroupItself:

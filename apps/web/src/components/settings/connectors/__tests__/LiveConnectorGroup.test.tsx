@@ -41,6 +41,7 @@ vi.mock('../LiveConnectorForm', () => ({
 }));
 
 import { LiveConnectorGroup } from '../LiveConnectorGroup';
+import { LIVE_PROVIDERS } from '@/lib/live/providers';
 
 const t = (key: string) => key;
 
@@ -82,7 +83,10 @@ describe('LiveConnectorGroup', () => {
     expect(screen.getByText('settings.connectors.connected_live')).toBeInTheDocument();
     // The category is additive: the providers not yet set up are offered beside the connected one.
     expect(screen.getByText('settings.connectors.available_live')).toBeInTheDocument();
-    expect(screen.getAllByTitle('settings.connectors.live.connect')).toHaveLength(2);
+    // Every provider but the connected one.
+    expect(screen.getAllByTitle('settings.connectors.live.connect')).toHaveLength(
+      LIVE_PROVIDERS.length - 1
+    );
     await user.click(screen.getAllByTitle('settings.connectors.live.connect')[0]);
     expect(screen.getByTestId('live-form')).toHaveAttribute('data-provider', 'openai');
     await user.click(screen.getByTitle('settings.connectors.google.disconnect'));
@@ -91,9 +95,11 @@ describe('LiveConnectorGroup', () => {
 
   it('offers nothing more once every provider is set up', () => {
     render([
-      { id: 'c1', connector_type: 'gemini_live', status: 'active' },
-      { id: 'c3', connector_type: 'gpt_live', status: 'active' },
-      { id: 'c4', connector_type: 'elevenlabs_live', status: 'active' },
+      ...LIVE_PROVIDERS.map((provider, index) => ({
+        id: `c${index}`,
+        connector_type: provider.connectorType,
+        status: 'active',
+      })),
     ]);
     expect(screen.getByText('settings.connectors.connected_live')).toBeInTheDocument();
     expect(screen.queryByText('settings.connectors.available_live')).not.toBeInTheDocument();
@@ -106,7 +112,10 @@ describe('LiveConnectorGroup', () => {
     expect(screen.getByText('settings.connectors.available_live')).toBeInTheDocument();
     expect(screen.queryByTestId('live-form')).not.toBeInTheDocument();
     // Every provider is offered (the broken gemini key is not an active one).
-    expect(screen.getAllByTitle('settings.connectors.live.connect')).toHaveLength(3);
+    // A connector in error is not connected: every provider is still offered.
+    expect(screen.getAllByTitle('settings.connectors.live.connect')).toHaveLength(
+      LIVE_PROVIDERS.length
+    );
     await user.click(screen.getAllByTitle('settings.connectors.live.connect')[0]);
     // The form is told WHICH provider it sets up.
     expect(screen.getByTestId('live-form')).toHaveAttribute('data-provider', 'gemini');

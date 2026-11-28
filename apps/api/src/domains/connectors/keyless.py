@@ -89,6 +89,8 @@ def keyless_ceiling_reason(connector_type: ConnectorType) -> str | None:
         return REASON_BROWSER_DISABLED
     if connector_type is ConnectorType.SEARXNG and not settings.searxng_url.strip():
         return REASON_SEARCH_NOT_DEPLOYED
+    if connector_type is ConnectorType.TMDB and not settings.tmdb_api_key.strip():
+        return REASON_PLATFORM_KEY_MISSING
     return None
 
 

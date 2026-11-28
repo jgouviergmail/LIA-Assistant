@@ -1,4 +1,4 @@
-"""Contract: Windows test-DB URLs never use ``localhost`` (IPv4 loopback only).
+"""Contract: Windows test-DB and test-Redis URLs never use ``localhost`` (IPv4 loopback only).
 
 On Windows, ``localhost`` resolves to ``::1`` first; Docker publishes on IPv4
 only, so each connection wastes ~10 s on the doomed IPv6 attempt before falling
@@ -27,6 +27,21 @@ class TestPreferIpv4Loopback:
     ) -> None:
         monkeypatch.setattr("sys.platform", "win32")
         assert _prefer_ipv4_loopback("postgresql://u:p@localhost/db").endswith("@127.0.0.1/db")
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("redis://localhost:16379/15", "redis://127.0.0.1:16379/15"),
+            ("redis://localhost/15", "redis://127.0.0.1/15"),
+        ],
+    )
+    def test_rewrites_localhost_without_credentials_on_windows(
+        self, monkeypatch: pytest.MonkeyPatch, url: str, expected: str
+    ) -> None:
+        # The disposable Redis the integration preflight asks for carries no
+        # credentials: its host follows the scheme, not an ``@``.
+        monkeypatch.setattr("sys.platform", "win32")
+        assert _prefer_ipv4_loopback(url) == expected
 
     def test_noop_off_windows(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr("sys.platform", "linux")

@@ -21,6 +21,7 @@ import { Mic, Cloud, Server, AlertTriangle, AudioLines, Ear } from '@/lib/icons'
 import { Switch } from '@/components/ui/switch';
 import { Card } from '@/components/ui/card';
 import { InfoBox } from '@/components/ui/info-box';
+import { OptionCard } from '@/components/ui/option-card';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { LiaVoicesFields } from '@/components/settings/voice-mode/LiaVoicesFields';
 import { useTranslation } from '@/i18n/client';
@@ -204,7 +205,7 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
             label={t('settings.voice_mode.stt_mode_local')}
             description={t('settings.voice_mode.stt_mode_local_description')}
             selected={serverSttMode === 'local'}
-            disabled={updating}
+            busy={updating}
             onClick={() => handleSttModeChange('local')}
           />
           <SttModeOption
@@ -214,13 +215,14 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
               provider: remote.name,
             })}
             selected={serverSttMode === 'remote'}
-            disabled={updating || remoteDisabled}
+            busy={updating}
+            disabled={remoteDisabled}
             onClick={() => handleSttModeChange('remote')}
           />
         </div>
 
         {remoteDisabled && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2 text-xs text-foreground">
             <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
             <span>{t('settings.voice_mode.stt_remote_unavailable_warning')}</span>
           </div>
@@ -293,7 +295,10 @@ interface SttModeOptionProps {
   label: string;
   description: string;
   selected: boolean;
-  disabled: boolean;
+  /** The choice is being saved: the card keeps its focus, its click is held. */
+  busy: boolean;
+  /** This mode cannot be chosen at all. */
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -302,28 +307,25 @@ function SttModeOption({
   label,
   description,
   selected,
+  busy,
   disabled,
   onClick,
 }: SttModeOptionProps) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <OptionCard
+      // `aria-disabled` while saving, never `disabled`: the card the click just landed on
+      // would lose the keyboard's focus. The guard is what holds a second click.
+      onClick={() => {
+        if (!busy) onClick();
+      }}
+      aria-disabled={busy || undefined}
       disabled={disabled}
-      aria-pressed={selected}
-      className={[
-        'flex flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors',
-        selected
-          ? 'border-primary bg-primary/5 ring-1 ring-primary'
-          : 'border-border bg-card hover:bg-muted',
-        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
-      ].join(' ')}
-    >
-      <span className="flex items-center gap-2 text-sm font-medium">
-        {icon}
-        {label}
-      </span>
-      <span className="text-xs text-muted-foreground">{description}</span>
-    </button>
+      selected={selected}
+      // The engine choice sits in its group's panel, on the page's ground: the card's ground.
+      surface="primary"
+      icon={icon}
+      title={label}
+      description={description}
+    />
   );
 }

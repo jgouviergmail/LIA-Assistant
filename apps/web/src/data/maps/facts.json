@@ -1,7 +1,7 @@
 {
-  "version": "5.1.0",
-  "releaseDate": "2026-11-16",
-  "releases": 298,
+  "version": "6.0.0",
+  "releaseDate": "2026-11-28",
+  "releases": 299,
   "milestones": [
     {
       "version": "1.0.0",
@@ -290,9 +290,13 @@
     {
       "version": "5.1.0",
       "date": "2026-11-16"
+    },
+    {
+      "version": "6.0.0",
+      "date": "2026-11-28"
     }
   ],
-  "domains": 63,
+  "domains": 71,
   "infra": 57,
   "adrFiles": {
     "1": "ADR-001-LangGraph-Orchestration.md",
@@ -683,6 +687,16 @@
     "388": "ADR-388-Documents-Use-What-Their-Formats-Can-Do.md",
     "389": "ADR-389-Telegram-Reads-And-Answers-Like-The-Chat.md",
     "390": "ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md",
-    "391": "ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md"
+    "391": "ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md",
+    "392": "ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md",
+    "393": "ADR-393-Fish-Audio-Is-A-Second-Voice-Vendor-Behind-Two-Seams.md",
+    "394": "ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md",
+    "395": "ADR-395-Storage-Roots-Declared-And-Mounted.md",
+    "396": "ADR-396-Private-Practice-The-Theatre-And-The-Language-Quarter.md",
+    "397": "ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md",
+    "398": "ADR-398-Writing-Proposals-Need-Revision-Authority.md",
+    "399": "ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md",
+    "400": "ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md",
+    "401": "ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md"
   }
 }

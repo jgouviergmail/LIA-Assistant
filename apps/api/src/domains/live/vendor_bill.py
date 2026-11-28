@@ -1,13 +1,14 @@
-"""The vendor's own bill of a live session, read on the person's key and shown — never recorded.
+"""Read a provider's personal-key bill without entering platform accounting.
 
 A live session runs on the PERSON's key: the platform re-bills nothing of it,
-so nothing of the vendor's charge reaches a ledger, a card or a statistic
+so nothing of the vendor's charge reaches platform billing, quotas or statistics
 (``cost_bearers``, owner directive 2026-09-16, amended 2026-09-19: a live,
 indicative display is allowed). On a vendor-billed provider the platform
 prices nothing during the session (the meter shows the clock alone); at the
 end, a provider that can state its bill (``VendorBilling``) is asked on the
 key, under the probe's own timeout, and the answer travels in the end
-response alone. **A vendor settles its books after the socket closes**
+response alone for ordinary Live; Theatre retains indicative figures per repetition.
+**A vendor settles its books after the socket closes**
 (measured 2026-09-20: ``in-progress`` and no cost while the browser's close
 frame lands, the bill stated 0.3 s after the close handshake), so a read
 that finds no bill asks again — ``LIVE_VENDOR_BILL_SETTLE_ATTEMPTS`` times,
@@ -66,32 +67,58 @@ async def fetch_vendor_bill(
         states no bill, the connector is gone, or a conversation could not be
         read.
     """
+    return await fetch_provider_bill(
+        connectors,
+        user,
+        record.provider,
+        conversation_ids,
+        expected_model=record.model if record.purpose == "training" else None,
+    )
+
+
+async def fetch_provider_bill(
+    connectors: LiveConnectorService,
+    user: User,
+    provider_id: str,
+    conversation_ids: list[str],
+    *,
+    expected_model: str | None = None,
+) -> LiveVendorBill | None:
+    """Read a bill from immutable provider coordinates, including after cache release.
+
+    Credential reads finish their transaction before waiting on the vendor.
+    A private rehearsal supplies its isolated agent as the ownership check.
+    """
     distinct = [cid for cid in dict.fromkeys(conversation_ids) if cid]
     if not distinct:
         return None
     provider = next(
-        (candidate for candidate in PROVIDERS.values() if candidate.provider_id == record.provider),
+        (candidate for candidate in PROVIDERS.values() if candidate.provider_id == provider_id),
         None,
     )
     if provider is None or not isinstance(provider, VendorBilling):
         return None
     try:
-        connector = await connectors.connector_of(
-            user, record.provider, language=resolve_language()
-        )
+        connector = await connectors.connector_of(user, provider_id, language=resolve_language())
         api_key = await connectors.api_key_of(user.id, ConnectorType(connector.connector_type))
-        bills = await asyncio.gather(*(_settled_bill(provider, api_key, cid) for cid in distinct))
+        await connectors.db.commit()
+        bills = await asyncio.gather(
+            *(
+                _settled_bill(provider, api_key, cid, expected_model=expected_model)
+                for cid in distinct
+            )
+        )
     except Exception as exc:  # noqa: BLE001 - a bill that cannot be read costs the person nothing
         logger.info(
             "live_vendor_bill_unavailable",
-            provider=record.provider,
+            provider=provider_id,
             error_type=type(exc).__name__,
         )
         return None
     read = [bill for bill in bills if bill is not None]
     logger.debug(
         "live_vendor_bill_read",
-        provider=record.provider,
+        provider=provider_id,
         conversations=len(distinct),
         available=len(read),
     )
@@ -101,13 +128,20 @@ async def fetch_vendor_bill(
 
 
 async def _settled_bill(
-    provider: VendorBilling, api_key: str, conversation_id: str
+    provider: VendorBilling,
+    api_key: str,
+    conversation_id: str,
+    *,
+    expected_model: str | None = None,
 ) -> LiveVendorBill | None:
     """One conversation's bill, asked again while the vendor is still settling it."""
     bill: LiveVendorBill | None = None
     for attempt in range(1, LIVE_VENDOR_BILL_SETTLE_ATTEMPTS + 1):
         bill = await provider.conversation_bill(
-            api_key, conversation_id, timeout=settings.live_probe_timeout_seconds
+            api_key,
+            conversation_id,
+            timeout=settings.live_probe_timeout_seconds,
+            expected_model=expected_model,
         )
         if bill is not None or attempt == LIVE_VENDOR_BILL_SETTLE_ATTEMPTS:
             break

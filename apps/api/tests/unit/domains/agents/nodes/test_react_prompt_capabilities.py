@@ -217,12 +217,12 @@ class TestTheComputationBlockIsTheLivingContract:
         assert f"{settings.python_sandbox_egress_max_body_bytes // 1024} KB" in prompt
 
     def test_a_query_credential_names_the_parameter(self) -> None:
-        offer = _offer(
-            _host("api.openweathermap.org", "openweathermap", method="query", name="appid")
-        )
+        # A client authenticating in the query string (``BaseAPIKeyClient``'s
+        # ``auth_method="query"``): the line names the parameter.
+        offer = _offer(_host("api.provider.example", "provider", method="query", name="appid"))
         prompt = _build_system_prompt(_STATE, computation=True, network=offer)
         assert "`appid=<value>`" in prompt
-        assert 'os.environ["LIA_KEY_OPENWEATHERMAP"]' in prompt
+        assert 'os.environ["LIA_KEY_PROVIDER"]' in prompt
 
     def test_a_bearer_prefix_travels_with_the_header(self) -> None:
         offer = _offer(

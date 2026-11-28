@@ -8,7 +8,8 @@ import { useTranslation } from '@/i18n/client';
 import type { BaseSettingsProps } from '@/types/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Disclosure } from '@/components/ui/disclosure';
-import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
+import { RetryButton } from '@/components/ui/retry-button';
 import { DiscussionControls } from './DiscussionControls';
 import { DiscussionContext, DiscussionContextStatus } from './DiscussionContext';
 import { DiscussionHistory } from './DiscussionHistory';
@@ -28,6 +29,10 @@ function AccountDiscussionSettings({ lng }: BaseSettingsProps) {
   const controls = useProactiveDiscussions(contextOpen || dataOpen);
   const parsed = discussionSettingsSchema.safeParse(controls.settings.data);
   const data = parsed.success ? parsed.data : undefined;
+  // The reads whose failure the Retry answers: the settings, and the context a panel shows.
+  const reading = [controls.settings, controls.context].some(
+    read => read.loading || read.refreshing
+  );
   return (
     <SettingsSection
       value="proactive-discussions"
@@ -42,18 +47,20 @@ function AccountDiscussionSettings({ lng }: BaseSettingsProps) {
           (controls.settings.data && !data)) && (
           <div role="alert" className="space-y-2 text-sm text-destructive">
             <p>{t('discussions.load_error')}</p>
-            <Button
-              variant="outline"
+            <RetryButton
               size="sm"
-              onClick={() => {
+              busy={reading}
+              onRetry={() => {
                 void controls.refresh().catch(() => undefined);
               }}
             >
               {t('common.retry')}
-            </Button>
+            </RetryButton>
           </div>
         )}
-        {!data && controls.settings.loading && <p role="status">{t('common.loading')}</p>}
+        {!data && controls.settings.loading && (
+          <ListSkeleton rows={3} label={t('common.loading')} />
+        )}
         {data && (
           <>
             {!data.producer_enabled && (

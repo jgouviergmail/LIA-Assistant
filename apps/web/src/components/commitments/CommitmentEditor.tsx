@@ -35,6 +35,15 @@ function toDateInputValue(iso: string | null): string {
   return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
 }
 
+/**
+ * The in-row editor's compact field: its dense size is the row's (a row is not a form),
+ * its edge, ground and focus ring the field primitives' own.
+ */
+const COMPACT_FIELD =
+  'rounded-lg border border-input bg-[color:var(--lia-field-background,var(--color-background))] px-2 py-1 text-base sm:text-sm ' +
+  'hover:border-primary/50 focus-visible:border-primary focus-visible:outline-none ' +
+  'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1';
+
 export function CommitmentEditor({
   lng,
   subject,
@@ -95,7 +104,7 @@ export function CommitmentEditor({
           onChange={event => setDraftSubject(event.target.value)}
           maxLength={500}
           autoFocus
-          className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+          className={COMPACT_FIELD}
         />
       </label>
       <div className="flex flex-wrap items-end gap-2">
@@ -108,7 +117,7 @@ export function CommitmentEditor({
             aria-label={t('settings.open_loops.edit_due_label')}
             value={draftDue}
             onChange={event => setDraftDue(event.target.value)}
-            className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+            className={COMPACT_FIELD}
           />
         </label>
         <div className="ml-auto flex items-center gap-1">
@@ -117,7 +126,7 @@ export function CommitmentEditor({
             aria-disabled={blocked}
             aria-label={t('settings.open_loops.edit_save')}
             title={t('settings.open_loops.edit_save')}
-            className={`rounded-md border border-border p-1.5 ${
+            className={`rounded-lg border border-border p-1.5 ${
               blocked ? 'opacity-40' : 'hover:bg-background hover:text-primary'
             }`}
           >
@@ -128,7 +137,7 @@ export function CommitmentEditor({
             onClick={onCancel}
             aria-label={t('common.cancel')}
             title={t('common.cancel')}
-            className="rounded-md border border-border p-1.5 hover:bg-background"
+            className="rounded-lg border border-border p-1.5 hover:bg-background"
           >
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>

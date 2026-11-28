@@ -220,7 +220,7 @@ class TestIsAppleProperty:
             ConnectorType.GOOGLE_DRIVE,
             ConnectorType.GOOGLE_TASKS,
             ConnectorType.MICROSOFT_OUTLOOK,
-            ConnectorType.OPENWEATHERMAP,
+            ConnectorType.BRAVE_SEARCH,
             ConnectorType.SLACK,
         ],
     )
@@ -258,7 +258,7 @@ class TestIsGoogleProperty:
         [
             ConnectorType.APPLE_EMAIL,
             ConnectorType.MICROSOFT_OUTLOOK,
-            ConnectorType.OPENWEATHERMAP,
+            ConnectorType.BRAVE_SEARCH,
         ],
     )
     def test_non_google_types_return_false(self, connector_type: ConnectorType):
@@ -294,7 +294,7 @@ class TestIsMicrosoftProperty:
         [
             ConnectorType.GOOGLE_GMAIL,
             ConnectorType.APPLE_EMAIL,
-            ConnectorType.OPENWEATHERMAP,
+            ConnectorType.BRAVE_SEARCH,
         ],
     )
     def test_non_microsoft_types_return_false(self, connector_type: ConnectorType):

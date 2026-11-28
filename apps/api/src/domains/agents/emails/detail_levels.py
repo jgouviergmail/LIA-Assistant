@@ -8,7 +8,7 @@ three levels chosen by the question:
   no model call. For listings.
 - ``full`` (default): the clean text body, paginated by PARAGRAPH under a token
   budget — never cut mid-sentence, the continuation stated (``body_part`` /
-  ``body_parts``). For one or a few messages.
+  ``body_parts``; the paging is ``core/text_paging``'s). For one or a few messages.
 - ``summary``: one digest per message (``emails/digest.py``), computed once and
   cached; the body sheds where a digest landed and stays where none could.
   For syntheses over many messages.
@@ -36,15 +36,13 @@ from src.core.field_names import (
     FIELD_BODY_PARTS,
     FIELD_DISPLAY_ONLY,
 )
+from src.core.text_paging import paginate_body
 
 logger = structlog.get_logger(__name__)
 
 # What the digest step stamps on a message it condensed; anything else keeps
 # its body under ``summary`` so the model can still read the message.
 DIGEST_STATUSES_WITH_A_DIGEST: frozenset[str] = frozenset({"cached", "computed"})
-
-_PARAGRAPH_SEPARATOR = "\n\n"
-_LINE_SEPARATOR = "\n"
 
 
 class EmailDetail(StrEnum):
@@ -84,65 +82,6 @@ def coerce_detail(value: object) -> EmailDetail:
         logger.info("email_detail_unknown_defaulted")
         logger.debug("email_detail_unknown_value", requested=str(value)[:32])
     return DEFAULT_DETAIL
-
-
-def _chunks_under(pieces: list[str], separator: str, budget: int) -> list[str]:
-    """Group consecutive ``pieces`` under ``budget`` tokens each, joined by ``separator``.
-
-    A piece that alone exceeds the budget becomes its own chunk, whole.
-    """
-    from src.domains.agents.utils.token_utils import count_tokens
-
-    chunks: list[str] = []
-    current: list[str] = []
-    used = 0
-    for piece in pieces:
-        cost = count_tokens(piece)
-        if current and used + cost > budget:
-            chunks.append(separator.join(current))
-            current, used = [], 0
-        current.append(piece)
-        used += cost
-    if current:
-        chunks.append(separator.join(current))
-    return chunks
-
-
-def _split_body(body: str, part_tokens: int) -> list[str]:
-    """Paragraphs first; a paragraph too large for a part breaks at its lines;
-    a line too large travels whole — the budget yields, never the sentence."""
-    from src.domains.agents.utils.token_utils import count_tokens
-
-    pieces: list[str] = []
-    for paragraph in body.split(_PARAGRAPH_SEPARATOR):
-        if count_tokens(paragraph) <= part_tokens:
-            pieces.append(paragraph)
-            continue
-        pieces.extend(_chunks_under(paragraph.split(_LINE_SEPARATOR), _LINE_SEPARATOR, part_tokens))
-    return _chunks_under(pieces, _PARAGRAPH_SEPARATOR, part_tokens)
-
-
-def paginate_body(body: str, *, part: int, part_tokens: int) -> tuple[str, int]:
-    """Serve one part of a long body and say how many parts there are.
-
-    Args:
-        body: The clean text body.
-        part: The 1-based part wanted; clamped into ``[1, total]``.
-        part_tokens: Tokens one part may hold.
-
-    Returns:
-        ``(text, total_parts)``. When more parts follow, ``text`` ends with a
-        continuation line naming the next ``part`` to pass.
-    """
-    if not body:
-        return "", 1
-    parts = _split_body(body, part_tokens)
-    total = len(parts)
-    index = min(max(part, 1), total)
-    text = parts[index - 1]
-    if index < total:
-        text = f"{text}\n[continued: part {index}/{total}; pass part={index + 1} for the next one]"
-    return text, total
 
 
 def _withholds_body(email: dict[str, Any], detail: EmailDetail) -> bool:
@@ -195,5 +134,4 @@ __all__ = [
     "EmailDetail",
     "apply_detail_level",
     "coerce_detail",
-    "paginate_body",
 ]

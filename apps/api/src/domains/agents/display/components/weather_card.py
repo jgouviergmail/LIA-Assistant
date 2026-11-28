@@ -5,8 +5,8 @@ Renders weather data with:
 - Wrapper for assistant comment + suggested actions
 - Visual weather icons (complete mapping)
 - Current conditions, forecasts, and hourly
-- Collapsible extended details (UV, pressure, visibility)
-- Animated background effects
+- The authorities' official alerts at the head of the card
+- Collapsible extended details, as a grid of tiles
 """
 
 from __future__ import annotations
@@ -16,10 +16,11 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from functools import partial
 from typing import Any
+from urllib.parse import quote_plus
 
 from src.core.geo_utils import WIND_CARDINAL_CODES, wind_deg_to_cardinal
 from src.core.i18n import resolve_language
-from src.core.i18n_drafts import label_separator
+from src.core.i18n_cards import card_label
 from src.core.i18n_v3 import V3Messages
 from src.domains.agents.constants import CONTEXT_DOMAIN_WEATHER
 from src.domains.agents.display.components.base import (
@@ -36,22 +37,16 @@ from src.domains.agents.display.components.environment_row import (
     pollen_text,
 )
 from src.domains.agents.display.components.source_attribution import weather_attribution
+from src.domains.agents.display.components.weather_alerts_banner import official_alerts_banner
+from src.domains.agents.display.components.weather_bands import aqi_band
 from src.domains.agents.display.components.weather_collection import prepare_weather_items
 from src.domains.agents.display.components.weather_details import (
     temperature_range,
-    weather_extra_rows,
-    weather_sun_rows,
+    weather_detail_grid,
 )
 from src.domains.agents.display.components.weather_series import render_weather_series
 from src.domains.agents.display.icons import Icons, icon
-from src.domains.agents.display.values import first_present, nonnegative_number, scalar_text
-
-
-def _add_labelled_row(
-    rows: list[str], separator: str, icon_name: str, label: str, value: str
-) -> None:
-    """One detail row: a label joined to its value by the reader's punctuation."""
-    rows.append(render_d_item(icon_name, f"{label}{separator}{value}"))
+from src.domains.agents.display.values import first_present, scalar_text
 
 
 class WeatherCard(BaseComponent):
@@ -62,7 +57,8 @@ class WeatherCard(BaseComponent):
     - Response wrapper with assistant comment zone + actions zone
     - Large temperature display with animated icon
     - Feels-like, humidity, wind in compact grid
-    - Collapsible extended details (UV, pressure, visibility, sun times)
+    - The official alerts in force or announced, at the head of the card
+    - Collapsible extended details as a grid of tiles (UV, pressure, sun times...)
     - Multi-day forecast strip
     - Hourly forecast (desktop)
     """
@@ -157,7 +153,7 @@ class WeatherCard(BaseComponent):
         "tropical storm": (Icons.STORMY, "tropical-storm"),
     }
 
-    # Both providers expose the OWM code contract, independent of localized prose.
+    # The weather client normalizes to the OWM code contract, independent of localized prose.
     # https://openweathermap.org/api/weather-conditions
     PROVIDER_ICONS: dict[str, tuple[str, str]] = {
         "01": (Icons.SUNNY, "sunny"),
@@ -229,25 +225,23 @@ class WeatherCard(BaseComponent):
     def _build_default_actions(
         self, data: dict[str, Any], ctx: RenderContext
     ) -> list[dict[str, str]]:
-        """Build default action buttons for weather."""
-        actions = []
-        location = self._get_location(data)
+        """The forecast search, in the reader's words for « weather ».
 
-        # Always show forecast button - use location if available, else generic search
-        if location:
-            weather_url = f"https://www.google.com/search?q=weather+{escape_html(location)}"
-        else:
-            weather_url = "https://www.google.com/search?q=weather"
-
-        actions.append(
+        The query is URL-encoded once; the link renderer escapes the attribute
+        (an HTML-escaped name in a URL searched for « &amp; »).
+        """
+        query = " ".join(
+            part
+            for part in (card_label("weather_search_query", ctx.language), self._get_location(data))
+            if part
+        )
+        return [
             {
                 "icon": Icons.DATE_RANGE,
                 "label": V3Messages.get_forecast(ctx.language),
-                "url": weather_url,
+                "url": f"https://www.google.com/search?q={quote_plus(query)}",
             }
-        )
-
-        return actions
+        ]
 
     def _render_current(
         self, data: dict[str, Any], ctx: RenderContext, *, panel: bool = False
@@ -307,7 +301,11 @@ class WeatherCard(BaseComponent):
         )
 
         card_class = "lia-weather-reading" if panel else "lia-card"
+        # A reading of its own opens on the authorities' alerts; a slot's panel
+        # inside a series stays a reading (the series states the alerts once).
+        alerts_html = "" if panel else official_alerts_banner(data.get("official_alerts"), ctx)
         return f"""<div class="{card_class} lia-weather lia-weather--{weather_class} {nested_class}">
+{alerts_html}
 <div class="lia-weather__layout">
 <div class="lia-weather__left">
 <span class="lia-weather__icon">{icon(icon_name)}</span>
@@ -342,61 +340,24 @@ class WeatherCard(BaseComponent):
 </div>"""
 
     def _render_extended_details(self, data: dict[str, Any], ctx: RenderContext) -> str:
-        """Render collapsible section with extended weather details using v4 d-item."""
-        detail_sections: list[str] = weather_extra_rows(data, ctx)
+        """The supplied supplementary readings, folded behind « See more » as a grid of tiles.
 
-        # i18n labels
-        uv_index_label = V3Messages.get_uv_index(ctx.language)
-        pressure_label = V3Messages.get_pressure(ctx.language)
-        visibility_label = V3Messages.get_visibility(ctx.language)
-        cloud_cover_label = V3Messages.get_cloud_cover(ctx.language)
-        precipitation_label = V3Messages.get_precipitation(ctx.language)
-        labelled = partial(_add_labelled_row, detail_sections, label_separator(ctx.language))
-
-        # Temperature min/max (for current weather — forecast already shows it in main stats)
-        is_forecast = data.get("type") == "forecast"
-        if not is_forecast:
-            temp_min = self._format_temperature(data.get("temp_min", ""))
-            temp_max = self._format_temperature(data.get("temp_max", ""))
-            if temp_range := escape_html(temperature_range(temp_min, temp_max)):
-                labelled(Icons.TEMPERATURE, V3Messages.get_temp_range(ctx.language), temp_range)
-
-        # UV Index
-        uv_index = scalar_text(first_present(data, "uv_index", "uv"))
-        if uv_index != "" and (uv_level_label := self._get_uv_label(uv_index, ctx.language)):
-            labelled(
-                Icons.SUNNY, uv_index_label, f"{escape_html(str(uv_index))} ({uv_level_label})"
+        A current reading states its day's range there; a forecast day already
+        shows it among its main stats.
+        """
+        span = ""
+        if data.get("type") != "forecast":
+            span = temperature_range(
+                self._format_temperature(data.get("temp_min", "")),
+                self._format_temperature(data.get("temp_max", "")),
             )
-
-        # Pressure, visibility, cloud cover
-        pressure = scalar_text(data.get("pressure"))
-        if pressure:
-            labelled(Icons.PRESSURE, pressure_label, escape_html(str(pressure)))
-        visibility = scalar_text(data.get("visibility"))
-        if visibility:
-            labelled(Icons.VISIBILITY, visibility_label, escape_html(str(visibility)))
-        clouds = scalar_text(first_present(data, "clouds", "cloud_cover"))
-        if clouds != "":
-            labelled(Icons.CLOUD_COVER, cloud_cover_label, f"{escape_html(str(clouds))}%")
-
-        detail_sections.extend(weather_sun_rows(data, ctx))
-
-        # Precipitation probability
-        precip = scalar_text(first_present(data, "precipitation_probability", "pop"))
-        if precip != "":
-            labelled(Icons.RAINY, precipitation_label, f"{escape_html(str(precip))}%")
-
-        # Wrap in collapsible using v4 component
-        if detail_sections:
-            content_html = "\n".join(detail_sections)
-            return render_collapsible(
-                trigger_text=V3Messages.get_see_more(ctx.language),
-                content_html=content_html,
-                initially_open=False,
-                with_separator=True,
-            )
-
-        return ""
+        grid = weather_detail_grid(data, ctx, temperature_span=span)
+        return render_collapsible(
+            trigger_text=V3Messages.get_see_more(ctx.language),
+            content_html=grid,
+            initially_open=False,
+            with_separator=True,
+        )
 
     def _render_forecast(self, data: dict[str, Any], ctx: RenderContext) -> str:
         """Render every supplied slot with local details and comparison."""
@@ -614,60 +575,6 @@ class WeatherCard(BaseComponent):
         # Default
         return Icons.CLOUDY, "default"
 
-    def _get_uv_label(self, uv_index: Any, language: str) -> str:
-        """Get human-readable UV index label."""
-        if nonnegative_number(uv_index) is None:
-            return ""
-        try:
-            uv = float(uv_index)
-            if uv <= 2:
-                return {
-                    "fr": "Faible",
-                    "en": "Low",
-                    "es": "Bajo",
-                    "de": "Niedrig",
-                    "it": "Basso",
-                    "zh-CN": "低",
-                }.get(language, "Low")
-            elif uv <= 5:
-                return {
-                    "fr": "Modéré",
-                    "en": "Moderate",
-                    "es": "Moderado",
-                    "de": "Mäßig",
-                    "it": "Moderato",
-                    "zh-CN": "中等",
-                }.get(language, "Moderate")
-            elif uv <= 7:
-                return {
-                    "fr": "Élevé",
-                    "en": "High",
-                    "es": "Alto",
-                    "de": "Hoch",
-                    "it": "Alto",
-                    "zh-CN": "高",
-                }.get(language, "High")
-            elif uv <= 10:
-                return {
-                    "fr": "Très élevé",
-                    "en": "Very High",
-                    "es": "Muy alto",
-                    "de": "Sehr hoch",
-                    "it": "Molto alto",
-                    "zh-CN": "很高",
-                }.get(language, "Very High")
-            else:
-                return {
-                    "fr": "Extrême",
-                    "en": "Extreme",
-                    "es": "Extremo",
-                    "de": "Extrem",
-                    "it": "Estremo",
-                    "zh-CN": "极端",
-                }.get(language, "Extreme")
-        except ValueError, TypeError:
-            return ""
-
     def _pollen_row(self, data: dict[str, Any], language: str) -> str:
         """In-season pollen line (shared renderer)."""
         return pollen_text(data, language)
@@ -684,70 +591,9 @@ class WeatherCard(BaseComponent):
         return f'<div class="lia-weather__environment">{items}</div>'
 
     def _air_quality_row(self, data: dict[str, Any], language: str) -> str:
-        """Air-quality detail line (shared renderer + the legacy EPA table).
+        """Air-quality detail line (shared renderer + the legacy EPA bands).
 
-        ``_get_aqi_label`` stays the fallback for LEGACY numeric payloads that
-        carry no provider category — the enrichment always ships one.
+        ``aqi_band`` stays the fallback for LEGACY numeric payloads that carry
+        no provider category — the enrichment always ships one.
         """
-        return air_quality_text(data, language, fallback_label=self._get_aqi_label)
-
-    def _get_aqi_label(self, aqi: Any, language: str) -> str:
-        """Get human-readable Air Quality Index label."""
-        try:
-            value = int(aqi)
-            if value <= 50:
-                return {
-                    "fr": "Bon",
-                    "en": "Good",
-                    "es": "Bueno",
-                    "de": "Gut",
-                    "it": "Buono",
-                    "zh-CN": "良好",
-                }.get(language, "Good")
-            elif value <= 100:
-                return {
-                    "fr": "Modéré",
-                    "en": "Moderate",
-                    "es": "Moderado",
-                    "de": "Mäßig",
-                    "it": "Moderato",
-                    "zh-CN": "中等",
-                }.get(language, "Moderate")
-            elif value <= 150:
-                return {
-                    "fr": "Mauvais pour sensibles",
-                    "en": "Unhealthy for Sensitive",
-                    "es": "No saludable para sensibles",
-                    "de": "Ungesund für Empfindliche",
-                    "it": "Non salutare per sensibili",
-                    "zh-CN": "对敏感人群不健康",
-                }.get(language, "Unhealthy for Sensitive")
-            elif value <= 200:
-                return {
-                    "fr": "Mauvais",
-                    "en": "Unhealthy",
-                    "es": "No saludable",
-                    "de": "Ungesund",
-                    "it": "Non salutare",
-                    "zh-CN": "不健康",
-                }.get(language, "Unhealthy")
-            elif value <= 300:
-                return {
-                    "fr": "Très mauvais",
-                    "en": "Very Unhealthy",
-                    "es": "Muy no saludable",
-                    "de": "Sehr ungesund",
-                    "it": "Molto non salutare",
-                    "zh-CN": "非常不健康",
-                }.get(language, "Very Unhealthy")
-            else:
-                return {
-                    "fr": "Dangereux",
-                    "en": "Hazardous",
-                    "es": "Peligroso",
-                    "de": "Gefährlich",
-                    "it": "Pericoloso",
-                    "zh-CN": "危险",
-                }.get(language, "Hazardous")
-        except ValueError, TypeError:
-            return ""
+        return air_quality_text(data, language, fallback_label=aqi_band)

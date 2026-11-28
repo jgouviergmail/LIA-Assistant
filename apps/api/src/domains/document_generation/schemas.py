@@ -30,6 +30,8 @@ from typing import Literal, get_args
 from pydantic import BaseModel, Field, JsonValue
 from pydantic.json_schema import JsonDict
 
+from src.infrastructure.llm.output_schema import OutputSchema
+
 
 class DocumentType(str, Enum):
     """Supported output formats for generate_document."""
@@ -264,7 +266,7 @@ class WorkbookFigure(BaseModel):
     unit: str = Field(default="", description="Currency code or unit symbol.")
 
 
-class TabularContent(BaseModel):
+class TabularContent(OutputSchema):
     """Content for csv/xlsx outputs."""
 
     filename_stem: str = Field(description="Suggested filename without extension.")
@@ -374,7 +376,7 @@ class Source(BaseModel):
     )
 
 
-class SectionedContent(BaseModel):
+class SectionedContent(OutputSchema):
     """Content for docx/pdf/md/txt outputs."""
 
     filename_stem: str = Field(description="Suggested filename without extension.")
@@ -449,7 +451,7 @@ class Slide(BaseModel):
     notes: str = Field(default="", description="Speaker notes: the full sentences.")
 
 
-class SlideContent(BaseModel):
+class SlideContent(OutputSchema):
     """Content for pptx output."""
 
     filename_stem: str = Field(description="Suggested filename without extension.")

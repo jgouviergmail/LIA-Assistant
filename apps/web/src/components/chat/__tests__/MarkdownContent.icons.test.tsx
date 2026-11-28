@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SRC_ROOT } from '@/__tests__/source-scan';
 import { IconStyleContext } from '@/lib/icon-style-context';
+import { CalendarClock } from '@/lib/icons';
 import * as archivedCards from '@/lib/__tests__/fixtures/assistant-html-corpus';
 import { MarkdownContent } from '../MarkdownContent';
 import { MaterialSymbol } from '../markdown-icon-span';
@@ -97,6 +98,30 @@ describe('account icon styles in archived HTML', () => {
       } else {
         expect(emptyHeart?.querySelector('[fill="inherit"]')).toBeInTheDocument();
       }
+    }
+  );
+
+  it.each(['lucide', 'fluent', 'flex'] as const)(
+    "draws television with the Media page's glyph, never the film's, in %s",
+    style => {
+      // The page's TV side (its tab, its « On TV », the watch list) is the calendar clock.
+      expect(MATERIAL_SYMBOL_ICONS.live_tv).toBe(CalendarClock);
+      render(
+        <IconStyleContext.Provider value={style}>
+          {['live_tv', 'movie'].map(name => (
+            <MaterialSymbol key={name} name={name} title={name} />
+          ))}
+        </IconStyleContext.Provider>
+      );
+      // Compared on the GEOMETRY, never on the markup: a gradient's id, and every fill that
+      // cites it, differs per render, so two renders of one artwork would read as two.
+      const GEOMETRY = ['d', 'x', 'y', 'width', 'height', 'rx', 'cx', 'cy', 'r', 'points'];
+      const drawing = (name: string) =>
+        [...screen.getByTitle(name).querySelectorAll('path, rect, circle, ellipse, polygon')]
+          .map(shape => GEOMETRY.map(key => shape.getAttribute(key) ?? '').join(','))
+          .join('|');
+      expect(drawing('live_tv')).not.toBe('');
+      expect(drawing('live_tv')).not.toBe(drawing('movie'));
     }
   );
 

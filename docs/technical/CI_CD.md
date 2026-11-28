@@ -212,6 +212,16 @@ est le ratchet F020 : il fige la surface `disable_error_code` en paires
 (module, code) et echoue sur toute **nouvelle** exemption — simple lecture de
 `pyproject.toml`, sans relancer MyPy.
 
+MyPy lit son cache au format JSON (`fixed_format_cache = false` dans
+`apps/api/pyproject.toml`). Jusqu'à MyPy 2.2.0, le cache binaire qu'il écrit par
+défaut depuis la 1.20 perd `TypeForm` d'une signature relue, qui revient
+`type[T]` ; pydantic 2.14 type ainsi l'argument de `TypeAdapter`. Sur un cache
+chaud, `mypy src` rendait alors une erreur `arg-type` par
+`TypeAdapter(<alias d'union>)` — 13 mesurées le 2026-11-24, à chaque passage
+jusqu'à la suppression du cache — pendant qu'un passage à froid, celui de la CI,
+restait vert. `test_mypy_cache_format_guard.py` exige ce réglage tant que le MyPy
+verrouillé est inférieur à 2.2.0 et le refuse ensuite.
+
 #### Lint Frontend
 
 | Step          | Commande             |
@@ -240,7 +250,7 @@ Services containers : PostgreSQL (pgvector) + Redis, sur les images exactes de l
 | Gate de couverture par markers (F006) | `task test:markers`               |
 
 Ce job mesure sans plancher : le plancher porte sur les deux suites ensemble,
-dans le job Backend Coverage (AC-030b). Le seuil de couverture est **87 %**, et il
+dans le job Backend Coverage (AC-030b). Le seuil de couverture est **88 %**, et il
 a **une seule source de verite** : `apps/api/pyproject.toml` (`--cov-fail-under`),
 dont le `Taskfile.yml` reprend la valeur dans la tâche qui l'applique
 (`test:backend:coverage`, `coverage report --fail-under`). Deux gardes la
@@ -679,6 +689,7 @@ build seule ne prouve pas l'installabilité.
 
 **Deploiement (F008)** — strategie choisie = **build local sur le Pi avec provenance equivalente** (pas d'images GHCR par digest ; le pipeline Windows→Pi build localement). Elle est rendue tracable + reversible :
 
+- **Contenu du bundle, tel que la CI le construit** (amendement de l'ADR-033, 24/11/2026) : `apps/web` voyage tel que git le tient (fichiers suivis ou nouveaux, jamais ignorés), plus ce que l'exploitant dépose dans `public/` et que git ignore (page de vérification de la Search Console), moins les chemins que `.dockerignore` écarte du contexte de build ; une règle `!` qui réintègre un fichier le fait voyager, lue comme Docker la lit. Chaque `*dockerignore` suivi voyage avec son contexte. La préparation s'arrête si git ne répond pas, si ce que cette exécution a copié ne tient pas `apps/web/package.json`, ou si git liste un dossier comme une seule entrée (un sous-module). Mesure du 24/11 : six déploiements cassés depuis le 01/10 par un fichier absent des listes recopiées dans le script, et aucun filtre dans le bundle, donc des images construites sur des contextes non filtrés (l'image web de production servait 661 Mo de médias de développement). Bundle : 1 126 Mo → 385 Mo. Tests : `deploy-prod.Tests.ps1` (« ships apps/web as git holds it », « carries the filter of each build context »).
 - **Provenance injectee** : `prepare-prod.ps1` capture `APP_VERSION` (package.json), `GIT_COMMIT_SHA` (`git rev-parse HEAD`) et `BUILD_DATE` au moment du prepare, les ecrit dans `provenance.env` (embarque au bundle) ; `docker-compose.prod.yml` les passe en **build args** (api) → `Dockerfile.prod` les fige en ENV → exposes a `/api/v1/health` et dans la resource OTel/Langfuse (F030).
 - **Manifeste de release** : a la reussite readiness, `release-manifest.json` est ecrit (version, commit, build date, IDs d'images api/web, timestamp), l'ancien rotant en `.previous` — l'artefact effectivement execute est prouvable.
 - **Rollback operationnel** (plus seulement textuel) : les services `api`/`web` ont un **tag d'image explicite** (`lia-api:local` / `lia-web:local`) ; avant le build, `capture_rollback_point` sauve l'image courante en `:__rollback` ; si `/ready` echoue apres deploiement, `run_readiness_gate` **restaure automatiquement l'image precedente** (`up --force-recreate --no-build`) et **revalide `/ready`**, puis sort non-zero (deploiement echoue mais service restaure), ou signale une intervention manuelle si le rollback echoue aussi.
@@ -832,9 +843,10 @@ from the file: rows missing, pins stale).
 | `dompurify`                                       | GHSA-p98j-92pf-mc4p                                                                                                                                                                                                                                                              | `f27f9ef6`                                |
 | `@grpc/grpc-js`                                   | GHSA-m9gg-hp2v-232j                                                                                                                                                                                                                                                              | `ca88a27f`                                |
 | `@babel/core`                                     | CVE-2026-49356 (low)                                                                                                                                                                                                                                                             | `0868cc98`                                |
+| `@babel/generator`                                | GHSA-3fx7-qvcv-cffr (high): minifying a JSX attribute string could turn an HTML entity into executable syntax. Reached through `@babel/core` and `@babel/traverse` (build and test tooling); the same floor is an `overrides` entry of `tools/lia-motion/package.json`, found by the dependency watch on 2026-11-28 | v6.0.0 (2026-11-28)                       |
 | `browserslist`                                    | Advisory on ≤ 4.28.6, through Babel (the react-hooks plugin of eslint-config-next, the styled-jsx of next)                                                                                                                                                                       | `9c662451`                                |
 | `electron-to-chromium`                            | Exact: the `browserslist` floor made this data table float on every install                                                                                                                                                                                                      | `ba98aa02`                                |
-| `websocket-driver`                                | GHSA-xv26-6w52-cph6 (critical) and GHSA-mp7j-qc5w-4988, through firebase; unreachable at runtime                                                                                                                                                                                 | `37049474`                                |
+| `websocket-driver`                                | GHSA-xv26-6w52-cph6 (critical) and GHSA-mp7j-qc5w-4988, through firebase; unreachable at runtime. Floor raised for GHSA-v36f-rjg3-3v46 (critical), GHSA-9g4r-f5gq-qjrr and GHSA-c4gv-fww2-jp3r (a server driver crashed by a draft-76 handshake or a pong frame), found by the dependency watch on 2026-11-23; it brings `websocket-extensions` 0.2.0 with it. Floor raised to 0.8.1 for GHSA-v674-7268-hvqh and GHSA-7487-9gcw-9w8w (high: memory exhaustion by data buffered after close or by zero-length fragments), found by the dependency watch on 2026-11-28 | `37049474`, v6.0.0 (2026-11-28)           |
 | `js-yaml`                                         | GHSA-5p4m-2wfm-xmqj, then `maxTotalMergeKeys` not bounding time                                                                                                                                                                                                                  | `c020ec9f`, `65c6f24b`                    |
 | `nanoid`                                          | GHSA-2v37-7h3g-55p8                                                                                                                                                                                                                                                              | `c020ec9f`                                |
 | `sharp`                                           | GHSA-wq5f-xc86-pv6w (librsvg, high), found by the dependency watch; libheif vulnerabilities before it. Reached through `next`                                                                                                                                                    | `65c6f24b`, dependency lot 4 (2026-10-02) |
@@ -846,6 +858,7 @@ from the file: rows missing, pins stale).
 | `@tailwindcss/typography>postcss-selector-parser` | GHSA-rj75-hqrm-r3gf: flat selectors can exhaust CPU; then GHSA-67xj-gfww-g738 (quadratic selector parsing, 7.1.8, found by the dependency watch). The override is limited to typography; its parser API and compiled project styles are qualified before release. | release v2.6.1                            |
 | `re2js`                                           | GHSA-gg6h-894w-4m9c (high): quadratic-time lookbehind matching, found by the dependency watch. Reached through `firebase` → `@firebase/firestore`, which LIA never imports (only `firebase/app` and `firebase/messaging`); the patched line is inside Firestore's own `^2.8.3` range | release v3.2.0                            |
 | `tldts`                                           | GHSA-mf82-cgp5-3vmq (medium): wrong public-suffix rule selected, found by the dependency watch. Reached through `jsdom` → `tough-cookie` in the test environment only; the patched line is inside tough-cookie's own `^7.0.5` range. | release v5.0.0 |
+| `tar`                                             | GHSA-ph3c-p786-j4rp (medium): a non-finite PAX size bypassed validation. Reached only through `@capacitor/cli` (the native shells' command line, declaring `^7.5.3`); the advisories fixed only in the 8.x line, published on 2026-11-28, are accepted with a dated review in `dependency_watch_accepted.json` | v6.0.0 (2026-11-28)                       |
 | `es-toolkit`                                      | GHSA-9qjg-mfqr-5gqq and GHSA-mc5p-3gj7-h877 (high), GHSA-2h47-xrv3-xpjm and GHSA-hmqc-2jxx-4392: prototype pollution and code injection in its `compat` helpers, found by the dependency watch. Reached through `mermaid` and `recharts`, on the 1.x line both declare. |
 
 The 27 October 2026 release security update raises the manifest floors for
@@ -894,16 +907,49 @@ through [TextTranslator](../../apps/web/src/i18n/types.ts): a key alone, or a ke
 with defined options. Object-valued translations keep the full library contract.
 The lockfile, cold type check and production build qualify the pair.
 
-**Accepted advisories** — an advisory with no published fix, or a demonstrably
-unaffected dependency caught by an overbroad version range, is recorded with evidence.
-It is accepted by its GHSA in `pnpm.auditConfig.ignoreGhsas` (root `package.json`), never by
-a softer `--audit-level`. `pnpm audit` still prints it (« 1 ignored »), and this register says
-why it is harmless here and when it goes; `test_override_register_guard.py` holds it, like the
-overrides register, to exactly what `package.json` declares.
+The 28 November 2026 release (v6.0.0) raises the Python security floors to
+`asyncssh>=2.24.2` ([GHSA-fc6g-2vwf-pcv6](https://github.com/advisories/GHSA-fc6g-2vwf-pcv6), critical, and the
+22 advisories published with it), `lxml>=6.2.0` in the application and sandbox manifests
+([GHSA-27mw-m39x-fm32](https://github.com/advisories/GHSA-27mw-m39x-fm32), GHSA-p8vp-2pg3-qf7w and
+GHSA-23p9-v872-36p9) and `lxml_html_clean==0.4.7` (GHSA-vfhw-gfwp-vxfj and GHSA-5gvf-7wqf-r4cv, two
+sanitiser bypasses). The canonical compile with uv 0.13.10 moves only these three packages in the three
+locks. The pnpm overrides add `@babel/generator` and `tar` and raise `websocket-driver` to 0.8.1; the
+mobile shells move to Capacitor 8.6.3 ([GHSA-jjx3-p5hf-mvvc](https://github.com/advisories/GHSA-jjx3-p5hf-mvvc),
+GHSA-2wpp-cw6c-mj9q), checked by `task mobile:test`. superdoc, the Word editor of Writing, declares
+`pdfjs-dist` an optional peer on the 5.x line while the Tools' PDF reader pins 6.4.299: an exact-version
+peer rule allows it, with its dated acceptance, since LIA never hands a PDF to superdoc.
 
-The minimatch exception below additionally constrains every resolved copy: the
-guard refuses affected optimizer generations even if npm would otherwise mute
-their advisory. The affected mobile chain is upgraded rather than exempted.
+**Muted gates** — what silences a dependency gate is a dated decision, never a date in a
+table cell. An advisory with no installable fix, or a demonstrably unaffected dependency caught
+by an overbroad range, is accepted by its GHSA in `pnpm.auditConfig.ignoreGhsas` (root
+`package.json`), never by a softer `--audit-level`; a peer range a publisher does not declare
+yet is allowed in `pnpm.peerDependencyRules.allowedVersions`, for an exact version; an update
+Dependabot must not propose is held by an `ignore` entry of `.github/dependabot.yml`; an alert
+is dismissed on GitHub. Each has its entry — reason, owner, review date — in
+[`dependency_watch_accepted.json`](../../scripts/audit/dependency_watch_accepted.json), the one
+register of the dependency watch (ADR-331), beside the advisories accepted from GitHub's
+global catalogue alone.
+
+Two halves hold it. Without the network, in every pull request (`test_dependency_watch.py`):
+a mute with no dated acceptance, a peer rule naming no version of the lockfile, a hold naming
+no package of its lockfiles, and a gate muted where nobody reads — a setting (`ignoreCves`,
+`allowAny`), the same settings written in `pnpm-workspace.yaml`, a package extension that
+rewrites a peer range, a hold outside npm and pip — are refused; so is a tracked dependency
+file the watch's inventory does not read. With it, weekly and at every release (`task
+deps:watch`): each ignored, dismissed or accepted advisory is read in the global database; an
+ignored one that mutes nothing — withdrawn, unknown there, or with no locked version left in
+its range — is to remove, never to accept; an acceptance past its review date fails the run,
+and one within fourteen days of it is announced. An acceptance carries what can change: a peer
+rule the range it allows (`ref`), a hold everything it holds back and the major the lockfile
+resolved (`npm:eslint@10`) — widen the rule or cross the major, and the reason goes back to be
+read. A source that does not answer is named unread and fails the run, and nothing is said
+« to delete » in a run that did not read everything. An id kept past its reason would keep
+`pnpm audit` silent the day the package is pinned back to an affected version: on 2026-11-23
+two had muted nothing since 23 October and 4 November respectively, their review dates written
+in this document, under a green weekly run. An acceptance of an advisory names the files that hold
+its version (`where`): move the version between lockfiles, and the reason goes back to be read.
+One run makes about 1,100 GitHub requests, above the 1,000 an hour the workflow's token is
+granted: the watch waits for the quota to come back (65 minutes at most, the workflow allows 90).
 
 ESLint 10 compatibility: the web configuration wraps the imported Next.js
 plugin configurations with the official `@eslint/compat` adapter, as described
@@ -914,7 +960,8 @@ plugin versions wrapped by that adapter. Other peer checks stay enforced. This i
 disabled to upgrade. The release comparison checks the configured rules and
 diagnostics against ESLint 9, followed by the full lint and ratchets. Remove a
 compatibility entry when its publisher declares native support; remove the adapter after
-all imported plugins support the current rule API. Review by 2026-11-30.
+all imported plugins support the current rule API. Each entry is a dated acceptance of the
+register above: its review date lives there, where the watch reads it.
 
 The release WebSocket security floor closes
 [GHSA-6m5v-9gmr-5665](https://github.com/python-websockets/websockets/security/advisories/GHSA-6m5v-9gmr-5665),
@@ -945,19 +992,6 @@ disposable-installer gates remain blocking. No scan threshold is changed.
 The [v4.3.0 image qualification](../superpowers/qualification/2026-11-01-v4-3-0-container-images.md)
 records the measured fixes, remaining upstream findings and release exit conditions.
 
-| GHSA                                         | Package and path                                                                                                                                                                             | Why it is accepted                                                                                                                                                                                                                                                        | Remove when                                                                                            | Introduced by               |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------- |
-| `GHSA-g3hv-75wg-m249` (moderate, CVE-2026-118764) | Legacy lint plugins' `minimatch` 3.1.5 only; the mobile CLI and TypeScript parser use the patched generation | npm flags `<11.0.1`, but the [publisher identifies 10.2.6](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249). The [3.1.5 implementation](https://github.com/isaacs/minimatch/blob/v3.1.5/minimatch.js) has neither `optimizationLevel` nor `firstPhasePreProcess`, where amplification occurs. Forcing its CommonJS function callers onto the newer export shape would break their lint rules. The lockfile guard permits this exact legacy copy and patched copies only. | Corrected advisory range or the legacy lint plugins leave 3.1.5; review by 2026-11-14 | release v4.3.0 |
-| `GHSA-vfj7-8cjw-p6xm` (high, CVE-2026-93687) | `braces` ≤ 3.0.3: `eslint-config-next` → `@next/eslint-plugin-next` (pins `fast-glob` 3.3.1) → `micromatch` → `braces`, declared as a development dependency | A stack overflow on deeply nested brace patterns. The identified caller is ESLint's Next.js plugin, globbing the repository's own page directories with patterns the repository writes; no server caller was identified, and no patched `braces` version was available at the 2026-10-15 review. The Web Dockerfile now copies the traced standalone tree only; it previously copied the complete build dependency store as well. Validate the resulting image separately from this dependency exception. | A `braces` release fixes it, or `@next/eslint-plugin-next` leaves `fast-glob` 3 — review by 2026-11-30 | release v2.4.0 (2026-10-03) |
-
-Vérification du 6 octobre 2026 : `braces` 3.0.3 reste la dernière version
-publiée, sans correctif. Son usage identifié est celui du linter, avec les
-motifs du dépôt. Le Dockerfile web copie toutefois le magasin pnpm complet
-du build : le paquet est aussi présent dans l’image de production. Aucun
-appel serveur à ce parseur n’a été identifié ; sa présence physique ne doit
-pas être présentée comme une absence de l’image. L’exception existante et
-son échéance restent inchangées.
-
 ### Alertes du kit vocal hors production
 
 Les alertes globales de Dependabot complètent les avis publiés dans les dépôts
@@ -973,10 +1007,15 @@ Cette dépendance est limitée au
 au Pi ou au bundle d'auto-hébergement. Le
 [synthétiseur](../../scripts/wake-word/wakeword/clone.py) utilise le modèle et
 ses fichiers locaux ; le kit n'appelle ni les constructeurs de dossiers,
-ni `save_to_disk`, ni `push_to_hub`. Cette limite est consignée ici sous
-responsabilité du mainteneur, avec réexamen au 31 octobre 2026. L'avis vient
-du catalogue global de Dependabot, et n'est pas une exception du registre
-automatisé des avis publiés par les dépôts que lit `deps:watch`.
+ni `save_to_disk`, ni `push_to_hub`. Cette limite a été consignée ici sous
+responsabilité du mainteneur, avec réexamen au 31 octobre 2026 : une date que
+rien ne lisait, et qui est passée sans réexamen. L'avis vient du catalogue
+global de Dependabot ; depuis le 23 novembre 2026, `deps:watch` relit dans ce
+catalogue tout avis accepté par écrit ou dont l'alerte a été écartée sur
+GitHub, et celui-ci est une entrée de
+[`dependency_watch_accepted.json`](../../scripts/audit/dependency_watch_accepted.json),
+qui porte sa date de revue. Il a été réexaminé ce jour-là : VoxCPM 2.0.3 reste
+la dernière version publiée et impose toujours `datasets<4`.
 Tout ajout de ces parcours exige de résoudre
 l'alerte avant usage. Retirer l'exception dès qu'une version compatible de
 VoxCPM permet le paquet corrigé. Le mainteneur a demandé le 26 octobre 2026
@@ -992,8 +1031,17 @@ The existing Pillow decision covers an audio-only developer tool; this review
 records 19 additional global advisory references individually, with a
 31 October 2026 review date under the maintainer's responsibility in this
 document. Like the datasets advisory above, these additional references come
-from GitHub's global catalogue; the automated registry is reserved for findings
-its repository sources actually report and rejects unmatched entries.
+from GitHub's global catalogue, which the automated registry did not read at
+the time: it rejected every entry its repository sources did not report. Since
+23 November 2026 it reads there each advisory accepted in writing or dismissed
+on GitHub, and a review date lives in
+[`dependency_watch_accepted.json`](../../scripts/audit/dependency_watch_accepted.json)
+alone. That day's reading found the condition every Pillow decision waited for
+already met: Gradio 6.32.0, published on 12 November, accepts Pillow 13. The
+toolbox's lock moved to it and to Pillow 13.0.0, and all the Pillow acceptances
+left the register; the image built from that lock was checked without a GPU
+(hashed install, `pip check`, imports, the toolbox's entry point), a synthesis
+run on the GPU was not replayed.
 At the maintainer's explicit request on 26 October 2026, all 43 GitHub alerts
 were dismissed with individual comments identifying the development/training-only
 scope and absence from production application images and self-host bundles.
@@ -1003,10 +1051,11 @@ decisions do not establish a vulnerability-free toolbox, and the existing
 repository-advisory watch remains enabled.
 
 [VoxCPM metadata](https://pypi.org/pypi/voxcpm/2.0.3/json) requires
-`gradio>=6,<7` and `datasets>=3,<4`. All 37 published stable Gradio 6 versions
-cap Pillow below the patched generation; all 13 published datasets 3 versions
-cap fsspec below its fix. The current compatible dependency graph therefore
-cannot take these fixes. The resolver and package constraints remain enforced.
+`gradio>=6,<7` and `datasets>=3,<4`. On 26 October all 37 published stable
+Gradio 6 versions capped Pillow below the patched generation; 6.32.0 (12 November)
+lifted that cap, and the lock now holds Pillow 13.0.0. All 13 published datasets 3
+versions still cap fsspec below its fix, so the graph cannot take that one. The
+resolver and package constraints remain enforced.
 
 The kit is absent from application images and both self-host bundle allowlists.
 Its clone path loads a pinned local model with `load_denoiser=False`, then
@@ -1082,7 +1131,11 @@ Les barrieres d'une pull request lisent une seule base d'avis ; `task deps:watch
 epinglee : les avis publies par le depot de chaque dependance, les fins de vie (endoflife.date),
 les faits de registre (image disparue ou sans arm64 la ou la production la lance, version npm
 depreciee, version PyPI retiree) et le Chromium que Debian livre face aux majeures que Chrome
-soutient. Chaque constat est corrige ou accepte dans
+soutient. Depuis le 23 novembre 2026, elle lit aussi ce que le dépôt fait taire lui-même (voir
+« Muted gates » plus haut) : les avis que `pnpm audit` ignore, les plages de pairs autorisées,
+les mises à jour que Dependabot retient, les alertes écartées sur GitHub et les avis acceptés
+depuis le seul catalogue global ; une exception qui ne fait plus rien taire est à retirer, jamais
+à accepter, et une revue qui arrive à échéance est annoncée quatorze jours avant. Chaque constat est corrige ou accepte dans
 `scripts/audit/dependency_watch_accepted.json` (motif, proprietaire, date de revision) ; une
 acceptation echue ou qui ne correspond plus a rien fait echouer, et une source muette est nommee.
 
@@ -1204,7 +1257,7 @@ task ci
 # Linters seuls
 task lint                   # tout : backend, frontend, i18n, docs, ratchets, hygiene, lockfiles, parite CI
 task lint:backend           # Ruff + Black + MyPy
-task lint:frontend          # ESLint + ratchets a11y/hooks/CC + tsc non incremental
+task lint:frontend          # node_modules = verrou pnpm, ESLint + ratchets a11y/hooks/CC + tsc non incremental
 task lint:hygiene           # les 6 controles d'hygiene de code
 task lint:ci-parity         # le workflow orchestre, il n'implemente pas
 

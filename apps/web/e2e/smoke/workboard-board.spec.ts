@@ -222,7 +222,9 @@ test.describe('the workboard', () => {
     const card = page.getByTestId('ticket-card');
     await expect(card).toHaveAttribute('role', 'group');
     await expect(card).toHaveAccessibleName('Déplacer le ticket Réserver la salle');
-    await expect(card.getByRole('button', { name: 'Réserver la salle', exact: true })).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: 'Réserver la salle', exact: true })
+    ).toBeVisible();
     const { blocking, summary } = await scanPage(page, testInfo, 'workboard-flat-desktop');
     expect(blocking, summary).toHaveLength(0);
   });
@@ -258,6 +260,65 @@ test.describe('the workboard', () => {
 
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByRole('dialog').getByText('Douze personnes, le 20.')).toBeVisible();
+  });
+
+  test('on a phone each history entry keeps to one line, saying the same', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    // Owner, 2026-11-24: « Colonne changée » above « Colonne : À faire → En cours » said one
+    // fact twice and wrapped. The change alone is drawn, the wording read to the ear, and
+    // the stamp drops the year it need not say.
+    await authenticate({ language: 'fr' });
+    const at = (hour: number) => new Date(new Date().getFullYear(), 0, 5, hour, 30).toISOString();
+    const events = [
+      { kind: 'status_changed', payload: { from: 'todo', to: 'in_progress' }, at: at(9) },
+      { kind: 'priority_changed', payload: { from: 'low', to: 'high' }, at: at(10) },
+      {
+        kind: 'assigned',
+        payload: { from_kind: 'human', from_user: null, to_kind: 'lia', to_user: null },
+        at: at(11),
+      },
+    ].map((event, index) => ({
+      id: `e${index}`,
+      actor_kind: 'user',
+      actor_user_id: E2E_USER_ID,
+      kind: event.kind,
+      payload: event.payload,
+      created_at: event.at,
+    }));
+    await mockApi([
+      ...boardRoutes([]),
+      {
+        url: `**/api/v1/workboard/tickets/${TICKET_ID}`,
+        method: 'GET',
+        json: { ticket: ticket(), children: [], comments: [], events },
+      },
+    ]);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto(`/fr/dashboard/workboard/${TICKET_ID}`);
+    await waitForHydration(page, CARD);
+    const history = page.getByRole('dialog').getByRole('listitem').filter({ hasText: '→' });
+    await expect(history).toHaveCount(3);
+    for (const entry of await history.all()) {
+      await entry.scrollIntoViewIfNeeded();
+      const lines = await entry.evaluate(node => {
+        const tops = new Set<number>();
+        for (const child of node.children) {
+          const box = child.getBoundingClientRect();
+          if (box.width > 1 && box.height > 1) tops.add(Math.round(box.top));
+        }
+        return tops.size;
+      });
+      expect(lines, 'one line').toBe(1);
+    }
+    // The wording is still there for the ear, and the stamp omits this year.
+    await expect(history.first()).toContainText('Colonne changée');
+    await expect(history.first().locator('time')).toHaveText(/^05\/01 \d{2}:\d{2}$/, {
+      useInnerText: true,
+    });
   });
 
   test('a card never lays its badges under its actions', async ({

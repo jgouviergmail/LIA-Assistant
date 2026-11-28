@@ -6,6 +6,28 @@ export interface Navigation {
   blocked: Uint8Array;
 }
 export const ACTOR_RADIUS = 0.22;
+/**
+ * Ground patches are layered and the last one wins, as they do when painted: a boardwalk
+ * authored over the pond is walkable, the open water around it is not. A cell belongs to a
+ * patch when its corner does, as `groundAt` reads it: a patch that starts or ends between two
+ * cells covers whole cells only, never a row shifted by half of one.
+ */
+function waterCells(world: WorldDefinition): Uint8Array {
+  const water = new Uint8Array(world.width * world.height);
+  for (const patch of world.grounds) {
+    const wet = patch.kind === 'water' ? 1 : 0;
+    const left = Math.max(0, Math.ceil(patch.x)),
+      right = Math.min(world.width, Math.ceil(patch.x + patch.width));
+    if (right <= left) continue;
+    for (
+      let y = Math.max(0, Math.ceil(patch.y));
+      y < Math.min(world.height, patch.y + patch.height);
+      y++
+    )
+      water.fill(wet, y * world.width + left, y * world.width + right);
+  }
+  return water;
+}
 export function compileNavigation(world: WorldDefinition): Navigation {
   const blocked = new Uint8Array(world.width * world.height);
   const nav = { width: world.width, height: world.height, blocked };
@@ -18,12 +40,8 @@ export function compileNavigation(world: WorldDefinition): Navigation {
       }
     }
   }
-  for (const patch of world.grounds) {
-    if (patch.kind !== 'water') continue;
-    for (let y = patch.y; y < patch.y + patch.height; y++) {
-      for (let x = patch.x; x < patch.x + patch.width; x++) blocked[y * world.width + x] = 1;
-    }
-  }
+  const water = waterCells(world);
+  for (let i = 0; i < blocked.length; i++) if (water[i]) blocked[i] = 1;
   return nav;
 }
 export function isWalkable(nav: Navigation, p: Point): boolean {
@@ -31,7 +49,8 @@ export function isWalkable(nav: Navigation, p: Point): boolean {
     return false;
   return nav.blocked[Math.floor(p.y) * nav.width + Math.floor(p.x)] === 0;
 }
-function fits(nav: Navigation, p: Point): boolean {
+/** Whether a body stands at a point: the ground under its whole width is walkable. */
+export function fits(nav: Navigation, p: Point): boolean {
   return [-ACTOR_RADIUS, ACTOR_RADIUS].every(dx =>
     [-ACTOR_RADIUS, ACTOR_RADIUS].every(dy => isWalkable(nav, { x: p.x + dx, y: p.y + dy }))
   );

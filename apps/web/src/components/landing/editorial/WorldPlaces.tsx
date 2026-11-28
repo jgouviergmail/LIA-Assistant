@@ -16,6 +16,8 @@ export const WORLD_PLACE_IDS = [
   'restroom',
   'garden',
   'terrace',
+  'theatre',
+  'language-quarter',
   'home',
 ] as const satisfies readonly ZoneId[];
 

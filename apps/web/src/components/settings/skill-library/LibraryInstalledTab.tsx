@@ -65,7 +65,7 @@ export function LibraryInstalledTab({
   t: TFunction;
   onReview: (item: LibraryInstalledItem) => void;
 }) {
-  const { data, loading, error, refetch } = useLibraryInstalled(true);
+  const { data, loading, refreshing, error, refetch } = useLibraryInstalled(true);
   const firstLoad = data === undefined && loading;
   const items = data?.items ?? [];
 
@@ -78,7 +78,7 @@ export function LibraryInstalledTab({
     );
   }
   return (
-    <div className="space-y-3" aria-busy={loading}>
+    <div className="space-y-3" aria-busy={loading || refreshing}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-2 text-sm font-medium">
           <FolderGit2 className="h-4 w-4 text-primary" aria-hidden />

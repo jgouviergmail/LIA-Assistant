@@ -231,3 +231,7 @@ Yes, where your instance offers it. Under **When it runs**, choose **When anothe
 Yes. Request your scheduled actions or prepare their creation, edit, pause, resumption or deletion among the offered operations. Changes requiring agreement use confirmation tied to the precise routine; private choices stay in the interface. The schedule and register let you check its state and outcome. Waiting for confirmation is not execution, and an old reservation must not consume a new occurrence.
 
 If recurrence suggestions are enabled on your instance, a repeated request may lead LIA to propose a routine. A suggestion creates nothing by itself: review the proposal before confirming.
+
+## Can a routine have both a schedule and a condition?
+
+No. Choose a scheduled routine or a condition routine in the editor. LIA checks the latter on the system's cadence for that source and runs it when a new matching fact appears; an unmet check does not create a run. The editor shows the relevant fields and the optional last day.

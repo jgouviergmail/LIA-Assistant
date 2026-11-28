@@ -133,7 +133,9 @@ describe('ChatMessage — assistant badges', () => {
   });
 
   it('says beside the time which engine answered an automatic turn (ADR-390)', () => {
-    const { container } = renderMessage(makeMessage({ metadata: { execution_engine: 'pipeline' } }));
+    const { container } = renderMessage(
+      makeMessage({ metadata: { execution_engine: 'pipeline' } })
+    );
 
     const mark = container.querySelector('[data-execution-engine="pipeline"]');
     // On the meta line with the time and the other provenance marks — never
@@ -280,7 +282,10 @@ describe('ChatMessage — proactive interest feedback', () => {
     await user.click(like);
 
     expect(toast.success).toHaveBeenCalledWith('interests.feedback.liked');
-    await waitFor(() => expect(like).toBeDisabled());
+    // Locked, never disabled: the chip the click landed on keeps the keyboard.
+    await waitFor(() => expect(like).toHaveAttribute('aria-disabled', 'true'));
+    expect(like).not.toBeDisabled();
+    expect(like).toHaveFocus();
     // A second click on any chip must not reach the endpoint.
     await user.click(screen.getByRole('button', { name: 'interests.feedback.block' }));
     expect(mutate).toHaveBeenCalledTimes(1);
@@ -429,7 +434,11 @@ describe('ChatMessage — proactive heartbeat feedback', () => {
       'aria-pressed',
       'false'
     );
-    expect(screen.getByRole('button', { name: 'heartbeat.feedback.dislike' })).toBeDisabled();
+    // Locked on that verdict, focusable: the thumb the click landed on keeps the keyboard.
+    const dislike = screen.getByRole('button', { name: 'heartbeat.feedback.dislike' });
+    expect(dislike).toHaveAttribute('aria-disabled', 'true');
+    expect(dislike).not.toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'heartbeat.feedback.like' }));
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 

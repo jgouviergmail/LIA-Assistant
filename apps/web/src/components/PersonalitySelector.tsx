@@ -43,9 +43,17 @@ export function PersonalitySelector({ className }: { className?: string } = {}) 
   // alive; menu items animate only while hovered/focused (one loop at a time,
   // assets fetched on demand).
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // The trigger is busy, never disabled, while a choice saves: it keeps the focus the closing
+  // menu hands back, and refuses to open again until the choice is kept — a second one would be
+  // dropped while the menu closed as if it were taken.
+  const [open, setOpen] = useState(false);
+  const openWhenFree = (next: boolean) => {
+    if (next && updating) return;
+    setOpen(next);
+  };
 
   const handlePersonalityChange = async (personalityId: string | null) => {
-    if (personalityId === currentPersonality?.id) return;
+    if (updating || personalityId === currentPersonality?.id) return;
 
     try {
       await updatePersonality(personalityId);
@@ -83,13 +91,15 @@ export function PersonalitySelector({ className }: { className?: string } = {}) 
   const displayTitle = currentPersonality?.title || t('personality.default', 'Normal');
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={openWhenFree}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
           className={cn(BOX, className)}
-          disabled={updating}
+          // Busy, never disabled: the menu hands the focus back to this trigger
+          // as it closes on the choice it is saving.
+          isLoading={updating}
           // A reload of the catalogue (an administrator saving a style) must
           // announce itself without taking the control away: swapping it for
           // the loading placeholder would blank the header mid-session.

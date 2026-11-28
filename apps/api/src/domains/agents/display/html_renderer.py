@@ -15,7 +15,7 @@ from typing import Any
 from src.core.i18n import resolve_language
 from src.core.i18n_cards import CARD_SECTION_LABELS, card_label
 from src.core.i18n_v3 import V3Messages
-from src.domains.agents.display.card_collection import fold_card_collection, render_collection_item
+from src.domains.agents.display.card_collection import render_collection_item
 from src.domains.agents.display.component_registry import build_components
 from src.domains.agents.display.components.base import (
     BaseComponent,
@@ -451,15 +451,7 @@ class HtmlRenderer:
             # Filter out empty cards (e.g., routes with no destination)
             if card_html.strip():
                 card_parts.append(card_html)
-        return (
-            fold_card_collection(
-                card_parts,
-                ctx.max_items,
-                ctx.language,
-                initial_limit=component.collection_initial_limit,
-            ),
-            len(card_parts),
-        )
+        return "\n".join(card_parts), len(card_parts)
 
     def _render_single_card_without_separator(
         self,

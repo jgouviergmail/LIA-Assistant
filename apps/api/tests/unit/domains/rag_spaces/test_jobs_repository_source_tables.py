@@ -30,14 +30,14 @@ def test_invalid_worker_identity_cannot_reach_a_source_claim(identity):
 
 
 @pytest.mark.parametrize("kind", ["drive", "mail"])
-async def test_deferred_source_claim_requires_an_explicit_owner_before_sql(kind):
+async def test_deferred_source_claim_refuses_an_invalid_owner_before_sql(kind):
     from src.domains.rag_spaces.drive_sync import RAGDriveSyncService
     from src.domains.rag_spaces.mail_source_service import RAGMailSyncService
 
     db = AsyncMock()
     service = RAGDriveSyncService(db) if kind == "drive" else RAGMailSyncService(db)
-    with pytest.raises(ValueError, match="require a unique"):
-        await service.try_acquire_sync_lock(uuid.uuid4(), commit=False)
+    with pytest.raises(ValueError, match="Invalid source worker"):
+        await service.try_acquire_sync_lock(uuid.uuid4(), commit=False, worker_id="")
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
 
@@ -61,15 +61,17 @@ def test_only_the_two_source_tables_are_accepted() -> None:
 
 async def test_drive_stays_the_default_table() -> None:
     repo, db = _repo()
-    await repo.heartbeat_source(uuid.uuid4(), 60)
+    await repo.heartbeat_source(uuid.uuid4(), 60, worker_id="sync-owner")
     assert "UPDATE rag_drive_sources SET" in _sql(db)
 
 
 async def test_mail_sources_use_the_same_three_jobs() -> None:
     repo, db = _repo()
-    await repo.heartbeat_source(uuid.uuid4(), 60, table=MAIL_SOURCE_TABLE)
+    await repo.heartbeat_source(uuid.uuid4(), 60, table=MAIL_SOURCE_TABLE, worker_id="sync-owner")
     assert "UPDATE rag_mail_sources SET" in _sql(db)
-    await repo.reclaim_or_fail_source(uuid.uuid4(), 60, 3, table=MAIL_SOURCE_TABLE)
+    await repo.reclaim_or_fail_source(
+        uuid.uuid4(), 60, 3, table=MAIL_SOURCE_TABLE, expected_worker_id="old", worker_id="new"
+    )
     assert "UPDATE rag_mail_sources SET" in _sql(db)
     db.execute = AsyncMock(return_value=MagicMock(fetchall=lambda: []))
     await repo.fetch_recoverable_sources(10, table=MAIL_SOURCE_TABLE)

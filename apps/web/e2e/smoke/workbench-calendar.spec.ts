@@ -408,6 +408,33 @@ test('a click on a slot opens a new event at that hour', async ({
   await expect(editor.getByLabel('Start time')).toHaveValue('14:00');
 });
 
+// A phone's day view names its day once, in the toolbar: the band above the grid would only
+// repeat it (owner request 2026-11-24). A desk keeps the band, and the week keeps it everywhere.
+for (const sample of [
+  { width: 390, view: 'day', band: false },
+  { width: 1280, view: 'day', band: true },
+  { width: 390, view: 'week', band: true },
+] as const) {
+  test(`the ${sample.view} view ${sample.band ? 'keeps' : 'drops'} its day band at ${sample.width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 844 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+
+    await page.goto(`/en/dashboard/tools/calendar?view=${sample.view}&day=${shifted(1)}`);
+    await waitForHydration(page, 'button');
+    await expect(page.locator(`[data-slot="${shifted(1)}T14"]`)).toBeAttached();
+    // The band writes each day's number in a disc: its day of the month, read in the grid head.
+    const band = page.locator('.sticky > .grid.border-b').first();
+    if (sample.band) await expect(band).toBeVisible();
+    else await expect(band).toBeHidden();
+    await expectNoOverflow(page, `${sample.view} view at ${sample.width}px`);
+  });
+}
+
 test('the month on a phone reads on its own width, the day picked listed below', async ({
   page,
   authenticate,
@@ -590,6 +617,69 @@ test('an event goes to another calendar from its detail', async ({
   expect(moves[0]).toEqual({ calendar_id: 'primary', event_id: 'e1', destination_id: 'team' });
   await expect(page.getByRole('article', { name: 'Committee review' })).toHaveCount(0);
   await expect(page.getByText('Moved to Team')).toBeVisible();
+});
+
+test('an event made from a mail shows its source: gone said plainly, else the mail opened where it is', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  // Owner, 2026-11-25: a « Source » badge in place of a link; a mail deleted is said clearly.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  const answers = [
+    { status: 'gone', message_id: null },
+    { status: 'here', message_id: 'm-moved' },
+  ];
+  await playTheApi(mockApi, [
+    {
+      url: /\/api\/v1\/workbench\/record-sources\?/,
+      method: 'GET',
+      json: {
+        items: [
+          {
+            id: 'src-1',
+            record_id: 'e1',
+            act: 'created',
+            sender: 'Claire Martin',
+            subject: 'Committee review',
+            received_at: `${TODAY}T08:00:00Z`,
+            recorded_at: `${TODAY}T09:00:00Z`,
+          },
+        ],
+      },
+    },
+    {
+      url: '**/api/v1/workbench/record-sources/src-1/mail',
+      method: 'GET',
+      handler: async route => {
+        await route.fulfill({ json: answers.shift() ?? { status: 'unread', message_id: null } });
+      },
+    },
+  ]);
+
+  await page.goto(`/en/dashboard/tools/calendar?view=agenda&day=${TODAY}`);
+  await waitForHydration(page, 'button');
+  await page.getByRole('link').filter({ hasText: 'Committee review' }).first().click();
+
+  const detail = page.getByRole('article', { name: 'Committee review' });
+  const badge = detail.getByRole('button', {
+    name: 'Open the e-mail it was created from: “Committee review”, from Claire Martin',
+  });
+  await expect(badge).toHaveText('Source');
+  await page.screenshot({ path: test.info().outputPath('event-source-1280.png') });
+
+  await badge.click();
+  await expect(
+    page.getByText(
+      'The original e-mail no longer exists: it was deleted, or it is no longer in a mailbox LIA reads.'
+    )
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/tools\/calendar/);
+  await expect(badge).toBeVisible();
+
+  await badge.click();
+  await expect(page).toHaveURL(/\/en\/dashboard\/tools\/mail\?id=m-moved/);
 });
 
 test('the keyboard moves an event from its bar, and Escape leaves it where it is', async ({
@@ -1029,3 +1119,260 @@ test('beside the view an open event keeps its acts in the same bar', async ({
   const ask = await boxOf(detail.getByRole('button', { name: 'Ask LIA' }));
   expect(bar.x + bar.width - (ask.x + ask.width)).toBeLessThan(12);
 });
+
+/* THE WEATHER BESIDE THE DAYS (owner, 2026-11-26): auxiliary, it must disturb the main
+   content as little as possible. The band grows by one compact line only where a shown
+   day has weather, a phone's toolbar keeps its height, every line stays inside its
+   column, and a visit reads the days once whatever the views it goes through. */
+
+function forecastDay(offset: number, overrides: Record<string, unknown> = {}) {
+  const wet = offset % 2 === 0;
+  return {
+    date_iso: shifted(offset),
+    temp_min_c: 3.4,
+    temp_max_c: 7.6,
+    condition_code: wet ? 'Rain' : 'Clear',
+    description: wet ? 'Showers' : 'Sunny',
+    precipitation_percent: wet ? 60 : 0,
+    thunderstorm_percent: null,
+    sunrise_local: null,
+    sunset_local: null,
+    ...overrides,
+  };
+}
+
+/** The provider's days from today; tomorrow carries the widest figures a line must hold. */
+const FORECAST = {
+  status: 'ok',
+  error_code: null,
+  generated_at: '2026-11-26T05:00:00Z',
+  data: {
+    place: { name: 'Annecy', source: 'home' },
+    days: Array.from({ length: 10 }, (_, offset) =>
+      offset === 1
+        ? forecastDay(1, { temp_min_c: -15.4, temp_max_c: -10.2, precipitation_percent: 100 })
+        : forecastDay(offset)
+    ),
+  },
+};
+
+function weatherRoute(reads: { count: number }): MockRoute {
+  return {
+    url: '**/api/v1/briefing/weather/days',
+    handler: async route => {
+      reads.count += 1;
+      await route.fulfill({ json: FORECAST });
+    },
+  };
+}
+
+const dayBand = (page: Page) => page.locator('.sticky > .grid.border-b').first();
+
+async function bandHeight(page: Page): Promise<number> {
+  return (await boxOf(dayBand(page))).height;
+}
+
+for (const sample of [
+  { width: 1440, theme: 'dark' },
+  { width: 1280, theme: 'light' },
+  { width: 390, theme: 'oled' },
+  { width: 320, theme: 'light' },
+] as const) {
+  test(`the week band adds one weather line at ${sample.width}px in ${sample.theme}`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await prepareTheme(page, sample.theme);
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto(`/en/dashboard/tools/calendar?view=week&day=${TODAY}`);
+    await waitForHydration(page, 'button');
+    await expect(page.getByText('Committee review').first()).toBeVisible();
+    const without = await bandHeight(page);
+
+    const reads = { count: 0 };
+    await playTheApi(mockApi, [weatherRoute(reads)]);
+    await page.reload();
+    await waitForHydration(page, 'button');
+    const lines = dayBand(page).locator('[title^="Annecy"]');
+    await expect(lines.first()).toBeVisible();
+    const withWeather = await bandHeight(page);
+
+    // One compact line (16 px), even in a phone's 92 px column holding « -15° -10° 100% ».
+    expect(withWeather - without, 'the band grows by its weather line').toBeGreaterThan(0);
+    expect(withWeather - without, 'by one compact line').toBeLessThanOrEqual(17);
+    const count = await lines.count();
+    expect(count, 'from today to the end of the week').toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const line = lines.nth(index);
+      const cell = line.locator('..');
+      await expectInside(cell, line);
+      // Above the day: the line ends where the day's name begins.
+      const said = await boxOf(line);
+      const name = await boxOf(cell.locator('span.block'));
+      expect(said.y + said.height, 'above the day').toBeLessThanOrEqual(name.y + 1);
+    }
+    // Every day's name stands at the same height, with or without its weather.
+    const names = dayBand(page).locator(':scope > div > span.block');
+    const heights = await names.evaluateAll(spans =>
+      spans.map(span => Math.round(span.getBoundingClientRect().top))
+    );
+    expect(heights.length, 'seven days').toBe(7);
+    expect(Math.max(...heights) - Math.min(...heights), 'one line of names').toBeLessThanOrEqual(1);
+    expect(reads.count).toBe(1);
+    await expectNoOverflow(page, `week weather ${sample.width}px ${sample.theme}`);
+    const scan = await new AxeBuilder({ page }).include('main').analyze();
+    expect(scan.violations).toEqual([]);
+    // Today's column in sight, as a phone shows it once scrolled to it.
+    await lines.first().scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath(`week-weather-${sample.width}-${sample.theme}.png`),
+    });
+  });
+}
+
+for (const width of [390, 320]) {
+  test(`a phone's day view says its weather above the day's name at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto(`/fr/dashboard/tools/calendar?view=day&day=${shifted(1)}`);
+    await waitForHydration(page, 'button');
+    await expect(page.locator(`[data-slot="${shifted(1)}T14"]`)).toBeAttached();
+    const tool = page.getByRole('region', { name: 'Agenda', exact: true });
+    const shown = tool.getByRole('heading', { level: 2 });
+    const toolbar = shown.locator('../..');
+    const before = await boxOf(toolbar);
+
+    const reads = { count: 0 };
+    await playTheApi(mockApi, [weatherRoute(reads)]);
+    await page.reload();
+    await waitForHydration(page, 'button');
+    const line = toolbar.locator('[title^="Annecy"]');
+    await expect(line).toBeVisible();
+    const after = await boxOf(toolbar);
+
+    // Above the name, ending where the name ends: the toolbar grows by that line at most.
+    expect(after.height - before.height, 'one compact line at most').toBeLessThanOrEqual(17);
+    const name = await boxOf(shown);
+    const said = await boxOf(line);
+    expect(said.y + said.height, 'above the day').toBeLessThanOrEqual(name.y + 1);
+    await expectSameEnd(shown, line);
+    await expectInside(tool, line);
+    await expect(shown).not.toContainText('°');
+    await expect(line).toContainText('-15°');
+    await expect(line).toContainText('100%');
+    expect(reads.count).toBe(1);
+    await expectNoOverflow(page, `day weather at ${width}px`);
+    await page.screenshot({ path: testInfo.outputPath(`day-weather-${width}.png`) });
+  });
+}
+
+test('beside an open event, a narrow column wraps its weather inside itself', async ({
+  page,
+  authenticate,
+  mockApi,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  await playTheApi(mockApi, [weatherRoute({ count: 0 })]);
+  await page.goto(`/en/dashboard/tools/calendar?view=week&day=${TODAY}`);
+  await waitForHydration(page, 'button');
+  await page
+    .getByRole('link', { name: /Committee review/ })
+    .first()
+    .click();
+  await expect(page.getByRole('article', { name: 'Committee review' })).toBeVisible();
+
+  const lines = dayBand(page).locator('[title^="Annecy"]');
+  await expect(lines.first()).toBeVisible();
+  const count = await lines.count();
+  for (let index = 0; index < count; index += 1) {
+    const line = lines.nth(index);
+    await expectInside(line.locator('..'), line);
+  }
+  await expectNoOverflow(page, 'week weather beside an open event');
+  await page.screenshot({ path: testInfo.outputPath('week-weather-open-event.png') });
+});
+
+test('a visit reads the weather once, whatever the views it goes through', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  const reads = { count: 0 };
+  await playTheApi(mockApi, [weatherRoute(reads)]);
+  await page.goto(`/en/dashboard/tools/calendar?view=agenda&day=${TODAY}`);
+  await waitForHydration(page, 'button');
+  await expect(page.getByText('Committee review').first()).toBeVisible();
+  expect(reads.count, 'the agenda draws no weather').toBe(0);
+
+  const views = page.getByRole('group', { name: 'View' });
+  for (const view of ['Week', 'Day', 'Month', 'Week', 'Agenda', 'Day']) {
+    await views.getByRole('button', { name: view, exact: true }).click();
+    await expect(views.getByRole('button', { name: view, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  }
+  await expect(dayBand(page).locator('[title^="Annecy"]').first()).toBeVisible();
+  expect(reads.count).toBe(1);
+});
+
+/* THE BAR (owner, 2026-11-26): neighbouring controls of the agenda share one height, and on a
+   computer the search stands in the middle of the bar. */
+for (const width of [1440, 1280, 390, 320]) {
+  test(`the calendar's bar keeps one height for its controls at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto(`/en/dashboard/tools/calendar?view=week&day=${TODAY}`);
+    await waitForHydration(page, 'button');
+    await expect(page.getByText('Committee review').first()).toBeVisible();
+    const tool = page.getByRole('region', { name: 'Calendar' });
+    const controls = [
+      tool.getByRole('button', { name: 'Today' }),
+      tool.getByRole('button', { name: 'Previous week' }),
+      tool.getByRole('button', { name: 'Next week' }),
+      tool.getByRole('searchbox', { name: 'Search events' }),
+      tool.getByRole('button', { name: 'Search', exact: true }),
+      tool.getByRole('group', { name: 'View' }),
+    ];
+    if (width < 1024) controls.push(tool.getByRole('button', { name: 'Calendars' }));
+    const heights = await Promise.all(controls.map(async control => (await boxOf(control)).height));
+    expect(
+      Math.max(...heights) - Math.min(...heights),
+      `heights ${heights.join(', ')}`
+    ).toBeLessThanOrEqual(1);
+
+    if (width >= 1024) {
+      // The search's middle is the bar's middle, the views still closing the bar.
+      const bar = await boxOf(tool.getByRole('button', { name: 'Today' }).locator('../..'));
+      const search = await boxOf(tool.getByRole('search'));
+      const middle = bar.x + bar.width / 2;
+      expect(
+        Math.abs(search.x + search.width / 2 - middle),
+        'the search in the middle'
+      ).toBeLessThanOrEqual(2);
+      const views = await boxOf(tool.getByRole('group', { name: 'View' }));
+      expect(
+        bar.x + bar.width - (views.x + views.width),
+        'the views close the bar'
+      ).toBeLessThanOrEqual(13);
+    }
+    await expectNoOverflow(page, `calendar bar at ${width}px`);
+    await page.screenshot({ path: testInfo.outputPath(`calendar-bar-${width}.png`) });
+  });
+}

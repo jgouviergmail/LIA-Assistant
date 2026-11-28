@@ -119,6 +119,8 @@ describe('Complete presentation', () => {
       await screen.findByLabelText(fr.landing.presentation.film.title, { selector: 'video' })
     ).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The Retry left with the failure: the keyboard it held stays in the dialog.
+    expect(document.body).not.toHaveFocus();
   });
 
   it('offers recovery when the browser cannot decode the film', async () => {
@@ -151,22 +153,28 @@ describe('Complete presentation', () => {
     );
   });
 
-  it('keeps an explicit refresh in loading and cancels it when closed', async () => {
+  it('keeps a retried state said while its refresh reads, and cancels it when closed', async () => {
     let refreshSignal: AbortSignal | undefined;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, config: RequestInit) => {
-        if (url === '/api/landing-media') return Promise.resolve(response({ video: null }));
-        refreshSignal = config.signal ?? undefined;
-        return new Promise<Response>(() => undefined);
-      })
-    );
+    const fetchMock = vi.fn((url: string, config: RequestInit) => {
+      if (url === '/api/landing-media') return Promise.resolve(response({ video: null }));
+      refreshSignal = config.signal ?? undefined;
+      return new Promise<Response>(() => undefined);
+    });
+    vi.stubGlobal('fetch', fetchMock);
     const user = await mount();
     await screen.findByText(fr.landing.presentation.film.unavailable);
-    await user.click(screen.getByRole('button', { name: fr.common.retry }));
-    expect(await screen.findByText(fr.landing.presentation.film.loading)).toBeVisible();
+    const retry = screen.getByRole('button', { name: fr.common.retry });
+    await user.click(retry);
     await waitFor(() => expect(refreshSignal).toBeDefined());
-    expect(screen.queryByRole('button', { name: fr.common.retry })).toBeNull();
+    // What the dialog said stays said while the refresh reads: the Retry keeps the keyboard,
+    // says it is on its way and refuses a second read.
+    expect(screen.getByText(fr.landing.presentation.film.unavailable)).toBeVisible();
+    expect(screen.queryByText(fr.landing.presentation.film.loading)).toBeNull();
+    expect(screen.getByRole('button', { name: fr.common.retry })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    await user.click(retry);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     await user.keyboard('{Escape}');
     expect(refreshSignal?.aborted).toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();

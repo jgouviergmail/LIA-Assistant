@@ -1,10 +1,10 @@
-"""ConnectorTool category mix: user-key vs platform-key providers (lot E).
+"""ConnectorTool: the RESOLVED connector type decides the credentials path.
 
-The "weather" category mixes OpenWeatherMap (per-user API key) with Google
-Weather (platform GOOGLE_API_KEY). The base tool must pick the credentials
-path from the RESOLVED connector type: a platform-key provider is activated
-by toggle and never asks for user credentials; a user-key provider keeps the
-credentials path untouched.
+A functional category resolves to a per-account provider (credentials) or to
+the instance's keyless one (ADR-307: no credentials, the instance's answer).
+A keyless service the instance withholds is said as the instance's, never as a
+setting of the person's; a refusal the service side produced is said by its
+HTTP status (ADR-303), never as « Internal error ».
 """
 
 from __future__ import annotations
@@ -17,9 +17,11 @@ from uuid import UUID, uuid4
 import pytest
 from langchain.tools import ToolRuntime
 
+from src.core.exceptions import ConnectorAPIError
 from src.core.i18n import language_scope
-from src.domains.agents.tools.base import APIKeyConnectorTool, ConnectorTool
+from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.weather_tools import _get_current_weather_tool_impl
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import ConnectorCredentials
 from tests.helpers.runtime_context import make_tool_runtime
@@ -27,28 +29,28 @@ from tests.helpers.runtime_context import make_tool_runtime
 pytestmark = pytest.mark.unit
 
 
-class _FakeGoogleWeatherClient:
+class _FakeKeylessClient:
     """Platform-key client shape: single-arg constructor."""
 
     def __init__(self, user_id: UUID) -> None:
         self.user_id = user_id
 
 
-class _FakeOwmClient:
-    """User-key client shape: (user_id, credentials, connector_service)."""
+class _FakeAccountClient:
+    """Per-account client shape: (user_id, credentials, connector_service)."""
 
     def __init__(self, user_id: UUID, credentials: Any, connector_service: Any) -> None:
         self.user_id = user_id
         self.credentials = credentials
 
 
-class _WeatherProbeTool(ConnectorTool[Any]):
-    connector_type = ConnectorType.OPENWEATHERMAP
-    client_class = _FakeOwmClient
-    functional_category = "weather"
+class _CategoryProbeTool(ConnectorTool[Any]):
+    connector_type = ConnectorType.GOOGLE_DRIVE
+    client_class = _FakeAccountClient
+    functional_category = "files"
 
     def __init__(self) -> None:
-        super().__init__(tool_name="weather_probe_tool", operation="read")
+        super().__init__(tool_name="category_probe_tool", operation="read")
 
     async def execute_api_call(self, client: Any, user_id: UUID, **kwargs: Any) -> dict[str, Any]:
         return {"client": type(client).__name__}
@@ -83,88 +85,8 @@ def _deps(service: MagicMock) -> MagicMock:
     return deps
 
 
-class _WeatherApiKeyProbeTool(APIKeyConnectorTool[Any]):
-    """Weather tools live on APIKeyConnectorTool — same mix contract."""
-
-    connector_type = ConnectorType.OPENWEATHERMAP
-    client_class = _FakeOwmClient
-    functional_category = "weather"
-
-    def __init__(self) -> None:
-        super().__init__(tool_name="weather_api_key_probe_tool", operation="read")
-
-    def create_client(self, credentials: Any, user_id: UUID) -> Any:
-        client = MagicMock()
-        client.kind = "_FakeOwmClient"
-        return client
-
-    async def execute_api_call(self, client: Any, user_id: UUID, **kwargs: Any) -> dict[str, Any]:
-        return {"client": getattr(client, "kind", type(client).__name__)}
-
-    def format_response(self, result: dict[str, Any]) -> str:
-        return json.dumps(result)
-
-
-class TestApiKeyToolGlobalKeyMix:
-    async def test_platform_key_provider_skips_api_key_credentials(self) -> None:
-        service = MagicMock()
-        service.is_connector_active = AsyncMock(return_value=True)
-        service.get_api_key_credentials = AsyncMock()
-        deps = _deps(service)
-
-        with (
-            patch(
-                "src.domains.connectors.provider_resolver.resolve_active_connector",
-                new=AsyncMock(return_value=ConnectorType.GOOGLE_WEATHER),
-            ),
-            patch(
-                "src.domains.connectors.clients.registry.ClientRegistry.get_client_class",
-                return_value=_FakeGoogleWeatherClient,
-            ),
-            patch("src.domains.agents.tools.base.get_dependencies", return_value=deps),
-        ):
-            result = await _WeatherApiKeyProbeTool().execute(_runtime(str(uuid4())))
-
-        assert "_FakeGoogleWeatherClient" in str(result)
-        service.get_api_key_credentials.assert_not_awaited()
-
-    async def test_user_key_provider_keeps_the_api_key_path(self) -> None:
-        service = MagicMock()
-        service.get_api_key_credentials = AsyncMock(return_value=MagicMock(api_key="k"))
-        deps = _deps(service)
-
-        with (
-            patch(
-                "src.domains.connectors.provider_resolver.resolve_active_connector",
-                new=AsyncMock(return_value=ConnectorType.OPENWEATHERMAP),
-            ),
-            patch("src.domains.agents.tools.base.get_dependencies", return_value=deps),
-        ):
-            result = await _WeatherApiKeyProbeTool().execute(_runtime(str(uuid4())))
-
-        assert "_FakeOwmClient" in str(result)
-        service.get_api_key_credentials.assert_awaited_once()
-
-    async def test_no_active_weather_provider_yields_not_activated_error(self) -> None:
-        service = MagicMock()
-        service.get_api_key_credentials = AsyncMock()
-        deps = _deps(service)
-
-        with (
-            patch(
-                "src.domains.connectors.provider_resolver.resolve_active_connector",
-                new=AsyncMock(return_value=None),
-            ),
-            patch("src.domains.agents.tools.base.get_dependencies", return_value=deps),
-        ):
-            result = await _WeatherApiKeyProbeTool().execute(_runtime(str(uuid4())))
-
-        assert "_FakeOwmClient" not in str(result)
-        assert "_FakeGoogleWeatherClient" not in str(result)
-
-
 class TestGlobalKeyMix:
-    async def test_platform_key_provider_needs_no_user_credentials(self) -> None:
+    async def test_a_keyless_resolution_needs_no_user_credentials(self) -> None:
         service = MagicMock()
         service.is_connector_active = AsyncMock(return_value=True)
         service.get_connector_credentials = AsyncMock()
@@ -176,16 +98,16 @@ class TestGlobalKeyMix:
             ),
             patch(
                 "src.domains.connectors.clients.registry.ClientRegistry.get_client_class",
-                return_value=_FakeGoogleWeatherClient,
+                return_value=_FakeKeylessClient,
             ),
             patch("src.domains.agents.tools.base.get_dependencies", return_value=_deps(service)),
         ):
-            result = await _WeatherProbeTool().execute(_runtime(str(uuid4())))
+            result = await _CategoryProbeTool().execute(_runtime(str(uuid4())))
 
-        assert "_FakeGoogleWeatherClient" in str(result)
+        assert "_FakeKeylessClient" in str(result)
         service.get_connector_credentials.assert_not_awaited()
 
-    async def test_user_key_provider_keeps_the_credentials_path(self) -> None:
+    async def test_a_per_account_resolution_keeps_the_credentials_path(self) -> None:
         service = MagicMock()
         service.is_connector_active = AsyncMock(return_value=True)
         service.get_connector_credentials = AsyncMock(
@@ -197,17 +119,17 @@ class TestGlobalKeyMix:
         with (
             patch(
                 "src.domains.connectors.provider_resolver.resolve_active_connector",
-                new=AsyncMock(return_value=ConnectorType.OPENWEATHERMAP),
+                new=AsyncMock(return_value=ConnectorType.MICROSOFT_ONEDRIVE),
             ),
             patch(
                 "src.domains.connectors.clients.registry.ClientRegistry.get_client_class",
-                return_value=_FakeOwmClient,
+                return_value=_FakeAccountClient,
             ),
             patch("src.domains.agents.tools.base.get_dependencies", return_value=_deps(service)),
         ):
-            result = await _WeatherProbeTool().execute(_runtime(str(uuid4())))
+            result = await _CategoryProbeTool().execute(_runtime(str(uuid4())))
 
-        assert "_FakeOwmClient" in str(result)
+        assert "_FakeAccountClient" in str(result)
         service.get_connector_credentials.assert_awaited_once()
 
 
@@ -215,7 +137,7 @@ class _PlacesProbeTool(ConnectorTool[Any]):
     """A keyless platform-key tool (the Places shape)."""
 
     connector_type = ConnectorType.GOOGLE_PLACES
-    client_class = _FakeGoogleWeatherClient
+    client_class = _FakeKeylessClient
     uses_global_api_key = True
 
     def __init__(self) -> None:
@@ -252,18 +174,51 @@ class TestKeylessServiceWithheldByTheInstance:
 
         self._assert_instance_error(result)
 
-    async def test_the_weather_default_withheld_reports_the_instance(self) -> None:
+    async def test_the_weather_withheld_reports_the_instance(self) -> None:
         service = MagicMock()
         service.is_connector_active = AsyncMock(return_value=False)
 
         with (
             language_scope("en"),
-            patch(
-                "src.domains.connectors.provider_resolver.resolve_active_connector",
-                new=AsyncMock(return_value=ConnectorType.GOOGLE_WEATHER),
-            ),
             patch("src.domains.agents.tools.base.get_dependencies", return_value=_deps(service)),
         ):
-            result = await _WeatherApiKeyProbeTool().execute(_runtime(str(uuid4())))
+            result = await _get_current_weather_tool_impl.execute(
+                _runtime(str(uuid4())), location="Paris"
+            )
 
         self._assert_instance_error(result)
+        service.is_connector_active.assert_awaited_once()
+        assert service.is_connector_active.await_args.args[1] == ConnectorType.GOOGLE_WEATHER
+
+
+class _RefusedTool(ConnectorTool[Any]):
+    """A keyless tool whose provider answers 429."""
+
+    connector_type = ConnectorType.GOOGLE_WEATHER
+    client_class = _FakeKeylessClient
+    uses_global_api_key = True
+    registry_enabled = True
+
+    def __init__(self) -> None:
+        super().__init__(tool_name="refused_probe_tool", operation="read")
+
+    async def execute_api_call(self, client: Any, user_id: UUID, **kwargs: Any) -> dict[str, Any]:
+        raise ConnectorAPIError(
+            connector_type="google_weather", status_code=429, detail="Google Weather API error"
+        )
+
+
+class TestAServiceRefusalIsSaidByItsStatus:
+    """ADR-303: a provider asking to slow down is no defect of ours."""
+
+    async def test_a_429_is_a_rate_limit_failure_naming_the_status(self) -> None:
+        service = MagicMock()
+        service.is_connector_active = AsyncMock(return_value=True)
+
+        with patch("src.domains.agents.tools.base.get_dependencies", return_value=_deps(service)):
+            result = await _RefusedTool().execute(_runtime(str(uuid4())))
+
+        assert result.success is False
+        assert result.error_code == ToolErrorCode.RATE_LIMIT_EXCEEDED
+        assert "HTTP 429" in result.message
+        assert "Internal error" not in result.message

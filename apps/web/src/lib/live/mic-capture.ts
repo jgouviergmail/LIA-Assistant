@@ -59,15 +59,18 @@ async function openStream(sampleRate: number): Promise<MediaStream> {
 /** The stream alone: a native transport carries it, a mute disables the track. */
 function nativeCapture(stream: MediaStream): MicCapture {
   let released = false;
+  let closing: Promise<void> | null = null;
   return {
     stream,
     mute(on: boolean) {
       for (const track of stream.getAudioTracks()) track.enabled = !on;
     },
-    async stop() {
-      if (released) return;
+    stop() {
+      if (closing) return closing;
+      if (released) return Promise.resolve();
       released = true;
-      await releaseStream(stream);
+      closing = releaseStream(stream);
+      return closing;
     },
     async detach() {
       if (released) return null;
@@ -102,6 +105,7 @@ export async function startMicCapture(options: MicCaptureOptions): Promise<MicCa
   let source: MediaStreamAudioSourceNode;
   let muted = false;
   let stopped = false;
+  let closing: Promise<void> | null = null;
   node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
     if (!muted && !stopped) options.onChunk(event.data);
   };
@@ -132,11 +136,12 @@ export async function startMicCapture(options: MicCaptureOptions): Promise<MicCa
     mute(on: boolean) {
       muted = on;
     },
-    async stop() {
-      if (stopped) return;
+    stop() {
+      if (closing) return closing;
+      if (stopped) return Promise.resolve();
       stopped = true;
-      await releaseStream(stream);
-      await release();
+      closing = releaseStream(stream).then(release);
+      return closing;
     },
     async detach() {
       if (stopped) return null;

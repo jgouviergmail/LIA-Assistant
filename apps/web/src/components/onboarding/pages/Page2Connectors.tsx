@@ -5,7 +5,8 @@ import { type Language } from '@/i18n/settings';
 import { OnboardingPageLayout } from '../OnboardingPageLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Search, Cloud, Info, Plug } from '@/lib/icons';
+import { usePressedButton } from '@/hooks/usePressedButton';
+import { Search, Info, Plug } from '@/lib/icons';
 
 interface Page2ConnectorsProps {
   lng: Language;
@@ -19,7 +20,8 @@ interface Page2ConnectorsProps {
 }
 
 // Only what takes the person's own key: Wikipedia, page browsing and the
-// platform Google services are provided by the instance (ADR-307).
+// platform Google services (the weather included) are provided by the
+// instance (ADR-307).
 const externalConnectors = [
   {
     icon: Search,
@@ -27,13 +29,6 @@ const externalConnectors = [
     descKey: 'onboarding.page2.options.brave_desc',
     color: 'text-orange-600 dark:text-orange-400',
     bgColor: 'bg-orange-500/10',
-  },
-  {
-    icon: Cloud,
-    nameKey: 'onboarding.page2.options.weather_name',
-    descKey: 'onboarding.page2.options.weather_desc',
-    color: 'text-sky-600 dark:text-sky-400',
-    bgColor: 'bg-sky-500/10',
   },
 ];
 
@@ -44,6 +39,7 @@ const externalConnectors = [
  */
 export function Page2Connectors({ lng, onAction, isLoading }: Page2ConnectorsProps) {
   const { t } = useTranslation(lng);
+  const cta = usePressedButton<'connectors'>(isLoading ?? false);
 
   return (
     <OnboardingPageLayout
@@ -91,8 +87,8 @@ export function Page2Connectors({ lng, onAction, isLoading }: Page2ConnectorsPro
       {onAction && (
         <div className="flex justify-center pt-5">
           <Button
-            onClick={() => onAction('/dashboard/settings?section=connectors')}
-            disabled={isLoading}
+            // Spins for its own way out alone: a « Skip » pressed elsewhere only refuses it.
+            {...cta('connectors', () => onAction('/dashboard/settings?section=connectors'))}
             className="min-h-[44px]"
           >
             <Plug className="w-4 h-4 mr-2" />

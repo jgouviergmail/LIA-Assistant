@@ -188,7 +188,8 @@ test('a message’s five acts fit a phone in OLED, axe-clean', async ({
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem')).toHaveCount(5);
   await expect(menu.getByRole('menuitem').first()).toHaveText('Mark as read');
-  await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Archive');
+  // The second direct act moves the message to the trash (the Tools' own route).
+  await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Delete');
 
   await expectNoOverflow(page, '390px oled, a message menu open');
   const scan = await new AxeBuilder({ page }).include('[role="menu"]').analyze();

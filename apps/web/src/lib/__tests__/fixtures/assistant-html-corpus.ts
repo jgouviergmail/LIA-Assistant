@@ -61,7 +61,12 @@ Dernière version majeure stable confirmée à ma connaissance.</p>
 </ul>
 </div>`;
 
-/** The canonical example of `html_response_directive.txt`, plus the two components it only names. */
+/**
+ * The canonical example `html_response_directive.txt` carried until 2026-11-23
+ * — the vocabulary every answer archived before then was written in — plus the
+ * two components it only named. The lead, the timeline and the rows added that
+ * day have their own cases in `html-markdown.test.ts`.
+ */
 export const DIRECTIVE_COMPONENTS = `<div class="lia-response">
 <p>The indexing pipeline upgrade completed with <strong>zero schema regressions</strong>.</p>
 <h2>Outcome</h2>

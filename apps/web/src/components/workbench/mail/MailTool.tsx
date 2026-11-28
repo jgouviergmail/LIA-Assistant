@@ -6,7 +6,8 @@
  *
  * The open folder and the open message ride the address (`?folder=`, `?id=`,
  * `useMailAddress`). From `xl`: the folders beside the messages beside the
- * reader, which opens on the inbox's newest message (`useFirstLook`); at `lg`
+ * reader, which always shows a message: the list's first while none is asked
+ * (`useFirstLook`); at `lg`
  * two of them (the folders step aside for an open message);
  * below, a select above the messages and the reader replaces them. The
  * person's words and chips narrow the folder; acts on a selection are told as
@@ -32,8 +33,10 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
+import { useAppConfig } from '@/hooks/useAppConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
+import { useMailAnalysis } from '@/hooks/useMailAnalysis';
 import { useMailReplyMarks } from '@/hooks/useMailReplyMarks';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTaskListNames } from '@/hooks/useTaskListNames';
@@ -44,6 +47,7 @@ import { useWorkbenchMailWriting } from '@/hooks/useWorkbenchMailWriting';
 import { useWorkbenchMailSignature } from '@/hooks/useWorkbenchMailSignature';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
 import { pageSelectionState } from '@/lib/selection';
 import { cn } from '@/lib/utils';
 import {
@@ -57,7 +61,9 @@ import {
   lineMembers,
   readMailDensity,
   receivedLabel,
+  receivedWhen,
   selectedMembers,
+  shownIdsOf,
   subscribeMailDensity,
   writeMailDensity,
   writeMailGrouping,
@@ -65,9 +71,11 @@ import {
   type MailGrouping,
   type MailLine,
   type MailSearch,
+  type MailWhen,
 } from '@/lib/workbench/mail';
 import { copyText } from '@/lib/workbench/copy';
 import type { ComposeFailure, ComposerFields } from '@/lib/workbench/mail-compose';
+import { offerChange } from '@/lib/workbench/record-sources';
 import { dayIn } from '@/lib/workbench/tasks';
 import {
   WORKBENCH_DESKTOP,
@@ -96,15 +104,19 @@ import { printText } from '@/lib/workbench/print-text';
 import { useListSelection, type ListSelection } from '../useListSelection';
 import { useMailAssist } from '../assist/useMailAssist';
 import { useMailTriage } from '../assist/useMailTriage';
-import { useHandoff } from '@/hooks/useHandoff';
+import { useMailAnalysisReads } from '@/hooks/useMailAnalysisReads';
+import { useHandoff, useHandoffNavigation } from '@/hooks/useHandoff';
 import { useToolBridges, type ToolBridges } from '../useToolBridges';
 import type { ToolShortcut } from '../useToolShortcuts';
 import { PANE_SEPARATOR_CLASS, paneWidth, useWorkbenchPane } from '../useWorkbenchPane';
-import { Composer } from './Composer';
+import { TrainingMailComposer } from './TrainingMailComposer';
+import { TrainingMailArrival } from './TrainingMailArrival';
 import { ConversationBand } from './ConversationBand';
 import { DraftsView } from './DraftsView';
 import { FolderColumn, FolderSelect, useFolderName, type FolderPaneProps } from './FolderPane';
 import { LabelsManager } from './LabelsManager';
+import type { AnalysisGestures } from './analysis/AnalysisProposals';
+import { MailAnalysisBar } from './analysis/MailAnalysisBar';
 import { MailboxSettingsPanel } from './MailboxSettingsPanel';
 import { MailDrag } from './MailDrag';
 import { MailSearchBar } from './MailSearchBar';
@@ -131,10 +143,11 @@ import {
 } from './useMailScreen';
 import type { TextTranslator } from '@/i18n/types';
 
+/** The row of the open message: the keyboard's way back to the list. */
+const OPEN_ROW = 'a[data-mail-row][aria-current="true"]';
+
 /** A mouse, or what moves like one: a finger scrolls a list. */
 const FINE_POINTER = '(pointer: fine)';
-
-const NO_ROWS: readonly MailSummary[] = [];
 
 /** Before hydration the server renders the comfortable list. */
 const comfortable = (): MailDensity => 'comfortable';
@@ -188,6 +201,11 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   const { t } = useTranslation(lng);
   const { user } = useAuth();
   const { mailCounts } = useWorkbench();
+  const { config } = useAppConfig();
+  // The inbox analysis above the mailbox: its record is readable whatever the operator's
+  // switch says, its acts only while it is offered (ADR-280).
+  const analysisMounted = capabilityMounted(config, 'mail_analysis');
+  const analysis = useMailAnalysis(analysisMounted);
   const desktop = useMediaQuery(WORKBENCH_DESKTOP);
   const dragsRows = useMediaQuery(`${WORKBENCH_DESKTOP} and ${FINE_POINTER}`);
   const sideBySide = useMediaQuery(WORKBENCH_SIDE_BY_SIDE);
@@ -207,11 +225,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   );
   // The drafts have their own listing: the folder's is not read under them.
   const mail = useWorkbenchMail(true, asked.folder, draftsView ? null : listing);
-  const address = useFirstLook(
-    asked,
-    isSearching(search) ? NO_ROWS : mail.messages.items,
-    sideBySide
-  );
+  const address = useFirstLook(asked, mail.messages.items, sideBySide, JSON.stringify(listing));
   const drafts = useWorkbenchMailDrafts(draftsView);
   const writing = useWorkbenchMailWriting();
   const reading = !draftsView && address.openId !== null;
@@ -233,12 +247,16 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
     [address.folder, adjustCount]
   );
   const acts = useMailActs(lng, mail, open, address.folder, unreadMoved, rereadCounts);
-  // A selection ticks lines: another way of drawing them lets go of it.
-  const selection = useListSelection(JSON.stringify([listing, grouping]));
+  // A selection ticks lines, and a sort weighs them: another listing, or another way of drawing
+  // it, lets go of both.
+  const listingKey = JSON.stringify([listing, grouping]);
+  const selection = useListSelection(listingKey);
   const sending = useMailSending({
     lng,
     acts,
-    address,
+    // What the person asked for: a message the screen showed by itself that leaves gives its
+    // place to the list's new first, never to an address that would mark the next one read.
+    address: asked,
     rows: mail.messages.items,
     selection,
     folders: mail.folders,
@@ -252,9 +270,22 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   const draftActs = useDraftActs(lng, drafts, slot.compose, acts.tell);
   const labels = can.labels ? ownFolders(mail.folders) : undefined;
   useReadAfterLook(open, () => acts.setOpenRead(true, true), asked.openId !== null);
-  // Whichever way the reader closed, its message's row gets the focus back.
-  const linkRef = useDrillDownFocus(address.openId, { fallback: searchBox });
+  // Whichever way the message the person opened closed, its row gets the focus back; what
+  // the screen shows by itself moves nothing.
+  const linkRef = useDrillDownFocus(asked.openId, { fallback: searchBox });
   const toolBridges = useToolBridges(lng);
+  const handOff = useHandoffNavigation(lng);
+  // What the analysis proposes opens the Tools' own forms: nothing is written by a click.
+  const analysisGestures: AnalysisGestures = {
+    go: handOff,
+    offers: kind =>
+      kind === 'reminder' || (kind !== 'memory' && kind !== 'ticket' && toolBridges.offers(kind)),
+    reply: message => slot.compose({ kind: 'reply', message, all: false }),
+    compose: target => slot.compose(target),
+    offerChange: (record, source) => {
+      if (user) offerChange(user.id, record, source);
+    },
+  };
   const shortcuts = useMailShortcuts({
     address,
     lines,
@@ -293,11 +324,23 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || !address.openId || event.defaultPrevented) return;
     if (isEditable(event.target)) return;
+    if (asked.openId !== null) {
+      event.preventDefault();
+      address.closeMessage();
+      return;
+    }
+    // Shown by the screen itself, it has nothing to close to: its row takes the keyboard, and an
+    // Escape it would not change is left to whoever else listens.
+    const row = event.currentTarget.querySelector<HTMLElement>(OPEN_ROW);
+    if (!row || row === document.activeElement) return;
     event.preventDefault();
-    address.closeMessage();
+    row.focus({ preventScroll: true });
   };
   const whenOf = (at: { received_at?: string | null; updated_at?: string | null }) =>
     receivedLabel(at.received_at ?? at.updated_at ?? null, new Date(), zone, lng);
+  // The list tells the time before the day (owner request 2026-11-27).
+  const listWhenOf = (at: { received_at: string | null }) =>
+    receivedWhen(at.received_at, new Date(), zone, lng);
 
   return (
     <>
@@ -311,6 +354,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
             drafts.drafts.refresh(options),
             open.refresh(options),
             conversation.refresh(options),
+            analysis.refresh(options),
           ]);
         }}
       >
@@ -324,9 +368,21 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
           onCompose={() => slot.compose({ kind: 'new' })}
         />
       </WorkbenchToolHeader>
+      <TrainingMailArrival slot={slot} lng={lng} />
+      <MailAnalysisBar
+        lng={lng}
+        zone={zone}
+        analysis={analysis}
+        mounted={analysisMounted}
+        actsOpen={capabilityAvailable(config, 'mail_analysis')}
+        openHref={asked.inboxMessageHref}
+        trashMail={messageIds => acts.send(messageIds, 'trash')}
+        gestures={analysisGestures}
+      />
       <MailDrag
         lng={lng}
-        selected={selection.selected}
+        // A row is dragged by its message's id; the ticks name lines.
+        selected={shownIdsOf(lines, selection.selected)}
         membersOf={id => lineMembers(lines, id)}
         onDrop={sending.drop}
       >
@@ -334,7 +390,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
           aria-label={t('workbench.tools.mail.label')}
           onKeyDown={onKeyDown}
           className={cn(
-            'flex min-h-[28rem] overflow-hidden rounded-lg border bg-card',
+            'flex min-h-[28rem] overflow-hidden rounded-surface border bg-card lg:min-h-[var(--workbench-pane-floor,28rem)]',
             WORKBENCH_PANE_HEIGHT
           )}
         >
@@ -390,8 +446,10 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
                 density={density}
                 labels={labels}
                 searchBox={searchBox}
-                whenOf={whenOf}
+                whenOf={listWhenOf}
                 linkRef={linkRef}
+                analysisMounted={analysisMounted}
+                listing={listingKey}
               />
             )}
           </div>
@@ -418,7 +476,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
             downloadMax={limits.download_max_bytes}
             drive={drive}
             focusOnOpen={!desktop}
-            bridges={messageBridges(toolBridges, t, address.messageHref)}
+            bridges={messageBridges(toolBridges, t)}
             compose={slot.compose}
           />
         </section>
@@ -569,26 +627,23 @@ function useMailShortcuts({
   ];
 }
 
-/** Where an open message can go: another tool holding a way back to it, or LIA. */
-function messageBridges(
-  bridges: ToolBridges,
-  t: TextTranslator,
-  hrefOf: (message: MailSummary) => string
-): MessageBridges {
-  const linkTo = (message: MailMessage) =>
-    `${window.location.origin}${hrefOf({ ...message, snippet: '' })}`;
-  const withLink = (words: string | undefined, message: MailMessage) =>
-    [words, linkTo(message)].filter(Boolean).join('\n\n');
+/**
+ * Where an open message can go: another tool, or LIA. A task or an event made from it carries
+ * the words LIA read for it — never a link: the message is the SOURCE the record keeps once
+ * the person saves it (`record-sources`, owner 2026-11-25).
+ */
+function messageBridges(bridges: ToolBridges, t: TextTranslator): MessageBridges {
   return {
     toTask: bridges.offers('task')
       ? (message, task) =>
           bridges.go({
             kind: 'task',
             title: task?.title || message.subject,
-            notes: withLink(task?.notes, message),
+            notes: task?.notes ?? '',
             due: task?.due,
             list_name: task?.list_name,
             importance: task?.importance,
+            source: { message_id: message.id },
           })
       : undefined,
     toEvent: bridges.offers('event')
@@ -596,8 +651,9 @@ function messageBridges(
           bridges.go({
             kind: 'event',
             summary: event?.summary || message.subject,
-            description: withLink(event?.description, message),
+            description: event?.description ?? '',
             proposal: event,
+            source: { message_id: message.id },
           })
       : undefined,
     toContact: bridges.offers('contact')
@@ -750,8 +806,12 @@ interface MessagesColumnProps {
   density: MailDensity;
   labels: readonly MailFolder[] | undefined;
   searchBox: RefObject<HTMLDivElement | null>;
-  whenOf: (message: { received_at: string | null }) => string | null;
+  whenOf: (message: { received_at: string | null }) => MailWhen | null;
   linkRef: (messageId: string, link: HTMLAnchorElement | null) => void;
+  /** The deployment mounts the inbox analysis: only then are its marks read. */
+  analysisMounted: boolean;
+  /** What is listed, and how it is drawn: a sort belongs to it. */
+  listing: string;
 }
 
 /** The search, the selection's acts and the folder's messages. */
@@ -775,9 +835,20 @@ function MessagesColumn({
   searchBox,
   whenOf,
   linkRef,
+  analysisMounted,
+  listing,
 }: MessagesColumnProps) {
   const { selected, select, toggle } = selection;
-  const triage = useMailTriage(lng, listed, limits.page_size);
+  const reads = useMailAnalysisReads();
+  // The inbox analysis judges the inbox alone: there, its categories sort the list (L10a). A
+  // deployment that does not mount it has no marks to read, and the page is weighed.
+  const triage = useMailTriage(
+    lng,
+    listed,
+    limits.page_size,
+    analysisMounted && address.folder === MAIL_INBOX ? reads.marksOf : undefined,
+    listing
+  );
   const { lines } = triage;
   // Read apart from the listing, which never waits for them; nobody answers junk or the trash.
   const replyMarkOf = useMailReplyMarks(
@@ -788,8 +859,11 @@ function MessagesColumn({
     mail.messages.items,
     limits.page_size
   );
-  // A selection ticks lines; every act below takes the messages they stand for.
-  const lineIds = lines.map(line => line.message.id);
+  // A selection ticks lines, by their names: a reply arriving in a conversation keeps its tick.
+  // Every act below takes the messages they stand for.
+  const lineIds = lines.map(line => line.key);
+  const lineOf = (message: MailSummary) =>
+    lines.find(line => line.message.id === message.id)?.key ?? message.id;
   const selectedRows = selectedMembers(lines, selected);
   const selectedIds = selectedRows.map(row => row.id);
   const membersOf = (message: MailSummary) =>
@@ -852,7 +926,7 @@ function MessagesColumn({
         replyMarkOf={replyMarkOf}
         hrefOf={address.messageHref}
         onOpen={address.openMessage}
-        onToggle={(message, range) => toggle(message.id, range ? lineIds : undefined)}
+        onToggle={(message, range) => toggle(lineOf(message), range ? lineIds : undefined)}
         onRead={(message, read) => void acts.readSelection(membersOf(message), read)}
         moves={moves}
         onStar={(message, starred) =>
@@ -1006,6 +1080,7 @@ function ReaderPane({
         focusOnOpen={focusOnOpen}
         onClose={address.closeMessage}
         onRetry={() => void open.refresh()}
+        retrying={open.refreshing}
         onReply={all => message && compose({ kind: 'reply', message, all })}
         onForward={() => message && compose({ kind: 'forward', message })}
         onToggleRead={read => void acts.setOpenRead(read)}
@@ -1102,6 +1177,9 @@ function MailDialogs({
       throw error;
     });
   const signature = useWorkbenchMailSignature();
+  // A private import carries reviewed words only and deliberately uses no signature.
+  const privateImport =
+    slot.composer?.target.kind === 'new' && slot.composer.target.training !== undefined;
   const senders = useWorkbenchItem<MailSenders>(
     tool.features.includes('send_as') ? '/workbench/mail/send-as' : null,
     {}
@@ -1109,8 +1187,8 @@ function MailDialogs({
   const managed = folders ? ownFolders(mail.folders) : labels;
   return (
     <>
-      {slot.composer && signature.settled && (
-        <Composer
+      {slot.composer && (privateImport || signature.settled) && (
+        <TrainingMailComposer
           key={slot.composer.id}
           lng={lng}
           target={slot.composer.target}
@@ -1164,7 +1242,10 @@ function MailDialogs({
         onOpenChange={open => onDialog(open ? 'settings' : null)}
         tool={tool}
         labels={labels ?? managed ?? []}
-        signature={signature.text}
+        signature={signature.known ? signature.text : null}
+        signatureReading={!signature.settled}
+        signatureRereading={signature.rereading}
+        onRereadSignature={signature.reread}
         onSaveSignature={signature.save}
         onRefused={acts.tell}
         onSaved={key => toast.success(t(key))}

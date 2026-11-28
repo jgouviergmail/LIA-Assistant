@@ -1,4 +1,6 @@
 /** Detail returns retain the list's query and origin; the list itself has no previous-page link. */
+import type { Page } from '@playwright/test';
+
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
 import { pagedMeetingTimeline, meetingTimelineRoutes } from '../fixtures/meeting-timeline';
 import { meetingDetail } from '../../src/__tests__/fixtures/meeting-detail';
@@ -35,13 +37,57 @@ function meetingRoutes(): MockRoute[] {
   ];
 }
 
+/**
+ * Where each fact of the detail's header is drawn. A baseline is read on a zero-size
+ * inline-block placed at the start of the text: with no line of its own, its bottom edge
+ * sits on the baseline of the line it stands in.
+ */
+async function measureFactLines(page: Page) {
+  return page
+    .getByRole('main')
+    .locator('header dl > div')
+    .evaluateAll(rows =>
+      rows.map(row => {
+        const term = row.querySelector('dt');
+        const word = term?.querySelector(':scope > span');
+        const separator = word?.querySelector('span');
+        const icon = term?.querySelector('svg');
+        const value = row.querySelector('dd');
+        if (!word || !separator || !icon || !value) throw new Error('a fact misses a part');
+        const baselineOf = (host: Element) => {
+          const probe = document.createElement('span');
+          probe.style.cssText = 'display:inline-block;width:0;height:0';
+          host.prepend(probe);
+          const baseline = probe.getBoundingClientRect().bottom;
+          probe.remove();
+          return baseline;
+        };
+        const iconBox = icon.getBoundingClientRect();
+        const wordBox = word.getBoundingClientRect();
+        const valueBox = value.getBoundingClientRect();
+        return {
+          word: word.textContent ?? '',
+          separatorShown: getComputedStyle(separator).display !== 'none',
+          baselineGap: Math.abs(baselineOf(word) - baselineOf(value)),
+          iconOffCentre: Math.abs(
+            (iconBox.top + iconBox.bottom) / 2 - (wordBox.top + wordBox.bottom) / 2
+          ),
+          wordRight: wordBox.right,
+          wordBottom: wordBox.bottom,
+          valueLeft: valueBox.left,
+          valueTop: valueBox.top,
+        };
+      })
+    );
+}
+
 test.describe('the meetings list', () => {
   for (const width of [1280, 320]) {
     test(`searches beyond the first page and returns from detail at ${width}px`, async ({
       page,
       authenticate,
       mockApi,
-    }) => {
+    }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -75,6 +121,11 @@ test.describe('the meetings list', () => {
           json: meetingDetail({
             id: target.id,
             report: { title: target.title, participants: [], sections: [] },
+            // A format whose value is longer than a phone's line, and the reason under it.
+            template_name: 'Compte rendu de réunion',
+            template_selection: 'auto',
+            template_selection_reason:
+              'Aucun autre modèle ne convenait mieux : le format par défaut s’applique.',
           }),
         },
       ]);
@@ -89,6 +140,51 @@ test.describe('the meetings list', () => {
       await expect(search).toBeFocused();
       await result.click();
       await expect(page).toHaveURL(new RegExp(`/meetings/${target.id}\\?q=cafe&from=chat$`));
+      // The header names each fact with its icon, and the minutes' acts are short words whose
+      // sentence waits on hover (owner request 2026-11-24).
+      const facts = page.getByRole('main').locator('header dt');
+      await expect(facts.first()).toBeVisible();
+      for (const fact of await facts.all()) await expect(fact.locator('svg')).toHaveCount(1);
+      // A fact's line (owner requests 2026-11-25 and 2026-11-26). On a phone: the word, the
+      // language's separator, then the value at its right on the SAME baseline, the icon
+      // centred on the word, a long value folding under its own start. From `sm`: no
+      // separator, the value under its word.
+      const factLines = await measureFactLines(page);
+      expect(factLines.map(line => line.word)).toEqual(
+        ['Date', 'Heure', 'Durée', 'Transcription', 'Coût', 'Format'].map(word => `${word}\u00a0: `)
+      );
+      for (const line of factLines) {
+        expect(line.iconOffCentre, line.word).toBeLessThanOrEqual(1);
+        if (width < 640) {
+          expect(line.separatorShown, line.word).toBe(true);
+          expect(line.baselineGap, line.word).toBeLessThanOrEqual(0.5);
+          expect(line.valueLeft, line.word).toBeGreaterThan(line.wordRight);
+        } else {
+          expect(line.separatorShown, line.word).toBe(false);
+          expect(line.valueTop, line.word).toBeGreaterThanOrEqual(line.wordBottom - 1);
+        }
+      }
+      await page
+        .getByRole('main')
+        .locator('header dl')
+        .screenshot({ path: testInfo.outputPath(`meeting-facts-${width}.png`) });
+      for (const [name, hint] of [
+        ['PDF', 'Télécharger le PDF'],
+        ['Envoyer', "M'envoyer le compte rendu par e-mail"],
+        ['Régénérer', 'Régénérer avec le même format'],
+        ['Autre format', 'Changer le format…'],
+      ]) {
+        const act = page.getByRole('main').getByRole(name === 'PDF' ? 'link' : 'button', {
+          name,
+          exact: true,
+        });
+        await expect(act).toBeVisible();
+        await expect(act).toHaveAttribute('title', hint);
+      }
+      await page.screenshot({
+        path: testInfo.outputPath(`meeting-detail-${width}.png`),
+        fullPage: true,
+      });
       await page.getByRole('button', { name: 'Retour aux réunions', exact: true }).click();
       await expect(page).toHaveURL(/\/meetings\?q=cafe&from=chat$/);
       await expect(search).toHaveValue('cafe');

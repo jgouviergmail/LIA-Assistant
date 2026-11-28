@@ -47,7 +47,7 @@ export function MarkdownViewer({ text, name, className }: MarkdownViewerProps) {
       role="region"
       aria-label={name}
       className={cn(
-        'prose prose-sm max-w-none overflow-auto rounded-md border bg-card p-4 dark:prose-invert',
+        'prose prose-sm max-w-none overflow-auto rounded-lg border bg-card p-4 dark:prose-invert',
         className
       )}
     >

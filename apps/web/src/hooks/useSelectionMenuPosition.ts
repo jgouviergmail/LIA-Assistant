@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import {
+  fixedFrameOffset,
   placeSelectionMenu,
   selectionMenuSpace,
   selectionViewport,
@@ -26,8 +27,7 @@ export function useSelectionMenuPosition(anchorOf: () => SelectionRect) {
       // During an iOS keyboard pan, client rects and fixed CSS coordinates can
       // have different origins. Measure their translation from this overlay;
       // do not infer it from the engine or add a viewport offset twice.
-      const dx = parseFloat(menu.style.left) - rect.left;
-      const dy = parseFloat(menu.style.top) - rect.top;
+      const { dx, dy } = fixedFrameOffset(menu, rect);
       const anchor = {
         ...clientAnchor,
         left: clientAnchor.left + dx,

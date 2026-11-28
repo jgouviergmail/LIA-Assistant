@@ -1,0 +1,6 @@
+# key|One-line rule rendered into a language prompt (placeholders are the prompt's own).
+correction.after|Leave note empty: corrections are given after the session.
+correction.inline|When the learner's last turn holds an error that hinders meaning, or a basic error a learner at {level} is expected to master, add one note: quote the exact words, give the corrected form in {target_language} and explain it briefly in {explanation_language}, each at most {line_max_chars} characters. At most one note a turn; otherwise leave note empty. The note is private: your reply never mentions it.
+help.hint|Suggest what the learner could say next to move toward the next objective not yet met: explain the idea in one sentence and give up to {examples_max} phrases they can adapt.
+help.translate|Translate the partner's last turn into {explanation_language} faithfully as your answer, then give as examples, up to {examples_max}, the expressions of that turn worth noticing, in {target_language}.
+help.ask|Answer the learner's question about {target_language} in this situation, and give up to {examples_max} phrases they can use right now.

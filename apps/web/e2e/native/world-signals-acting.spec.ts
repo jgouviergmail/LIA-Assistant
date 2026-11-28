@@ -1,7 +1,12 @@
 /** Real World/socket/notification authority, fixed provider-free activity evidence. */
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { openNativeWorld, enterWorld, revealWorldControls } from '../fixtures/world-admission';
+import {
+  openNativeWorld,
+  enterWorld,
+  revealWorldActions,
+  revealWorldControls,
+} from '../fixtures/world-admission';
 import { chatRoutes } from '../fixtures/chat';
 import { frameWorldProp } from '../fixtures/world-scene-navigation';
 import { worldProofUrl } from './world-route';
@@ -27,11 +32,7 @@ async function open(context: BrowserContext, baseURL: string, index: number, fra
   return page;
 }
 async function phone(page: Page, reminders: number) {
-  await revealWorldControls(page);
-  // Expand the folded tools only: a second click on an open toggle folds them away.
-  const toggle = page.locator('.world-device-toggle');
-  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
-    await toggle.click();
+  await revealWorldActions(page);
   return page.getByRole('button', {
     name: en.world.device.phone.replace('{{sms}}', '0').replace('{{reminders}}', String(reminders)),
     exact: true,
@@ -137,7 +138,7 @@ for (const width of [1280, 390]) {
       await signIn(context, baseURL, 8);
       await openNativeWorld(page, 'Acting visitor', worldProofUrl(baseURL, 'en'));
       await enterWorld(page);
-      await revealWorldControls(page);
+      await revealWorldActions(page);
       await page.getByRole('button', { name: en.world.call_bip, exact: true }).click();
       await page.getByRole('button', { name: en.world.functions.talk, exact: true }).click();
       const composer = page.locator('textarea');

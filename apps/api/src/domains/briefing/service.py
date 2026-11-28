@@ -47,6 +47,8 @@ from src.domains.briefing.constants import (
     SECTION_HEALTH_TTL_SECONDS,
     SECTION_MAILS,
     SECTION_MAILS_TTL_SECONDS,
+    SECTION_MEDIA,
+    SECTION_MEDIA_TTL_SECONDS,
     SECTION_NAMES,
     SECTION_REMINDERS,
     SECTION_REMINDERS_TTL_SECONDS,
@@ -69,9 +71,10 @@ from src.domains.briefing.fetchers import (
     fetch_mails,
     fetch_reminders,
     fetch_tasks,
-    fetch_weather,
 )
 from src.domains.briefing.llm import generate_greeting, generate_synthesis
+from src.domains.briefing.media_card import fetch_media
+from src.domains.briefing.practice_context import read_practice
 from src.domains.briefing.preferences import sanitize_briefing_preferences
 from src.domains.briefing.schemas import (
     BriefingResponse,
@@ -100,6 +103,7 @@ from src.domains.briefing.sms_context import (
     read_prompt_sms,
     revalidate_sms_card,
 )
+from src.domains.briefing.weather_fetchers import fetch_weather
 from src.domains.briefing.workboard_card import fetch_workboard
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.shared.consultation_surfaces import record_surface_consultations
@@ -483,6 +487,12 @@ class BriefingService:
                 True,
                 cache_eligible=False,
             ),
+            _SectionPlan(
+                SECTION_MEDIA,
+                lambda: fetch_media(user_id=self.user.id, language=self.language),
+                SECTION_MEDIA_TTL_SECONDS,
+                forced(SECTION_MEDIA),
+            ),
         )
 
     async def _gather_cards(self, force: frozenset[str]) -> CardsBundle:
@@ -576,12 +586,15 @@ class BriefingService:
         async with consultation_collector(text_run_id) as consulted:
             # ONE SMS read for both prompts (E13); each still checks consent.
             prompt_sms = await read_prompt_sms(self.user.id, cards.sms)
-            text = await self.compose_text(cards, prompt_sms)
+            practice = await read_practice(self.user, self.user_tz)
+            text = await self.compose_text(cards, prompt_sms, practice)
         if consulted:
             await self._record_cards_turn(run_id=text_run_id, route="briefing_text")
         return text
 
-    async def compose_text(self, cards: CardsBundle, prompt_sms: PromptSms) -> SynthesisResponse:
+    async def compose_text(
+        self, cards: CardsBundle, prompt_sms: PromptSms, practice: str = ""
+    ) -> SynthesisResponse:
         """The greeting and synthesis of a bundle: the two model calls, nothing else read."""
         (greeting_text, greeting_usage), (synthesis_text, synthesis_usage) = await asyncio.gather(
             generate_greeting(
@@ -590,6 +603,7 @@ class BriefingService:
                 cards=cards,
                 language=self.language,
                 prompt_sms=prompt_sms,
+                practice=practice,
             ),
             generate_synthesis(
                 user=self.user,
@@ -597,6 +611,7 @@ class BriefingService:
                 cards=cards,
                 language=self.language,
                 prompt_sms=prompt_sms,
+                practice=practice,
             ),
         )
         now = datetime.now(UTC)
@@ -657,9 +672,13 @@ class BriefingService:
         # best-effort in full, but the status read below is not, so the whole
         # body stays guarded.
         try:
-            # OK and EMPTY both mean the source answered; NOT_CONFIGURED and
-            # ERROR mean it could not be read. « Nothing to report » is not
+            # NOT_CONFIGURED opened nothing (no connector, a capability the
+            # operator switched off): neither a read nor a failure (ADR-263,
+            # ``SourceNotOpened``). OK and EMPTY both mean the source answered,
+            # ERROR that it could not be read: « nothing to report » is not
             # « I could not look », and the register must not merge them.
+            if section.status is CardStatus.NOT_CONFIGURED:
+                return
             answered = section.status in (CardStatus.OK, CardStatus.EMPTY)
             record_surface_consultations(
                 surface=BRIEFING_SURFACE,

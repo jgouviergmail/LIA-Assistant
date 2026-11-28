@@ -88,6 +88,22 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Offer LIA World? A shared isometric space with private native LIA panels and human text; each participant consents to presence and each paid translation requires consent (yes/no)",
         "fr": "Proposer le monde LIA ? Un espace isométrique partagé avec les panneaux privés de LIA et des échanges écrits ; chaque personne consent à sa présence et chaque traduction payante exige un accord (yes/no)",
     },
+    "question.writing": {
+        "en": "Offer Writing? A workshop for text, Markdown and Word documents where LIA proposes changes as tracked revisions; each request is billed to the person who makes it, and Word editing uses SuperDoc's DOCX engine, a proprietary component with its own licence (yes/no)",
+        "fr": "Proposer la Rédaction ? Un atelier pour les documents texte, Markdown et Word où LIA propose ses changements en modifications suivies ; chaque demande est imputée à la personne qui la fait, et l'édition Word utilise le moteur DOCX de SuperDoc, un composant propriétaire sous sa propre licence (yes/no)",
+    },
+    "question.personal_growth": {
+        "en": "Offer the personal growth spaces? Focus, the Theatre and the Language Quarter: private sessions kept out of memory and journals, their paid coaching billed to each person and their voice running on each person's own Live key (yes/no)",
+        "fr": "Proposer les espaces de développement personnel ? Concentration, Théâtre et Quartier des langues : des séances privées tenues hors de la mémoire et des journaux, leur accompagnement payant imputé à chaque personne et leur voix passant par la clé Live de chacun (yes/no)",
+    },
+    "question.media": {
+        "en": "Offer Media? The TV guide of each person's country, read from declared public sources, and the films in cinemas when a TMDB key is configured (yes/no)",
+        "fr": "Proposer Média ? Le programme TV du pays de chaque personne, lu depuis des sources publiques déclarées, et les films à l'affiche lorsqu'une clé TMDB est configurée (yes/no)",
+    },
+    "question.tmdb_api_key": {
+        "en": "TMDB API key for Media's cinema (hidden; optional: press Enter to keep the TV guide alone; stays in the private .env)",
+        "fr": "Clé d'API TMDB pour le cinéma de Média (masquée ; facultative : Entrée pour garder le seul programme TV ; reste dans le .env privé)",
+    },
     "question.web_search": {
         "en": "Search the web for people with no search key of their own? The instance runs SearXNG, which asks public engines (Google, Brave, DuckDuckGo, Bing News...) from this server's address, unfiltered; a person's own Brave key always wins (yes/no)",
         "fr": "Chercher sur le web pour les personnes sans clé de recherche ? L'instance fait tourner SearXNG, qui interroge des moteurs publics (Google, Brave, DuckDuckGo, Bing News...) depuis l'adresse de ce serveur, sans filtrage ; la clé Brave d'une personne passe toujours en premier (yes/no)",

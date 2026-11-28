@@ -125,6 +125,7 @@ function AccountWorkbenchShell({ lng, children }: WorkbenchShellProps) {
       <WorkbenchUnavailable
         lng={lng}
         kind="error"
+        retrying={state.loading || state.refreshing}
         onRetry={() => void state.refetch().catch(() => undefined)}
       />
     ) : (
@@ -151,7 +152,7 @@ function AccountWorkbenchShell({ lng, children }: WorkbenchShellProps) {
           <HeadingRule />
         </div>
       )}
-      <div aria-busy={state.loading || undefined}>
+      <div aria-busy={state.loading || state.refreshing || undefined}>
         <div className="mb-3 flex min-h-11 flex-wrap items-center gap-2 lg:mb-8">
           <WorkbenchRail
             lng={lng}

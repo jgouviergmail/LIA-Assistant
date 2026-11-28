@@ -185,3 +185,33 @@ class TestPricingHappensOncePerCall:
                 client.embed_query("bonjour")
 
         assert persisted.call_args.args[1] == 0.42
+
+
+def test_building_the_embeddings_exports_its_outcome_series() -> None:
+    """``EmbeddingOperationsFailing`` reads ``increase()``: a series born with its first
+    give-up would hide it — six refusals at boot read as none on 2026-11-25. Only the
+    instance knows the model it labels with, so building it exports both outcome
+    series at zero (ADR-119)."""
+    from uuid import uuid4
+
+    from prometheus_client import REGISTRY
+
+    model = f"proof-embedding-{uuid4().hex}"
+    outcomes = ("failed", "succeeded")
+    for outcome in outcomes:
+        assert (
+            REGISTRY.get_sample_value(
+                "embedding_call_outcomes_total", {"model": model, "outcome": outcome}
+            )
+            is None
+        )
+
+    ge.GeminiRetrievalEmbeddings(model=f"models/{model}", key_resolver=lambda: "unused")
+
+    for outcome in outcomes:
+        assert (
+            REGISTRY.get_sample_value(
+                "embedding_call_outcomes_total", {"model": model, "outcome": outcome}
+            )
+            == 0.0
+        )

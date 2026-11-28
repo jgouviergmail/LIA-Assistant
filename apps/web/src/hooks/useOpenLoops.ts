@@ -59,6 +59,8 @@ export function daysOpen(createdAtIso: string, now: Date): number {
 export interface UseOpenLoopsReturn {
   loops: OpenLoop[];
   loading: boolean;
+  /** A re-read while the ledger, or its failure, stays on screen (a retry included). */
+  refreshing: boolean;
   /** Surface absent on this instance (router unmounted, 404) — render nothing. */
   unavailable: boolean;
   /** Transient listing failure (network, 5xx) — offer a retry, not silence. */
@@ -70,7 +72,7 @@ export interface UseOpenLoopsReturn {
 }
 
 export function useOpenLoops(enabled = true): UseOpenLoopsReturn {
-  const { data, loading, error, refetch, ownerId, lifetime, isCurrent } =
+  const { data, loading, refreshing, error, refetch, ownerId, lifetime, isCurrent } =
     useApplicationAccountQuery<{ items: OpenLoop[]; total: number }>(
       '/open-loops?status=open',
       'useOpenLoops',
@@ -196,6 +198,7 @@ export function useOpenLoops(enabled = true): UseOpenLoopsReturn {
   return {
     loops,
     loading,
+    refreshing,
     unavailable: notFound,
     loadError: !!error && !notFound,
     refetch: reread,

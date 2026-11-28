@@ -1,22 +1,60 @@
 import { test, expect } from '../fixtures';
 import { installSoundOracle, installAudioProbe } from '../fixtures/world-sound';
 import { SOUND_FILES } from '../../src/features/world/audio/catalogue';
-import { cosmeticCue } from '../../src/features/world/audio/cosmetic-cues';
-import { COSMETIC_ACTIONS } from '../../src/features/world/cosmetic-interactions';
+import { cosmeticCue, folkCue } from '../../src/features/world/audio/cosmetic-cues';
+import { STREET_TUNES } from '../../src/features/world/audio/street-tunes';
+import { QUARTER_FOLK } from '../../src/features/world/quarter-folk';
+import {
+  COSMETIC_ACTIONS,
+  UNBOUND_RESPONSES,
+} from '../../src/features/world/cosmetic-interactions';
 import { WORLD } from '../../src/features/world/definition';
 
-/** The short cues are exactly what a cosmetic interaction can play, read from its own table. */
+/** The street musician's pieces: a whole song each, never looped. */
+const TUNES: ReadonlySet<string> = new Set(Object.values(STREET_TUNES).flat());
+/**
+ * The short cues are exactly what a cosmetic interaction, or a greeting of the language quarter,
+ * can play, read from their own tables.
+ */
 const EFFECTS: ReadonlySet<string> = new Set(
-  [...COSMETIC_ACTIONS, 'bird' as const]
-    .flatMap(action =>
+  [
+    ...[...COSMETIC_ACTIONS, ...UNBOUND_RESPONSES].flatMap(action =>
       action === 'machine'
         ? WORLD.props
             .filter(prop => prop.kind === 'machine')
             .map(prop => cosmeticCue(action, prop.id))
         : [cosmeticCue(action)]
-    )
-    .filter(id => id !== null)
+    ),
+    ...QUARTER_FOLK.map(person => folkCue(person.id)),
+  ].filter(id => id !== null)
 );
+
+test('every catalogued street tune passes the production decoder and starts once without looping', async ({
+  page,
+}) => {
+  await installAudioProbe(page);
+  await installSoundOracle(page);
+  await page.getByRole('button', { name: 'Enable original ambience' }).click();
+  if (!(await page.evaluate(() => typeof AudioContext === 'function'))) {
+    expect(await page.evaluate(() => window.worldSoundProbe.starts)).toEqual([]);
+    return;
+  }
+  await expect.poll(() => page.evaluate(() => window.worldSoundProbe.starts.length)).toBe(1);
+  for (const id of Object.values(STREET_TUNES).flat()) {
+    const started = await page.evaluate(async tune => {
+      const player = window.worldSoundOracle.player;
+      if (!player) throw new Error('Audio player unavailable after gesture');
+      const before = window.worldSoundProbe.starts.length;
+      await player.busk(0, () => tune);
+      await player.busk(1, () => tune);
+      return window.worldSoundProbe.starts.slice(before);
+    }, id);
+    expect(started, id).toHaveLength(1);
+    expect(started[0].loop, id).toBe(false);
+    expect(started[0].duration, id).toBeGreaterThan(10);
+  }
+  await page.evaluate(() => window.worldSoundOracle.player?.destroy());
+});
 
 test('qualify actual sound decoding or explicit unsupported browser audio', async ({
   page,
@@ -82,16 +120,21 @@ test('qualify actual sound decoding or explicit unsupported browser audio', asyn
     expect(clip.channels, clip.id).toBe(1);
     expect(clip.encoded, clip.id).toBeLessThan(512 * 1024);
     expect(clip.decoded, clip.id).toBeLessThan(8 * 1024 * 1024);
-    const effect = EFFECTS.has(clip.id);
+    const effect = EFFECTS.has(clip.id),
+      tune = TUNES.has(clip.id);
     expect(clip.duration, clip.id).toBeGreaterThan(
-      effect ? 0.45 : clip.id === 'message' ? 0.8 : clip.id === 'phone' ? 4.8 : 29.8
+      tune ? 10 : effect ? 0.45 : clip.id === 'message' ? 0.8 : clip.id === 'phone' ? 4.8 : 29.8
     );
+    // The longest cues (the saucer's arrival, a swarm taking off) last three seconds: a cue is a
+    // few seconds, never an ambience. A piece of the street musician's is a whole song.
     expect(clip.duration, clip.id).toBeLessThan(
-      effect ? 2.6 : clip.id === 'message' ? 1.3 : clip.id === 'phone' ? 5.3 : 30.3
+      tune ? 36.5 : effect ? 3.1 : clip.id === 'message' ? 1.3 : clip.id === 'phone' ? 5.3 : 30.3
     );
     expect(clip.rms, clip.id).toBeGreaterThan(0.0001);
     expect(clip.peak, clip.id).toBeLessThan(0.9);
-    if (clip.id === 'arcade') expect(clip.seamJump).toBeLessThan(0.03);
+    // The two loops composed offline are built seamless: their end meets their start.
+    if (clip.id === 'arcade' || clip.id === 'terrace')
+      expect(clip.seamJump, clip.id).toBeLessThan(0.03);
   }
   await info.attach('decoded-sound-levels', {
     body: JSON.stringify(result, null, 2),

@@ -21,8 +21,10 @@ import { useCallback } from 'react';
 import type { RecurrenceSpec } from '@/types/recurrence';
 
 import { useApiMutation } from './useApiMutation';
+import { useApplicationAccountLifetime } from './useApplicationAccountLifetime';
 import { useApplicationAccountQuery } from './useApplicationAccountQuery';
 import { useApplicationResourceSync } from './useApplicationResourceSync';
+import { useAuth } from './useAuth';
 
 const ENDPOINT = '/reminders';
 const DETAIL_ENDPOINT = '/reminders/detail';
@@ -71,7 +73,10 @@ export interface ReminderListResponse {
 export interface ReminderCreate {
   content: string;
   original_message: string;
-  /** Local wall clock of a SINGLE firing; omit when sending a recurrence. */
+  /**
+   * A SINGLE firing: a local wall time, or its exact instant with an offset (what a night
+   * the clocks go back needs: a wall time names two instants there); omit with a recurrence.
+   */
   trigger_at?: string;
   recurrence?: RecurrenceSpec;
 }
@@ -83,8 +88,31 @@ export interface ReminderUpdate {
   recurrence?: RecurrenceSpec;
 }
 
+/**
+ * Creating ONE reminder, within the account's lifetime: the door of every surface that
+ * creates one — the settings' list (`useReminders`, which then adds it to what it shows)
+ * and a page outside it (the Media section's « Remind me »), which reads no list.
+ */
+export function useReminderCreation() {
+  const { user } = useAuth();
+  const { isCurrent } = useApplicationAccountLifetime(user?.id);
+  const { mutate, loading } = useApiMutation<ReminderCreate, Reminder>({
+    method: 'POST',
+    componentName: 'Reminders',
+  });
+  const create = useCallback(
+    async (payload: ReminderCreate): Promise<Reminder | undefined> => {
+      if (!isCurrent()) return undefined;
+      const created = await mutate(ENDPOINT, payload);
+      return isCurrent() ? created : undefined;
+    },
+    [isCurrent, mutate]
+  );
+  return { create, creating: loading };
+}
+
 export function useReminders() {
-  const { ownerId, isCurrent, data, loading, error, refetch, setData } =
+  const { ownerId, isCurrent, data, loading, refreshing, error, refetch, setData } =
     useApplicationAccountQuery<ReminderListResponse>(
       `${DETAIL_ENDPOINT}?limit=${REMINDERS_PAGE_SIZE}`,
       'Reminders'
@@ -98,10 +126,7 @@ export function useReminders() {
   // reader's place in it.
   const initialLoading = data === undefined && loading;
 
-  const createMutation = useApiMutation<ReminderCreate, Reminder>({
-    method: 'POST',
-    componentName: 'Reminders',
-  });
+  const creation = useReminderCreation();
   const updateMutation = useApiMutation<ReminderUpdate, Reminder>({
     method: 'PATCH',
     componentName: 'Reminders',
@@ -111,10 +136,11 @@ export function useReminders() {
     componentName: 'Reminders',
   });
 
+  const { create } = creation;
   const createReminder = useCallback(
     async (payload: ReminderCreate) => {
       if (!isCurrent()) return;
-      const created = await createMutation.mutate(ENDPOINT, payload);
+      const created = await create(payload);
       if (!isCurrent()) return;
       if (created) {
         setData(prev =>
@@ -123,7 +149,7 @@ export function useReminders() {
       }
       return created;
     },
-    [createMutation, setData, isCurrent]
+    [create, setData, isCurrent]
   );
 
   const updateReminder = useCallback(
@@ -166,14 +192,15 @@ export function useReminders() {
   return {
     reminders,
     total,
-    loading,
+    // Any read in flight, a re-read of the shown list included (`aria-busy`).
+    loading: loading || refreshing,
     initialLoading,
     error,
     refetch,
     createReminder,
     updateReminder,
     deleteReminder,
-    creating: createMutation.loading,
+    creating: creation.creating,
     updating: updateMutation.loading,
     deleting: deleteMutation.loading,
   };

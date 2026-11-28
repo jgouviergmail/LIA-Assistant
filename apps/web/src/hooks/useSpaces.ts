@@ -2,7 +2,10 @@
  * Hook for RAG Spaces CRUD operations.
  *
  * Account-owned queries and resource refresh share the native application boundary.
- * Mutations retain source optimistic updates and reject retired account callbacks.
+ * A mutation shows the server-confirmed change at once; a filtered list is then
+ * re-read IN PLACE (`refreshing`, the cards kept) for the server's order and
+ * membership — never a reload of the screen (owner report 2026-11-26). Retired
+ * account callbacks are rejected.
  *
  * Phase: evolution — RAG Spaces (User Knowledge Documents)
  * Created: 2026-03-14
@@ -36,6 +39,7 @@ export function useSpaces(criteria?: SpaceListQuery) {
   const {
     data: receivedData,
     loading,
+    refreshing,
     error,
     refetch,
     setData,
@@ -47,11 +51,26 @@ export function useSpaces(criteria?: SpaceListQuery) {
   const listData = acceptedQuery === queryKey ? receivedData : undefined;
   useApplicationResourceSync(ownerId, 'spaces', refetch, releaseSpaceOverride);
 
+  /** The server orders and filters a searched list: re-read it in place. */
   const refreshFiltered = useCallback(() => {
     if (!criteria || !ownerId) return false;
     publishApplicationResources(ownerId, new Set(['spaces']));
     return true;
   }, [criteria, ownerId]);
+
+  /** A server-confirmed change of one space, shown before any re-read answers. */
+  const patchSpace = useCallback(
+    (spaceId: string, change: Partial<RAGSpace>) =>
+      setData(prev =>
+        prev
+          ? {
+              ...prev,
+              spaces: prev.spaces.map(s => (s.id === spaceId ? { ...s, ...change } : s)),
+            }
+          : prev
+      ),
+    [setData]
+  );
 
   const spaces = listData?.spaces ?? [];
   const total = listData?.total ?? 0;
@@ -111,27 +130,16 @@ export function useSpaces(criteria?: SpaceListQuery) {
       const result = await updateMutation.mutate(`${ENDPOINT}/${spaceId}`, payload);
       if (!isCurrent()) return;
       if (result) {
-        if (refreshFiltered()) return result;
-        setData(prev => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            spaces: prev.spaces.map(s =>
-              s.id === spaceId
-                ? {
-                    ...s,
-                    name: result.name,
-                    description: result.description,
-                    is_favorite: result.is_favorite,
-                  }
-                : s
-            ),
-          };
+        patchSpace(spaceId, {
+          name: result.name,
+          description: result.description,
+          is_favorite: result.is_favorite,
         });
+        refreshFiltered();
       }
       return result;
     },
-    [updateMutation, setData, isCurrent, refreshFiltered]
+    [updateMutation, isCurrent, patchSpace, refreshFiltered]
   );
 
   const deleteSpace = useCallback(
@@ -140,7 +148,6 @@ export function useSpaces(criteria?: SpaceListQuery) {
       // Mutation throws on failure — only update UI on success
       await deleteMutation.mutate(`${ENDPOINT}/${spaceId}`);
       if (!isCurrent()) return;
-      if (refreshFiltered()) return;
       setData(prev => {
         if (!prev) return prev;
         return {
@@ -148,6 +155,7 @@ export function useSpaces(criteria?: SpaceListQuery) {
           total: prev.total - 1,
         };
       });
+      refreshFiltered();
     },
     [deleteMutation, setData, isCurrent, refreshFiltered]
   );
@@ -158,20 +166,12 @@ export function useSpaces(criteria?: SpaceListQuery) {
       const result = await toggleMutation.mutate(`${ENDPOINT}/${spaceId}/toggle`);
       if (!isCurrent()) return;
       if (result) {
-        if (refreshFiltered()) return result;
-        setData(prev => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            spaces: prev.spaces.map(s =>
-              s.id === spaceId ? { ...s, is_active: result.is_active } : s
-            ),
-          };
-        });
+        patchSpace(spaceId, { is_active: result.is_active });
+        refreshFiltered();
       }
       return result;
     },
-    [toggleMutation, setData, isCurrent, refreshFiltered]
+    [toggleMutation, isCurrent, patchSpace, refreshFiltered]
   );
 
   return {
@@ -179,7 +179,9 @@ export function useSpaces(criteria?: SpaceListQuery) {
     spaces,
     total,
     activeCount,
+    // A first load (or a new search) only: a re-read keeps the cards, `refreshing`.
     loading: !!ownerId && !error && (loading || listData === undefined),
+    refreshing: !!ownerId && refreshing,
     error,
     refetch,
 

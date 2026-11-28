@@ -47,6 +47,7 @@ function listing(): WorkbenchPageState<MailSummary> {
     items: [],
     nextToken: null,
     loading: false,
+    refreshing: false,
     loadingMore: false,
     skipped: 0,
     truncated: false,
@@ -88,6 +89,7 @@ function reader(message: MailMessage = MESSAGE): {
   const state: WorkbenchItemState<MailMessage> = {
     item,
     loading: false,
+    refreshing: false,
     error: null,
     refresh: vi.fn(),
     setItem: change => {

@@ -20,6 +20,14 @@ class PersonalMCPToolItem(BaseModel):
     choice_suspended: bool
 
 
+class PersonalMCPRedirectionItem(BaseModel):
+    """Another host a server's OAuth authorization goes through (hosts only, no address)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    asked_host: str
+    contacted_host: str
+
+
 class PersonalMCPReadItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     id: UUID
@@ -39,6 +47,8 @@ class PersonalMCPReadItem(BaseModel):
     has_credentials: bool
     has_oauth_credentials: bool
     oauth_scopes: str | None
+    # What the settings card states too: the authorization server answered elsewhere.
+    oauth_redirections: tuple[PersonalMCPRedirectionItem, ...]
     tool_count: int
     tools: tuple[PersonalMCPToolItem, ...]
     next_tool_offset: int | None

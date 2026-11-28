@@ -1,6 +1,6 @@
 {
   "name": "lia",
-  "version": "5.1.0",
+  "version": "6.0.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "description": "LIA - AI-powered personal assistant monorepo",
@@ -40,12 +40,13 @@
       "vite": "^8.3.7",
       "protobufjs": "^7.6.3",
       "uuid": "^11.1.1",
-      "dompurify": "^3.4.18",
+      "dompurify": "^3.5.0",
       "@grpc/grpc-js": "^1.14.5",
       "@babel/core": "^7.29.6",
+      "@babel/generator": "^7.29.15",
       "browserslist": "^4.28.7",
       "electron-to-chromium": "1.5.416",
-      "websocket-driver": "^0.7.5",
+      "websocket-driver": "^0.8.1",
       "js-yaml": "^4.3.2",
       "nanoid": "^3.3.18",
       "sharp": "^0.35.5",
@@ -57,22 +58,18 @@
       "@tailwindcss/typography>postcss-selector-parser": "7.1.8",
       "re2js": "^2.8.7",
       "es-toolkit": "^1.53.2",
-      "tldts": "^7.4.24"
+      "tldts": "^7.4.24",
+      "tar": "^7.5.24"
     },
     "patchedDependencies": {
       "brace-expansion@5.0.12": "patches/brace-expansion@5.0.12.patch"
-    },
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-vfj7-8cjw-p6xm",
-        "GHSA-g3hv-75wg-m249"
-      ]
     },
     "peerDependencyRules": {
       "allowedVersions": {
         "eslint-plugin-import@2.32.0>eslint": "^10.0.0",
         "eslint-plugin-jsx-a11y@6.10.2>eslint": "^10.0.0",
-        "eslint-plugin-react@7.37.5>eslint": "^10.0.0"
+        "eslint-plugin-react@7.37.5>eslint": "^10.0.0",
+        "superdoc@2.29.0>pdfjs-dist": "^6.4.299"
       }
     }
   }

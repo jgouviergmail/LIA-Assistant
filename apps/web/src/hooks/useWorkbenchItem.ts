@@ -7,8 +7,8 @@
  * Shaped after `useWorkbenchPage`: loading is DERIVED from the key (the
  * account, the path, the params), so opening another item never shows the
  * previous one as its answer, a late answer to the previous id is dropped, and
- * a change of account clears it at once. A refresh re-reads IN PLACE — what is
- * on screen stays until its answer lands — and a failed one withdraws it
+ * a change of account clears it at once. A refresh re-reads IN PLACE (`refreshing`) — what
+ * is on screen stays until its answer lands — and a failed one withdraws it
  * (owner rule 2026-10-21). A re-read nobody asked for (`unasked`) takes nothing
  * away: it waits for a first read, leaves a failed one to its retry, and keeps
  * what is on screen when it fails. `setItem` applies an optimistic or confirmed
@@ -28,6 +28,8 @@ export interface WorkbenchItemState<T> {
   item: T | undefined;
   /** The current key's item is not read yet. */
   loading: boolean;
+  /** A re-read of the current key is on its way: what is shown, the failure included, stays. */
+  refreshing: boolean;
   /** Why the last read failed (`workbenchRefusal` tells it), else null. */
   error: unknown;
   refresh: (options?: RereadOptions) => Promise<void>;
@@ -65,6 +67,8 @@ export function useWorkbenchItem<T>(
     [cardSource]
   );
   const [read, setRead] = useState<Read<T> | null>(null);
+  // The latest re-read while it is on its way, by its key and generation; its own end clears it.
+  const [rereading, setRereading] = useState<{ key: string; id: number } | null>(null);
   // Every read starts a new generation; an answer to an older one is dropped.
   const generation = useRef(0);
 
@@ -91,11 +95,14 @@ export function useWorkbenchItem<T>(
     async ({ unasked = false }: RereadOptions = {}) => {
       if (key === null || path === null || (unasked && !itemShown)) return;
       const readId = ++generation.current;
+      setRereading({ key, id: readId });
       try {
         const item = await apiClient.get<T>(path, { params: paramsOf(queryKey), headers });
         if (readId === generation.current) setRead({ key, item, error: null });
       } catch (error: unknown) {
         if (readId === generation.current && !unasked) setRead({ key, item: undefined, error });
+      } finally {
+        setRereading(latest => (latest?.id === readId ? null : latest));
       }
     },
     [key, path, queryKey, itemShown, headers]
@@ -115,6 +122,7 @@ export function useWorkbenchItem<T>(
   return {
     item: current ? read.item : undefined,
     loading: key !== null && !current,
+    refreshing: rereading !== null && rereading.key === key,
     error: current ? read.error : null,
     refresh,
     setItem,

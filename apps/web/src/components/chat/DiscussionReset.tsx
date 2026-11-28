@@ -57,7 +57,7 @@ export function DiscussionReset({
         disabled={!available || (catalogueAvailable && target === null)}
         isLoading={legacyPending}
         aria-label={t('chat.new_chat')}
-        className="min-h-10 min-w-10 shrink-0 rounded-full px-2.5"
+        className="min-h-10 min-w-10 shrink-0 px-2.5"
       >
         <RotateCcw aria-hidden="true" />
         <span className="hidden @min-[640px]:inline">{t('chat.new_chat')}</span>

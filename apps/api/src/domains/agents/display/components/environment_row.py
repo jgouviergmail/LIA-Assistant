@@ -15,6 +15,7 @@ them true everywhere:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from src.core.i18n_drafts import label_separator
@@ -22,7 +23,11 @@ from src.core.i18n_v3 import V3Messages
 from src.domains.agents.display.components.base import escape_html
 
 
-def air_quality_text(data: dict[str, Any], language: str, fallback_label: Any = None) -> str:
+def air_quality_text(
+    data: dict[str, Any],
+    language: str,
+    fallback_label: Callable[[object, str], str] | None = None,
+) -> str:
     """Air-quality line for a card, or "" when there is nothing honest to show.
 
     Args:
@@ -31,7 +36,7 @@ def air_quality_text(data: dict[str, Any], language: str, fallback_label: Any = 
         language: User language for the row label.
         fallback_label: Optional callable ``(value, language) -> str`` used to
             label a LEGACY numeric payload that has no provider category
-            (the weather card's historical EPA table).
+            (the US EPA bands, ``weather_bands.aqi_band``).
 
     Returns:
         e.g. ``"Air quality: 66 (Good …, Universal AQI)"`` or

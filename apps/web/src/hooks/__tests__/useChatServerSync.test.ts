@@ -8,8 +8,11 @@
  * the thread as the row the server archived.
  */
 
-import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import apiClient from '@/lib/api-client';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 
 import type { UseChatServerSyncOptions } from '@/hooks/useChatServerSync';
 import type { UseNotificationsOptions } from '@/hooks/useNotifications';
@@ -63,11 +66,12 @@ const handlers = () => notificationOptions.last as UseNotificationsOptions;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(apiClient, 'get').mockResolvedValue(appConfigFixture());
 });
 
 describe('useChatServerSync — notifications keep their toast and ask for a sync', () => {
-  it('a reminder builds no bubble: a toast, then the archived row through the sync', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('a reminder builds no bubble: a toast, then the archived row through the sync', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onReminder?.('<p>Appeler Marie</p>', 'r1');
 
@@ -75,8 +79,8 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
     expect(requestSync).toHaveBeenCalledWith('notification');
   });
 
-  it('a proactive notification and a routine result do the same', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('a proactive notification and a routine result do the same', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onProactiveNotification?.('Du nouveau', 'target', { interest_topic: 'Jardin' });
     handlers().onScheduledAction?.('Résumé du matin', 'a1', 'Briefing');
@@ -85,8 +89,8 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
     expect(requestSync).toHaveBeenCalledTimes(2);
   });
 
-  it('a relayed live turn says its sentence and syncs (ADR-301)', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('a relayed live turn says its sentence and syncs (ADR-301)', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onProactiveNotification?.('Ta session est dans le fil', 't', {
       event: 'live_relay',
@@ -98,15 +102,17 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
 });
 
 describe('useChatServerSync — the thread sync signals', () => {
-  it('ignores another discussion signal while still refreshing the catalogue', () => {
+  it('ignores another discussion signal while still refreshing the catalogue', async () => {
     const onCatalogueChange = vi.fn();
-    renderHook(() =>
-      useChatServerSync(
-        options({
-          selection: { conversation_id: 'annex', conversation_revision: 2 },
-          isMain: false,
-          onCatalogueChange,
-        })
+    await act(async () =>
+      renderHook(() =>
+        useChatServerSync(
+          options({
+            selection: { conversation_id: 'annex', conversation_revision: 2 },
+            isMain: false,
+            onCatalogueChange,
+          })
+        )
       )
     );
     handlers().onConversationEvent?.({ type: 'conversation_reset', conversation_id: 'main' });
@@ -117,13 +123,19 @@ describe('useChatServerSync — the thread sync signals', () => {
     handlers().onConversationEvent?.({ type: 'conversation_updated', conversation_id: 'annex' });
     expect(requestSync).toHaveBeenCalledWith('signal');
   });
-  it('revalidates a targeted reset without clearing a possibly newer generation', () => {
+  it('revalidates a targeted reset without clearing a possibly newer generation', async () => {
     const onSelectedReset = vi.fn();
-    renderHook(() => useChatServerSync(options({
-      selection: { conversation_id: 'annex', conversation_revision: 4 },
-      isMain: false,
-      onSelectedReset,
-    })));
+    await act(async () =>
+      renderHook(() =>
+        useChatServerSync(
+          options({
+            selection: { conversation_id: 'annex', conversation_revision: 4 },
+            isMain: false,
+            onSelectedReset,
+          })
+        )
+      )
+    );
     // Pub/Sub delivery may lag behind a reset and a later message on generation 4.
     handlers().onConversationEvent?.({ type: 'conversation_reset', conversation_id: 'annex' });
     expect(onSelectedReset).toHaveBeenCalledOnce();
@@ -140,7 +152,7 @@ describe('useChatServerSync — the thread sync signals', () => {
       readNewestPage: vi.fn(async () => page),
       hydratePendingHitl: () => pending,
     });
-    renderHook(() => useChatServerSync(opts));
+    await act(async () => renderHook(() => useChatServerSync(opts)));
     let delivered: unknown;
     const reading = (syncOptions.last?.readNewestPage as () => Promise<unknown>)().then(value => {
       delivered = value;
@@ -156,12 +168,12 @@ describe('useChatServerSync — the thread sync signals', () => {
     const opts = options({
       readNewestPage: vi.fn(async () => ({ messages: [], hasMore: false, nextCursor: null })),
     });
-    renderHook(() => useChatServerSync(opts));
+    await act(async () => renderHook(() => useChatServerSync(opts)));
     await (syncOptions.last?.readNewestPage as () => Promise<unknown>)();
     expect(opts.hydratePendingHitl).toHaveBeenCalledOnce();
   });
-  it('a change asks for a sync, a reset asks for a reset', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('a change asks for a sync, a reset asks for a reset', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onConversationEvent?.({ type: 'conversation_updated', conversation_id: 'main' });
     handlers().onConversationEvent?.({ type: 'conversation_reset', conversation_id: 'main' });
@@ -170,9 +182,11 @@ describe('useChatServerSync — the thread sync signals', () => {
     expect(requestReset).toHaveBeenCalledTimes(1);
   });
 
-  it('Main shown without coordinates keeps its thread when ANOTHER discussion is reset', () => {
+  it('Main shown without coordinates keeps its thread when ANOTHER discussion is reset', async () => {
     const onCatalogueChange = vi.fn();
-    renderHook(() => useChatServerSync(options({ conversationId: 'main', onCatalogueChange })));
+    await act(async () =>
+      renderHook(() => useChatServerSync(options({ conversationId: 'main', onCatalogueChange })))
+    );
 
     // An annex emptied or deleted on another device publishes on the same channel.
     handlers().onConversationEvent?.({ type: 'conversation_reset', conversation_id: 'annex' });
@@ -185,17 +199,17 @@ describe('useChatServerSync — the thread sync signals', () => {
     expect(requestReset).toHaveBeenCalledOnce();
   });
 
-  it('a reopened stream catches up what Pub/Sub dropped', () => {
-    renderHook(() => useChatServerSync(options()));
+  it('a reopened stream catches up what Pub/Sub dropped', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
 
     handlers().onReconnected?.();
 
     expect(requestSync).toHaveBeenCalledWith('reconnected');
   });
 
-  it('a reset empties the thread, its totals and its pagination', () => {
+  it('a reset empties the thread, its totals and its pagination', async () => {
     const opts = options();
-    renderHook(() => useChatServerSync(opts));
+    await act(async () => renderHook(() => useChatServerSync(opts)));
 
     (syncOptions.last?.onReset as () => void)();
 
@@ -212,17 +226,17 @@ describe('useChatServerSync — when the thread may be touched', () => {
     [{ historyView: true }, true],
     [{ isLoadingOlder: true }, true],
     [{}, false],
-  ])('blocked for %o → %s', (overrides, blocked) => {
-    renderHook(() => useChatServerSync(options(overrides)));
+  ])('blocked for %o → %s', async (overrides, blocked) => {
+    await act(async () => renderHook(() => useChatServerSync(options(overrides))));
 
     expect(syncOptions.last?.blocked).toBe(blocked);
   });
 
-  it('syncs only for a signed-in account whose API answers', () => {
-    renderHook(() => useChatServerSync(options({ apiAvailable: false })));
+  it('syncs only for a signed-in account whose API answers', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options({ apiAvailable: false }))));
     expect(syncOptions.last?.enabled).toBe(false);
 
-    renderHook(() => useChatServerSync(options({ signedIn: false })));
+    await act(async () => renderHook(() => useChatServerSync(options({ signedIn: false }))));
     expect(syncOptions.last?.enabled).toBe(false);
     expect(handlers().isAuthenticated).toBe(false);
   });
@@ -241,8 +255,8 @@ describe('proactiveToastPresentation', () => {
   });
 });
 
-it('a sensitive discussion syncs its archive without exposing its content in a toast', () => {
-  renderHook(() => useChatServerSync(options()));
+it('a sensitive discussion syncs its archive without exposing its content in a toast', async () => {
+  await act(async () => renderHook(() => useChatServerSync(options())));
   handlers().onProactiveNotification?.('PRIVATE FIXTURE', 'opening', {
     type: 'proactive_discussion',
     sensitive_in_app_only: true,
@@ -250,3 +264,6 @@ it('a sensitive discussion syncs its archive without exposing its content in a t
   expect(requestSync).toHaveBeenCalledWith('notification');
   expect(JSON.stringify(toast.info.mock.calls)).not.toContain('PRIVATE FIXTURE');
 });
+
+// Each test owns the configuration request its real notification hook starts.
+afterEach(() => vi.restoreAllMocks());

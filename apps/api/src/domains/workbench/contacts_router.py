@@ -41,18 +41,16 @@ from src.domains.workbench.rate_limits import (
 from src.domains.workbench.schemas.contacts import (
     Contact,
     ContactChange,
-    ContactGroup,
     ContactGroups,
     ContactHistory,
     ContactHistoryQuery,
     ContactsImported,
     ContactsPage,
     ContactsQuery,
-    GroupJoin,
-    GroupLeave,
     GroupRename,
     NewContact,
     OtherContactSave,
+    SavedContact,
 )
 
 router = APIRouter(prefix="/contacts")
@@ -204,30 +202,6 @@ async def get_member_of(contact_id: _ContactId, user: _Account) -> ContactGroups
     return await contacts_groups.groups_of(user.id, contact_id)
 
 
-@router.post(
-    "/groups/join",
-    response_model=ContactGroup,
-    summary="Put a contact in the group of that name, made if nobody holds it",
-    dependencies=[Depends(rate_limit_write)],
-)
-async def post_join(request: GroupJoin, user: _Account) -> ContactGroup:
-    """Add a contact to a group."""
-    return await contacts_groups.join_group(user.id, request)
-
-
-@router.post(
-    "/groups/leave",
-    status_code=status.HTTP_204_NO_CONTENT,
-    response_class=Response,
-    summary="Take a contact out of a group",
-    dependencies=[Depends(rate_limit_write)],
-)
-async def post_leave(request: GroupLeave, user: _Account) -> Response:
-    """Take a contact out of a group."""
-    await contacts_groups.leave_group(user.id, request)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
 @router.patch(
     "/groups",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -290,23 +264,23 @@ async def post_other_save(request: OtherContactSave, user: _Account) -> Contact:
 
 @router.post(
     "",
-    response_model=Contact,
+    response_model=SavedContact,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a contact, once per submission",
+    summary="Create a contact in the groups it names, once per submission",
     dependencies=[Depends(rate_limit_write)],
 )
-async def post_contact(request: NewContact, user: _Account) -> Contact:
+async def post_contact(request: NewContact, user: _Account) -> SavedContact:
     """Create a contact."""
     return await contacts_service.create_contact(user.id, request)
 
 
 @router.patch(
     "",
-    response_model=Contact,
-    summary="Change a contact (a list sent replaces that list)",
+    response_model=SavedContact,
+    summary="Change a contact (a list sent replaces that list, its groups too)",
     dependencies=[Depends(rate_limit_write)],
 )
-async def patch_contact(request: ContactChange, user: _Account) -> Contact:
+async def patch_contact(request: ContactChange, user: _Account) -> SavedContact:
     """Change a contact."""
     return await contacts_service.update_contact(user.id, request)
 

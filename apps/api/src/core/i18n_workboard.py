@@ -393,8 +393,123 @@ ANSWER_FILLER_WORDS: frozenset[str] = frozenset(
 )
 
 
+#: What a run's comment says about its contract once checked (lot 29b), after
+#: LIA's own answer. A fraction rather than a count with a noun: no plural rule to
+#: get wrong in six languages. The owner's missing points and the question for the
+#: person follow some of them, in their own words, on lines of their own.
+_CONTRACT: dict[str, dict[str, str]] = {
+    "en": {
+        "met": "I checked “Done when…”: {met}/{total} met.",
+        "met_closed": "I checked “Done when…”: {met}/{total} met, so I closed the ticket.",
+        "retry": (
+            "I checked “Done when…”: {met}/{total} met, so I am going again "
+            "(pass {pass_number} of {max_passes})."
+        ),
+        "unmet": "I checked “Done when…”: {met}/{total} met. Still missing:",
+        "blocked": "I checked “Done when…”: to finish, I need you.",
+        "unverified": (
+            "I could not check “Done when…” this time: check it yourself before you validate."
+        ),
+    },
+    "fr": {
+        "met": "J'ai vérifié « Terminé quand… » : {met}/{total} tenus.",
+        "met_closed": (
+            "J'ai vérifié « Terminé quand… » : {met}/{total} tenus, j'ai donc clos le ticket."
+        ),
+        "retry": (
+            "J'ai vérifié « Terminé quand… » : {met}/{total} tenus, je reprends donc "
+            "(passe {pass_number} sur {max_passes})."
+        ),
+        "unmet": "J'ai vérifié « Terminé quand… » : {met}/{total} tenus. Il reste :",
+        "blocked": "J'ai vérifié « Terminé quand… » : pour terminer, j'ai besoin de toi.",
+        "unverified": (
+            "Je n'ai pas pu vérifier « Terminé quand… » cette fois : vérifie-le toi-même "
+            "avant de valider."
+        ),
+    },
+    "de": {
+        "met": "Ich habe „Erledigt, wenn …“ geprüft: {met}/{total} erfüllt.",
+        "met_closed": (
+            "Ich habe „Erledigt, wenn …“ geprüft: {met}/{total} erfüllt, daher habe ich das "
+            "Ticket geschlossen."
+        ),
+        "retry": (
+            "Ich habe „Erledigt, wenn …“ geprüft: {met}/{total} erfüllt, daher mache ich weiter "
+            "(Durchgang {pass_number} von {max_passes})."
+        ),
+        "unmet": "Ich habe „Erledigt, wenn …“ geprüft: {met}/{total} erfüllt. Es fehlt noch:",
+        "blocked": "Ich habe „Erledigt, wenn …“ geprüft: Um fertig zu werden, brauche ich dich.",
+        "unverified": (
+            "Ich konnte „Erledigt, wenn …“ diesmal nicht prüfen: Prüfe es selbst, bevor du es "
+            "bestätigst."
+        ),
+    },
+    "es": {
+        "met": "He comprobado «Terminado cuando…»: {met}/{total} cumplidos.",
+        "met_closed": (
+            "He comprobado «Terminado cuando…»: {met}/{total} cumplidos, así que he cerrado el "
+            "ticket."
+        ),
+        "retry": (
+            "He comprobado «Terminado cuando…»: {met}/{total} cumplidos, así que vuelvo a "
+            "intentarlo (pasada {pass_number} de {max_passes})."
+        ),
+        "unmet": "He comprobado «Terminado cuando…»: {met}/{total} cumplidos. Falta:",
+        "blocked": "He comprobado «Terminado cuando…»: para terminar, te necesito.",
+        "unverified": (
+            "Esta vez no he podido comprobar «Terminado cuando…»: compruébalo tú antes de validar."
+        ),
+    },
+    "it": {
+        "met": "Ho verificato «Completato quando…»: {met}/{total} soddisfatti.",
+        "met_closed": (
+            "Ho verificato «Completato quando…»: {met}/{total} soddisfatti, quindi ho chiuso il "
+            "ticket."
+        ),
+        "retry": (
+            "Ho verificato «Completato quando…»: {met}/{total} soddisfatti, quindi riprendo "
+            "(passaggio {pass_number} di {max_passes})."
+        ),
+        "unmet": "Ho verificato «Completato quando…»: {met}/{total} soddisfatti. Manca ancora:",
+        "blocked": "Ho verificato «Completato quando…»: per finire, ho bisogno di te.",
+        "unverified": (
+            "Questa volta non ho potuto verificare «Completato quando…»: controllalo tu prima di "
+            "convalidare."
+        ),
+    },
+    "zh-CN": {
+        "met": "我核对了“完成条件”：{met}/{total} 项已达成。",
+        "met_closed": "我核对了“完成条件”：{met}/{total} 项已达成，所以我关闭了这个工单。",
+        "retry": (
+            "我核对了“完成条件”：{met}/{total} 项已达成，所以我再做一遍"
+            "（第 {pass_number} 次，共 {max_passes} 次）。"
+        ),
+        "unmet": "我核对了“完成条件”：{met}/{total} 项已达成。还缺：",
+        "blocked": "我核对了“完成条件”：要完成它，我需要你。",
+        "unverified": "这次我没能核对“完成条件”：确认之前请你自己检查一下。",
+    },
+}
+
+
 class WorkboardMessages:
     """Factory for the sentences a run leaves on a ticket, six languages."""
+
+    @staticmethod
+    def contract(language: str, decision: str, **values: int) -> str:
+        """What a run's comment says about its contract once checked (lot 29b).
+
+        Args:
+            language: Any locale spelling; normalised here.
+            decision: ``met`` | ``met_closed`` | ``retry`` | ``unmet`` | ``blocked`` |
+                ``unverified``.
+            **values: The figures the sentence names (``met``, ``total``,
+                ``pass_number``, ``max_passes``), as numbers.
+
+        Returns:
+            The sentence, in the reader's language.
+        """
+        code = normalize_language(language)
+        return _CONTRACT.get(code, _CONTRACT["en"])[decision].format(**values)
 
     @staticmethod
     def confirming(language: str, *, question: str) -> str:

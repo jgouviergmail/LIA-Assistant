@@ -116,11 +116,15 @@ function useSpokenRepliesToggle(lng: Language) {
 
 function VoiceIcon({
   isEnabled,
-  isLoading,
+  isLoading = false,
   liveOpen = false,
 }: {
   isEnabled: boolean;
-  isLoading: boolean;
+  /**
+   * The spoken-replies save is on its way. Passed by the menu's trigger only: the
+   * plain toggle is a busy `Button`, which draws its own spinner beside the glyph.
+   */
+  isLoading?: boolean;
   liveOpen?: boolean;
 }) {
   if (isLoading) return <LoadingSpinner className={ICON} />;
@@ -285,13 +289,14 @@ export function VoiceToggle({
       size="sm"
       className={cn(TRIGGER, className)}
       onClick={() => void state.toggle()}
-      disabled={disabled || state.isLoading || !state.user}
+      disabled={disabled || !state.user}
+      isLoading={state.isLoading}
       aria-label={label}
       title={
         state.isEnabled ? t('voice.toggle.tooltip_enabled') : t('voice.toggle.tooltip_disabled')
       }
     >
-      <VoiceIcon isEnabled={state.isEnabled} isLoading={state.isLoading} />
+      <VoiceIcon isEnabled={state.isEnabled} />
       <span className="sr-only">{label}</span>
     </Button>
   );

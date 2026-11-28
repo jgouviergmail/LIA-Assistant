@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -45,10 +45,6 @@ async def test_space_deletion_confirmation_flow(
 ) -> None:
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
-    monkeypatch.setattr(
-        "src.domains.agents.application.document_move_scope.get_reindex_status",
-        AsyncMock(return_value={"in_progress": False}),
-    )
     owner = test_user.id
     space = RAGSpace(user_id=owner, name="Confirmed personal removal")
     async_session.add(space)

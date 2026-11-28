@@ -11,6 +11,39 @@ Symbols are preferred over line numbers because this tree contains concurrent
 changes. Existing automated tests are anchors for future work, not tests run by
 this framing exercise.
 
+**Focus refresh — 2026-11-16:** the
+[separate source assessment](01-focus-source-refresh.md) re-reads affected F01–F13
+contracts at `bde4c921c447884ac6411f660598dac0b7f38d53`, with a reuse/adaptation/proof
+matrix. Its R01–R12 observations qualify or supersede historical facts below;
+they do not amend D01–D11. In particular, the per-user limiter now lives in
+infrastructure, the ownerless LLM guard checks the instance budget, and discussion
+reset now cleans an exact retired runtime inventory rather than account patterns.
+Live now binds a discussion; this does not provide a training-isolation contract.
+Read the refresh before designing focus or borrowing its shared conventions.
+
+The subsequent [critical review](01-focus-critical-review.md) identifies C01–C15
+and corrects the focus design/plan. In particular, existing helpers do not yet
+provide capability generations, durable accounting-batch deduplication or
+focus-specific export expiry. These are explicit native implementation work,
+not guarantees supplied by the historical F01–F13 descriptions.
+
+**Theatre refresh — 2026-11-17:** the [current-source matrix](02-theatre-source-refresh.md)
+supersedes those historical gap statements where current source now supplies
+`SystemSetting.revision`, native frozen usage batches and Focus export-expiry
+guards. Their existence is not runtime qualification. Ordinary Live still needs
+a separate training purpose across binding, setup, tools, transcript, standby and
+closing. The proposed [technical contracts](02-theatre-contracts.md) and
+[minimal shared training boundary](training-contract.md) cover this adaptation
+without making Language depend on Theatre's switch. No implementation is claimed.
+
+**Language refresh — 2026-11-19:** the [current indexed reuse and adaptation matrix](03-language-contracts.md)
+updates F01–F13 for the Language workstream. It traces the installed Theatre
+runner, private Live purpose, cumulative personal-key observations, retention,
+summary readers and account lifecycle. It also identifies the Theatre-specific
+schemas, policies and evidence cases a second consumer must address. The
+[qualification map](03-language-qualification.md) distinguishes current code,
+dated execution evidence, and open runtime/provider/device proofs.
+
 ## F01 — World is an entry surface with server authority
 
 **Verified.** [ADR-365](../../../architecture/ADR-365-Private-Native-LIA-In-An-Authoritative-Isometric-World.md)

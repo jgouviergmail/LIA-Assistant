@@ -42,6 +42,7 @@ from langchain_core.messages import (
 )
 from langchain_core.runnables import RunnableConfig
 
+from src.domains.agents.nodes.react_final_message import UNRESOLVED_BLOCK, without_scratchpad
 from src.domains.agents.nodes.react_observed_gaps import observed_gaps, observed_recovery_outcome
 from src.domains.agents.nodes.react_shown import Shown, recovery_order, with_shown
 from src.domains.agents.prompts.prompt_loader import load_prompt
@@ -67,13 +68,6 @@ __all__ = [
     "with_recovery_directives",
 ]
 
-#: A block runs from the LAST opening before its closing: a model that names the
-#: tag in its reasoning (« declare it in <unresolved> ») opens nothing — read from
-#: the first opening, the prose between the two became twelve « facts » (measured
-#: on dev, 2026-09-24).
-_BLOCK = re.compile(
-    r"<unresolved>((?:(?!<unresolved>).)*?)</unresolved>", re.IGNORECASE | re.DOTALL
-)
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 #: Stripped before the lookup, so the « ... » the prompt shows declares nothing
 #: and a Chinese « 无。 » reads as the « 无 » it is.
@@ -127,7 +121,7 @@ def declared_unresolved(message: BaseMessage | None) -> tuple[str, ...]:
     if message is None:
         return ()
     facts: list[str] = []
-    for block in _BLOCK.findall(coerce_content_to_text(message.content)):
+    for block in UNRESOLVED_BLOCK.findall(coerce_content_to_text(message.content)):
         for raw in block.splitlines():
             fact = _BULLET.sub("", raw).strip()
             if fact.rstrip(_TRAILING).lower() in EMPTY_DECLARATIONS or fact in facts:
@@ -187,7 +181,9 @@ async def react_recovery_node(state: MessagesState, config: RunnableConfig) -> d
     unresolved = list(dict.fromkeys((*declared, *observed)))
     record: dict[str, Any] = {
         "anchor_id": previous.id,
-        "draft": coerce_content_to_text(draft.content),
+        # Shown to every later call of the turn as an assistant message: without the
+        # reasoning it carried (ADR-310 amendment 2026-11-24); its declarations stay.
+        "draft": without_scratchpad(coerce_content_to_text(draft.content)),
         "unresolved": unresolved,
     }
     passes = [*(state.get("react_recovery_passes") or []), record]
@@ -254,8 +250,10 @@ def _directive_text(unresolved: Sequence[str]) -> str:
 
 
 def _has_answer(message: BaseMessage | None) -> bool:
-    """Whether the loop's last message carries an answer at all."""
-    return isinstance(message, AIMessage) and bool(coerce_content_to_text(message.content).strip())
+    """Whether the loop's last message carries an answer at all — its reasoning is none."""
+    return isinstance(message, AIMessage) and bool(
+        without_scratchpad(coerce_content_to_text(message.content)).strip()
+    )
 
 
 def recovery_outcome(

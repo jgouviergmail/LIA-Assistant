@@ -41,10 +41,14 @@ async def _ask(location: str | None, *, resolved: object) -> tuple[AsyncMock, An
             AsyncMock(return_value=(resolved, None)),
         ),
         patch(
-            f"{MODULE}._geocode_with_city_fallback",
+            "src.domains.agents.tools.weather_location.forward_geocode",
             AsyncMock(return_value=(45.7, 4.8, "Lyon", "FR")),
         ),
-        patch(f"{MODULE}._person_timezone_and_language", AsyncMock(return_value=("UTC", "fr"))),
+        patch(
+            "src.domains.agents.tools.weather_location.resolve_city_name",
+            AsyncMock(return_value="Paris"),
+        ),
+        patch(f"{MODULE}.person_timezone_and_language", AsyncMock(return_value=("UTC", "fr"))),
         patch(f"{MODULE}.attach_environment_extras", AsyncMock(return_value=None)),
         patch(f"{MODULE}.publish_companion_weather", AsyncMock(return_value=True)) as offer,
     ):
@@ -52,7 +56,6 @@ async def _ask(location: str | None, *, resolved: object) -> tuple[AsyncMock, An
             client,
             user_id,
             location=location,
-            runtime=None,
             units="metric",
             user_message="quel temps fait-il",
         )

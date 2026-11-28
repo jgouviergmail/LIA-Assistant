@@ -154,6 +154,11 @@ export function htmlToPlainText(text: string): string {
   // Two adjacent spans (a stat's value and its label) keep a space between
   // them, or « 0créneau » is what a voice reads (mirrors base.py step 7b).
   out = out.replace(/<\/span>\s*(?=<span)/gi, ' ');
+  // A time is a token of its own, and a row's title is followed by its detail:
+  // « 18:30Lesson » and « DigestTen topics » are what a timeline entry and a
+  // row read as otherwise (mirrors the same two rules of base.py step 7b).
+  out = out.replace(/<\/time>/gi, ' ');
+  out = out.replace(/<\/strong>\s*(?=<span)/gi, '</strong> ');
   // Inline emphasis tags drop BEFORE the generic strip (base.py step 8): a
   // stray « < » of the text would otherwise run to the next tag's « > » and
   // take the words between with it, where the server's twin keeps them.

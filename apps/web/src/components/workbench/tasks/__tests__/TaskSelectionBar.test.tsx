@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 /**
  * TaskSelectionBar — what ticked tasks can become, on one line (ADR-369 amendment 2026-11-11):
  * done as an icon, the rest behind « … », the deletion last. Another list is a place: the lists
@@ -54,7 +55,7 @@ async function listed(user: User): Promise<(string | null)[]> {
 async function places(user: User): Promise<HTMLElement[]> {
   await listed(user);
   const line = screen.getByRole('menuitem', { name: tasks('move_to_list') });
-  line.focus();
+  act(() => line.focus());
   await user.keyboard('{ArrowRight}');
   await screen.findByRole('menuitem', { name: 'Trip' });
   const [, lists] = screen.getAllByRole('menu');
@@ -84,7 +85,7 @@ describe('TaskSelectionBar', () => {
 
     const lists = await places(user);
     expect(lists.map(line => line.textContent)).toEqual(['Trip', tasks('untitled')]);
-    lists[0]!.focus();
+    act(() => lists[0]!.focus());
     await user.keyboard('{Enter}');
 
     expect(props.onMove).toHaveBeenCalledWith('l2');

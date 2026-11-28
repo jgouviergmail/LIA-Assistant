@@ -90,7 +90,8 @@ an old thread could still be writing. The `attachment_write_reserved` event name
 the boot, process and attachment IDs, without content or a filesystem path.
 Imports and knowledge-space writes also retain a content-free account writer
 until every disk write and rollback has joined (`account_file_writer_started`).
-The inspection reports attachment uploads and account writers separately.
+The inspection reports attachment uploads, account writers and RAG file effects
+separately (`file_count`, `writer_count`, `rag_file_count`).
 
 ```console
 python -m scripts.data.recover_file_writes inspect --worker BOOT_UUID
@@ -110,6 +111,14 @@ An attachment already published `ready` is outside this recovery operation.
 The same transaction releases that boot's account writer records. It does not
 restore an import or run it again. A pending account erasure can then resume its
 normal complete directory removal; a failed removal remains an explicit failure.
+
+The same transaction retires that boot's unpublished knowledge-space file
+candidates and interrupted removals. It preserves canonical published files,
+including a publication whose caller lost the commit acknowledgement. The RAG
+maintenance tick processes the recorded retirements even when new RAG use is
+disabled; an unresolved file effect retains its exact coordinates. A whole-space
+retirement waits for its existing writers/removers before touching the tree.
+Neither command scans for historical untracked files or resumes a provider call.
 
 ## Retry a retired runtime's cleanup
 

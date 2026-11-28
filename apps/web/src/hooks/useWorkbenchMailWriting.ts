@@ -72,6 +72,7 @@ export interface MailDraftOrigin {
 }
 
 export interface MailDraftSaveBody {
+  training_handoff_id?: string;
   draft_id?: string;
   expected_revision?: string;
   to?: string[];

@@ -182,6 +182,36 @@ describe('AssistPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('workbench.assist.failed');
   });
 
+  it('keeps the focused Retry, busy, while it asks again, then gives the answer the keyboard', async () => {
+    const failed = callIn({ status: 'failed', refusal: null });
+    const view = renderWithProviders(
+      <AssistPanel lng="en" title="Summary" call={failed}>
+        {answer => <button type="button">{answer.text}</button>}
+      </AssistPanel>
+    );
+    const retry = screen.getByRole('button', { name: 'workbench.states.retry' });
+    retry.focus();
+    await view.user.click(retry);
+    const draw = (call: AssistCall<Answer>) => (
+      <AssistPanel lng="en" title="Summary" call={call}>
+        {answer => <button type="button">{answer.text}</button>}
+      </AssistPanel>
+    );
+    view.rerender(draw(callIn({ status: 'running' })));
+
+    expect(screen.getByRole('button', { name: 'workbench.states.retry' })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+
+    view.rerender(draw(callIn({ status: 'done', value: { text: 'The gist', usage: null } })));
+    await Promise.resolve();
+    expect(screen.queryByRole('button', { name: 'workbench.states.retry' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('region', { name: 'Summary' }).contains(document.activeElement)).toBe(
+      true
+    );
+  });
+
   it('comes into view when it opens: the person may have scrolled down the message', () => {
     draw({ status: 'running' });
 

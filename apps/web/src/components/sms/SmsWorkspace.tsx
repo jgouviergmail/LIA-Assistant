@@ -13,24 +13,37 @@
  * other scopes are reviewed in `SmsConfirmation`. Views re-read in place
  * when a change lands (the source-owned `sms` resource).
  */
-import { MessageSquareText } from '@/lib/icons';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { MessageSquarePlus, MessageSquareText, Settings } from '@/lib/icons';
 
 import { SmsArchiveErasure } from '@/components/sms/SmsArchiveErasure';
 import { SmsArchiveSection } from '@/components/sms/SmsArchiveSection';
 import { SmsArchiveActions } from '@/components/sms/SmsArchiveActions';
 import { SmsBlockedSenders } from '@/components/sms/SmsBlockedSenders';
+import { SmsComposeDialog } from '@/components/sms/SmsComposeDialog';
 import { SmsConfirmation } from '@/components/sms/SmsConfirmation';
 import { SmsErasureProvider } from '@/components/sms/SmsErasure';
+import { SmsSendingProvider } from '@/components/sms/SmsSendingContext';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { useSmsBlockedSenders } from '@/hooks/useSmsBlockedSenders';
 import { useSmsManagement } from '@/hooks/useSmsManagement';
+import { useSmsSending } from '@/hooks/useSmsSending';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { publishApplicationResources } from '@/lib/application-resources';
-import { smsAvailable } from '@/lib/sms/availability';
+import { settingsSectionHref } from '@/lib/settings-sections';
+import { smsAvailable, smsSendingAvailable } from '@/lib/sms/availability';
+import { accountTimezone } from '@/lib/account-timezone';
+import type { SmsSendingStatus } from '@/types/sms';
+
+/** A link's `?to=`: one number in E.164, prefilled in « New SMS » — never sent by itself. */
+const LINK_LINE = /^\+[1-9]\d{6,14}$/;
 
 export function SmsWorkspace({ lng }: { lng: Language }) {
   const { t } = useTranslation(lng, 'translation');
@@ -38,27 +51,77 @@ export function SmsWorkspace({ lng }: { lng: Language }) {
   const { user } = useAuth();
   const offered = smsAvailable(config);
   const owner = user?.id;
+  // Sending switched off reads no status: nothing of it is offered on the page.
+  const sending = useSmsSending(smsSendingAvailable(config) && !!owner);
+  const status = sending.status.data;
+  const linked = useSearchParams().get('to');
+  const to = linked && LINK_LINE.test(linked) ? linked : null;
+  const [composing, setComposing] = useState(to !== null);
   return (
-    <div className="min-w-0 space-y-6">
-      <SectionHeader
-        level={1}
-        icon={MessageSquareText}
-        title={t('sms.title')}
-        description={t('sms.description')}
-        actions={
-          offered && owner ? (
-            <SmsArchiveActions
-              onRefresh={() => publishApplicationResources(owner, new Set(['sms']))}
-            />
-          ) : null
-        }
-      />
-      {offered ? (
-        <SmsViews key={owner ?? 'signed-out'} lng={lng} />
-      ) : (
-        config && <EmptyState icon={MessageSquareText} description={t('sms.not_offered')} />
-      )}
-    </div>
+    <SmsSendingProvider value={status}>
+      <div className="min-w-0 space-y-6">
+        <SectionHeader
+          level={1}
+          icon={MessageSquareText}
+          title={t('sms.title')}
+          description={t('sms.description')}
+          actions={
+            offered && owner ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <NewSmsAction lng={lng} status={status} onOpen={() => setComposing(true)} />
+                <SmsArchiveActions
+                  onRefresh={() => publishApplicationResources(owner, new Set(['sms']))}
+                />
+              </div>
+            ) : null
+          }
+        />
+        {offered ? (
+          <SmsViews key={owner ?? 'signed-out'} lng={lng} />
+        ) : (
+          config && <EmptyState icon={MessageSquareText} description={t('sms.not_offered')} />
+        )}
+        {status?.enabled && (
+          <SmsComposeDialog
+            lng={lng}
+            open={composing}
+            onOpenChange={setComposing}
+            status={status}
+            initialRecipients={to ? [{ line: to, name: to }] : undefined}
+          />
+        )}
+      </div>
+    </SmsSendingProvider>
+  );
+}
+
+/** « New SMS » while sending is set up; until then, the way to set it up. */
+function NewSmsAction({
+  lng,
+  status,
+  onOpen,
+}: {
+  lng: Language;
+  status: SmsSendingStatus | undefined;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation(lng, 'translation');
+  if (!status?.offered) return null;
+  if (!status.enabled)
+    return (
+      // The section-level CTA in this state (ADR-207): solid, like « New SMS » once set up.
+      <Button asChild>
+        <Link href={settingsSectionHref(lng, 'sms')}>
+          <Settings className="h-4 w-4" aria-hidden="true" />
+          {t('sms.send.setup_action')}
+        </Link>
+      </Button>
+    );
+  return (
+    <Button type="button" onClick={onOpen}>
+      <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+      {t('sms.send.new_action')}
+    </Button>
   );
 }
 
@@ -91,7 +154,7 @@ function SmsViews({ lng }: { lng: Language }) {
         <SmsArchiveSection lng={lng} />
       </SmsErasureProvider>
       <SmsBlockedSenders blocked={blocked} actions={actions} />
-      <SmsArchiveErasure actions={actions} timezone={user?.timezone || 'Europe/Paris'} />
+      <SmsArchiveErasure actions={actions} timezone={accountTimezone(user)} />
       <SmsConfirmation actions={actions} />
     </div>
   );

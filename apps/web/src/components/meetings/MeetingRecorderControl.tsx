@@ -3,12 +3,12 @@
 /**
  * The recording controls outside the composer (ADR-259, owner decision 1).
  *
- * - `MeetingRecorderControl`: the header toggle from `lg` up — the shape of the
+ * - `MeetingRecorderControl`: the header toggle from `dock` up — the shape of the
  *   voice and execution-mode toggles next to it. Record when idle; while a
  *   meeting is live it pulses red, shows the elapsed time where the row has
  *   room (`xl`) and stops on click.
  * - `useMeetingRecorderMenuAction`: the same two commands as a menu entry for
- *   the logo menu below `lg`, plus the live state that turns the trigger red
+ *   the logo menu below `dock`, plus the live state that turns the trigger red
  *   (composed with the header's other actions by `DashboardMobileNavMenu`).
  *
  * Neither renders where the recorder is not offered (no provider, no support).

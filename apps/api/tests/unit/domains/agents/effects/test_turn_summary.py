@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from src.domains.agents.effects.models import EffectStatus
-from src.domains.agents.effects.turn_summary import performed_effects
+from src.domains.agents.effects.turn_summary import performed_effects, read_runs_effects
 
 pytestmark = [pytest.mark.unit]
 
@@ -31,8 +31,8 @@ class _Repository:
         self._rows = rows
         self._labels = labels or {}
 
-    async def list_for_run(self, run_id: str) -> list[Any]:
-        self.seen_run_id = run_id
+    async def list_for_runs(self, run_ids: list[str]) -> list[Any]:
+        self.seen_run_ids = list(run_ids)
         return self._rows
 
     def decrypted_label_for(self, row: Any) -> dict[str, Any] | None:
@@ -155,6 +155,45 @@ class TestItNeverCostsTheUserTheirAnswer:
 
         with patch("src.infrastructure.database.session.get_db_context", _exploding):
             assert await performed_effects("run-1") == []
+
+    async def test_the_reader_that_must_know_hears_the_failure(self) -> None:
+        """« Nothing was done » and « the register could not say » are two answers: a
+        contract check reading the first where the second is true would send LIA
+        back to do an act twice (lot 29b)."""
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _exploding() -> Any:
+            raise RuntimeError("no database")
+            yield  # pragma: no cover
+
+        with (
+            patch("src.infrastructure.database.session.get_db_context", _exploding),
+            pytest.raises(RuntimeError),
+        ):
+            await read_runs_effects(["run-1"])
+
+    async def test_a_tickets_runs_are_read_together(self) -> None:
+        """What a ticket's runs did is one record (lot 29b): one read for all of them."""
+        repository = _Repository([_row(EffectStatus.SUCCEEDED), _row(EffectStatus.CLAIMED)])
+        first, second = _patched(repository)
+        with first, second:
+            entries = await read_runs_effects(["run-0", "run-1"])
+
+        assert repository.seen_run_ids == ["run-0", "run-1"]
+        assert [entry["status"] for entry in entries] == [EffectStatus.SUCCEEDED.value]
+
+    async def test_no_run_reads_no_register(self) -> None:
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _exploding() -> Any:
+            raise RuntimeError("never opened")
+            yield  # pragma: no cover
+
+        with patch("src.infrastructure.database.session.get_db_context", _exploding):
+            assert await read_runs_effects([]) == []
+            assert await read_runs_effects([""]) == []
 
 
 def _entry(tool_name: str, status: str = EffectStatus.SUCCEEDED.value) -> dict[str, Any]:

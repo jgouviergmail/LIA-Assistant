@@ -91,10 +91,43 @@ function DoubleAskHarness({ onResult }: { onResult: (value: boolean) => void }) 
   );
 }
 
+/** A question whose refusal is not « Cancel »: staying has a name of its own. */
+function Staying({ onResult }: { onResult: (value: boolean) => void }) {
+  const { confirm, confirmDialog } = useConfirm();
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() =>
+          void confirm({
+            title: 'Quitter ?',
+            confirmLabel: 'Quitter',
+            cancelLabel: 'Continuer à éditer',
+          }).then(onResult)
+        }
+      >
+        Sortir
+      </button>
+      {confirmDialog}
+    </div>
+  );
+}
+
 describe('useConfirm', () => {
   it('renders nothing until it is asked', () => {
     renderHarness();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('names the refusal as the caller says, and still reads it as a refusal', async () => {
+    const onResult = vi.fn();
+    const { user } = renderWithProviders(<Staying onResult={onResult} />);
+    await user.click(screen.getByRole('button', { name: 'Sortir' }));
+
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: CANCEL })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continuer à éditer' }));
+    await waitFor(() => expect(onResult).toHaveBeenCalledExactlyOnceWith(false));
   });
 
   it('states the question and its consequence', async () => {

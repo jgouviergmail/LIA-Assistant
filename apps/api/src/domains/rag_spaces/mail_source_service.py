@@ -11,7 +11,6 @@ the other way round).
 
 from __future__ import annotations
 
-import os
 from typing import NoReturn
 from uuid import UUID
 
@@ -26,7 +25,7 @@ from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.service import ConnectorService
 from src.domains.connectors.session_scope import DetachedConnectorService
 from src.domains.rag_spaces.consultations import SECTION_MAIL, space_read
-from src.domains.rag_spaces.drive_ingest import discard_document
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.jobs_repository import validate_source_worker_id
 from src.domains.rag_spaces.models import RAGMailSource, RAGSourceSyncStatus
 from src.domains.rag_spaces.repository import (
@@ -39,13 +38,13 @@ from src.domains.rag_spaces.source_link_observation import (
     SourceLinkObservation,
     observed_source_name,
 )
+from src.domains.rag_spaces.synced_document_deletion import stage_synced_document_deletion
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_rag_spaces import rag_mail_sources_total_count
 
 logger = get_logger(__name__)
 
 # Per-process worker identity for the durable sync lease (audit F001).
-_MAIL_WORKER_ID = f"rag-mail-sync-{os.getpid()}"
 _USER_LABEL_PREFIX = "Label_"
 
 
@@ -239,11 +238,19 @@ class RAGMailSyncService:
         """
         if not commit and delete_documents:
             raise ValueError("Deferred source unlink must retain documents")
-        await self._verify_space_ownership(space_id, user_id)
-        source = await self._get_source_or_404(source_id, space_id)
+        if await self.space_repo.get_by_id_for_owner_update(space_id, user_id) is None:
+            raise_space_not_found(space_id)
+        source = await self.source_repo.get_by_id_and_space(source_id, space_id, for_update=True)
+        if source is None:
+            _raise_mail_source_not_found(source_id, space_id)
+        retirements: list[UUID] = []
         if delete_documents:
             for doc in await self.doc_repo.get_mail_documents_for_source(source_id):
-                await discard_document(self.db, doc, user_id=user_id, space_id=space_id)
+                retirements.append(
+                    await stage_synced_document_deletion(
+                        self.db, doc, user_id, space_id, allow_active=True
+                    )
+                )
         else:
             await self.db.execute(
                 text("UPDATE rag_documents SET mail_source_id = NULL WHERE mail_source_id = :sid"),
@@ -255,6 +262,8 @@ class RAGMailSyncService:
             return
         await self.db.commit()
         rag_mail_sources_total_count.dec()
+        if retirements:
+            await cleanup_retired_files(only_ids=retirements)
         logger.info(
             "rag_mail_source_unlinked",
             source_id=str(source_id),
@@ -270,27 +279,23 @@ class RAGMailSyncService:
         return await self._get_source_or_404(source_id, space_id)
 
     async def try_acquire_sync_lock(
-        self, source_id: UUID, *, commit: bool = True, worker_id: str | None = None
+        self, source_id: UUID, *, worker_id: str, commit: bool = True
     ) -> bool:
         """Atomically take the SYNCING lease (a fresh run: attempts = 1)."""
-        if not commit and worker_id is None:
-            raise ValueError("Deferred source claims require a unique caller worker identity")
-        owner = worker_id if worker_id is not None else _MAIL_WORKER_ID
-        validate_source_worker_id(owner)
-        clock = "clock_timestamp()" if worker_id is not None else "now()"
+        validate_source_worker_id(worker_id)
         result = await self.db.execute(
             text(
                 "UPDATE rag_mail_sources "
                 "SET sync_status = :syncing, error_message = NULL, "
-                f"lease_expires_at = {clock} + (:ttl * interval '1 second'), "
-                f"heartbeat_at = {clock}, attempts = 1, worker_id = :wid "
+                "lease_expires_at = clock_timestamp() + (:ttl * interval '1 second'), "
+                "heartbeat_at = clock_timestamp(), attempts = 1, worker_id = :wid "
                 "WHERE id = :id AND sync_status != :syncing"
             ),
             {
                 "syncing": RAGSourceSyncStatus.SYNCING,
                 "id": str(source_id),
                 "ttl": settings.rag_job_lease_ttl_seconds,
-                "wid": owner,
+                "wid": worker_id,
             },
         )
         if commit:

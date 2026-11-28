@@ -82,7 +82,7 @@ All settings are in `src/core/config/rag_spaces.py` with defaults in `src/core/c
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `rag_spaces_enabled` | `true` | Feature flag |
-| `rag_spaces_storage_path` | `/app/data/rag_uploads` | File storage directory |
+| `rag_spaces_storage_path` | `/app/data/rag_uploads` | File storage directory — a mounted volume in every deployment (`rag_uploads_data` in production); the API refuses to boot when it lies in the container's own filesystem ([ADR-395](../architecture/ADR-395-Storage-Roots-Declared-And-Mounted.md)) |
 | `rag_spaces_max_file_size_mb` | `20` | Max upload size |
 | `rag_spaces_max_spaces_per_user` | `10` | Max spaces per user |
 | `rag_spaces_max_docs_per_space` | `50` | Max documents per space |
@@ -137,7 +137,12 @@ When a document is uploaded:
 2. **Storage**: File written to disk with UUID filename
 3. **DB record**: Created with `status=processing`
 4. **Background task** (via `safe_fire_and_forget`):
-   - **Extract text**: PyMuPDF (PDF), python-docx (DOCX), UTF-8 read (TXT/MD)
+   - **Read**: through the one reading door (`rag_spaces/document_reading.py`, ADR-400): the
+     format's reader (`rag_spaces/extraction.py`: PyMuPDF, python-docx, …), a PDF judged page by
+     page, its scanned pages, pictures of pages and Word files of pasted scans transcribed by the
+     `document_ocr` slot — billed to the owner and filed in the register
+     (`rag_spaces/ocr_indexing.py`, `ocr_accounting.py`); a reindex re-encodes the passages of a
+     document OCR read, never its pictures again
    - **Chunk**: `RecursiveCharacterTextSplitter` with configurable size/overlap
    - **Guard**: Reject if chunk count exceeds `max_chunks_per_document`
    - **Embed**: `TrackedOpenAIEmbeddings.aembed_documents()` in batches of 100
@@ -148,7 +153,8 @@ When a document is uploaded:
 message (`error_message`, kept for support) **and a code** (`error_code`, the closed
 vocabulary `RAGDocumentErrorCode`: `file_missing`, `extraction_failed`,
 `inflates_too_far` (a zipped document declaring more than `RAG_SPACES_MAX_INFLATED_MB` once
-unzipped: its reader is never started, 2026-11-14), `scanned_pdf_no_text_layer`, `no_text_content`, `no_chunks`, `too_many_chunks`,
+unzipped: its reader is never started, 2026-11-14), `scanned_pdf_no_text_layer` (written before OCR, never again), `ocr_disabled`,
+`ocr_too_many_pages`, `ocr_unreadable`, `no_text_content`, `no_chunks`, `too_many_chunks`,
 `retries_exhausted` — the durable job's dead letter, written by
 `fail_or_retry_document` when the retry bound is reached). The
 frontend translates the code into the person's language under the row
@@ -156,14 +162,17 @@ frontend translates the code into the person's language under the row
 equal by `test_document_error_codes.py`); a failure without a code stays the badge's
 tooltip. Embedding context is always cleared in the `finally` block.
 
-**Scanned PDFs are not indexable** (limit stated since 2026-09-17, ADR-184): the PDF
-extractor is PyMuPDF's text layer and **no character recognition runs** in the pipeline,
-so a PDF made of page images yields no text. It used to be refused as « No text content
-extracted »; it is now classified `scanned_pdf_no_text_layer` (empty text AND at least
-one page carrying an image — `classify_empty_extraction`, never raising) and the sentence
-shown names the remedy: put the file on Google Drive, open it with Google Docs (Drive
-recognises the text), then add that Google Doc to the space through its Drive source,
-which exports Google Docs as text (`RAG_DRIVE_GOOGLE_EXPORT_MAP`).
+**Scanned documents are read by OCR** (ADR-400, 2026-11-26; refused as
+`scanned_pdf_no_text_layer` from 2026-09-17 until then). A PDF is judged page by page: a
+page with almost no text layer and a picture is sent to the `document_ocr` slot, one call
+per page, the other pages keeping their text in page order. A picture (JPEG, PNG, WEBP,
+GIF, HEIC, TIFF, BMP) is read whole, and a Word, PowerPoint, OpenDocument or EPUB file
+whose reader found no word has its embedded pictures read in order. A page that could not
+be transcribed stands in the text as a line of its own and counts in the row's
+`ocr_unread_pages`; a document with more pages of pictures than `DOCUMENT_OCR_MAX_PAGES`
+is refused whole (`ocr_too_many_pages`), never indexed in part. A spend ceiling defers the
+document; a reading whose every call failed is retried by the durable job. The row shows
+`ocr_pages`, `ocr_tokens` and `ocr_cost_eur` beside the embedding's cost.
 
 ---
 
@@ -172,26 +181,47 @@ which exports Google Docs as text (`RAG_DRIVE_GOOGLE_EXPORT_MAP`).
 The `retrieve_rag_context()` function performs:
 
 1. **Active spaces check**: Skip if no active spaces (0 cost)
-2. **Generational grouping (AC-001)**: group active spaces by served embedding
-   generation (`rag_spaces.serving_embedding_model`; `NULL` = single generation).
-   A same-dimension reindex no longer blocks reads — each generation is searched
-   with its own query embedding + chunk filter, then fused. Steady state = one
-   group, no filter (the historic single-pass path). See ADR-150.
-3. **Query embedding**: `embed_rag_query_cached()` (per served generation)
+2. **Generational grouping (AC-001)**: group active spaces by the complete
+   model/dimension identities in `embedding_rebuild.serving`, or by the actual
+   stored identities outside a rebuild. A legacy `serving_embedding_model` pin
+   still restricts its space. Each identity has its own query embedding and
+   chunk filter; the new environment configuration never relabels stored vectors.
+   See ADR-150.
+3. **Query embedding**: `embed_rag_query_cached()` (per served generation), with
+   no database session or transaction open. The reader owns its short SQL
+   sessions; callers pass no session. After embedding, a repeatable-read snapshot
+   revalidates the active spaces and served models and reads their semantic
+   candidates and SQL corpus revisions together. A generation change rebuilds the completed query
+   embedding within `RAG_RETRIEVAL_SNAPSHOT_ATTEMPTS`; continued churn raises a
+   failure instead of returning an empty search. Semantic SQL failures also
+   propagate rather than becoming a claim that no document matched.
 4. **Semantic search**: pgvector cosine similarity (over-fetches 3x limit,
    filtered to the served generation)
 5. **Semantic gate (ADR-242)**: drop chunks scoring below `min_score` on the
    **semantic** score alone, before any lexical signal is mixed in. A turn that
    matched nothing stops here — no BM25 index is built.
-6. **BM25 scoring**: `BM25IndexManager` with per-user, per-generation cache.
+6. **BM25 scoring**: `BM25IndexManager` with a bounded per-user, per-generation cache.
+   Exact per-space SQL revisions allow warm reads without loading passage texts again.
+   PostgreSQL statement triggers advance revisions atomically with every passage
+   mutation, including rollback, moves and cascading deletion. A cold loader checks
+   the same revisions in its own short snapshot; concurrent readers share that work
+   within one process. SQL closes before index construction and scoring run in a
+   worker thread. If the cold revision has changed, the captured semantic result is
+   retained without a lexical bonus; no extra embedding is sent for that refresh.
    `tokenize_text` splits space-less scripts (zh, ja, ko) into character
-   bigrams; without that a whole Chinese sentence was one token.
+   bigrams; without that a whole Chinese sentence was one token. See
+   [ADR-150](../architecture/ADR-150-RAG-Generational-Continuity.md) for the
+   migration, invalidation scope, capacity measurements and remaining limits.
 7. **Lexical bonus**: `score = semantic + β × BM25_normalised`, β = 0.05. BM25
    re-orders what already passed; it never admits or evicts a chunk.
-8. **Truncation**: `truncate_to_token_budget()` via tiktoken
+8. **Truncation**: `truncate_to_token_budget()` counts the full rendered context,
+   including headers, space names, filenames and separators, through the shared
+   external-text tokenizer. Whole chunks remain in relevance order. Literal
+   special-token markers are treated as document text; unavailable tokenizer
+   assets use a conservative UTF-8 byte bound, including for CJK and emoji.
 9. **Formatting**: Structured prompt context with source citations
 
-**Score semantics**: The repository converts cosine distance to similarity (`1 - distance`), so the semantic score is in `[0, 1]` where higher = more relevant. The returned score adds the lexical bonus on top, so it can reach `1 + β`; the debug panel clamps it for display and draws `min_score` as a tick on the bar.
+**Score semantics**: The repository converts cosine distance to similarity (`1 - distance`), so the semantic score is in `[0, 1]` where higher = more relevant. Ranking retains the full lexical bonus; the published score is capped at `1`. The debug panel draws `min_score` as a tick on the bar.
 
 ### Prompt Injection Format
 
@@ -304,10 +334,12 @@ the same reason as a Drive one: its sync will claim it.
 That exclusion, and the reaper leaving a live sync alone, both rest on the
 source's lease staying alive — including while the queued documents embed,
 which is the long part of a sync. `process_queued` therefore names its source
-and holds `source_lease_keepalive.source_lease_kept` around the whole batch:
+and runs the whole batch through `source_worker_runtime.process_source_batch`:
 the lease is renewed every `RAG_JOB_HEARTBEAT_INTERVAL_SECONDS`, on a short
 session of its own, until the last document has embedded (ADR-129 follow-up
-2026-11-10).
+2026-11-10, strengthened 2026-11-21). Each launch carries its own identity
+from acquisition to completion. A failed, expired or refused renewal stops
+and joins the work; an old worker never renews or settles a successor's claim.
 
 **Endpoints** (space-scoped, ownership hides existence):
 `GET /rag-spaces/{space_id}/mail-labels` (the user's own labels — system
@@ -321,49 +353,97 @@ labels are never offered), `GET|POST /rag-spaces/{space_id}/mail-sources`,
 
 ## Reindexation & Generational Continuity (ADR-150)
 
-Changing `RAG_SPACES_EMBEDDING_MODEL` triggers an admin reindexation
-(`POST /rag-spaces/admin/reindex`). Two cases, detected automatically from the
-vector column dimensionality:
+The admin rebuild (`POST /rag-spaces/admin/reindex`) captures the complete
+embedding identity: model **and** dimensions. It uses the same non-destructive
+path for changes to either setting, both settings, or a refresh of the same pair.
 
-### Same-dimension model change (continuous — no downtime)
+1. A space stores an immutable `embedding_rebuild` attempt: its unique id, target
+   identity, and identities that currently serve its passages. Setup commits this
+   together with eligible document requeues. Existing document/source owners keep
+   their claims; the reaper admits their completed documents after release.
+2. Each producer captures that target before embedding and validates the attempt
+   again under the parent lock before publication. A changed environment cannot
+   relabel already-computed vectors. A document records `embedding_rebuild_id`
+   only with its successfully published target passages.
+3. Readers use the stored identities, not the new configuration. They close SQL
+   before embedding and read the revalidated scope, passages and lexical corpus
+   in one repeatable-read snapshot. An underfilled ANN result is checked with an
+   exact filtered search: unpublished neighbours cannot make the serving corpus
+   appear empty.
+4. The space flips only after every remaining document has completed that exact
+   attempt. Retiring other identities and clearing the attempt share one commit.
+   A provider failure, cache outage, expired drainer or interrupted process keeps
+   the serving data. The reaper can finish the persisted target after restart.
 
-The stable (OLD) generation stays **fully searchable** while the NEW one is built
-side by side, then each space is flipped atomically:
+A same-target request resumes the attempt; a different target is refused with
+`reindex_target_in_progress`. Finish the current attempt before changing it.
+A document uploaded during a change of identity is built for the target and
+becomes searchable after the flip. A missing original can be re-embedded from its
+stored passages, including across dimension changes; downloading still requires
+restoring the original (below).
 
-1. Every affected space is pinned to the OLD model (`serving_embedding_model`),
-   committed atomically with the durable `PENDING` requeue.
-2. `process_document` rebuilds each document with the NEW model **alongside** the
-   OLD chunks (it replaces only the target generation while a pin is active).
-3. Retrieval embeds queries with, and filters chunks to, the served (OLD)
-   generation — no empty window, no cross-generation mixing.
-4. Once all of a space's documents are on the NEW model, the space flips in one
-   transaction (pointer cleared + OLD chunks reclaimed). A crash-interrupted
-   drain is resumed by the RAG reaper (`flip_pinned_spaces_if_ready`).
+### Storage and deployment
 
-Observability: `rag_reindex_space_flips_total{outcome=flipped|deferred|failed}`
-plus the `rag_reindex_space_flipped` / `_deferred` structured logs.
-**Documents uploaded during the window** are embedded with the NEW model and are
-therefore temporarily invisible until the flip (they are already in the target
-generation, so no rework) — assumed and observable via the reindex status.
+Migration `e92b1c3d7a60` changes `vector(N)` to full-precision `vector` without
+purging passages. Dimension-qualified HNSW expression indexes are created only
+within `RAG_VECTOR_HNSW_MAX_DIMENSIONS`; larger vectors retain exact search.
+Their definitions are migration/runtime-owned, like the previous raw HNSW index,
+and checked by populated migration and actual ANN-query tests rather than ORM
+reflection. `RAG_VECTOR_MAX_DIMENSIONS` bounds supported storage.
 
-### Dimension change (⚠️ maintenance window)
+The owner decision recorded in [ADR-150](../architecture/ADR-150-RAG-Generational-Continuity.md)
+retains coexistence across dimension changes. Migration `f03c2d4e8b71` adds a
+compact B-tree on stored generation identities. Discovery seeks one identity
+after another in one SQL snapshot instead of loading the dimensions of every
+passage. Both scope reads around query embedding remain: the optimization must
+not remove revalidation or serve a stale cached identity. The retrieval-duration
+metric includes the initial scope read.
 
-A change to `RAG_SPACES_EMBEDDING_DIMENSIONS` cannot keep both generations in one
-`vector(N)` column, so it uses the **destructive** rebuild path
-(`_alter_vector_dimensions_if_needed`: purge chunks + `ALTER` column + rebuild the
-HNSW index) and **user search is degraded until the reindex completes**. This is
-durable and resumable (documents are `PENDING`, the reaper rebuilds them), but it
-is a maintenance operation:
+Apply the index migration in the stopped-writer deployment window: ordinary
+index creation temporarily blocks writes, although this migration rewrites no
+vector and rebuilds no HNSW index. Its downgrade removes only the lookup index.
+Coexisting corpora temporarily need additional disk space; unused dimension
+indexes are not automatically removed. Dimension-specific HNSW creation, exact
+fallback for underfilled results, and search above the HNSW dimensional bound
+still require workload-specific capacity checks.
 
-- **Schedule it off-peak.** Announce the window; user RAG search returns fewer/no
-  results until documents are re-embedded.
-- **Do not interrupt the database** mid-reindex; the ALTER + requeue are one atomic
-  commit, but the re-embedding of every document afterwards is the long part.
-- Monitor `rag_reindex_runs_total{status}` and the reindex status endpoint for
-  completion before ending the window.
+Stop old API workers and background processors before applying this migration,
+then start the new version. This is **not** a rolling compatibility contract:
+older workers still contain the destructive dimension-change path. Downgrade
+refuses an unfinished rebuild, mixed stored dimensions or a width the previous
+index cannot represent. Never erase data to bypass that refusal.
 
-Changing the model and the dimensions together is a dimension change (the
-destructive path wins).
+Redis holds only token-owned drainer coordination and informational progress.
+`get_reindex_status().in_progress` reads durable SQL work even when Redis has no
+flag. Do not delete a live owner's Redis key. The operator script's exit status
+uses an explicit completion result; launching work or seeing no exception is not
+proof that all spaces flipped. Observe `rag_reindex_space_flips_total{outcome}`
+and `rag_reindex_runs_total{status}` alongside the endpoint.
+
+### Lost originals (ADR-395 §7)
+
+A knowledge-space document keeps serving the search when its stored file is gone
+(its passages are in PostgreSQL), but it can no longer be attached or downloaded.
+The RAG admin console (« Lost originals ») reads, on demand, how many personal
+documents are affected and how each comes back:
+
+| Source | Way back |
+|---|---|
+| Drive file, Gmail thread | Asked again of its source by the id its document stored (`drive_push.restore_files`, `mail_sync.restore_threads`) — never by a full sync, which lists a bounded page of the source (a label's newest `RAG_MAIL_MAX_THREADS_PER_SYNC` threads, a tree's first `RAG_DRIVE_MAX_FILES_PER_SYNC` files) |
+| Meeting minutes, kept answer | The owning domain projects the record again (reprojectors installed at boot) |
+| Upload | Only its owner can add it again |
+
+`POST /rag-spaces/admin/originals/restore` asks each source once for every lost
+original it holds — under the checks and the lease of its « Synchronise » button,
+for an account that can still act and a connector still connected — and
+re-projects each rendering, under the reaper's concurrency bound, in the
+background. An item unchanged at its source gets its file back in place (same
+document, passages untouched, nothing embedded); one that changed is rendered anew,
+its old document retired once the new one exists; one that left its label, or was
+deleted or trashed, is removed as a full sync would remove it. One restoration runs
+at a time across workers (409 `originals_restoration_running`); any re-embedding is
+counted to the account owning the document. The next survey says what came back.
+Each document row also tells its owner its own remedy.
 
 ---
 
@@ -407,6 +487,8 @@ docs/knowledge/*.md  →  SystemSpaceIndexer  →  pgvector chunks (rag_chunks)
 1. **Source files**: Knowledge articles are authored as Markdown files in `docs/knowledge/`. Each file covers a specific topic (e.g., feature overview, how-to guide, FAQ entry).
 2. **SystemSpaceIndexer**: At startup (or on-demand via the admin endpoint), the indexer parses every `## ` heading into a Q/A chunk, embeds the batch through `get_rag_embeddings()` (Gemini, `RAG_SPACES_EMBEDDING_MODEL`), and persists the resulting `RAGChunk` records linked to the system space.
 3. **Whole-corpus idempotency**: **one** SHA-256 over all knowledge files is stored on the space, and the corpus is rebuilt as a unit — there is no per-file incremental path. Skipping requires that hash to match **and** the stored corpus to be intact (one chunk per parsed entry, exactly one document): a matching hash over the wrong number of rows is a repair, not a no-op. See [ADR-162](../architecture/ADR-162-System-Knowledge-Indexation-Single-Writer.md).
+4. **Owned, atomic replacement**: a committed PostgreSQL lease uses the rebuild's unique id and a dedicated expiry. Short transactions renew it while embeddings run without an open transaction. Publication rechecks the owner and atomically replaces the corpus; cancellation, quota refusal, lease loss or invalid vectors keep the previous corpus available. A later invocation may take an expired lease; a stale worker cannot publish or clear its successor.
+5. **Budget and accounting**: FAQ batches ask the instance budget; account-owned indexing and cold queries ask both ceilings. Successful calls are accounted even if later work fails. Cache hits and joiners are free. Token counts remain the wrapper's estimates, and quota checks do not reserve concurrent in-flight spend. See [ADR-272](../architecture/ADR-272-Every-Platform-Paid-Token-Answers-To-Both-Ceilings.md).
 
 ### Query Detection and Routing
 
@@ -435,14 +517,15 @@ Three dedicated admin endpoints manage system spaces:
 | `POST` | `/rag-spaces/admin/system-spaces/{space_name}/reindex` | Rebuild the corpus from `docs/knowledge/*.md` |
 | `GET` | `/rag-spaces/admin/system-spaces/{space_name}/staleness` | Compare the stored hash with the current files |
 
-The reindex endpoint answers three distinguishable outcomes, because a caller
+The reindex endpoint answers distinguishable outcomes, because a caller
 acting on them needs to tell them apart:
 
 | Outcome | Response |
 |---------|----------|
 | Corpus rebuilt | `200`, `status: "success"`, `chunks_created > 0` |
 | Already current | `200`, `status: "skipped"`, `chunks_created: 0` |
-| Another worker holds the claim | `409` — nothing ran, retry once it commits |
+| Another worker holds the claim | `409` — this caller did not index; retry after the owner finishes or its lease expires |
+| Instance budget exhausted | `429` — no further batch is sent; the previous corpus stays available |
 
 Before v1.25.26 the last two were indistinguishable from a success: the admin UI
 composes its message from `chunks_created`, so a corpus that needed no work
@@ -486,19 +569,32 @@ This seeds the system space record and indexes all current `docs/knowledge/*.md`
 
 #### User Space Reindexation
 
-When the admin changes `rag_spaces_embedding_model`:
+After changing the embedding model or dimensions, or requesting a refresh:
 
 1. `POST /rag-spaces/admin/reindex` triggers reindexation
-2. Atomic Redis lock (`SET NX`) prevents concurrent runs
-3. If dimensions change: `ALTER TABLE rag_chunks ALTER COLUMN embedding TYPE vector(N)` + recreate HNSW index
-4. Each document is re-processed sequentially in background
-5. `GET /rag-spaces/admin/reindex/status` polls progress
+2. SQL records the immutable model/dimension target and currently served identities with the durable requeue
+3. A renewed, token-owned Redis claim coalesces drainers; SQL attempts and document ownership authorize publication
+4. Each document is processed in the background, preserving the served identity until its replacement is ready; a refresh of the identical pair swaps each document atomically
+5. Each complete space flips in one commit; failures preserve its serving data
+6. `GET /rag-spaces/admin/reindex/status` reports durable unfinished work as well as available progress
+
+There is no purge or vector-column alteration when changing dimensions. A new
+dimension may require its HNSW index to be built before processing; that DDL can
+block writes temporarily. See the storage and deployment limits above. Restoring
+a missing original is still necessary for downloads, while existing passages
+can supply the re-embedding input.
 
 **Frontend**: The `AdminRAGSpacesSection` component shows current model, reindex button, and progress bar.
 
 #### System Space Reindexation
 
-System spaces can be reindexed independently of user spaces via `POST /rag-spaces/admin/system/reindex`. This re-processes all `docs/knowledge/*.md` files using the current embedding model. Unlike user reindexation, system reindex uses hash-based diffing to only re-embed changed files, making it significantly faster. Use `GET /rag-spaces/admin/system/staleness` to check whether a reindex is needed before triggering one.
+System spaces can be reindexed independently through
+`POST /rag-spaces/admin/system-spaces/{space_name}/reindex`. A stale hash or
+inconsistent corpus rebuilds the whole FAQ using one captured model/dimension
+pair. A current, intact corpus is skipped; there is no per-file incremental
+embedding. `GET /rag-spaces/admin/system-spaces/{space_name}/staleness` compares
+the stored hash to the files. The PostgreSQL lease and publication rules above
+apply to startup and administrator requests alike.
 
 ---
 
@@ -515,17 +611,19 @@ System spaces can be reindexed independently of user spaces via `POST /rag-space
 | `POST` | `/rag-spaces/{id}/documents` | User | Upload document (multipart) |
 | `DELETE` | `/rag-spaces/{id}/documents/{doc_id}` | User | Delete document |
 | `GET` | `/rag-spaces/{id}/documents/{doc_id}/status` | User | Processing status |
-| `GET` | `/rag-spaces/documents?q=&limit=&offset=` | User | The `ready` documents of EVERY space of the caller, active or not, with the space named beside each — what the composer's « + » lists (ADR-295); page, exact total, `max_limit` published |
+| `GET` | `/rag-spaces/documents?q=&space_id=&limit=&offset=` | User | The `ready` documents of EVERY space of the caller, active or not, with the space named beside each, or of ONE of them (`space_id`: another account's space lists nothing) — what the composer's « + » lists once a space is chosen or a name typed (ADR-295); page, exact total, `max_limit` published; each says whether its original is still stored (`original_available`, ADR-395) |
 | `GET` | `/rag-spaces/{id}/drive-sources/{source_id}/preflight` | User | What one sync WOULD index: exact counts, threshold and bounds (ADR-297) |
-| `GET` | `/rag-spaces/{id}/documents/{doc_id}/download` | User | The stored file, named after the upload (ADR-259) |
+| `GET` | `/rag-spaces/{id}/documents/{doc_id}/download` | User | The stored file, named after the upload (ADR-259); 404 `document_file_missing` when the original is no longer stored (ADR-395) |
 | `GET` | `/rag-spaces/{id}/documents/archive?ids=a,b` | User | One zip of the selection (original names, `_missing.txt` for files gone); 413 `archive_too_large` |
 | `POST` | `/rag-spaces/{id}/documents/move` | User | `{ids, target_space_id}` → `{done, skipped: [{id, code}]}`; row + chunks + file; 409 `reindex_in_progress` |
 | `POST` | `/rag-spaces/{id}/documents/bulk-delete` | User | `{ids}` → `{done, skipped}` |
-| `POST` | `/rag-spaces/admin/reindex` | Admin | Trigger user space reindexation |
+| `POST` | `/rag-spaces/admin/reindex` | Admin | Trigger or resume a durable user-space rebuild; 409 `reindex_target_in_progress` if an unfinished space targets another model/dimension pair |
 | `GET` | `/rag-spaces/admin/reindex/status` | Admin | User reindex progress |
-| `GET` | `/rag-spaces/admin/system/list` | Admin | List system spaces |
-| `POST` | `/rag-spaces/admin/system/reindex` | Admin | Trigger system space reindexation |
-| `GET` | `/rag-spaces/admin/system/staleness` | Admin | Check system space staleness |
+| `GET` | `/rag-spaces/admin/originals` | Admin | Survey of lost originals: documents checked, lost by source, accounts, restorable, left to their owners, whether a restoration runs (ADR-395 §7) |
+| `POST` | `/rag-spaces/admin/originals/restore` | Admin | 202, what the restoration will attempt (`from_sources`, `from_records`, `left_to_person`); 409 `originals_restoration_running`; 503 `originals_restoration_unavailable` |
+| `GET` | `/rag-spaces/admin/system-spaces` | Admin | List system spaces |
+| `POST` | `/rag-spaces/admin/system-spaces/{space_name}/reindex` | Admin | Trigger system space reindexation |
+| `GET` | `/rag-spaces/admin/system-spaces/{space_name}/staleness` | Admin | Check system space staleness |
 
 ---
 
@@ -545,7 +643,7 @@ System spaces can be reindexed independently of user spaces via `POST /rag-space
 | `EditSpaceDialog` | Pre-filled edit dialog |
 | `DeleteSpaceConfirm` | AlertDialog confirmation |
 | `DocumentUploadZone` | Drag-and-drop (desktop) / button (mobile) |
-| `DocumentRow` | Named checkbox, document info, status badge, `RowActions` (download link, move, delete) |
+| `DocumentRow` | Named checkbox, document info, status badge, `RowActions` (download link, move, delete); a lost original is badged « Original lost » with its remedy, and offers no download (ADR-395) |
 | `DocumentsSection` | The rows with their selection, the bar, the move dialog and the confirmed bulk delete (ADR-259) |
 | `DocumentSelectionBar` | Count, select-all, archive link of the selection, move, delete (on the shared `ui/selection-bar`) |
 | `MoveDocumentsDialog` | The other spaces with their counts; submit refused until one is chosen |
@@ -627,7 +725,7 @@ Key log events: `rag_document_processing_started`, `rag_document_processing_comp
 3. Lower `rag_spaces_retrieval_min_score` (default 0.62; it gates the raw
    semantic cosine, so 0.58-0.60 widens recall at the cost of more off-topic
    chunks — see the calibration table in ADR-242)
-4. Check Redis for `rag_reindex_in_progress` flag
+4. Read the reindex status endpoint; an absent Redis flag does not mean durable work ended.
 5. Verify embedding model matches between indexed chunks and query
 
 ### High embedding costs
@@ -641,5 +739,5 @@ Key log events: `rag_document_processing_started`, `rag_document_processing_comp
 
 1. Check Redis connectivity
 2. Look for `rag_reindex_document_failed` in logs
-3. Verify files still exist on disk (manual deletion breaks reindex)
-4. Clear stuck Redis flag: `DEL rag_reindex_in_progress`
+3. Check whether missing originals still have stored passages; restore originals for download/attachment, while reindex can reuse those passages.
+4. Read the durable rebuild status; allow token-owned coordination to expire after a stopped worker. Resume the same target instead of deleting a live owner's Redis key.

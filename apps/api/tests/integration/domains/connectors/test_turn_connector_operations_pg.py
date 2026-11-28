@@ -52,7 +52,7 @@ async def _seed(maker: Maker, email: str) -> tuple[UUID, UUID]:
         await session.flush()
         connector = Connector(
             user_id=user.id,
-            connector_type=ConnectorType.OPENWEATHERMAP,
+            connector_type=ConnectorType.BRAVE_SEARCH,
             status=ConnectorStatus.ACTIVE,
             scopes=[],
             credentials_encrypted=encrypt_data(json.dumps({"api_key": "k" * 32})),
@@ -71,8 +71,8 @@ async def test_an_operation_leaves_the_turn_session_without_a_transaction(
 
     async with maker() as turn:
         service = await ToolDependencies(db_session=turn).get_connector_service()
-        assert await service.is_connector_active(user_id, ConnectorType.OPENWEATHERMAP)
-        credentials = await service.get_api_key_credentials(user_id, ConnectorType.OPENWEATHERMAP)
+        assert await service.is_connector_active(user_id, ConnectorType.BRAVE_SEARCH)
+        credentials = await service.get_api_key_credentials(user_id, ConnectorType.BRAVE_SEARCH)
         assert credentials is not None
         # The tool now calls its provider: nothing may be held meanwhile.
         assert not turn.in_transaction(), "the turn kept its transaction open"

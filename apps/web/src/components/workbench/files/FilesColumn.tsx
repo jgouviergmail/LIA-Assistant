@@ -303,7 +303,7 @@ function FileViews({
   hrefOf: (view: FileView | null) => string;
 }) {
   const { t } = useTranslation(lng);
-  const link = 'whitespace-nowrap rounded-md px-2 py-1 text-xs hover:bg-muted';
+  const link = 'whitespace-nowrap rounded-lg px-2 py-1 text-xs hover:bg-muted';
   const views: readonly (FileView | null)[] = [null, ...FILE_VIEWS];
   return (
     <nav

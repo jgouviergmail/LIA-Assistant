@@ -1,9 +1,10 @@
 # LIA motion production
 
-The restored 80-second film remains active on DEV and PROD. Its preserved
-authoring sources and reproduction commands are documented in
-[`src/film/README.md`](src/film/README.md). The rejected replacement attempts have
-been removed; no replacement render or publication is planned.
+The landing's presentation film is the motion-design film of
+[`src/promo`](src/promo/README.md) (composition `LIA-Promo`, ADR-341 amendment of
+2026-11-14). The earlier 80-second chapter film keeps its authoring sources and
+reproduction commands in [`src/film/README.md`](src/film/README.md); its renditions
+left the media host once the switch was verified and are kept offline as a backup.
 
 The earlier editable construction lives in `src/presentation-plan.ts`. It
 provides a complete French film, a shorter landing edit and independent feature
@@ -35,8 +36,12 @@ The authoring dependencies remain outside the deployed frontend and Docker
 application build context. Pinned dependencies are installed by `npm ci`.
 `overrides` in `package.json` carries the security fixes a dependency has not
 taken yet: Remotion still pins `zod` 4.5.4, so `"zod": "$zod"` makes every copy
-the project's own patched version (GHSA-mrhx-c7xc-m3w5), and `fast-uri` has a
-3.1.9 floor under ajv. Remove an override once its dependency ships the fix.
+the project's own patched version (GHSA-mrhx-c7xc-m3w5), `fast-uri` has a
+3.1.9 floor under ajv, and `postcss-selector-parser` is held at 7.1.8 under
+css-loader (GHSA-67xj-gfww-g738), the version the web workspace qualified.
+Remove an override once its dependency ships the fix.
+This lockfile is read by the dependency watch (`task deps:watch`, ADR-331):
+no workspace audit reads it.
 
 Keep complete source screens stationary unless a declared native-element focus
 clarifies the scenario. Focus crops have fixed geometry and preserve native

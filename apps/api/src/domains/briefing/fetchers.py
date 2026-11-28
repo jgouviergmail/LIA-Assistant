@@ -1,7 +1,8 @@
 """Source fetchers — one pure async function per dashboard card.
 
 The Workboard card's fetcher lives in ``workboard_card.py``, the SMS card's in
-``sms_context.py``.
+``sms_context.py``, the weather card's (and a weather routine's) in
+``weather_fetchers.py``.
 
 Contract per fetcher:
 - Returns a populated *Data pydantic model on success (may have empty items list).
@@ -19,9 +20,7 @@ request-scoped session injected by FastAPI Depends.
 
 from __future__ import annotations
 
-import asyncio
-import math
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 from uuid import UUID
@@ -38,36 +37,26 @@ from src.core.constants import (
     TASK_LISTS_READ_MAX,
 )
 from src.core.exceptions import ConnectorAPIError, MaxRetriesExceededError
-from src.core.time_utils import now_utc, resolve_user_timezone
+from src.core.time_utils import resolve_user_timezone
 from src.domains.agents.services.qualification.publication import source_binding
-from src.domains.agents.tools.weather_environment_enrichment import (
-    environment_enrichment_active,
-    extras_when_active,
-)
 from src.domains.briefing.classification import classify_briefing_items
 from src.domains.briefing.constants import (
-    BRIEFING_WEATHER_ALERT_SLOTS,
-    BRIEFING_WEATHER_FORECAST_CNT,
     EDITORIAL_MAIL_SCAN_MAX,
     ERROR_CODE_CONNECTOR_OAUTH_EXPIRED,
 )
 from src.domains.briefing.exceptions import (
     ConnectorAccessError,
     ConnectorNotConfiguredError,
-    LocationNotConfiguredError,
 )
 from src.domains.briefing.exceptions import (
     classify_http_error as _classify_http_error,
 )
 from src.domains.briefing.formatters import (
-    ForecastAlertRule,
     daily_average_from_breakdown,
-    detect_forecast_alert,
     extract_today_value_from_summary,
     format_agenda_event,
     format_email_item,
     format_reminder_item,
-    format_weather_data,
     is_event_past,
     make_health_summary_item,
 )
@@ -76,7 +65,6 @@ from src.domains.briefing.schemas import (
     BirthdaysData,
     DocumentItem,
     DocumentsData,
-    ForecastAlert,
     ForYouAutomationItem,
     ForYouData,
     ForYouLoopItem,
@@ -84,30 +72,17 @@ from src.domains.briefing.schemas import (
     MailsData,
     RemindersData,
     TasksData,
-    WeatherData,
 )
 from src.domains.briefing.tasks_card import card_items
 from src.domains.connectors.clients.calendar_lists import event_key, read_owned_events
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.connectors.clients.normalizers.calendar_links import CONFERENCE_FIELDS
 from src.domains.connectors.clients.task_lists import TaskListing, read_every_task_list
-from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.mail_reply_states import attach_reply_states
-from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.service import ConnectorService
-from src.domains.connectors.weather_provider import (
-    open_platform_weather_client,
-    resolve_weather_client,
-)
 from src.domains.health_metrics.service import HealthMetricsService
-from src.domains.heartbeat.geocoding import resolve_city_name
 from src.domains.reminders.service import ReminderService
 from src.domains.shared.commercial_content import commercial_mail
-from src.domains.users.user_location_service import (
-    NoLocationAvailableError,
-    UserLocationService,
-)
-from src.infrastructure.async_utils import settled_or_raise
+from src.domains.shared.sms_command_mail import without_sms_commands
 from src.infrastructure.database.session import get_db_context
 
 if TYPE_CHECKING:
@@ -115,223 +90,6 @@ if TYPE_CHECKING:
     from src.domains.users.models import User
 
 logger = structlog.get_logger(__name__)
-
-
-# =============================================================================
-# Internal HTTP error classification
-# =============================================================================
-
-
-# =============================================================================
-# Weather
-# =============================================================================
-
-
-async def fetch_weather(
-    *,
-    user: User,
-    user_tz: ZoneInfo,
-    language: str,
-) -> WeatherData:
-    """Fetch current weather + short-term forecast for the user's effective location.
-
-    Raises:
-        ConnectorNotConfiguredError: if no weather provider is active OR no
-            usable location. Both providers of the "weather" category (Google
-            Weather platform-key, OpenWeatherMap personal key) are OWM-shaped,
-            so everything below is provider-agnostic (lot E, 2026-08).
-        ConnectorAccessError: on HTTP/network failure (token expired, rate-limit, etc.).
-    """
-    client, location, environment_active = await _open_weather(
-        user,
-        open_client=resolve_weather_client,
-        source=_CARD_WEATHER_SOURCE,
-        with_environment=True,
-    )
-    # A provider serving its own daily summaries (W1b) is read for the alert's 24 hours
-    # plus ONE daily request; the others keep their five days of slots (one OWM call).
-    native_daily = getattr(client, "native_daily_summaries", False) is True
-    days = settings.briefing_weather_daily_forecast_days
-
-    try:
-        settled = await asyncio.gather(
-            client.get_current_weather(
-                lat=location.lat,
-                lon=location.lon,
-                units="metric",
-                lang=language,
-            ),
-            client.get_forecast(
-                lat=location.lat,
-                lon=location.lon,
-                units="metric",
-                lang=language,
-                cnt=BRIEFING_WEATHER_ALERT_SLOTS if native_daily else BRIEFING_WEATHER_FORECAST_CNT,
-            ),
-            (
-                client.get_daily_summaries(location.lat, location.lon, lang=language, days=days)
-                if native_daily
-                else _no_daily_summaries()
-            ),
-            resolve_city_name(lat=location.lat, lon=location.lon, client=client),
-            # AQ/pollen beside the weather calls, not before them (fail-quiet).
-            extras_when_active(environment_active, user.id, location.lat, location.lon, language),
-            # Every sibling settles before the card fails: one left running billed its
-            # provider after the act's spend was filed, on a client closed under it
-            # (fresh review B3).
-            return_exceptions=True,
-        )
-        current, forecast, daily, city, environment = settled_or_raise(settled, quiet={4})
-    except (
-        TimeoutError,
-        httpx.HTTPError,
-        MaxRetriesExceededError,
-        ConnectorAPIError,
-    ) as exc:
-        # MaxRetriesExceededError: retry-exhaustion from the migrated OWM client
-        # (BaseAPIKeyClient); classify from the underlying cause when available.
-        cause = getattr(exc, "last_error", None) or exc
-        raise ConnectorAccessError(
-            _CARD_WEATHER_SOURCE, _classify_http_error(cause), str(exc)
-        ) from exc
-    finally:
-        await client.close()
-    # The person's place, read now: the companion shows it too (ADR-294, 2026-11-13).
-    await publish_companion_weather(user.id, current)
-
-    return format_weather_data(
-        current=current,
-        forecast=forecast,
-        city=city if isinstance(city, str) else None,
-        user_tz=user_tz,
-        daily_forecast_days=days,
-        now=now_utc(),
-        environment=environment,
-        daily_summaries=daily,
-    )
-
-
-async def _no_daily_summaries() -> None:
-    """The daily strip of a provider without its own summaries: aggregated from its slots."""
-    return None
-
-
-#: The source name the card's refusals carry — whichever provider serves it.
-_CARD_WEATHER_SOURCE = "openweathermap"
-#: The one source a weather routine reads (ADR-322 amendment 2026-09-29).
-_ROUTINE_WEATHER_SOURCE = ConnectorType.GOOGLE_WEATHER.value
-
-#: How a reader obtains its weather client: the person's provider, or the platform's.
-WeatherClientOpener = Callable[[UUID, ConnectorService], Awaitable[Any | None]]
-
-
-async def _open_weather(
-    user: User, *, open_client: WeatherClientOpener, source: str, with_environment: bool
-) -> tuple[Any, Any, bool]:
-    """The weather client, the effective location, and whether AQ/pollen runs.
-
-    Read in ONE session, closed before any provider is called (ADR-304). The
-    client is closed here when a later read refuses — it used to leak on the
-    « no location » path.
-
-    Args:
-        user: Whose weather.
-        open_client: Which client serves this reader.
-        source: The source name a refusal carries.
-        with_environment: Whether to read the air-quality/pollen switch at all.
-
-    Returns:
-        ``(client, location, environment_active)`` — the caller closes the client.
-
-    Raises:
-        ConnectorNotConfiguredError: No weather provider.
-        LocationNotConfiguredError: A provider, but no usable location.
-    """
-    async with get_db_context() as db:
-        connector_service = ConnectorService(db)
-        client = await open_client(user.id, connector_service)
-        if client is None:
-            raise ConnectorNotConfiguredError(source)
-        try:
-            try:
-                location = await UserLocationService(db).get_effective_location_for_proactive(user)
-            except NoLocationAvailableError:
-                raise LocationNotConfiguredError() from None
-            # AQ/pollen enrichment (2026-08): whether it runs is READ here; the
-            # provider is called by the caller, once this session is closed.
-            environment_active = with_environment and await environment_enrichment_active(
-                user.id, connector_service
-            )
-        except BaseException:
-            await client.close()
-            raise
-    return client, location, environment_active
-
-
-async def fetch_forecast_alert(
-    *,
-    user: User,
-    user_tz: ZoneInfo,
-    language: str,
-    now: datetime,
-    rule: ForecastAlertRule,
-) -> ForecastAlert | None:
-    """The first change the rule accepts, from Google Weather — what a weather routine checks.
-
-    ALWAYS the instance's Google Weather, whatever provider the person chose:
-    what fires a routine is the source the platform guarantees (ADR-322
-    amendment 2026-09-29). Two billed calls: the current conditions and ONE
-    page of the hourly forecast — every hour of the horizon plus the hour under
-    way, never the card's five days of 3-hour samples, between which a change
-    due within the hour falls. No city name, no air quality, no pollen.
-
-    Args:
-        user: Whose weather.
-        user_tz: Their zone, for the alert's local time.
-        language: Their language, for the provider's labels.
-        now: The check's instant.
-        rule: What counts as a change, and how far ahead.
-
-    Returns:
-        The alert, or ``None`` when no accepted change is coming.
-
-    Raises:
-        ConnectorNotConfiguredError: The instance withholds Google Weather, or
-            no usable location.
-        ConnectorAccessError: On HTTP/network failure.
-    """
-    client, location, _ = await _open_weather(
-        user,
-        open_client=open_platform_weather_client,
-        source=_ROUTINE_WEATHER_SOURCE,
-        with_environment=False,
-    )
-    hours = math.ceil(rule.horizon.total_seconds() / 3600) + 1
-    try:
-        current, forecast = await asyncio.gather(
-            client.get_current_weather(
-                lat=location.lat, lon=location.lon, units="metric", lang=language
-            ),
-            client.get_hourly_forecast(
-                lat=location.lat, lon=location.lon, lang=language, hours=hours
-            ),
-        )
-    except (
-        TimeoutError,
-        httpx.HTTPError,
-        MaxRetriesExceededError,
-        ConnectorAPIError,
-    ) as exc:
-        cause = getattr(exc, "last_error", None) or exc
-        raise ConnectorAccessError(
-            _ROUTINE_WEATHER_SOURCE, _classify_http_error(cause), str(exc)
-        ) from exc
-    finally:
-        await client.close()
-    await publish_companion_weather(user.id, current)
-    return detect_forecast_alert(
-        current=current, forecast=forecast, user_tz=user_tz, now=now, rule=rule
-    )
 
 
 # =============================================================================
@@ -530,7 +288,9 @@ async def _unread_inbox(
 
     Not date-filtered: the reader wants every unread, whenever it arrived.
     Apple returns IDs only; its full bodies are cached in Redis, so each
-    ``get_message`` is a cache hit.
+    ``get_message`` is a cache hit. LIA's own SMS command e-mails are left out
+    (spec 2026-11-18): their subject is the sending code, and a model qualifies
+    the card; the card's exact total, the mailbox's own figure, stands beside.
     """
     try:
         result = await client.search_emails(
@@ -558,7 +318,7 @@ async def _unread_inbox(
             continue
         if full:
             full_messages.append(full)
-    return full_messages
+    return without_sms_commands(full_messages)[0]
 
 
 # =============================================================================

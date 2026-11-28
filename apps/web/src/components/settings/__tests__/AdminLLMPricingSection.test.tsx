@@ -16,11 +16,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   act,
   answerConfirmDialog,
+  fireEvent,
   renderWithProviders,
   screen,
   userEvent,
   waitFor,
 } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import { makeLLMPricing } from '@/__tests__/factories';
 import type { CatalogueStatus } from '@/lib/actions/settings-actions';
 import { CatalogueInvalidationProvider } from '@/lib/catalogue-invalidation-context';
@@ -318,6 +320,40 @@ describe('AdminLLMPricingSection — deactivation', () => {
     expect(invalidateCatalogue).toHaveBeenCalledWith(CATALOGUE_KEY);
   });
 
+  it('hands the focus to the next row when a deactivated one leaves', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const { user } = await renderLoaded([
+        makeLLMPricing(),
+        makeLLMPricing({ id: 'm2', model_name: 'gpt-y' }),
+      ]);
+      const [deactivated, next] = screen.getAllByRole('button', { name: DISABLE });
+      await user.click(deactivated);
+      await answerConfirmDialog(user);
+
+      await waitFor(() => expect(screen.queryByText('claude-x')).not.toBeInTheDocument());
+      await act(async () => {});
+      expect(next).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
+  it('hands the focus to « Add a model » when the last row is deactivated', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const { user } = await renderLoaded();
+      await user.click(screen.getByRole('button', { name: DISABLE }));
+      await answerConfirmDialog(user);
+
+      await waitFor(() => expect(screen.queryByText('claude-x')).not.toBeInTheDocument());
+      await act(async () => {});
+      expect(screen.getByRole('button', { name: `${I18N}.add_model` })).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
   it('rolls the optimistic removal back when the deactivation is refused', async () => {
     deactivateLLMPricing.mockResolvedValue({ success: false, error: 'in use' });
     const { user } = await renderLoaded();
@@ -326,6 +362,68 @@ describe('AdminLLMPricingSection — deactivation', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('in use'));
     expect(await screen.findByText('claude-x')).toBeInTheDocument();
     expect(invalidateCatalogue).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdminLLMPricingSection — creating', () => {
+  const SUBMIT_CREATE = `${I18N}.modal.submit_create`;
+
+  /** Opens the creation modal and types the three fields a new row needs. */
+  async function openFilledCreation(user: ReturnType<typeof render>['user']) {
+    await user.click(screen.getByRole('button', { name: `${I18N}.add_model` }));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(`${I18N}.modal.model_name_label`), {
+        target: { value: 'gpt-new' },
+      });
+    });
+    fireEvent.change(screen.getByLabelText(/input_price_label/), { target: { value: '1.5' } });
+    fireEvent.change(screen.getByLabelText(/output_price_label/), { target: { value: '6.0' } });
+  }
+
+  it('creates once however often Create is pressed while the creation runs', async () => {
+    let release: (value: unknown) => void = () => {};
+    createLLMPricing.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const { user } = await renderLoaded();
+    await openFilledCreation(user);
+    const create = screen.getByRole('button', { name: SUBMIT_CREATE });
+
+    await user.click(create);
+    await waitFor(() => expect(create).toHaveAttribute('aria-busy', 'true'));
+    expect(create).not.toBeDisabled();
+    await user.click(create);
+    const form = create.closest('form');
+    if (!form) throw new Error('the Create button sits in no form');
+    fireEvent.submit(form);
+
+    expect(createLLMPricing).toHaveBeenCalledTimes(1);
+    release({ success: true, message: 'created' });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('created'));
+  });
+
+  it('forgets an Edit that only opened the modal: a creation afterwards spins no Edit', async () => {
+    let release: (value: unknown) => void = () => {};
+    createLLMPricing.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    const { user } = await renderLoaded();
+    const edit = screen.getByRole('button', { name: EDIT });
+    await user.click(edit);
+    await user.click(await screen.findByRole('button', { name: `${I18N}.modal.cancel` }));
+
+    await openFilledCreation(user);
+    await user.click(screen.getByRole('button', { name: SUBMIT_CREATE }));
+
+    await waitFor(() => expect(createLLMPricing).toHaveBeenCalledTimes(1));
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).not.toHaveAttribute('aria-busy');
+    release({ success: true, message: 'created' });
+    await waitFor(() => expect(edit).not.toHaveAttribute('aria-disabled'));
   });
 });
 

@@ -1,7 +1,7 @@
 /** Real canvas/input proof through the hermetic, provider-blocking app harness. */
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
-import { revealWorldControls } from '../fixtures/world-admission';
+import { revealWorldActions, revealWorldControls } from '../fixtures/world-admission';
 import { scanPage } from '../a11y/scan';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { enableWorld, installInertWorldAdmission } from '../fixtures/world-session';
@@ -30,7 +30,7 @@ async function enterInertWorld(page: Page) {
   await page.locator('.world-admission button[type="submit"]').click();
 }
 
-test('world: shared header fits all ten destinations in all six languages', async ({
+test('world: shared header fits all eleven destinations in all six languages', async ({
   page,
   authenticate,
   mockApi,
@@ -56,14 +56,17 @@ test('world: shared header fits all ten destinations in all six languages', asyn
     await expect(page.locator('.world-admission')).toBeVisible();
     const banner = page.getByRole('banner');
     const nav = banner.getByRole('navigation');
-    // The workboard joined the row on 2026-11-11, right after the meetings.
-    await expect(nav.getByRole('link')).toHaveCount(10);
+    // The workboard joined the row on 2026-11-11, right after the meetings; the focus
+    // page on 2026-11-17, with no switch of its own.
+    await expect(nav.getByRole('link')).toHaveCount(11);
     for (const width of [1536, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       const row = await nav.boundingBox();
       if (!row) throw new Error('Missing shared navigation');
       for (const button of await banner.getByRole('button').all()) {
         if (!(await button.isVisible())) continue;
+        // A group of the row itself (personal growth) is the row, not a control beside it.
+        if (await button.evaluate(node => node.closest('nav') !== null)) continue;
         const bounds = await button.boundingBox();
         if (!bounds) throw new Error('Missing visible header control');
         expect(
@@ -94,7 +97,8 @@ test('world: anonymous preview follows its server deployment guard without expos
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
     true
   );
-  await page.getByRole('button', { name: 'How to explore', exact: true }).click();
+  await revealWorldActions(page);
+  await page.getByRole('button', { name: en.world.settings.short, exact: true }).click();
   await expect(page.getByText('Local exploration · 0 LLM tokens', { exact: true })).toBeVisible();
 });
 
@@ -109,6 +113,7 @@ test('world: desktop walking, zoom, camera, LIA, help and frame evidence', async
   const canvas = page.getByLabel('Monde isométrique. Place le focus ici pour te déplacer.');
   await expect(canvas).toBeVisible();
   await expect(page.getByRole('heading', { name: fr.world.title, exact: true })).toBeVisible();
+  await revealWorldControls(page);
   await page.getByRole('button', { name: 'Performances', exact: true }).click();
   await expect
     .poll(async () =>
@@ -147,6 +152,7 @@ test('world: desktop walking, zoom, camera, LIA, help and frame evidence', async
   await expect.poll(() => actorPosition(page)).toEqual(afterWalk);
   const minimap = page.getByRole('button', { name: /^Carte du monde/ });
   await minimap.click({ position: { x: 35, y: 25 } });
+  await revealWorldActions(page);
   await expect(page.getByRole('button', { name: 'Suivre mon personnage' })).toHaveAttribute(
     'aria-pressed',
     'false'
@@ -157,7 +163,7 @@ test('world: desktop walking, zoom, camera, LIA, help and frame evidence', async
   await expect(
     page.getByRole('button', { name: 'Appeler LIA ou lui faire reprendre sa ronde' })
   ).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Comment explorer' }).click();
+  await page.getByRole('button', { name: fr.world.settings.short, exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(canvas).toBeFocused();
@@ -198,17 +204,18 @@ test.describe('world: mobile layout and pointer controls', () => {
     await page.waitForTimeout(600);
     await page.mouse.up();
     await expect.poll(async () => (await actorPosition(page)).x).toBeGreaterThan(before.x + 0.3);
-    await page.getByRole('button', { name: 'World controls', exact: true }).click();
-    await page.getByRole('button', { name: 'How to explore', exact: true }).click();
+    await revealWorldActions(page);
+    await page.getByRole('button', { name: en.world.settings.short, exact: true }).click();
     await page.getByRole('combobox', { name: 'Graphics quality' }).selectOption('low');
     await page.getByRole('button', { name: 'Explore', exact: true }).click();
+    await revealWorldControls(page);
     await page.getByRole('button', { name: 'Performance', exact: true }).click();
     await expect(page.locator('[data-world-fps]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
     );
     await page.getByRole('button', { name: 'Close performance' }).click();
-    for (const label of ['Follow my character', 'Zoom in', 'Zoom out']) {
+    for (const label of [en.world.zoom_in, en.world.zoom_out]) {
       const bounds = await page.getByRole('button', { name: label, exact: true }).boundingBox();
       expect(bounds?.width).toBeGreaterThanOrEqual(44);
       expect(bounds?.height).toBeGreaterThanOrEqual(44);
@@ -266,8 +273,9 @@ test('world: accessible controls, context recovery and repeated ownership change
         old?.evaluate(element => (element instanceof HTMLCanvasElement ? element.width : null))
       )
       .toBe(1);
-    // The header's own word for the world (« 3D » since 2026-10-31), read from
-    // the catalogue so a rename cannot leave this journey clicking nothing.
+    // The header's own word for the world (« 3D » from 2026-10-31, its title
+    // « LIA World » since 2026-11-20), read from the catalogue so a rename
+    // cannot leave this journey clicking nothing.
     await page.getByRole('link', { name: en.navigation.world, exact: true }).first().click();
   }
   await enterInertWorld(page);
@@ -303,10 +311,11 @@ test('world: real multi-touch pinch and CPU-throttled rendering evidence', async
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.locator('[data-world-zoom]')).not.toHaveText(initial);
   await expect.poll(() => actorPosition(page)).toEqual(before);
-  await revealWorldControls(page);
-  await page.getByRole('button', { name: 'How to explore', exact: true }).click();
+  await revealWorldActions(page);
+  await page.getByRole('button', { name: en.world.settings.short, exact: true }).click();
   await page.getByRole('combobox', { name: 'Graphics quality' }).selectOption('low');
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
+  await revealWorldControls(page);
   await page.getByRole('button', { name: 'Performance', exact: true }).click();
   await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   try {

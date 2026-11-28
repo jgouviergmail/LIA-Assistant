@@ -19,6 +19,7 @@ import { type Language } from '@/i18n/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useUserMCPServers, type UserMCPServer } from '@/hooks/useUserMCPServers';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
+import { mcpOAuthFailureMessage } from '@/lib/mcp-oauth-failure';
 import { mcpTestFailureMessage } from '@/lib/mcp-test-result';
 
 import { MCPServerCard } from './MCPServerCard';
@@ -97,10 +98,12 @@ export function MCPServersSettings({ lng }: MCPServersSettingsProps) {
   // Delete
   const handleDelete = useCallback(async () => {
     if (!deletingServerId) return;
+    const acted = deletingServerId;
     try {
-      await deleteServer(deletingServerId);
+      await deleteServer(acted);
       toast.success(t('settings.mcp.server_deleted'));
-      setDeletingServerId(null);
+      // A confirmation opened meanwhile for another server stays open: only this one is done.
+      setDeletingServerId(current => (current === acted ? null : current));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('common.error'));
     }
@@ -147,7 +150,8 @@ export function MCPServersSettings({ lng }: MCPServersSettingsProps) {
       try {
         await initiateOAuth(server.id);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : t('settings.mcp.oauth_error'));
+        // The reason the API names, in the person's language; never the error's own text.
+        toast.error(mcpOAuthFailureMessage(err, t));
       }
     },
     [initiateOAuth, t, toast]
@@ -277,7 +281,18 @@ export function MCPServersSettings({ lng }: MCPServersSettingsProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={deleting} variant="destructive">
+            <AlertDialogAction
+              // Busy, never disabled: the focused confirm keeps the keyboard, the guard refuses.
+              aria-disabled={deleting || undefined}
+              onClick={event => {
+                if (deleting) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleDelete();
+              }}
+              variant="destructive"
+            >
               {deleting && <LoadingSpinner className="mr-2 h-4 w-4" />}
               {t('common.delete')}
             </AlertDialogAction>

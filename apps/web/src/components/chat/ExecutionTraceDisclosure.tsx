@@ -109,7 +109,7 @@ export function ExecutionTraceDisclosure({ trace }: ExecutionTraceDisclosureProp
       </button>
 
       {open && (
-        <div className="w-full mt-1 space-y-3 rounded-md border border-border/40 bg-muted/20 px-3 py-2">
+        <div className="w-full mt-1 space-y-3 rounded-lg border border-border/40 bg-muted/20 px-3 py-2">
           {groups.map(group => (
             <div key={group.category}>
               <p className="text-px-10 font-semibold uppercase tracking-wide text-muted-foreground">

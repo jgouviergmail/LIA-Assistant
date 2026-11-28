@@ -45,10 +45,7 @@ const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const server = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const check = vi.fn(async () => {});
 
-function waiting(
-  serverId: string | null = null,
-  knownServer?: string
-): ApplicationCommandStatus {
+function waiting(serverId: string | null = null, knownServer?: string): ApplicationCommandStatus {
   const expires = new Date(Date.now() + 60_000).toISOString();
   const interaction = { interaction_id: command, kind: 'device' as const, expires_at: expires };
   return {
@@ -374,6 +371,28 @@ describe('approved private MCP browser configuration', () => {
     expect(calls.get).toHaveBeenCalledTimes(2);
     expect(calls.post).not.toHaveBeenCalled();
     expect(screen.queryByText('private diagnostics')).not.toBeInTheDocument();
+  });
+  it('keeps a failed read said while its retry reads, asks once, then hands the keyboard on', async () => {
+    const answer = Promise.withResolvers<{ servers: ReturnType<typeof source>[]; total: number }>();
+    calls.get
+      .mockRejectedValueOnce(new Error('private diagnostics'))
+      .mockReturnValueOnce(answer.promise);
+    const { user } = render(waiting(server));
+    await user.click(screen.getByRole('button', { name: 'Open the private form' }));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    await user.click(retry);
+
+    // The failure stays said while the read runs: its Retry says so and refuses a second read.
+    expect(screen.getByRole('button', { name: 'Retry' })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    await user.click(retry);
+    expect(calls.get).toHaveBeenCalledTimes(2);
+
+    await act(async () => answer.resolve({ servers: [source()], total: 1 }));
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Saved server');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(document.body).not.toHaveFocus();
   });
   it('refuses a committed result belonging to another command', async () => {
     calls.post.mockResolvedValue({ ...saved(waiting()), command_id: server });

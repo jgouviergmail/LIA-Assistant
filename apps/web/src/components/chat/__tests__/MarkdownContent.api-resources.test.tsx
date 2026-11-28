@@ -3,8 +3,7 @@
  *
  * The assistant's answer carries relative wire URLs the backend built:
  * `/api/v1/connectors/google-places/photo/{name}` for a place photo,
- * `/api/v1/connectors/google-location/static-map?…` for a map,
- * `/api/v1/connectors/google-drive/thumbnail/{id}` for a Drive thumbnail.
+ * `/api/v1/connectors/google-location/static-map?…` for a map.
  * Left relative they resolve against the FRONTEND origin, which only reaches
  * the API where a reverse proxy re-routes `/api/v1/*` — measured 2026-09-09 in
  * the developer environment, where it does not, and every one of them 500'd.

@@ -6,10 +6,28 @@ import type { Simulation } from './simulation';
 import type { Point } from './types';
 import { cosmeticDuration } from './cosmetic-effects';
 import { FOUNTAIN_IMPACT, FISHING_IMPACT, WORKOUT_CUES } from './decor-presentation';
+/**
+ * When, as a share of its response, each sound is heard: on the moment the picture shows,
+ * never on the click. What is not listed sounds at once.
+ */
 const TIMED_CUES: Partial<Record<CosmeticActionId, readonly number[]>> = {
   workout: WORKOUT_CUES,
   fountain: [FOUNTAIN_IMPACT],
   pond: [FISHING_IMPACT],
+  // The mole is out, looks both ways, then blows its raspberry.
+  mole: [0.3],
+  // The crow has landed: its two caws follow.
+  scarecrow: [0.28],
+  // The latch gives as the spring starts to rise.
+  trunk: [0.06],
+  // The gnome meets the lawn.
+  gnome: [0.17],
+  // The thief is up with its carrot.
+  vegetable: [0.18],
+  // The fish lands on the other side of the boat.
+  boat: [0.44],
+  // The frog meets the water.
+  frog: [0.17],
 };
 
 interface Options {

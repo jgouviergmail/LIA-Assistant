@@ -9,8 +9,8 @@ from src.domains.connectors.clients.google_weather_client import (
     GoogleWeatherClient,
     _epoch,
     _forecast_entry,
-    _wind_entry,
 )
+from src.domains.connectors.clients.google_weather_projection import wind_entry
 
 pytestmark = pytest.mark.unit
 
@@ -35,7 +35,7 @@ def test_unknown_provider_instants_never_become_now(value):
 
 
 def test_received_gust_and_forecast_feels_like_are_not_dropped():
-    assert _wind_entry(PAYLOAD)["gust"] == 20
+    assert wind_entry(PAYLOAD)["gust"] == 20
     assert _forecast_entry(PAYLOAD)["main"]["feels_like"] == -2
 
 

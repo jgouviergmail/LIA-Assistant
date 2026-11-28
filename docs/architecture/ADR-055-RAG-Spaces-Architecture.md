@@ -7,6 +7,12 @@ automatic chunking/embedding, and hybrid search (semantic + BM25) for context in
 into the AI assistant's responses.
 **Related Documentation**: `docs/guides/GUIDE_RAG_SPACES.md`
 
+> **Amendment 2026-11-21**: The original fixed-width storage and dimension-change
+> maintenance below are superseded by the owner's decision in
+> [ADR-150](ADR-150-RAG-Generational-Continuity.md): full-precision model/dimension
+> generations coexist, publication is fenced by a durable attempt, and a compact
+> indexed lookup discovers serving identities without scanning every passage.
+
 > **Update v1.14.1**: Embedding model migrated from OpenAI text-embedding-3-small to Google gemini-embedding-001 (1536 dims) with RETRIEVAL task types. See [ADR-069](ADR-069-Gemini-Embedding-Migration.md).
 
 ---
@@ -166,6 +172,8 @@ imports a Google Doc as text. A failure the vocabulary does not name — a legac
 dead-lettered job — keeps the tooltip. OCR itself is not added: a decision of its own
 (image size and CPU on the deployment target, or a vision model under both spend
 ceilings), left open in writing.
+
+**Amendment 2026-11-26 ([ADR-400](ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md)):** the decision is taken — a vision model, under both ceilings. A space's document is read through one door; a PDF is judged page by page, its scanned pages, pictures of pages and Word files of pasted scans are transcribed by the `document_ocr` slot, billed to the owner and filed in the register. `scanned_pdf_no_text_layer` is no longer written; its rows tell the person to add the file again.
 
 ## Validation
 

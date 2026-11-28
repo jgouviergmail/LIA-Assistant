@@ -23,7 +23,7 @@ is that bound.
 from __future__ import annotations
 
 import time
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 import structlog
 from sqlalchemy import event
@@ -34,10 +34,14 @@ from sqlalchemy.pool import ConnectionPoolEntry
 from src.core.config import settings
 from src.infrastructure.database.errors import database_error_fields
 from src.infrastructure.observability.metrics_database import db_bound_reached_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
 DatabaseBound = Literal["lock_timeout", "idle_in_transaction_timeout", "statement_timeout"]
+
+# DatabaseBoundReached reads every bound from its first refusal (ADR-119).
+export_at_zero(db_bound_reached_total, bound=get_args(DatabaseBound))
 
 #: The refusals a bound ends a statement with (PostgreSQL appendix A).
 _BOUND_BY_SQLSTATE: Final[dict[str, DatabaseBound]] = {

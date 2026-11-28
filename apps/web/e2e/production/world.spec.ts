@@ -1,4 +1,8 @@
-import { openNativeWorld, revealWorldControls } from '../fixtures/world-admission';
+import {
+  openNativeWorld,
+  revealWorldActions,
+  revealWorldControls,
+} from '../fixtures/world-admission';
 /** Real standalone dashboard and native inert accounts; no application API doubles. */
 import { test, expect, type Browser, type BrowserContext, type Page } from '../native/fixtures';
 import AxeBuilder from '@axe-core/playwright';
@@ -140,25 +144,29 @@ test('standalone: native menu, five server clients and per-device rendering', as
     await expect(
       page.getByRole('link', { name: t('navigation.world'), exact: true }).first()
     ).toBeVisible();
+    await revealWorldControls(page);
     await page.getByRole('button', { name: t('world.metrics'), exact: true }).click();
     await sample(page, 'desktop: five native server clients, one full UI renderer');
     await page.screenshot({ path: info.outputPath('production-desktop.png') });
     await page.getByRole('button', { name: t('world.close_metrics'), exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     stage = 'phone controls';
-    await revealWorldControls(page);
-    await page.getByRole('button', { name: t('world.help'), exact: true }).click();
+    await revealWorldActions(page);
+    await page.getByRole('button', { name: t('world.settings.short'), exact: true }).click();
     await page.getByRole('combobox', { name: t('world.quality') }).selectOption('balanced');
     await page.getByRole('button', { name: t('world.play'), exact: true }).click();
+    await revealWorldControls(page);
     await page.getByRole('button', { name: t('world.metrics'), exact: true }).click();
     await sample(page, 'phone viewport, balanced quality');
     await page.getByRole('button', { name: t('world.close_metrics'), exact: true }).click();
     for (const button of await page.locator('.world-session-strip').getByRole('button').all()) {
       if (await button.isEnabled()) await button.click({ trial: true });
     }
-    await page.getByRole('button', { name: t('world.help'), exact: true }).click();
+    await revealWorldActions(page);
+    await page.getByRole('button', { name: t('world.settings.short'), exact: true }).click();
     await page.getByRole('combobox', { name: t('world.quality') }).selectOption('low');
     await page.getByRole('button', { name: t('world.play'), exact: true }).click();
+    await revealWorldControls(page);
     await page.getByRole('button', { name: t('world.metrics'), exact: true }).click();
     await sample(page, 'phone viewport, economic quality');
     stage = 'touch gestures';

@@ -15,6 +15,7 @@ are pinned:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -45,6 +46,13 @@ pytestmark = pytest.mark.unit
 OWNER = uuid.uuid4()
 PEER = uuid.uuid4()
 STRANGER = uuid.uuid4()
+
+
+@pytest.fixture(autouse=True)
+def private_source_withdrawal() -> Iterator[AsyncMock]:
+    """This suite isolates board rules; real withdrawals run in SQL integration tests."""
+    with patch("src.domains.workboard.service.withdraw_source", new_callable=AsyncMock) as withdraw:
+        yield withdraw
 
 
 def _user(user_id: uuid.UUID) -> User:

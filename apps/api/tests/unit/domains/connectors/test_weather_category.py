@@ -1,10 +1,9 @@
-"""Weather functional category + platform-key connector types (lot E, 2026-08).
+"""Weather functional category + platform-key connector types.
 
-Google Weather joins OpenWeatherMap in a new mutually-exclusive "weather"
-category (provider resolver doctrine). Platform-key types are now
-self-describing (``ConnectorType.uses_global_api_key``) so a category can mix
-a user-key provider (OWM) with a platform-key one (Google Weather) — the
-ConnectorTool base picks the credentials path from the RESOLVED type.
+The "weather" category holds the instance's Google Weather alone (keyless,
+ADR-307; OpenWeatherMap retired 2026-11-20). Platform-key types are
+self-describing (``ConnectorType.uses_global_api_key``) — the ConnectorTool
+base picks the credentials path from the RESOLVED type.
 """
 
 from __future__ import annotations
@@ -24,15 +23,16 @@ class TestWeatherCategory:
         assert ConnectorType.GOOGLE_WEATHER.value == "google_weather"
         assert ConnectorType.GOOGLE_ENVIRONMENT.value == "google_environment"
 
-    def test_weather_category_contains_both_providers(self) -> None:
+    def test_weather_category_is_google_weather_alone(self) -> None:
         assert CONNECTOR_FUNCTIONAL_CATEGORIES["weather"] == frozenset(
-            {ConnectorType.OPENWEATHERMAP, ConnectorType.GOOGLE_WEATHER}
+            {ConnectorType.GOOGLE_WEATHER}
         )
 
+    def test_openweathermap_is_retired(self) -> None:
+        assert "openweathermap" not in {member.value for member in ConnectorType}
+
     def test_environment_is_not_in_the_weather_category(self) -> None:
-        """AQ/pollen are platform services independent of the weather provider
-        choice — putting them in the category would make OWM users lose them
-        (one active provider per category)."""
+        """AQ/pollen are platform services the administrator switches on their own."""
         assert ConnectorType.GOOGLE_ENVIRONMENT not in CONNECTOR_FUNCTIONAL_CATEGORIES["weather"]
 
 
@@ -52,7 +52,7 @@ class TestUsesGlobalApiKeyProperty:
     @pytest.mark.parametrize(
         "connector_type",
         [
-            ConnectorType.OPENWEATHERMAP,
+            ConnectorType.BRAVE_SEARCH,
             ConnectorType.GOOGLE_GMAIL,
             ConnectorType.APPLE_CALENDAR,
             ConnectorType.PERPLEXITY,

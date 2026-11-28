@@ -18,6 +18,7 @@ from src.domains.agents.tools.weather_formatting import _format_hourly_response
 from src.domains.agents.tools.weather_tools import _get_hourly_forecast_tool_impl
 from src.domains.agents.utils.polyline import encode_polyline
 from src.domains.connectors.clients.google_routes_client import TravelMode
+from tests.helpers.card_media_reference import media_reference_domains
 from tests.helpers.card_microsoft_reference import microsoft_reference_domains
 from tests.helpers.card_native_reference import native_detail_domains
 from tests.helpers.card_people_cases import people_density_domains
@@ -333,7 +334,17 @@ REFERENCE_DOMAINS: dict[str, dict[str, object]] = {
                 "from": "Camille Martin <camille@example.test>",
                 "to": ["Alex <alex@example.test>"],
                 "date": "2025-03-18T09:30:00Z",
-                "labelIds": ["UNREAD", "IMPORTANT"],
+                # Its category and a mailbox state, read above its subject
+                # beside an envelope as tall as those lines (2026-11-24).
+                "labelIds": ["UNREAD", "IMPORTANT", "STARRED"],
+                "classification": {
+                    "kind": "email",
+                    "category": "personal",
+                    "priority": "normal",
+                    "evidence_scope": "snippet",
+                    "evaluated_at": "2025-03-18T09:31:00Z",
+                    "valid_until": "2025-03-18T09:36:00Z",
+                },
                 "snippet": "Retrouvez les informations utiles pour votre arrivée et votre réservation.",
                 "body": "Bonjour Alex,\nVotre réservation est confirmée.\nArrivée à partir de 15 h.\nBonne journée,\nCamille",
                 "attachments": [
@@ -457,12 +468,26 @@ DETAIL_REFERENCE_DOMAINS: dict[str, dict[str, object]] = {
         "events": [
             {
                 "summary": "Accueil à Lyon",
+                # Its category, the person's answer and its own status: the
+                # three marks read above the title, in one shape (2026-11-24).
+                "status": "tentative",
+                "classification": {
+                    "kind": "event",
+                    "category": "personal",
+                    "evidence_scope": "event",
+                    "evaluated_at": "2025-03-01T08:00:00Z",
+                    "valid_until": "2025-03-02T08:00:00Z",
+                },
                 "start": {"dateTime": "2025-03-20T14:00:00+01:00"},
                 "end": {"dateTime": "2025-03-20T15:00:00+01:00"},
                 "description": "Présentation du programme. " * 15
                 + "Dernier point : accès au jardin.",
                 "attendees": [
-                    {"email": f"participant{i}@example.test", "responseStatus": "accepted"}
+                    {
+                        "email": f"participant{i}@example.test",
+                        "responseStatus": "accepted",
+                        **({"self": True} if i == 0 else {}),
+                    }
                     for i in range(14)
                 ],
             }
@@ -567,7 +592,9 @@ GALLERY_REFERENCE: dict[str, dict[str, object]] = {
 
 def card_references() -> list[CardReference]:
     """Every reference case, rendered on the corpus's own clock (``REFERENCE_NOW``)."""
-    with patch("src.domains.agents.display.components.base._now", side_effect=_reference_now):
+    with patch(
+        "src.domains.agents.display.components.base.display_now", side_effect=_reference_now
+    ):
         return _render_references()
 
 
@@ -655,6 +682,15 @@ def _render_references() -> list[CardReference]:
                 "html": renderer.render_multi(GALLERY_REFERENCE, config),
             }
         )
+        for domain, data in media_reference_domains().items():
+            cases.append(
+                {
+                    "id": domain,
+                    "language": language,
+                    "domains": {domain: data},
+                    "html": renderer.render(domain, data, config),
+                }
+            )
         for domain, data in {
             **REFERENCE_DOMAINS,
             **DETAIL_REFERENCE_DOMAINS,

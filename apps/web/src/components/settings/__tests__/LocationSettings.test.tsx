@@ -9,7 +9,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import { mutationResult, mutateSpy } from '@/__tests__/api-mocks';
 import type { useGeolocation as useGeolocationFn } from '@/hooks/useGeolocation';
 import type { HomeLocation } from '../LocationSettings';
@@ -206,6 +207,57 @@ describe('LocationSettings — home location', () => {
     expect(refetchHome).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('settings.location.home.saved');
     expect(input).not.toBeInTheDocument();
+  });
+
+  it('holds the address read-only while it is saved, its Save saying so', async () => {
+    // What the mutation says: its request leaves with the press.
+    const request = { loading: false };
+    putMutate.mockImplementation(() => {
+      request.loading = true;
+      return new Promise(() => {});
+    });
+    useApiMutation.mockImplementation((opts: { method: string }) =>
+      opts.method === 'PUT'
+        ? mutationResult({ mutate: putMutate, loading: request.loading })
+        : mutationResult({ mutate: deleteMutate })
+    );
+    const { user, rerender } = renderWithProviders(<LocationSettings lng="en" />);
+    const input = screen.getByPlaceholderText('settings.location.home.placeholder');
+    await user.type(input, '10 Downing St');
+    const save = screen.getByRole('button', { name: 'common.save' });
+
+    await user.click(save);
+    rerender(<LocationSettings lng="en" />);
+
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(save).toHaveFocus();
+    expect(input).toHaveAttribute('readonly');
+    expect(input).not.toBeDisabled();
+    // What the save would empty once done is not typed meanwhile.
+    await user.type(input, ' and more');
+    expect(input).toHaveValue('10 Downing St');
+    expect(putMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the focus to the stored address and its Remove once the address is saved', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const { user } = renderWithProviders(<LocationSettings lng="en" />);
+      await user.type(
+        screen.getByPlaceholderText('settings.location.home.placeholder'),
+        '10 Downing St'
+      );
+      const save = screen.getByRole('button', { name: 'common.save' });
+
+      await user.click(save);
+      await waitFor(() => expect(screen.getByText('10 Downing St')).toBeInTheDocument());
+      await act(async () => {});
+
+      expect(save).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'common.delete' })).toHaveFocus();
+    } finally {
+      restore();
+    }
   });
 
   it('reports a save failure and leaves the cache untouched', async () => {

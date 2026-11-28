@@ -12,8 +12,10 @@ put in, the TTL sweep expires it, the knowledge document is never touched.
 
 Only a ``ready`` document is offered — its extraction is proven; a document of
 another account, or of a system space (which belongs to nobody), does not
-exist for the caller (``owned_document``). The one edge ``attachments →
-rag_spaces`` lives here.
+exist for the caller (``owned_document``). One whose stored original is gone
+is refused by its code (``document_file_missing``, ADR-395): it still exists
+and is still searched, only its file cannot be copied. The one edge
+``attachments → rag_spaces`` lives here.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ from src.domains.attachments.models import (
 from src.domains.rag_spaces.document_access import (
     owned_document,
     owned_document_path,
+    raise_document_file_missing,
     raise_document_not_found,
 )
 from src.domains.rag_spaces.models import RAGDocumentStatus
@@ -89,9 +92,10 @@ async def copy_knowledge_document(
         The attachment row, ``ready``, its text extracted.
 
     Raises:
-        BaseAPIException: 404 when the space, the document or its stored file
-            is not the caller's; 409 (``document_not_ready``) when the document
-            is not ``ready``.
+        BaseAPIException: 404 when the space or the document is not the
+            caller's; 404 ``document_file_missing`` when the document is theirs
+            but its stored original is gone; 409 (``document_not_ready``) when
+            the document is not ``ready``.
     """
     document = await owned_document(RAGSpaceService(db), space_id, document_id, user_id)
     if document.status != RAGDocumentStatus.READY:
@@ -99,8 +103,13 @@ async def copy_knowledge_document(
     filename = document.filename
     await db.commit()
     source = await asyncio.to_thread(owned_document_path, user_id, space_id, filename)
-    if source is None or not await asyncio.to_thread(source.is_file):
+    if source is None:
+        # A link on the way, or a name escaping its space: refused, not described.
         raise_document_not_found(document_id)
+    if not await asyncio.to_thread(source.is_file):
+        # The row is sound, its original is gone (2026-11-19: erased with the
+        # container, ADR-395): said by its code, never « not found ».
+        raise_document_file_missing(document_id)
 
     mime_type = document.content_type
 

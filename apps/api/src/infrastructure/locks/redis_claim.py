@@ -35,9 +35,7 @@ from src.infrastructure.async_utils import write_through_cancellation
 
 logger = structlog.get_logger(__name__)
 
-#: A held claim is re-armed this many times per TTL: a refresh that fails fast
-#: leaves the next one inside the TTL. One that times out uses a whole period,
-#: so the next lands as the claim expires — and takes it back if nobody did.
+#: Refresh inside the TTL; failed or refused renewal stops the guarded work.
 _REFRESHES_PER_TTL = 3
 
 #: How many times the unwind awaits the release: it waits through one
@@ -50,14 +48,15 @@ KEEPER_TASK_NAME = "redis_claim_keeper"
 
 
 #: Why a held claim stopped protecting its work.
-ClaimLossReason = Literal["taken_over", "hold_exhausted"]
+ClaimLossReason = Literal["ownership_lost", "renewal_failed", "hold_exhausted"]
 
 
 class ClaimLost(Exception):
     """A held claim stopped protecting the work it guarded.
 
     Attributes:
-        reason: ``taken_over`` — another holder has the claim; ``hold_exhausted``
+        reason: ``ownership_lost`` — the token is absent or different;
+            ``renewal_failed`` — ownership cannot be verified; ``hold_exhausted``
             — the work outlived the longest hold it was allowed.
     """
 
@@ -114,7 +113,7 @@ async def refresh_claim(redis: Any, key: str, token: str, *, ttl_seconds: int) -
 
     Returns:
         True when the claim was this caller's and now lives ``ttl_seconds``;
-        False when a successor holds it.
+        False when the token is absent or another owner holds it.
 
     Raises:
         Exception: Whatever the cache raised — the caller decides what a
@@ -154,15 +153,10 @@ async def _keep_claim(
 ) -> None:
     """Re-arm a held claim until cancelled; report once why it stopped.
 
-    A refusal is two situations, and telling them apart is the whole job. The
-    key EXPIRED and nobody took it — a cache outage longer than the refresh
-    margin — and the holder takes it back with its own token: aborting healthy
-    work over a hiccup would be worse than the hiccup. Or ANOTHER token holds
-    it: a successor runs, which is what the claim exists to prevent, and the
-    holder must stop. A cache that cannot be reached, or answers slower than a
-    refresh period, decides nothing; the next refresh tries again. And a hold
-    has an end: work still running past ``max_hold_seconds`` is stopped, so a
-    wedged holder never keeps the claim for the life of its process.
+    A missing token cannot prove that no successor worked and released it.
+    Never reacquire an expired claim on behalf of old work. A refusal, timeout
+    or cache error stops that work; a caller may explicitly choose a safe
+    fallback after ClaimLost. The longest hold is bounded independently too.
     """
     deadline = None if max_hold_seconds is None else time.monotonic() + max_hold_seconds
     while True:
@@ -176,16 +170,12 @@ async def _keep_claim(
                 refresh_claim(redis, key, token, ttl_seconds=ttl_seconds), refresh_seconds
             ):
                 continue
-            if await asyncio.wait_for(
-                try_claim(redis, key, token, ttl_seconds=ttl_seconds), refresh_seconds
-            ):
-                logger.info("redis_claim_retaken", key=key)
-                continue
-        except Exception as exc:  # noqa: BLE001 — an unreachable or slow cache: keep trying
+        except Exception as exc:  # noqa: BLE001 — unverifiable ownership stops guarded work
             logger.warning("redis_claim_refresh_failed", key=key, error_type=type(exc).__name__)
-            continue
+            on_stop("renewal_failed")
+            return
         logger.warning("redis_claim_lost", key=key)
-        on_stop("taken_over")
+        on_stop("ownership_lost")
         return
 
 
@@ -246,7 +236,7 @@ async def _settle(
     this — only the TTL bounds that one.
     """
     await asyncio.wait({keeper})
-    if stopped[:1] == ["taken_over"]:
+    if stopped[:1] == ["ownership_lost"]:
         return
     if not await release_claim(redis, key, token):
         logger.warning("redis_claim_not_released", key=key)
@@ -268,9 +258,9 @@ async def held_claim(
     runs minutes, its claim lives two) would otherwise lose the claim in the
     middle and let a successor run beside it. The keeper stops the block by
     cancelling it — the block runs in the caller's task — at its first refresh
-    after the claim is lost: both may run for up to one refresh period while
-    the cache answers, and for as long as it does not (an unreachable cache
-    decides nothing). Only the keeper's own cancellation becomes
+    after the claim is lost or cannot be verified. A refresh is bounded by one
+    refresh period, and neither refusal nor failure reacquires the claim. Only
+    the keeper's own cancellation becomes
     :class:`ClaimLost`: any other (a shutdown, a caller's timeout) propagates
     untouched, even when both land in the same step — once the claim is
     released. A block that swallows the keeper's cancellation, or turns it into

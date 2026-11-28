@@ -23,11 +23,17 @@ const { initiateGoogleOAuth } = vi.hoisted(() => ({ initiateGoogleOAuth: vi.fn()
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ initiateGoogleOAuth }),
 }));
+const { shell } = vi.hoisted(() => ({ shell: { native: false } }));
+vi.mock('@/lib/native/shell', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/native/shell')>()),
+  isNativeShell: () => shell.native,
+}));
 
 import { StepUpDialog } from '../StepUpDialog';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  shell.native = false;
   get.mockResolvedValue({
     methods: ['password', 'totp', 'passkey'],
     password_set: true,
@@ -56,6 +62,35 @@ describe('StepUpDialog', () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/auth/step-up/password', { password: 'pw' })
     );
+    await waitFor(() => expect(onVerified).toHaveBeenCalled());
+  });
+
+  it('keeps the focus on the method being verified while the others wait', async () => {
+    let answer: (value: unknown) => void = () => {};
+    post.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+    const onVerified = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<StepUpDialog open onVerified={onVerified} onCancel={vi.fn()} />);
+
+    await user.type(await screen.findByLabelText('auth.stepUp.password_label'), 'pw');
+    const submit = screen.getByRole('button', { name: 'auth.stepUp.password_submit' });
+    await user.click(submit);
+
+    // Busy, never disabled: the button pressed keeps the keyboard.
+    expect(submit).toHaveFocus();
+    expect(submit).not.toBeDisabled();
+    expect(submit).toHaveAttribute('aria-busy', 'true');
+    // Another method waits, focusable and refusing; Cancel, which holds no focus, is disabled.
+    const passkey = screen.getByRole('button', { name: 'auth.stepUp.passkey_button' });
+    expect(passkey).toHaveAttribute('aria-disabled', 'true');
+    expect(passkey).not.toHaveAttribute('aria-busy');
+    expect(passkey).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeDisabled();
+    await user.click(submit);
+    await user.click(passkey);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    answer({});
     await waitFor(() => expect(onVerified).toHaveBeenCalled());
   });
 
@@ -104,6 +139,50 @@ describe('StepUpDialog', () => {
 
     await user.click(googleButton);
     await waitFor(() => expect(initiateGoogleOAuth).toHaveBeenCalled());
+  });
+
+  it('gives the dialog back in a native shell, which keeps the page', async () => {
+    shell.native = true;
+    initiateGoogleOAuth.mockResolvedValue(undefined);
+    get.mockResolvedValue({
+      methods: ['oauth_google'],
+      password_set: false,
+      step_up_valid_until: null,
+    });
+    const onCancel = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<StepUpDialog open onVerified={vi.fn()} onCancel={onCancel} />);
+
+    const googleButton = await screen.findByRole('button', {
+      name: 'auth.stepUp.oauth_google_button',
+    });
+    await user.click(googleButton);
+
+    // The system browser has the address: nothing is on its way here any more.
+    await waitFor(() => expect(googleButton).not.toHaveAttribute('aria-busy'));
+    const cancel = screen.getByRole('button', { name: 'common.cancel' });
+    expect(cancel).not.toBeDisabled();
+    await user.click(cancel);
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the password field focusable, read-only, while it is verified', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    post.mockImplementation(
+      () =>
+        new Promise(resolve => {
+          answer = resolve;
+        })
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<StepUpDialog open onVerified={vi.fn()} onCancel={vi.fn()} />);
+    const field = await screen.findByLabelText('auth.stepUp.password_label');
+    await user.type(field, 'secret');
+    await user.click(screen.getByRole('button', { name: 'auth.stepUp.password_submit' }));
+
+    expect(field).not.toBeDisabled();
+    expect(field).toHaveAttribute('readonly');
+    answer({});
   });
 
   it('explains itself instead of a bare Cancel when no method exists', async () => {

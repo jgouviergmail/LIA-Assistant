@@ -6,8 +6,9 @@ import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
 import { useSpaceDetail, useSpaces } from '@/hooks/useSpaces';
 import { useSpaceDocuments } from '@/hooks/useSpaceDocuments';
 import { useSpaceSources } from '@/hooks/useSpaceSources';
-import { ArrowLeft, Pencil, Trash2, Library } from '@/lib/icons';
+import { ArrowLeft, Pencil, Trash2, Library, FileText } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -83,14 +84,19 @@ export default function SpaceDetailPage({ params }: SpaceDetailPageProps) {
 
   const handleToggle = useCallback(async () => {
     if (!space) return;
-    const result = await toggleMutation.mutate(`/rag-spaces/${spaceId}/toggle`);
-    if (result) {
-      setData(prev => (prev ? { ...prev, is_active: result.is_active } : prev));
-      toast.success(
-        result.is_active
-          ? t('spaces.toggle_activated', { name: space.name })
-          : t('spaces.toggle_deactivated', { name: space.name })
-      );
+    try {
+      const result = await toggleMutation.mutate(`/rag-spaces/${spaceId}/toggle`);
+      if (result) {
+        setData(prev => (prev ? { ...prev, is_active: result.is_active } : prev));
+        toast.success(
+          result.is_active
+            ? t('spaces.toggle_activated', { name: space.name })
+            : t('spaces.toggle_deactivated', { name: space.name })
+        );
+      }
+    } catch {
+      // The switch keeps the state the server holds; the failure is said.
+      toast.error(t('spaces.toggle_error', { name: space.name }));
     }
   }, [space, spaceId, toggleMutation, setData, t]);
 
@@ -177,48 +183,62 @@ export default function SpaceDetailPage({ params }: SpaceDetailPageProps) {
 
         {/* Header */}
         <Card>
-          <CardHeader className="p-4 sm:p-6 flex-row items-start gap-4 space-y-0">
-            <div className="rounded-lg bg-primary/10 p-3 shrink-0">
-              <Library className="h-6 w-6 text-primary" />
+          <CardHeader className="space-y-3 p-4 sm:p-6">
+            {/* The title's line is ONE line on every screen, a header never taking two
+                (owner directive 2026-11-11): the name is what yields, truncated, whole for a
+                screen reader and in the edit dialog; on a phone the tile and the gaps narrow
+                to leave it more. Its controls stand level with it, at the card's right edge,
+                the same space between their three drawings (the switch, then the glyph of
+                each icon button, whose own box holds 12px around it). What is known of the
+                space reads under that line, across the card: beside the controls a phone
+                had no room for the count of documents on one line (owner report 2026-11-25). */}
+            <div className="flex items-center gap-2 sm:gap-4">
+              <div className="shrink-0 rounded-lg bg-primary/10 p-2 sm:p-3">
+                <Library className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
+              </div>
+              <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{space.name}</h1>
+              <div className="-mr-3 flex shrink-0 items-center gap-1">
+                <span className="mr-3 flex items-center">
+                  <SpaceActivationToggle
+                    isActive={space.is_active}
+                    onToggle={handleToggle}
+                    busy={toggleMutation.loading}
+                  />
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditOpen(true)}
+                  aria-label={t('common.edit')}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setDeleteOpen(true)}
+                  aria-label={t('common.delete')}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
             </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="text-2xl font-bold truncate">{space.name}</h1>
-              {space.description && (
-                <p className="mt-1 text-muted-foreground">{space.description}</p>
-              )}
-              <div className="flex items-center gap-3 mt-3 text-sm text-muted-foreground">
+            <div className="min-w-0 space-y-3">
+              {space.description && <p className="text-muted-foreground">{space.description}</p>}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 <Badge variant={space.is_active ? 'success' : 'outline'}>
                   {space.is_active ? t('common.active') : t('common.inactive')}
                 </Badge>
-                <span>
+                <span className="whitespace-nowrap">
                   {space.document_count}{' '}
                   {space.document_count === 1 ? t('spaces.doc_singular') : t('spaces.docs_plural')}
                 </span>
-                {space.total_size > 0 && <span>{formatFileSize(space.total_size)}</span>}
+                {space.total_size > 0 && (
+                  <span className="whitespace-nowrap">
+                    {formatFileSize(space.total_size, resolvedParams.lng)}
+                  </span>
+                )}
               </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <SpaceActivationToggle
-                isActive={space.is_active}
-                onToggle={handleToggle}
-                busy={toggleMutation.loading}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setEditOpen(true)}
-                aria-label={t('common.edit')}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setDeleteOpen(true)}
-                aria-label={t('common.delete')}
-              >
-                <Trash2 className="h-4 w-4 text-destructive" />
-              </Button>
             </div>
           </CardHeader>
         </Card>
@@ -257,9 +277,7 @@ export default function SpaceDetailPage({ params }: SpaceDetailPageProps) {
 
         {/* Documents list */}
         {space.documents.length === 0 ? (
-          <div className="rounded-lg border border-dashed bg-card p-8 text-center">
-            <p className="text-sm text-muted-foreground">{t('spaces.documents.empty')}</p>
-          </div>
+          <EmptyState icon={FileText} description={t('spaces.documents.empty')} />
         ) : (
           <DocumentsSection
             documents={space.documents}

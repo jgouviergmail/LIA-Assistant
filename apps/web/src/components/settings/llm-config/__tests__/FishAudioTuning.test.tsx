@@ -230,7 +230,7 @@ describe('FishPinnedVoices', () => {
     const { unmount } = render(
       <FishPinnedVoices lng="en" voices={[]} onPinsChanged={vi.fn()} t={t} />
     );
-    expect(screen.getByText('common.loading')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
     unmount();
 
     shared.state = { pins: undefined, loading: false, error: new Error('down') };

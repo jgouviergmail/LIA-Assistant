@@ -70,8 +70,6 @@ class SceneView(BaseModel):
     name: str = Field(description="Its name.")
     room_id: str | None = Field(description="The room or zone it belongs to.")
     active: bool = Field(description="Whether it is the one shown now.")
-    dynamic: bool = Field(default=False, description="Its palette can play in motion.")
-    playing: bool = Field(default=False, description="It is playing in motion now.")
 
 
 class LightsView(BaseModel):
@@ -133,7 +131,3 @@ class SceneRecall(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scene_id: ProviderId = Field(description="The scene.")
-    play: bool | None = Field(
-        default=None,
-        description="True plays it in motion, False holds it still, None shows it as it stands.",
-    )

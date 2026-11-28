@@ -24,7 +24,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domains.rag_spaces import mail_sync
+from src.core.config import settings
+from src.domains.rag_spaces import mail_sync, source_worker_runtime
 from src.domains.rag_spaces.drive_ingest import IngestResult
 from src.domains.rag_spaces.jobs_repository import MAIL_SOURCE_TABLE, RAGJobsRepository
 from src.domains.rag_spaces.models import RAGMailSource, RAGSourceSyncStatus, RAGSpace
@@ -106,6 +107,9 @@ def _serve_pushes_on(
         yield db
 
     monkeypatch.setattr(mail_sync, "get_db_context", _context)
+    monkeypatch.setattr(source_worker_runtime, "get_db_context", _context)
+    monkeypatch.setattr(settings, "rag_spaces_enabled", True)
+    monkeypatch.setattr(settings, "rag_spaces_mail_sync_enabled", True)
     monkeypatch.setattr(mail_sync, "gmail_client_or_none", AsyncMock(return_value=client))
 
 

@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -95,7 +96,7 @@ async def read(operation: str = "recent") -> SourceSnapshot:
         if operation == "future"
         else ResearchRequest(source=SourceKey.WEATHER, operation="recent")
     )
-    return await WeatherDiscussionSource().read(
+    return await WeatherDiscussionSource(authorize_paid=AsyncMock()).read(
         SourceReadRequest(
             owner_id=OWNER,
             run_id=uuid4(),

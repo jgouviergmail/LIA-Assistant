@@ -1,0 +1,15 @@
+/* Center the entire editor layer so text, hit testing and overlays stay together.
+   Safe alignment keeps the leading edge reachable when zoom needs horizontal scroll. */
+.writing-native-host .superdoc {
+  justify-content: safe center;
+}
+
+/* The painted text must stay selectable (`user-select`): the editor resolves a pointer to a
+   position through it, and WebKit resolves none inside unselectable text (measured: with
+   `user-select: none` neither a caret nor a range can be placed there). */
+
+/* Keep the paint-only caret visible without changing document or input geometry. */
+.writing-native-host .sd-v2-local-selection-caret {
+  min-width: 2px;
+  --sd-caret-color: var(--sd-layout-page-color, #111827);
+}

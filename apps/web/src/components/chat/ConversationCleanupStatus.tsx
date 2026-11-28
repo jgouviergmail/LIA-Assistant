@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import type { ConversationOperationResult } from '@/types/conversation';
@@ -19,14 +19,18 @@ export function ConversationCleanupStatus({
 }) {
   const { t } = useTranslation();
   const endpoint = `/conversations/operations/${encodeURIComponent(receipt.operation_id)}`;
-  const { data, refetch, acceptData, error } = useApiQuery<ConversationOperationResult>(endpoint, {
-    componentName: 'ConversationCleanup',
-    initialData: receipt,
-    onSuccess: result => {
-      if (result.cleanup_complete) onComplete(receipt.operation_id);
-    },
-  });
-  const { mutate: retry, loading } = useApiMutation<undefined, ConversationOperationResult>({
+  const { data, refetch, acceptData, error, loading, refreshing } =
+    useApiQuery<ConversationOperationResult>(endpoint, {
+      componentName: 'ConversationCleanup',
+      initialData: receipt,
+      onSuccess: result => {
+        if (result.cleanup_complete) onComplete(receipt.operation_id);
+      },
+    });
+  const { mutate: retry, loading: retryingCleanup } = useApiMutation<
+    undefined,
+    ConversationOperationResult
+  >({
     method: 'POST',
     componentName: 'ConversationCleanupRetry',
     retainResponse: false,
@@ -70,21 +74,27 @@ export function ConversationCleanupStatus({
               : 'chat.discussions.cleanup_pending'
         )}
       </span>
+      {/* Each Retry says when it is on its way; once it worked it leaves, and the keyboard it
+          held goes on to what follows. */}
       {needsAttention && (
-        <Button
+        <RetryButton
           type="button"
           size="sm"
-          variant="outline"
-          isLoading={loading}
-          onClick={() => void retryCleanup()}
+          busy={retryingCleanup}
+          onRetry={() => void retryCleanup()}
         >
           {t('chat.discussions.cleanup_retry')}
-        </Button>
+        </RetryButton>
       )}
       {error && (
-        <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+        <RetryButton
+          type="button"
+          size="sm"
+          busy={loading || refreshing}
+          onRetry={() => void refetch()}
+        >
           {t('common.retry')}
-        </Button>
+        </RetryButton>
       )}
     </div>
   );

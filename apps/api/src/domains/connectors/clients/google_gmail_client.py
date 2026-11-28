@@ -196,6 +196,8 @@ class GoogleGmailClient(
             ("subject", "subject"),
             ("date", "date"),
             ("reply_to", "reply-to"),
+            # The way back to a mail wherever it went (``EmailMessage.rfc_message_id``).
+            ("rfc_message_id", "message-id"),
         ):
             if field not in message and headers.get(header):
                 message[field] = headers[header]

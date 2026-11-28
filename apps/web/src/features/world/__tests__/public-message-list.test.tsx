@@ -28,6 +28,20 @@ const message: WorldPublicMessage = {
   expires_at: 2800,
   receipt: null,
 };
+
+it('keeps an empty public log silent', () => {
+  render(
+    <WorldMessageList
+      lng="en"
+      publicMode
+      messages={[]}
+      tokensVisible={false}
+      canTranslate={false}
+      onTranslate={vi.fn()}
+    />
+  );
+  expect(screen.getByRole('log', { name: en.world.public.caption })).toBeEmptyDOMElement();
+});
 it('explains a failed public translation without offering a second paid translation', () => {
   const onTranslate = vi.fn();
   render(

@@ -196,6 +196,9 @@ class HubCountsResponse(BaseModel):
     """
 
     sms: int | None = Field(default=None, ge=0, description="Retained SMS, null when unavailable.")
+    weather_alerts: int | None = Field(
+        default=None, ge=0, description="Recorded weather alert firings, null when unavailable."
+    )
     discussions: int | None = Field(
         default=0,
         ge=0,

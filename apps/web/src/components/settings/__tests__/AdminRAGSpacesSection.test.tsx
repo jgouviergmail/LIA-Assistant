@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import { mutationResult, mutateSpy } from '@/__tests__/api-mocks';
+import { ApiError } from '@/lib/api-client';
 import type { ReindexStatus, SystemSpace, SystemStaleness } from '../AdminRAGSpacesSection';
 
 const { useApiMutation } = vi.hoisted(() => ({ useApiMutation: vi.fn() }));
@@ -89,11 +90,17 @@ let triggerReindex: ReturnType<typeof mutateSpy>;
 function stubTransport(
   spaces: SystemSpace[],
   stale: Record<string, SystemStaleness> = {},
-  opts: { reindexStatus?: number; reindexBody?: Record<string, unknown> } = {}
+  opts: {
+    reindexStatus?: number;
+    reindexBody?: Record<string, unknown>;
+    /** The reindex of a space never answers within the test. */
+    reindexPending?: boolean;
+  } = {}
 ) {
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url.includes('/reindex/status')) return Promise.resolve(json(idleStatus()));
     if (init?.method === 'POST' && /system-spaces\/[^/]+\/reindex$/.test(url)) {
+      if (opts.reindexPending) return new Promise<Response>(() => {});
       return Promise.resolve(
         json(
           opts.reindexBody ?? { chunks_created: 128, status: 'success' },
@@ -207,6 +214,19 @@ describe('AdminRAGSpacesSection — per-space reindex', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('says its reindex is on its way on the pressed button, which keeps the keyboard', async () => {
+    stubTransport([space()], {}, { reindexPending: true });
+    const { user } = render();
+    await screen.findByText('handbook');
+    const reindex = screen.getByRole('button', { name: `${SYS}.reindexButton` });
+
+    await user.click(reindex);
+
+    await waitFor(() => expect(reindex).toHaveAttribute('aria-busy', 'true'));
+    expect(reindex).toHaveFocus();
+    expect(reindex).not.toBeDisabled();
+  });
+
   // 409 = another worker holds the reindex claim, so nothing ran. The generic
   // failure message would be true but useless; this one says to retry.
   it('distinguishes a concurrent reindex from a failure', async () => {
@@ -245,6 +265,30 @@ describe('AdminRAGSpacesSection — global reindex', () => {
     expect(toast.success).toHaveBeenCalledWith(`${I18N}.reindexStarted`);
   });
 
+  it('takes the focus back from its confirmation while the reindex it started runs', async () => {
+    // What the mutation says: its request leaves with the confirmation's press.
+    const request = { loading: false };
+    triggerReindex.mockImplementation(() => {
+      request.loading = true;
+      return new Promise(() => {});
+    });
+    useApiMutation.mockImplementation(() =>
+      mutationResult({ mutate: triggerReindex, loading: request.loading })
+    );
+    const { user } = render();
+    await screen.findByText('handbook');
+    const reindex = screen.getByRole('button', { name: `${I18N}.reindexButton` });
+    await user.click(reindex);
+
+    await user.click(await screen.findByRole('button', { name: `${I18N}.reindexConfirmAction` }));
+
+    expect(triggerReindex).toHaveBeenCalledWith(REINDEX_ENDPOINT);
+    // The closing confirmation hands the focus back to the button that opened it.
+    await waitFor(() => expect(reindex).toHaveFocus());
+    expect(reindex).toHaveAttribute('aria-busy', 'true');
+    expect(reindex).not.toBeDisabled();
+  });
+
   it('reports a refused global reindex', async () => {
     triggerReindex.mockRejectedValue(new Error('busy'));
     const { user } = render();
@@ -252,5 +296,29 @@ describe('AdminRAGSpacesSection — global reindex', () => {
     await user.click(screen.getByRole('button', { name: `${I18N}.reindexButton` }));
     await user.click(await screen.findByRole('button', { name: `${I18N}.reindexConfirmAction` }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${I18N}.reindexError`));
+  });
+
+  // ADR-395: a dimension change would purge the passages of documents whose
+  // original is gone — the server refuses and says how many; so does the toast.
+  it('names a reindex refused over lost originals instead of a generic failure', async () => {
+    triggerReindex.mockRejectedValue(
+      new ApiError('conflict', 409, { detail: { code: 'reindex_originals_missing', count: 12 } })
+    );
+    const { user } = render();
+    await screen.findByText('handbook');
+    await user.click(screen.getByRole('button', { name: `${I18N}.reindexButton` }));
+    await user.click(await screen.findByRole('button', { name: `${I18N}.reindexConfirmAction` }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(`${I18N}.reindexOriginalsMissing`)
+    );
+    expect(toast.error).not.toHaveBeenCalledWith(`${I18N}.reindexError`);
+  });
+
+  it('hosts the lost-originals panel next to the reindex it conditions', async () => {
+    render();
+    await screen.findByText('handbook');
+    expect(
+      screen.getByRole('heading', { level: 4, name: `${I18N}.lostOriginals.title` })
+    ).toBeInTheDocument();
   });
 });

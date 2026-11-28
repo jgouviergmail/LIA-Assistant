@@ -164,20 +164,20 @@ def _crop_to(image: Image.Image, aspect: float) -> Image.Image:
     return image.crop((0, top, width, top + kept))
 
 
-def fit_to_frame(png: bytes, frame: Frame) -> Picture:
+def fit_to_frame(data: bytes, frame: Frame) -> Picture:
     """Crop a drawn image to its frame, resample it to the frame's size, write it as JPEG.
 
     Never enlarged: a picture smaller than its frame at the document resolution
     keeps its pixels, which an upscale would only multiply.
 
     Args:
-        png: What the vendor returned.
+        data: What the vendor returned, in its own encoding (PNG or JPEG).
         frame: The frame it fills.
 
     Returns:
         The picture, ready to be placed.
     """
-    with Image.open(io.BytesIO(png)) as source:
+    with Image.open(io.BytesIO(data)) as source:
         image = _crop_to(flatten_to_rgb(source), frame.aspect)
         target = (
             round(frame.width_in * DOCUMENT_ILLUSTRATION_DPI),
@@ -233,7 +233,7 @@ async def _draw(request: IllustrationRequest, order: _Order) -> Picture | Illust
             )
             return failure
     try:
-        return await asyncio.to_thread(fit_to_frame, result.png, request.frame)
+        return await asyncio.to_thread(fit_to_frame, result.data, request.frame)
     except Exception as error:  # Billed, but not an image a document can hold.
         logger.warning(
             "document_illustration_unreadable",

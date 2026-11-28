@@ -34,6 +34,7 @@ Four consequences of that choice, each visible in the code:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated, Any, Final
 from uuid import UUID
 
@@ -58,6 +59,7 @@ from src.domains.agents.application.workboard_update_schemas import WorkboardUpd
 from src.domains.agents.constants import AGENT_TICKET, CONTEXT_DOMAIN_TICKETS
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
+from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.tools.decorators import read_tool, write_tool
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import (
@@ -72,6 +74,10 @@ from src.domains.agents.workboard.context import ticket_registry_items
 from src.domains.users.models import User
 from src.domains.workboard.board_queries import AssigneeFilter, BoardFilters, search_words
 from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER
+from src.domains.workboard.contract import ContractVerdict
+from src.domains.workboard.link_queries import open_predecessor_counts
+from src.domains.workboard.link_service import read_ticket_links
+from src.domains.workboard.schemas import TicketLinks
 from src.domains.workboard.service import WorkboardService
 from src.infrastructure.database.session import get_db_context
 
@@ -125,6 +131,71 @@ def _ticket_summary(ticket: Any, names: dict[UUID, str]) -> dict[str, Any]:
         "category": names.get(ticket.category_id) if ticket.category_id else None,
         "start_at": ticket.start_at.isoformat() if ticket.start_at else None,
         "due_at": ticket.due_at.isoformat() if ticket.due_at else None,
+    }
+
+
+def _listed_page(
+    rows: Sequence[Any], names: dict[UUID, str], waits: dict[UUID, int]
+) -> tuple[list[dict[str, Any]], dict[str, RegistryItem]]:
+    """A page of the board as the tool hands it back and as its cards show it.
+
+    ``waits_on`` is a fact of the MOMENT: it is told to the model and shown on
+    the card, and left out of the registry payload — what a later turn re-reads
+    of the ticket would otherwise carry a count that went stale.
+
+    Args:
+        rows: The page's tickets.
+        names: Name of each category the page's tickets are filed under.
+        waits: Open tickets each ticket comes after; absent means none.
+
+    Returns:
+        The tickets with their exact wait, and the registry items of the page.
+    """
+    summaries = [_ticket_summary(row, names) for row in rows]
+    tickets = [
+        {**summary, "waits_on": waits.get(row.id, 0)}
+        for summary, row in zip(summaries, rows, strict=True)
+    ]
+    shown = {str(row.id): {"waits_on": waits[row.id]} for row in rows if waits.get(row.id)}
+    return tickets, ticket_registry_items(
+        summaries, tool_name="list_tickets_tool", display_by_id=shown
+    )
+
+
+def _contract_view(ticket: Any) -> dict[str, Any] | None:
+    """What the last check of a ticket's contract decided, or None.
+
+    Args:
+        ticket: The row.
+
+    Returns:
+        The verdict as the ticket keeps it — each point, what was found, the
+        question on a blocker, why nothing was judged — without the run it
+        judged; None for a ticket never checked, or a verdict nobody can read.
+    """
+    verdict = ContractVerdict.from_payload(ticket.contract_verdict)
+    if verdict is None:
+        return None
+    return {key: value for key, value in verdict.to_payload().items() if key != "run_id"}
+
+
+def _order_view(links: TicketLinks) -> dict[str, Any]:
+    """The tickets around one ticket, as its reader sees them.
+
+    Args:
+        links: The order, in the API's shape.
+
+    Returns:
+        The tickets it comes after and those that come after it, by id, title
+        and column, each with the EXACT number out of the reader's sight; past
+        its list, how many more come after it (``followed_by_more``).
+    """
+    return {
+        "comes_after": [row.model_dump(mode="json") for row in links.after],
+        "comes_after_hidden": links.after_hidden,
+        "followed_by": [row.model_dump(mode="json") for row in links.then],
+        "followed_by_more": links.then_more,
+        "followed_by_hidden": links.then_hidden,
     }
 
 
@@ -212,6 +283,17 @@ async def create_ticket_tool(
     category: Annotated[
         str | None, "File it under this category: the exact NAME of one of the user's own"
     ] = None,
+    done_when: Annotated[
+        str | None, "What must be TRUE for it to be done: one checkable point per line"
+    ] = None,
+    close_when_met: Annotated[
+        StrictBool | None,
+        "Close it by itself once every point is met (off: it waits for the user's validation)",
+    ] = None,
+    after: Annotated[
+        list[str] | None,
+        "Tickets to finish FIRST, each by id or exact title: LIA takes this one once they are done",
+    ] = None,
     request: WorkboardCreateInput | None = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -228,6 +310,9 @@ async def create_ticket_tool(
         parent_ticket: The ticket this one is a step of.
         follow: Whether to be told about it in the chat.
         category: The name of the user's own category to file it under.
+        done_when: The contract « Terminé quand… », one point per line.
+        close_when_met: Whether a kept contract closes the ticket by itself.
+        after: The tickets it comes after, each by id or exact title.
         request: Full current source UI configuration; exclusive with legacy fields.
         runtime: LangChain tool runtime (injected).
 
@@ -248,6 +333,9 @@ async def create_ticket_tool(
             "parent_ticket": parent_ticket,
             "follow": follow,
             "category": category,
+            "done_when": done_when,
+            "close_when_met": close_when_met,
+            "after": after,
         },
     )
 
@@ -272,6 +360,17 @@ async def update_ticket_tool(
     clear_category: Annotated[
         StrictBool | None, "Take it out of its category (owner only); never with category"
     ] = None,
+    done_when: Annotated[
+        str | None,
+        "Rewrite what must be TRUE for it to be done, one point per line; empty removes it",
+    ] = None,
+    close_when_met: Annotated[
+        StrictBool | None, "Whether a kept contract closes the ticket by itself (owner only)"
+    ] = None,
+    after: Annotated[
+        list[str] | None,
+        "The WHOLE list of tickets to finish first, by id or exact title; empty clears it",
+    ] = None,
     request: WorkboardUpdateInput | None = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -290,6 +389,9 @@ async def update_ticket_tool(
         run_now: Ask LIA to run it at the next sweep.
         category: The name of the user's own category to file it under.
         clear_category: Take it out of its category.
+        done_when: The contract « Terminé quand… », rewritten; empty removes it.
+        close_when_met: Whether a kept contract closes the ticket by itself.
+        after: The whole list of tickets it comes after; empty clears it.
         request: Full current UI schema; exclusive with legacy fields.
         runtime: LangChain tool runtime (injected).
 
@@ -312,6 +414,9 @@ async def update_ticket_tool(
             "run_now": run_now,
             "category": category,
             "clear_category": clear_category,
+            "done_when": done_when,
+            "close_when_met": close_when_met,
+            "after": after,
         },
     )
 
@@ -408,14 +513,16 @@ async def list_tickets_tool(
             names = await service.categories.names_for(user_id, rows)
         except (ValidationError, ResourceNotFoundError) as refused:
             return _refusal(refused)
-        tickets = [_ticket_summary(row, names) for row in rows]
+        # How many OPEN tickets each one comes after: exact, read for the page.
+        waits = await open_predecessor_counts(db, [row.id for row in rows])
         checked = await _actor(db, user_id)
         if isinstance(checked, UnifiedToolOutput):
             return checked
 
+    tickets, items = _listed_page(rows, names, waits)
     return UnifiedToolOutput.data_success(
         message=f"{total} ticket(s) match; showing {len(tickets)}.",
-        registry_updates=ticket_registry_items(tickets, tool_name="list_tickets_tool"),
+        registry_updates=items,
         structured_data={"tickets": tickets, "total": total, "counts": counts},
     )
 
@@ -425,14 +532,15 @@ async def get_ticket_tool(
     ticket: Annotated[str, "The ticket: its id, or its exact title"],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
-    """Read one ticket in full: its steps, its thread and its last run.
+    """Read one ticket in full: steps, thread, last run, contract and order.
 
     Args:
         ticket: Which ticket.
         runtime: LangChain tool runtime (injected).
 
     Returns:
-        The ticket, its children, its comments and what the last run produced.
+        The ticket, its children, its comments, what the last run produced,
+        what the last check of its contract found, and the tickets around it.
     """
     validated = validate_runtime_config(runtime, "get_ticket_tool")
     if isinstance(validated, UnifiedToolOutput):
@@ -452,6 +560,12 @@ async def get_ticket_tool(
             names = await service.categories.names_for(user_id, [bundle.ticket, *bundle.children])
         except (ValidationError, ResourceNotFoundError) as refused:
             return _refusal(refused)
+        order = _order_view(await read_ticket_links(db, bundle.ticket.id, user_id))
+        contract = _contract_view(bundle.ticket)
+        terms = {
+            "done_when": bundle.ticket.done_when,
+            "close_when_met": bundle.ticket.close_when_met,
+        }
         summary = _ticket_summary(bundle.ticket, names)
         last_run: dict[str, str | float | None] = {
             "outcome": bundle.ticket.last_run_outcome,
@@ -463,13 +577,15 @@ async def get_ticket_tool(
                 else None
             ),
         }
-        payload = {
-            "ticket": {**summary, "description": bundle.ticket.description},
+        payload: dict[str, Any] = {
+            "ticket": {**summary, "description": bundle.ticket.description, **terms},
             "children": [_ticket_summary(child, names) for child in bundle.children],
             "comments": [
                 {"author": comment.author_kind, "body": comment.body} for comment in bundle.comments
             ],
             "last_run": last_run,
+            "contract": contract,
+            "order": order,
         }
         checked = await _actor(db, user_id)
         if isinstance(checked, UnifiedToolOutput):
@@ -486,6 +602,9 @@ async def get_ticket_tool(
             display_by_id={
                 str(bundle.ticket.id): {
                     "description": payload["ticket"]["description"],
+                    **terms,
+                    "contract": contract,
+                    "order": order,
                     "children": payload["children"],
                     "comments": payload["comments"],
                     "last_run": {

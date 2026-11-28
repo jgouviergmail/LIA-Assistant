@@ -3,6 +3,26 @@ import type { Season } from '../season';
 import { NO_DECOR, type DecorPresentation, type PersonInteraction } from '../decor-presentation';
 import { paintScreenContent } from './screen-content';
 import { paintPond } from './pond';
+import { propSpread } from './prop-frame';
+import { paintLantern } from './lantern';
+import {
+  paintBeehive,
+  paintBirdbath,
+  paintBoulder,
+  paintGarland,
+  paintGnome,
+  paintLog,
+  paintMushrooms,
+  paintPathLight,
+  paintPier,
+  paintPinwheelStick,
+  paintRowboat,
+  paintScarecrow,
+  paintShrub,
+  paintSteppingStone,
+  paintTallGrass,
+  paintWheelbarrow,
+} from './garden-decor';
 import { paintSmartphone } from './smartphone';
 import { paintRoomModel } from './room-models';
 import { paintJoinedWall, paintParasol } from './joined-walls';
@@ -31,15 +51,73 @@ export { ACCENTS } from './palette';
 import { paintWall, paintWallCorner } from './architecture';
 import { paintTelescope } from './creative';
 import { paintRug, paintDesk, paintBed, paintFountain, paintTable } from './interiors';
-type Draw = (p: Painter, o: WorldProp) => void;
+import {
+  paintCostumeRack,
+  paintPropTrunk,
+  paintSpotlight,
+  paintStanchion,
+  paintTheatreCarpet,
+  paintTheatreCurtain,
+  paintTheatreSeats,
+  paintTheatreSign,
+  paintTheatreStage,
+} from './theatre';
+import { paintFlamingo, paintMolehill, paintNoMoleSign } from './whimsy';
+import {
+  paintAlphabetBlocks,
+  paintBandstand,
+  paintBandstandSeatFront,
+  paintKiosk,
+  paintLanguageSign,
+  paintMarketStall,
+  paintPiazzaFountain,
+  paintStreetLamp,
+} from './language-quarter';
+import { paintQuarterHouse } from './quarter-houses';
+type Draw = (p: Painter, o: WorldProp, publicLabel?: string) => void;
 const DRAW: Record<PropKind, Draw> = {
+  storefront: paintQuarterHouse,
+  bandstand: paintBandstand,
+  streetLamp: paintStreetLamp,
+  alphabetBlocks: paintAlphabetBlocks,
+  marketStall: paintMarketStall,
+  kiosk: paintKiosk,
+  piazzaFountain: paintPiazzaFountain,
+  languageSign: paintLanguageSign,
+  theatreStage: paintTheatreStage,
+  theatreCurtain: paintTheatreCurtain,
+  theatreSign: paintTheatreSign,
+  theatreSeats: paintTheatreSeats,
+  theatreCarpet: paintTheatreCarpet,
+  costumerack: paintCostumeRack,
+  proptrunk: paintPropTrunk,
+  spotlight: paintSpotlight,
+  stanchion: paintStanchion,
+  flamingo: paintFlamingo,
+  molehill: paintMolehill,
+  nomolesign: paintNoMoleSign,
   smartphone: paintSmartphone,
   pond: paintPond,
   sidetable: paintRoomModel,
   waterlily: paintRoomModel,
   sink: paintRoomModel,
   tablelamp: paintRoomModel,
-  rock: paintRoomModel,
+  rock: paintBoulder,
+  shrub: paintShrub,
+  tallgrass: paintTallGrass,
+  steppingstone: paintSteppingStone,
+  pier: paintPier,
+  rowboat: paintRowboat,
+  scarecrow: paintScarecrow,
+  beehive: paintBeehive,
+  birdbath: paintBirdbath,
+  pathlight: paintPathLight,
+  garland: paintGarland,
+  wheelbarrow: paintWheelbarrow,
+  gnome: paintGnome,
+  log: paintLog,
+  mushrooms: paintMushrooms,
+  pinwheel: paintPinwheelStick,
   reeds: paintRoomModel,
   cat: paintRoomModel,
   bench: paintRoomModel,
@@ -124,23 +202,7 @@ const DRAW: Record<PropKind, Draw> = {
   sofa: paintRoomModel,
   table: paintTable,
   planter: paintGardenPlanter,
-  lamp: p => {
-    p.box(0.04, 0.04, 0, 0.35, 0.35, 0.09, DARK);
-    p.box(0.18, 0.18, 0.09, 0.07, 0.07, 1.7, DARK);
-    p.box(
-      0.01,
-      0.01,
-      1.7,
-      0.4,
-      0.4,
-      0.42,
-      p.decor.light === false ? '#76857b' : p.decor.light ? '#ffe9a4' : '#e8d9a6'
-    );
-    for (const x of [0, 0.37]) for (const y of [0, 0.37]) p.box(x, y, 1.7, 0.04, 0.04, 0.42, DARK);
-    p.box(-0.03, -0.03, 2.1, 0.48, 0.48, 0.07, DARK);
-    p.box(0.05, 0.05, 2.17, 0.32, 0.32, 0.06, '#4c6265');
-    p.box(0.15, 0.15, 2.23, 0.12, 0.12, 0.07, '#b69c62');
-  },
+  lamp: paintLantern,
   fountain: paintFountain,
   sign: (p, o) => {
     p.box(0.45, 0.35, 0, 0.12, 0.12, 0.65, DARK);
@@ -153,13 +215,41 @@ const DRAW: Record<PropKind, Draw> = {
   bed: paintBed,
   flowers: paintGardenFlowers,
 };
+/**
+ * What of a prop stands before whoever sits in it, by kind: the prop a person sits in never hides
+ * them (`renderer.ts`), save this part of it, which cuts them as a mask. The bandstand's chess
+ * table hides the knees of the player sitting behind it.
+ */
+const SEAT_FRONTS: Partial<Record<PropKind, (p: Painter, o: WorldProp) => void>> = {
+  bandstand: paintBandstandSeatFront,
+};
+/** Whether a prop has a part standing before whoever sits in it. */
+export function hasSeatFront(prop: WorldProp): boolean {
+  return Object.hasOwn(SEAT_FRONTS, prop.kind);
+}
+/** That part alone, in the prop's own frame, for the mask cutting its sitter. */
+export function paintSeatFront(prop: WorldProp, ratio: number): Sprite {
+  const painter = new Painter(
+    prop.width,
+    prop.depth,
+    Math.max(prop.height, 2.5),
+    ratio,
+    'neutral',
+    0,
+    NO_DECOR,
+    propSpread(prop)
+  );
+  SEAT_FRONTS[prop.kind]?.(painter, prop);
+  return painter.sprite();
+}
 export function paintProp(
   prop: WorldProp,
   ratio: number,
   shadow = true,
   season: Season = 'neutral',
   reaction = 0,
-  decor: DecorPresentation = NO_DECOR
+  decor: DecorPresentation = NO_DECOR,
+  publicLabel?: string
 ): Sprite {
   const painter = new Painter(
     prop.width,
@@ -168,14 +258,17 @@ export function paintProp(
     ratio,
     season,
     reaction,
-    decor
+    decor,
+    propSpread(prop)
   );
-  DRAW[prop.kind](painter, prop);
+  DRAW[prop.kind](painter, prop, publicLabel);
   paintScreenContent(painter, prop);
   if (
     shadow &&
     !prop.support &&
     prop.height > 0.1 &&
+    // A tree's shade is its own ground sprite, cast before any furniture is painted.
+    prop.kind !== 'tree' &&
     prop.kind !== 'partition' &&
     prop.kind !== 'wallCorner' &&
     prop.kind !== 'wall' &&

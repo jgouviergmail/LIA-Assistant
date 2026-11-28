@@ -5,12 +5,13 @@ import {
   cosmeticPropTarget,
 } from '../cosmetic-interactions';
 import { WORLD } from '../definition';
-import { ambientLifeAt, catAt } from '../world-life';
+import { ambientLifeAt, catAt, gnomeAt } from '../world-life';
 import { NEUTRAL_ATMOSPHERE } from '../atmosphere';
 it('binds every clickable response to existing art, excluding flowers and birds', () => {
-  const cat = catAt(WORLD, 0);
-  if (!cat) throw new Error('Missing cat');
-  const targets = [...WORLD.props, cat].flatMap(prop => {
+  const cat = catAt(WORLD, 0),
+    gnome = gnomeAt(WORLD, 0);
+  if (!cat || !gnome) throw new Error('Missing cat or gnome');
+  const targets = [...WORLD.props, cat, gnome].flatMap(prop => {
     const target = cosmeticPropTarget(prop);
     return target ? [target] : [];
   });

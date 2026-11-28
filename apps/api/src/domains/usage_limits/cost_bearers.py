@@ -115,11 +115,6 @@ COST_FAMILIES: dict[str, CostFamily] = {
         reason="Account-scoped connector key, same argument as Perplexity.",
         credential="ConnectorType.BRAVE_SEARCH",
     ),
-    "openweathermap": CostFamily(
-        bearer=CostBearer.USER,
-        reason="Account-scoped connector key, same argument as Perplexity.",
-        credential="ConnectorType.OPENWEATHERMAP",
-    ),
     "elevenlabs_telephony": CostFamily(
         bearer=CostBearer.USER,
         reason=(
@@ -128,6 +123,14 @@ COST_FAMILIES: dict[str, CostFamily] = {
             "separate family and IS instance-borne."
         ),
         credential="ConnectorType.ELEVENLABS_TELEPHONY",
+    ),
+    "fishaudio_telephony": CostFamily(
+        bearer=CostBearer.USER,
+        reason=(
+            "Outbound calls run on the person's own Fish Audio account, the second "
+            "vendor of the telephony seam (ADR-393); same argument as ElevenLabs."
+        ),
+        credential="ConnectorType.FISHAUDIO_TELEPHONY",
     ),
     "live": CostFamily(
         bearer=CostBearer.USER,
@@ -165,8 +168,8 @@ QUOTA_COLUMN_OF: dict[str, str | None] = {
     "image_generation": "cycle_image_generation_cost_eur",
     "perplexity": None,
     "brave_search": None,
-    "openweathermap": None,
     "elevenlabs_telephony": None,
+    "fishaudio_telephony": None,
     "live": None,
     "google_workspace": None,
 }

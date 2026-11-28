@@ -1,0 +1,63 @@
+# One-line scaffolds of the inbox analysis' prompts, `key|template` per line; blank lines and
+# #-comments are ignored (ADR-284: prose never lives in a .py). str.format templates.
+
+# Where the middle of a long body was left out (its beginning and its end are read).
+left_out|[the middle of the message is left out]
+# The beginning of the text of the first attachment, read with the mail.
+attachment_text|Beginning of the text of the attachment "{name}":
+
+# How the mail was addressed, COMPUTED from its headers: a count and a role, never an address.
+to_reader|to the reader
+to_reader_and_others|to the reader and {others}
+only_in_copy|to {others}; the reader is only in copy
+not_named|to {others}; the reader is not named (a list, or a hidden copy)
+other_one|1 other
+other_many|{count} others
+not_known|not known
+
+# The days a model reads instead of counting them.
+days|this week: {this_week} (the first is today). Next week: {next_week}. The week after: {after_first} to {after_last}.
+
+# Who reads the table, when the account names nobody.
+reader_unnamed|the reader
+
+# Who wrote an earlier message of the conversation, when it is not a name: the reader, or a
+# sender whose header gives no name (an address is never handed over).
+thread_reader|the reader
+thread_unnamed|someone
+# What the sort is told before the mail when it answers earlier messages (nothing otherwise).
+sort_conversation|The messages before it in its conversation, oldest first, one line each (when, who, how it began):
+
+# Why a section of the brief's context holds nothing (ADR-292): never « none » for a source
+# that could not be read, or that nothing connects.
+none|none
+nothing_on_record|nothing on record
+not_read|could not be read
+no_address_book|nothing is connected to recognise the sender by
+name_only|the sender writes under the name of {name}, who is on record, from an address that is not on their card
+older_not_shown|older messages are not shown
+source_not_read|{source}: could not be read
+source_not_connected|{source}: nothing is connected
+source_more|{source}: more than those listed
+source_events|calendar events of those days
+source_tasks|tasks
+source_reminders|reminders
+
+# The appointment the e-mail sets or moves, as the sort read it; what it runs into is COMPUTED.
+appointment_none|the e-mail sets or moves no appointment on a day it gives
+appointment_cancelled|cancelled or left without a new day{earlier}
+appointment_day|on {day}, at a time it does not give{earlier}; what it runs into cannot be computed
+appointment_earlier|(earlier: {was})
+appointment_marked|starts {start}{earlier}; it runs into what is marked below
+appointment_free|starts {start}{earlier}; it runs into none of the reader's listed events
+appointment_unread|starts {start}{earlier}; the reader's calendar of that day could not be read
+appointment_partial|starts {start}{earlier}; not every event of that day could be read, so it may run into one not listed
+overlap_mark|— overlaps the time this e-mail gives
+
+# What the e-mail brings to the reader's calendar and lists, as the sort read it (I1, I2…).
+items_none|nothing
+item_line|{ref} {kind}: {title}{details}
+item_on|, on {day}
+item_at|, on {day} at {time}
+item_place|, place: {place}
+item_person|, person: {person}

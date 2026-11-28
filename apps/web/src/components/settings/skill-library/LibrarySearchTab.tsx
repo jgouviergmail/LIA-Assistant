@@ -14,6 +14,7 @@ import { BookOpenText, PackageSearch } from '@/lib/icons';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { LIBRARY_QUERY_MIN_CHARS, useLibrarySearch } from '@/hooks/useSkillLibrary';
@@ -83,7 +84,7 @@ export function LibrarySearchTab({
   onRead: (item: LibrarySearchItem, portal: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const { data, loading, error, refetch } = useLibrarySearch(query, revision);
+  const { data, loading, refreshing, error, refetch } = useLibrarySearch(query, revision);
   const long = query.trim().length >= LIBRARY_QUERY_MIN_CHARS;
   const items = long ? (data?.items ?? []) : [];
 
@@ -103,9 +104,9 @@ export function LibrarySearchTab({
       {long && error && (
         <div role="alert" className="flex items-center gap-3 text-sm">
           <p className="text-muted-foreground">{t('settings.skills.library.errors.generic')}</p>
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+          <RetryButton size="sm" busy={loading || refreshing} onRetry={() => void refetch()}>
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
       {long && !error && !loading && data && items.length === 0 && (
@@ -116,7 +117,7 @@ export function LibrarySearchTab({
         />
       )}
       {items.length > 0 && (
-        <ul className="space-y-2" aria-busy={loading}>
+        <ul className="space-y-2" aria-busy={loading || refreshing}>
           {items.map(item => (
             <ResultRow
               key={item.registry_id}

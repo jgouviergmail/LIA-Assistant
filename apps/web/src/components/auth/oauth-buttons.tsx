@@ -77,7 +77,7 @@ export function OAuthButtons({ mode = 'login' }: OAuthButtonsProps) {
         variant="outline"
         className="w-full h-12 text-base"
         onClick={handleGoogleOAuth}
-        disabled={isLoading}
+        isLoading={isLoading}
       >
         <GoogleMark className="w-6 h-6 mr-3" />
         {mode === 'login'

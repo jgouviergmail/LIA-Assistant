@@ -1,9 +1,9 @@
 # Writing style — e-mails in the person's own voice
 
 > ADR-383 and its amendment of 2026-11-16. How LIA learns the way a person writes their
-> e-mails — when they ask, and only then — who writes the words of an e-mail sent in their
-> name, where every e-mail writer reads the style, what the person controls, and how it was
-> measured.
+> e-mails — when they ask, and only then — who writes the words of an e-mail or an SMS sent
+> in their name (ADR-394), where every writer reads the style, what the person controls, and
+> how it was measured.
 
 ## What it is
 
@@ -44,8 +44,11 @@ draft. A profile is kept until the person learns it again or forgets it; it neve
   learned again meanwhile is the person's later act: it stands — checked before anything is
   read, and again in the statement that keeps the result (`WritingStyleRepository.save(...,
   replaces=)`).
-- **From what**: the latest `WRITING_STYLE_SENT_MAILS` sent e-mails (`in:sent`, page after page),
-  each body as the client boundary hands it (quoted history and signature block removed,
+- **From what**: the latest `WRITING_STYLE_SENT_MAILS` sent e-mails (`in:sent`, page after page,
+  `WRITING_STYLE_SENT_PAGES_MAX` pages at most); LIA's own SMS command e-mails sit in the Sent
+  folder too and teach no voice, so the read sets them aside by shape
+  (`shared/sms_command_mail.without_sms_commands`, ADR-394) and pages past them. Each body as
+  the client boundary hands it (quoted history and signature block removed,
   ADR-287), read by its first `WRITING_STYLE_MAIL_HEAD_CHARS` and last
   `WRITING_STYLE_MAIL_TAIL_CHARS` characters. Graph lists previews only, so it reads each hit
   (`SEARCH_HITS_ARE_WHOLE`), `WRITING_STYLE_READ_CONCURRENCY` at a time and in the listing's
@@ -72,7 +75,8 @@ draft. A profile is kept until the person learns it again or forgets it; it neve
 
 `apps/api/src/domains/agents/emails/authorship.py`, `settle_words`, runs in every tool that
 writes to someone: `send_email_tool`, `reply_email_tool`, `create_mailbox_draft_tool`,
-`create_mailbox_reply_draft_tool`, `update_mailbox_draft_tool`.
+`create_mailbox_reply_draft_tool`, `update_mailbox_draft_tool` — and, since an SMS leaves in
+the person's name too (ADR-394), `send_sms_tool` and `reply_sms_tool` (`WRITING_TOOLS`).
 
 - **The person's words are kept exactly** when they MARKED them (`is_dictated`): a quoted span
   (« », “ ”, " ", „ “, 「」, 『』, ‹ ›), the tail after a colon or a line break, or the whole
@@ -113,10 +117,11 @@ way a writer reads it — a read, never a learning:
 |---|---|---|
 | `reply_drafting.draft_reply_body` | the reply saved as a draft, the reply the person confirms when they dictated no words, the Tools' « reply » assist | just before the received e-mail (`reply_block`) |
 | `content_generation.generate_email_content` | `send_email_tool`, the mailbox draft tools, the Tools' « compose » assist | just before the language rule (`compose_block`) |
+| `sms/writing.draft_sms_body` | `send_sms_tool`, `reply_sms_tool`, the « suggest a reply » assist (ADR-394) | just before the conversation (`sms_block`) |
 
 Not read: a note to the person's own mailbox (`send_email_to_me_tool`: no greeting, no
 sign-off by design), a subject generated alone, a forward's note, the draft critique (it edits
-text already written in the person's voice). Both blocks come from
+text already written in the person's voice). The three blocks come from
 `prompts/v1/writing_style_lines.txt` and are emitted only when a profile exists.
 
 ## What the person controls

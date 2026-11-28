@@ -1208,7 +1208,7 @@ describe('ScheduledActionsSettings — the schedule caps are the server’s (ADR
     expect(
       screen.queryByRole('group', { name: 'recurrence.section_when' })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('common.loading');
+    expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
   });
 });
 

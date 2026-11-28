@@ -10,6 +10,11 @@ from starlette.types import Receive, Scope, Send
 from src.infrastructure.file_transfer import LocalFileRead
 
 
+def attachment_disposition(filename: str) -> str:
+    """Use one quoted ASCII fallback and a UTF-8 attachment name."""
+    return f"attachment; filename=\"lia-document\"; filename*=UTF-8''{quote(filename, safe='')}"
+
+
 class StoredFileResponse(StreamingResponse):
     def __init__(self, reader: LocalFileRead, *, filename: str, content_type: str) -> None:
         if not re.fullmatch(r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+", content_type):
@@ -21,7 +26,7 @@ class StoredFileResponse(StreamingResponse):
             headers={
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Disposition": f"attachment; filename=\"lia-document\"; filename*=UTF-8''{quote(filename, safe='')}",
+                "Content-Disposition": attachment_disposition(filename),
                 "Content-Length": str(reader.file_size_bytes),
             },
         )

@@ -147,33 +147,29 @@ async def test_list_labels_offers_the_users_labels_only_sorted(
     client.close.assert_awaited_once()
 
 
-async def test_unlink_keeps_or_deletes_the_documents(service: RAGMailSyncService) -> None:
+async def test_unlink_retains_documents_when_deletion_was_not_requested(
+    service: RAGMailSyncService,
+) -> None:
     user_id = uuid.uuid4()
     space = _space(user_id)
-    service.space_repo.get_by_id = AsyncMock(return_value=space)
+    service.space_repo.get_by_id_for_owner_update = AsyncMock(return_value=space)
     source = MagicMock()
     source.id = uuid.uuid4()
     service.source_repo.get_by_id_and_space = AsyncMock(return_value=source)
-    docs = [MagicMock(), MagicMock()]
-    service.doc_repo.get_mail_documents_for_source = AsyncMock(return_value=docs)
 
-    with patch.object(mail_source_service, "discard_document", AsyncMock()) as discard:
-        await service.unlink_label(space.id, source.id, user_id, delete_documents=False)
-    discard.assert_not_awaited()
+    await service.unlink_label(space.id, source.id, user_id, delete_documents=False)
+    service.doc_repo.get_mail_documents_for_source.assert_not_awaited()
     executed = service.db.execute.await_args.args[0]
     assert "SET mail_source_id = NULL" in str(executed.text)
     service.source_repo.delete.assert_awaited_once_with(source)
-
-    with patch.object(mail_source_service, "discard_document", AsyncMock()) as discard:
-        await service.unlink_label(space.id, source.id, user_id, delete_documents=True)
-    assert discard.await_count == 2
+    service.db.commit.assert_awaited_once()
 
 
 async def test_the_lock_is_one_conditional_update(service: RAGMailSyncService) -> None:
     service.db.execute = AsyncMock(return_value=MagicMock(rowcount=1))
-    assert await service.try_acquire_sync_lock(uuid.uuid4()) is True
+    assert await service.try_acquire_sync_lock(uuid.uuid4(), worker_id="sync-test-owner") is True
     sql = str(service.db.execute.await_args.args[0].text)
     assert "UPDATE rag_mail_sources" in sql
     assert "WHERE id = :id AND sync_status != :syncing" in sql
     service.db.execute = AsyncMock(return_value=MagicMock(rowcount=0))
-    assert await service.try_acquire_sync_lock(uuid.uuid4()) is False
+    assert await service.try_acquire_sync_lock(uuid.uuid4(), worker_id="sync-test-owner") is False

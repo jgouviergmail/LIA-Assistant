@@ -137,7 +137,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                   strokeDasharray="4 4"
                   label={{
                     value: t('healthMetrics.charts.averageLabel', 'Moyenne'),
-                    position: 'right',
+                    position: 'insideTopRight',
                     fontSize: 10,
                     fill: '#6366f1',
                   }}
@@ -199,7 +199,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                   strokeDasharray="4 4"
                   label={{
                     value: t('healthMetrics.charts.averageLabel', 'Moyenne'),
-                    position: 'right',
+                    position: 'insideTopRight',
                     fontSize: 10,
                     fill: '#10b981',
                   }}

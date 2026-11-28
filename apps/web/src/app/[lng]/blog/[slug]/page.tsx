@@ -165,7 +165,7 @@ export default async function BlogArticlePage({ params }: ArticlePageProps) {
         <LandingHeader lng={lng} />
 
         {/* pt-24 offsets the fixed header height (h-16 = 64 px) */}
-        <main className="px-4 sm:px-6 lg:px-8 pt-24 pb-12">
+        <main className="gutter-page pt-24 pb-12">
           <BlogArticleContent
             article={article}
             title={t(`blog.articles.${slug}.title`)}

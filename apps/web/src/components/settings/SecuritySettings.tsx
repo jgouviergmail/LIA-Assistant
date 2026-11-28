@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Fingerprint, KeyRound, Pencil, Plus, Trash2 } from '@/lib/icons';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,6 +39,7 @@ import { TotpSettings } from '@/components/settings/TotpSettings';
 import { PasswordSettings } from '@/components/settings/PasswordSettings';
 import { StepUpDialog } from '@/components/auth/StepUpDialog';
 import { useStepUpGuard } from '@/hooks/useStepUpGuard';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { ApiStepUpError } from '@/lib/api-client';
 import { logger } from '@/lib/logger';
 
@@ -74,6 +76,11 @@ export function SecuritySettings() {
   const [renameBusy, setRenameBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PasskeyCredential | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // A revoked passkey's row leaves holding the focus its confirmation gave back: the keyboard
+  // goes to the control of the same kind now at its place, else to « Add a passkey ».
+  const listRegionRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  useFocusKeeper(listRegionRef, { fallbacks: () => [addButtonRef.current] });
 
   if (!mfaEnabled) return null;
 
@@ -120,11 +127,13 @@ export function SecuritySettings() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const acted = deleteTarget;
     setDeleteBusy(true);
     try {
-      await guard(() => deletePasskey(deleteTarget.id));
+      await guard(() => deletePasskey(acted.id));
       toast.success(t('settings.security.passkeys.revoked'));
-      setDeleteTarget(null);
+      // A confirmation opened meanwhile for another passkey stays open: only this one is done.
+      setDeleteTarget(current => (current?.id === acted.id ? null : current));
     } catch (err) {
       if (!(err instanceof ApiStepUpError)) {
         logger.error('Passkey revocation failed', err as Error, {
@@ -155,6 +164,7 @@ export function SecuritySettings() {
           </p>
         </div>
         <Button
+          ref={addButtonRef}
           size="sm"
           className="gap-1.5 self-start sm:shrink-0"
           onClick={() => setAddOpen(true)}
@@ -171,73 +181,78 @@ export function SecuritySettings() {
         </p>
       )}
 
-      {loading ? (
-        <div className="flex justify-center py-6">
-          <LoadingSpinner />
-        </div>
-      ) : passkeys.length === 0 ? (
-        <p className="text-sm text-muted-foreground rounded-lg border border-dashed border-border px-4 py-6 text-center">
-          {t('settings.security.passkeys.empty')}
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {passkeys.map(passkey => (
-            <li
-              key={passkey.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3"
-            >
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span className="text-sm font-medium truncate">{passkeyName(passkey)}</span>
-                  {passkey.backed_up && (
-                    // `success`, not grey: a synced passkey is a positive
-                    // state, and grey is reserved for inactive ones.
-                    <Badge variant="success" className="text-px-10">
-                      {t('settings.security.passkeys.synced')}
-                    </Badge>
-                  )}
+      <div ref={listRegionRef}>
+        {loading ? (
+          <div className="flex justify-center py-6">
+            <LoadingSpinner />
+          </div>
+        ) : passkeys.length === 0 ? (
+          <EmptyState icon={KeyRound} description={t('settings.security.passkeys.empty')} />
+        ) : (
+          <ul className="space-y-2">
+            {passkeys.map(passkey => (
+              <li
+                key={passkey.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <KeyRound
+                      className="h-4 w-4 text-muted-foreground shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-medium truncate">{passkeyName(passkey)}</span>
+                    {passkey.backed_up && (
+                      // `success`, not grey: a synced passkey is a positive
+                      // state, and grey is reserved for inactive ones.
+                      <Badge variant="success" className="text-px-10">
+                        {t('settings.security.passkeys.synced')}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t('settings.security.passkeys.created_at', {
+                      date: formatDateTime(passkey.created_at),
+                    })}
+                    {passkey.last_used_at &&
+                      ` · ${t('settings.security.passkeys.last_used', {
+                        date: formatDateTime(passkey.last_used_at),
+                      })}`}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {t('settings.security.passkeys.created_at', {
-                    date: formatDateTime(passkey.created_at),
-                  })}
-                  {passkey.last_used_at &&
-                    ` · ${t('settings.security.passkeys.last_used', {
-                      date: formatDateTime(passkey.last_used_at),
-                    })}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('settings.security.passkeys.rename_aria', {
-                    name: passkeyName(passkey),
-                  })}
-                  onClick={() => {
-                    setRenameTarget(passkey);
-                    setRenameLabel(passkey.label ?? '');
-                  }}
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive hover:text-destructive"
-                  aria-label={t('settings.security.passkeys.revoke_aria', {
-                    name: passkeyName(passkey),
-                  })}
-                  onClick={() => setDeleteTarget(passkey)}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('settings.security.passkeys.rename_aria', {
+                      name: passkeyName(passkey),
+                    })}
+                    onClick={() => {
+                      setRenameTarget(passkey);
+                      setRenameLabel(passkey.label ?? '');
+                    }}
+                    {...focusKeyProps('rename', passkey.id)}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive hover:text-destructive"
+                    aria-label={t('settings.security.passkeys.revoke_aria', {
+                      name: passkeyName(passkey),
+                    })}
+                    onClick={() => setDeleteTarget(passkey)}
+                    {...focusKeyProps('revoke', passkey.id)}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {/* Enrollment dialog */}
       <Dialog open={addOpen} onOpenChange={open => !addBusy && setAddOpen(open)}>
@@ -246,19 +261,27 @@ export function SecuritySettings() {
             <DialogTitle>{t('settings.security.passkeys.add_title')}</DialogTitle>
             <DialogDescription>{t('settings.security.passkeys.add_description')}</DialogDescription>
           </DialogHeader>
+          {/* While the enrollment runs, nothing here is disabled: a step-up dialog opened on
+              the way hands the focus back to the pressed button, which must still take it. */}
           <Input
             label={t('settings.security.passkeys.label_input')}
             value={addLabel}
             onChange={e => setAddLabel(e.target.value)}
             placeholder={t('settings.security.passkeys.label_placeholder')}
             maxLength={64}
-            disabled={addBusy}
+            readOnly={addBusy}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)} disabled={addBusy}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (!addBusy) setAddOpen(false);
+              }}
+              aria-disabled={addBusy || undefined}
+            >
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleAdd} disabled={addBusy}>
+            <Button onClick={handleAdd} isLoading={addBusy}>
               {addBusy
                 ? t('settings.security.passkeys.add_pending')
                 : t('settings.security.passkeys.add_confirm')}
@@ -276,19 +299,26 @@ export function SecuritySettings() {
           <DialogHeader>
             <DialogTitle>{t('settings.security.passkeys.rename_title')}</DialogTitle>
           </DialogHeader>
+          {/* As the enrollment: a step-up dialog gives the focus back to the pressed Save. */}
           <Input
             label={t('settings.security.passkeys.label_input')}
             value={renameLabel}
             onChange={e => setRenameLabel(e.target.value)}
             placeholder={t('settings.security.passkeys.label_placeholder')}
             maxLength={64}
-            disabled={renameBusy}
+            readOnly={renameBusy}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameTarget(null)} disabled={renameBusy}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (!renameBusy) setRenameTarget(null);
+              }}
+              aria-disabled={renameBusy || undefined}
+            >
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleRename} disabled={renameBusy}>
+            <Button onClick={handleRename} isLoading={renameBusy}>
               {t('common.save')}
             </Button>
           </DialogFooter>
@@ -319,9 +349,24 @@ export function SecuritySettings() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {/* A confirmation opened for another passkey while a revocation runs: both buttons
+              refuse, focusable (the dialog focuses Cancel on opening; `onOpenChange` refuses
+              the close), never disabled. */}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteBusy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={deleteBusy} variant="destructive">
+            <AlertDialogCancel aria-disabled={deleteBusy || undefined}>
+              {t('common.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={event => {
+                if (deleteBusy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleDelete();
+              }}
+              aria-disabled={deleteBusy || undefined}
+              variant="destructive"
+            >
               {t('settings.security.passkeys.revoke_confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

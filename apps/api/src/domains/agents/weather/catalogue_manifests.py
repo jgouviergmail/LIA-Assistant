@@ -1,9 +1,14 @@
 """
-Catalogue manifests for Weather tools (OpenWeatherMap API).
+Catalogue manifests for Weather tools (the instance's Google Weather).
 Optimized for orchestration efficiency.
 """
 
 from src.core.config import settings
+from src.core.constants import (
+    WEATHER_HOURLY_DEFAULT_WINDOW_HOURS,
+    WEATHER_HOURLY_FINE_MAX_HOURS,
+    WEATHER_HOURLY_WINDOW_MAX_HOURS,
+)
 from src.domains.agents.registry.catalogue import (
     CostProfile,
     DisplayMetadata,
@@ -80,6 +85,14 @@ FORECAST_DAYS_DESCRIPTION = (
     f"omitted), from 1 to {settings.weather_forecast_max_days}. Omit it with a 'date' to "
     "get that single day; for 'the next N days', pass days=N and no 'date'."
 )
+#: ONE text for the planner's manifest and the ReAct ``@tool`` schema of the hourly
+#: tool's window; its bounds are the ones the tool enforces (ADR-184).
+HOURLY_HOURS_DESCRIPTION = (
+    f"Rolling window size in hours from now, from 1 to {WEATHER_HOURLY_WINDOW_MAX_HOURS} "
+    f"(default {WEATHER_HOURLY_DEFAULT_WINDOW_HOURS}). Up to {WEATHER_HOURLY_FINE_MAX_HOURS} "
+    "hours the forecast is stated hour "
+    "by hour, beyond in 3-hour blocks. IGNORED when 'date' is given."
+)
 _DAYS_PARAM = ParameterSchema(
     name="days",
     type="integer",
@@ -96,7 +109,9 @@ _DAYS_PARAM = ParameterSchema(
 # ============================================================================
 _current_desc = (
     "**Tool: get_current_weather_tool** - Current weather conditions (right now).\n"
-    "Returns temperature, humidity, wind speed, weather description.\n"
+    "Returns temperature, today's low and high, humidity, wind and gusts, chances of "
+    "rain and thunderstorm, sunrise and sunset, and the official alerts in force or "
+    "announced within 24 hours.\n"
     "**Use for**: 'Weather now', 'Temperature in Paris', 'Current conditions'.\n"
     "**Output**: Single snapshot of current state."
 )
@@ -170,8 +185,14 @@ get_current_weather_catalogue_manifest = ToolManifest(
             semantic_type="wind_speed",
         ),
         OutputFieldSchema(path="weathers[].pressure", type="string", description="Pressure hPa"),
+        OutputFieldSchema(
+            path="weathers[].official_alerts",
+            type="object",
+            description="Official alerts: status (used/empty/not_covered/unavailable) + alerts",
+        ),
     ],
-    cost=CostProfile(est_tokens_in=100, est_tokens_out=200, est_cost_usd=0.001, est_latency_ms=500),
+    # Measured 2026-11-20 (o200k): ~280-340 tokens, ~520 with an official alert.
+    cost=CostProfile(est_tokens_in=100, est_tokens_out=350, est_cost_usd=0.001, est_latency_ms=500),
     permissions=PermissionProfile(
         required_scopes=[], hitl_required=False, data_classification="PUBLIC"
     ),
@@ -192,11 +213,13 @@ get_current_weather_catalogue_manifest = ToolManifest(
 )
 
 # ============================================================================
-# 2. GET WEATHER FORECAST (5 Days / 3h)
+# 2. GET WEATHER FORECAST (the provider's own days)
 # ============================================================================
 _forecast_desc = (
     "**Tool: get_weather_forecast_tool** - Daily weather forecast: one summary per day "
-    "(min/max/average temperature, conditions, humidity, wind).\n"
+    "(low/high temperature, day and night conditions, chances of rain and thunderstorm, "
+    "rain amount, wind and gusts, UV, sunrise and sunset), with the official alerts "
+    "of the window.\n"
     "**Use for**: 'Weather this week', 'Forecast for tomorrow', 'Best day for outdoor activity', "
     "'Weather at my calendar event'.\n"
     "**CALENDAR EVENTS**: Use event's start_datetime as 'date' parameter to get weather FOR that day.\n"
@@ -265,28 +288,26 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             semantic_type="temperature",
         ),
         OutputFieldSchema(
-            path="forecasts[].temp_avg",
-            type="string",
-            description="Average temp",
-            semantic_type="temperature",
-        ),
-        OutputFieldSchema(
             path="forecasts[].description",
             type="string",
-            description="Condition",
+            description="Daytime condition",
             semantic_type="Text",
         ),
         OutputFieldSchema(
-            path="forecasts[].humidity",
+            path="forecasts[].precipitation_probability",
             type="string",
-            description="Humidity %",
-            semantic_type="humidity",
+            description="Highest chance of rain of the day, %",
         ),
         OutputFieldSchema(
             path="forecasts[].wind_speed",
             type="string",
-            description="Wind",
+            description="Strongest wind of the day",
             semantic_type="wind_speed",
+        ),
+        OutputFieldSchema(
+            path="official_alerts",
+            type="object",
+            description="Official alerts of the window: status + alerts",
         ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=800, est_cost_usd=0.002, est_latency_ms=600),
@@ -308,25 +329,26 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
 )
 
 # ============================================================================
-# 3. GET HOURLY FORECAST (intra-day, 3-hour steps, up to 5 days)
+# 3. GET HOURLY FORECAST (intra-day: hours, or 3-hour blocks)
 # ============================================================================
 _hourly_desc = (
-    "**Tool: get_hourly_forecast_tool** - Intra-day weather forecast in 3-hour steps.\n"
-    "Backed by the free 5-day / 3-hour forecast: NOT hour-by-hour — a time like 11:15\n"
-    "maps to the nearest 3-hour slot.\n"
-    "**Use for**: a TIME OF DAY, today or on a future day within 5 days\n"
+    "**Tool: get_hourly_forecast_tool** - Intra-day weather forecast.\n"
+    f"A rolling window of up to {WEATHER_HOURLY_FINE_MAX_HOURS} hours is hour by hour; a\n"
+    "longer window, or a given day, comes in 3-hour blocks, each with the most severe\n"
+    "condition, the highest chances and the summed rain of its three hours.\n"
+    f"**Use for**: a TIME OF DAY, today or on a future day within "
+    f"{settings.weather_forecast_max_days} days\n"
     "('next few hours', 'this afternoon', 'at 11am', 'for my 11:15 appointment').\n"
     "**Pass `date`** for any day other than today; omit it for a rolling window from now.\n"
-    "**Granularity**: 3-hour slots, up to 5 days ahead. For a whole-day summary use\n"
-    "get_weather_forecast_tool instead."
+    "For a whole-day summary use get_weather_forecast_tool instead."
 )
 get_hourly_forecast_catalogue_manifest = ToolManifest(
     name="get_hourly_forecast_tool",
     agent="weather_agent",
     description=_hourly_desc,
-    # Discriminant phrases - intra-day forecast at 3-hour granularity
+    # Discriminant phrases - intra-day forecast
     semantic_keywords=[
-        "weather by 3-hour slots for today",
+        "weather hour by hour for today",
         "forecast for this afternoon",
         "weather tonight by time slot",
         "next few hours weather conditions",
@@ -340,8 +362,11 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
             name="hours",
             type="integer",
             required=False,
-            description="Rolling window size in hours from now (1-48, def: 24). IGNORED when 'date' is given.",
-            constraints=[ParameterConstraint(kind="maximum", value=48)],
+            description=HOURLY_HOURS_DESCRIPTION,
+            constraints=[
+                ParameterConstraint(kind="minimum", value=1),
+                ParameterConstraint(kind="maximum", value=WEATHER_HOURLY_WINDOW_MAX_HOURS),
+            ],
         ),
         _UNIT_PARAM,
     ],
@@ -368,9 +393,13 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
             semantic_type="country_code",
         ),
         OutputFieldSchema(
-            path="weathers[].interval", type="string", description="Slot interval (e.g. '3 hours')"
+            path="weathers[].interval",
+            type="string",
+            description="Hours each entry covers ('1 hour' or '3 hours')",
         ),
-        OutputFieldSchema(path="weathers[].hourly", type="array", description="3-hour slots"),
+        OutputFieldSchema(
+            path="weathers[].hourly", type="array", description="Forecast entries, in order"
+        ),
         OutputFieldSchema(
             path="weathers[].hourly[].datetime",
             type="integer",
@@ -380,7 +409,7 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="weathers[].hourly[].datetime_text",
             type="string",
-            description="Local wall-clock time of the slot (YYYY-MM-DD HH:MM:SS, user timezone)",
+            description="Local wall-clock start of the entry (YYYY-MM-DD HH:MM:SS, user timezone)",
             semantic_type="formatted_time",
         ),
         OutputFieldSchema(
@@ -396,7 +425,10 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
     ],
-    cost=CostProfile(est_tokens_in=100, est_tokens_out=600, est_cost_usd=0.002, est_latency_ms=600),
+    # Measured 2026-11-20 (o200k): ~1 700-2 000 tokens for 24 hours in eight blocks.
+    cost=CostProfile(
+        est_tokens_in=100, est_tokens_out=1700, est_cost_usd=0.002, est_latency_ms=600
+    ),
     permissions=PermissionProfile(
         required_scopes=[], hitl_required=False, data_classification="PUBLIC"
     ),

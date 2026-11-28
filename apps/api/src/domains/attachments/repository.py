@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import structlog
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
@@ -73,6 +73,22 @@ class AttachmentRepository(BaseRepository[Attachment]):
         )
 
         return attachments
+
+    async def replace_extracted_text(
+        self, attachment_id: uuid.UUID, user_id: uuid.UUID, text: str
+    ) -> None:
+        """Store what the model reads of an owner's attachment, once its pictures were read.
+
+        Args:
+            attachment_id: The attachment.
+            user_id: Its owner: another account's row is never touched.
+            text: The whole reading, capped.
+        """
+        await self.db.execute(
+            update(Attachment)
+            .where(Attachment.id == attachment_id, Attachment.user_id == user_id)
+            .values(extracted_text=text)
+        )
 
     async def kept_totals(self) -> tuple[int, int]:
         """How many files people kept, and the bytes they hold (instance-wide).

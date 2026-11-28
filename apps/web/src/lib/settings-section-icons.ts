@@ -22,6 +22,7 @@
  */
 
 import {
+  CloudLightning,
   ALargeSmall,
   Activity,
   AudioLines,
@@ -34,6 +35,7 @@ import {
   Bug,
   Cable,
   CalendarClock,
+  Clapperboard,
   ClipboardList,
   Coins,
   Compass,
@@ -77,6 +79,7 @@ import {
   Receipt,
   Repeat,
   ScanFace,
+  ScanSearch,
   Server,
   ServerCog,
   ShieldCheck,
@@ -119,6 +122,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
   'live-mode': AudioLines,
   avatar: ScanFace,
   radio: RadioSet,
+  media: Clapperboard,
   'image-generation': ImageIcon,
   documents: FileText,
   'generated-assets': FolderOpen,
@@ -140,6 +144,8 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
   habits: Repeat,
   'peer-connections': Handshake,
   heartbeat: Radar,
+  'weather-alerts': CloudLightning,
+  'mail-analysis': ScanSearch,
   'proactive-discussions': MessagesSquare,
   'scheduled-actions': CalendarClock,
   reminders: Bell,

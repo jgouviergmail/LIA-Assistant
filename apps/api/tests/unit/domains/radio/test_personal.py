@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,11 +20,16 @@ from src.domains.briefing.schemas import (
     HealthSummaryItem,
     MailItem,
     MailsData,
+    OfficialAlertItem,
+    OfficialAlertsData,
     SectionPayload,
     TaskItem,
     TasksData,
     WeatherData,
 )
+from src.domains.connectors.clients.google_weather_alerts import PublicAlertSeverity
+from src.domains.connectors.official_alerts import OfficialAlertsState
+from src.domains.radio import personal
 from src.domains.radio.facts import FactKind, FactPack, Sensitivity
 from src.domains.radio.formats import RadioFormat
 from src.domains.radio.personal import (
@@ -90,6 +95,37 @@ WEATHER = WeatherData(
 
 def day_of(cards: CardsBundle, **kwargs: frozenset[PersonalSource]) -> PersonalFacts:
     return personal_facts(briefing_drafts(cards), **kwargs)
+
+
+def test_radio_weather_includes_the_authority_and_skips_expired_vigilance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(personal, "now_utc", lambda: NOW)
+    start = NOW - timedelta(hours=2)
+    alert = OfficialAlertItem(
+        title="Vigilance vent violent",
+        severity=PublicAlertSeverity.SEVERE,
+        starts_at=start,
+        starts_local="07:00",
+        starts_date_iso=start.date().isoformat(),
+        ends_at=NOW + timedelta(hours=1),
+        in_force=True,
+        source_name="Météo-France",
+    )
+    expired = alert.model_copy(update={"title": "Vigilance orages", "ends_at": NOW})
+    weather = WEATHER.model_copy(
+        update={
+            "official_alerts": OfficialAlertsData(
+                state=OfficialAlertsState.USED, alerts=[expired, alert]
+            )
+        }
+    )
+    drafts = briefing_drafts(bundle(weather=section(weather)))
+
+    (fact,) = personal_facts(drafts).day
+    assert fact.kind is FactKind.WEATHER and fact.sensitivity is Sensitivity.PUBLIC
+    assert "Météo-France" in fact.text and "Vigilance vent violent" in fact.text
+    assert "Vigilance orages" not in fact.text
 
 
 def test_the_day_reads_in_source_order_with_ids_the_writer_cites() -> None:

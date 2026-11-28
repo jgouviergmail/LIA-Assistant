@@ -1551,7 +1551,55 @@
               "placement": "bottom"
             }
           },
-          "description": "Checkpointed messages repaired because they carried an unanswered tool call (one increment = one message, not one dead call). shape=call_block is the Responses API / Anthropic form that lives inside message content; a steady rate means turns keep ending with work in flight (budget too tight), a spike after a deploy means a history shape changed under us. Zero is the healthy value."
+          "description": "Checkpointed messages repaired at turn start because a provider would refuse the history they are in (one increment = one message). shape=tool_calls / call_block: an unanswered tool call (call_block is the Responses API / Anthropic form inside message content); a steady rate means turns keep ending with work in flight. shape=reasoning_scratchpad: a ReAct answer still carrying its <thought> reasoning (ADR-310 amendment 2026-11-24). shape=empty_answer: an assistant turn no model wrote (ADR-303 amendment 2026-11-24). The last two fall to zero once the checkpoints written before those amendments are mended. A spike after a deploy means a history shape changed under us. Zero is the healthy value."
+        },
+        {
+          "id": 4504,
+          "type": "timeseries",
+          "title": "Answers Not Produced (said instead)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "$datasource"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 85
+          },
+          "targets": [
+            {
+              "expr": "sum by (reason) (increase(response_answer_not_produced_total[$__rate_interval])) or vector(0)",
+              "legendFormat": "{{reason}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "tooltip": {
+              "mode": "multi"
+            },
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            }
+          },
+          "description": "Turns whose answering model gave no answer, by why: a provider refusal (its category when the vendor names one — reasoning_extraction, cyber, bio, frontier_llm, general_harms; refusal, content_filter or safety otherwise), an empty reply, or the response node's own timeout or error. Each one is said to the person in their language and a routine records it as a failure (ADR-303 amendment 2026-11-24). Zero is the healthy value; a refusal category that keeps returning names what to fix."
         }
       ]
     },
@@ -3882,6 +3930,173 @@
             }
           },
           "description": "Every planned turn's engine, by what was asked: pipeline and react are obeyed (react falls back to the pipeline only when the instance runs no loop), « auto » splits between the two (ADR-390)."
+        }
+      ]
+    },
+    {
+      "id": 4500,
+      "type": "row",
+      "title": "Model-authored HTML answers (ADR-177)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 182
+      },
+      "panels": [
+        {
+          "id": 4501,
+          "type": "stat",
+          "title": "HTML answers repaired — share (range)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "$datasource"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 183
+          },
+          "targets": [
+            {
+              "expr": "(sum(increase(html_response_structure_answers_total{verdict=\"repaired\"}[$__range])) or vector(0)) / clamp_min(sum(increase(html_response_structure_answers_total[$__range])), 1)",
+              "refId": "A",
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 1,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  },
+                  {
+                    "value": 0.02,
+                    "color": "orange"
+                  },
+                  {
+                    "value": 0.1,
+                    "color": "red"
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "graphMode": "none",
+            "colorMode": "value",
+            "textMode": "auto",
+            "justifyMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "description": "Share of the model-authored HTML answers (a lia-response document, html and html_cards display modes) that departed from the declared vocabulary and were repaired by the structure normaliser before the screen and the archive read them. The repair makes the departure harmless; this share says how often the response model departs. It moves when the response slot changes model or sampling: read it after any such change (ADR-177 amendment 2026-11-23)."
+        },
+        {
+          "id": 4502,
+          "type": "bargauge",
+          "title": "HTML answer repairs by kind (range)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "$datasource"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 6,
+            "y": 183
+          },
+          "targets": [
+            {
+              "expr": "sum by (kind) (increase(html_response_structure_repairs_total[$__range])) > 0",
+              "legendFormat": "{{kind}}",
+              "refId": "A",
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "orange"
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "description": "What the response model got wrong, by repair: rehomed (a component written on another element than its class declares), end_tag_resolved, closed_before_foreign_block (a component left open before a block it cannot hold), closed_at_heading, closed_by_parent_end, closed_at_end (an answer cut short), stray_end_dropped, self_closing_expanded, duplicate_wrapper_dropped (a component wrapped in a tag of its own class). Empty is the expected state."
+        },
+        {
+          "id": 4503,
+          "type": "timeseries",
+          "title": "HTML answers by structure verdict",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "$datasource"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 183
+          },
+          "targets": [
+            {
+              "expr": "sum by (verdict) (rate(html_response_structure_answers_total[$__rate_interval]))",
+              "legendFormat": "{{verdict}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "noValue": "0"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "description": "Rate of model-authored HTML answers settled by the response node, conformant or repaired. An answer that is not an HTML document is not counted."
         }
       ]
     }

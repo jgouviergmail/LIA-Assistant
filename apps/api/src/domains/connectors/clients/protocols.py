@@ -23,6 +23,7 @@ from src.domains.connectors.clients.event_bounds import BoundsChange, EventBound
 from src.domains.connectors.clients.mail_conversation import Conversation
 from src.domains.connectors.clients.mail_inline_images import InlineBudget
 from src.domains.connectors.clients.mail_moves import MailPlace, UnreadCounts
+from src.domains.connectors.clients.mail_refs import MessageRefsPage
 from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe
 from src.domains.connectors.clients.normalizers.contact_values import TypedAddress, TypedValue
 from src.domains.connectors.clients.office_files import OfficeRefusal
@@ -61,6 +62,16 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         page_token: str | None = None,
         headers_only: bool = False,
     ) -> dict: ...
+
+    async def list_message_refs(
+        self,
+        query: str,
+        *,
+        max_results: int,
+        page_token: str | None = None,
+    ) -> MessageRefsPage:
+        """The ids ``query`` lists, newest first, no message read (``mail_refs``)."""
+        ...
 
     async def get_message(
         self,
@@ -211,6 +222,23 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
 
     async def read_unsubscribe(self, message_id: str) -> Unsubscribe | None:
         """The ways out a message names (``mail_unsubscribe``); None when it names none."""
+        ...
+
+    async def find_by_message_id(self, rfc_message_id: str) -> str | None:
+        """The id a message carrying this ``Message-ID`` has NOW (``message_id_header``).
+
+        The way back to a mail that moved: a copy outside the trash before one in it, nothing
+        marked read; None when no message carries it, or when the header is not a plain
+        ``<…>`` (nothing is then asked).
+        """
+        ...
+
+    async def in_trash(self, message_id: str) -> bool:
+        """Whether the message is in the mailbox's trash now; nothing is marked read.
+
+        No read of a message says it the same way: a Gmail label, a Graph folder, the IMAP
+        folder its id names. Raises what a read raises when the id names no message.
+        """
         ...
 
     # ------------------------------------------------------------------

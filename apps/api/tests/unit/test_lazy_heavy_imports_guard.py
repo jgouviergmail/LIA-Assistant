@@ -40,6 +40,10 @@ LAZY_ONLY: dict[str, str] = {
     "onnxruntime": "the runtime under sherpa_onnx",
     "playwright": "spawns a browser; the module alone drags its protocol bindings",
     "xlsxwriter": "5.8 MB and 55-100 ms per process (x86_64 2026-11-13); only a workbook needs it",
+    "phonenumbers": (
+        "73 ms and 1.5 MB at first parse per process (x86_64 2026-11-18); "
+        "only an SMS line needs it"
+    ),
 }
 
 

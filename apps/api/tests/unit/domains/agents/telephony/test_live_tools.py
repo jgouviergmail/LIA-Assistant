@@ -46,8 +46,11 @@ from src.domains.agents.telephony.live_tools import (
     vendor_bodies,
 )
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.connectors.models import ConnectorType
 from src.domains.shared.phone_domains import PHONE_DOMAINS
+from src.domains.telephony.elevenlabs_vendor import ElevenLabsTelephony
 from src.domains.telephony.live_tools import LiveToolBinding, live_tool_token
+from tests.helpers.telephony_vendors import elevenlabs_vendor_of
 
 #: The real availability function, before any fixture replaces it.
 _REAL_AVAILABLE = mod.available_live_tools
@@ -500,7 +503,7 @@ def test_function_declaration_projects_a_derived_tool_and_a_native_lookup(
     # The same parameters the vendor bodies carry — plus the vendor's own
     # ``call_id``, which the direct session has no use for: one projection,
     # two envelopes.
-    body = vendor_bodies([spec_for("get_route_tool")], token="t")[0]  # type: ignore[list-item]
+    body = vendor_bodies([spec_for("get_route_tool")], token="t", vendor=ElevenLabsTelephony())[0]  # type: ignore[list-item]
     schema = body["tool_config"]["api_schema"]["request_body_schema"]
     assert set(schema["properties"]) - {"call_id"} == set(parameters["properties"])
 
@@ -576,7 +579,8 @@ class _DB:
 
 def _connector(metadata: dict | None = None) -> SimpleNamespace:
     return SimpleNamespace(
-        connector_metadata=metadata if metadata is not None else {"agent_id": "ag"}
+        connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
+        connector_metadata=metadata if metadata is not None else {"agent_id": "ag"},
     )
 
 
@@ -606,7 +610,11 @@ async def test_provisioning_creates_the_tools_once_and_stores_ids_and_fingerprin
     specs = _provisioning["specs"]
 
     bindings = await ensure_vendor_live_tools(
-        db, connector=connector, api_key="k", api_secret="whsec", client_factory=lambda _k: client
+        db,
+        connector=connector,
+        api_key="k",
+        api_secret="whsec",
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
 
     assert [b.name for b in bindings] == [s.name for s in specs]
@@ -627,7 +635,11 @@ async def test_provisioning_creates_the_tools_once_and_stores_ids_and_fingerprin
     # it (owner decision 2026-11-11), nothing created, rewritten or recorded.
     assert client.listings == 0  # a set just created is exact by construction
     again = await ensure_vendor_live_tools(
-        db, connector=connector, api_key="k", api_secret="whsec", client_factory=lambda _k: client
+        db,
+        connector=connector,
+        api_key="k",
+        api_secret="whsec",
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert again == bindings
     assert len(client.created) == len(specs) and client.rewritten == []
@@ -647,7 +659,7 @@ async def test_provisioning_creates_the_tools_concurrently_but_bounded(
         connector=_connector(),
         api_key="k",
         api_secret="whsec",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert 1 < client.max_in_flight <= mod.LIVE_TOOL_PROVISIONING_CONCURRENCY
 
@@ -669,7 +681,7 @@ async def test_provisioning_replaces_the_tools_when_the_fingerprint_drifts(
         connector=connector,
         api_key="k",
         api_secret="whsec",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert len(client.created) == len(_provisioning["specs"])
     assert client.deleted == ["old_a"]  # the old ones go, forced by the client
@@ -687,7 +699,7 @@ async def test_a_vendor_refusal_answers_none_never_a_set_without_tools(_provisio
         connector=connector,
         api_key="k",
         api_secret="whsec",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert bindings is None
     assert "live_tool_ids" not in connector.connector_metadata
@@ -696,11 +708,19 @@ async def test_a_vendor_refusal_answers_none_never_a_set_without_tools(_provisio
 async def _ensure_twice(client: _Client, db: _DB, connector: SimpleNamespace, edit: Any) -> tuple:
     """Provision, let ``edit`` change the workspace as a hand would, provision again."""
     first = await ensure_vendor_live_tools(
-        db, connector=connector, api_key="k", api_secret="whsec", client_factory=lambda _k: client
+        db,
+        connector=connector,
+        api_key="k",
+        api_secret="whsec",
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     edit(client.tools)
     again = await ensure_vendor_live_tools(
-        db, connector=connector, api_key="k", api_secret="whsec", client_factory=lambda _k: client
+        db,
+        connector=connector,
+        api_key="k",
+        api_secret="whsec",
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     return first, again
 
@@ -769,7 +789,7 @@ async def test_provisioning_is_inert_when_the_flag_is_off(
         connector=_connector(),
         api_key="k",
         api_secret="whsec",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert bindings == () and client.created == []
 
@@ -788,14 +808,14 @@ async def test_provisioning_offers_only_what_the_capabilities_allow(
         connector=_connector(),
         api_key="k",
         api_secret="whsec",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert [b.name for b in bindings] == ["get_tasks_tool"]
 
 
 @pytest.mark.unit
 def test_vendor_bodies_describe_each_tool_and_type_its_arrays(_provisioning: dict) -> None:
-    bodies = vendor_bodies(_provisioning["specs"], token="t")
+    bodies = vendor_bodies(_provisioning["specs"], token="t", vendor=ElevenLabsTelephony())
     by_name = {b["tool_config"]["name"]: b for b in bodies}
     assert (
         by_name["get_events_tool"]["tool_config"]["description"]

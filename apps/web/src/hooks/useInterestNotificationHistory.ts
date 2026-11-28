@@ -56,7 +56,7 @@ export const INTEREST_HISTORY_PAGE_SIZE = 10;
  *   not pay for a list nobody is looking at.
  */
 export function useInterestNotificationHistory(enabled = true) {
-  const { ownerId, data, loading, error, refetch } =
+  const { ownerId, data, loading, refreshing, error, refetch } =
     useApplicationAccountQuery<InterestNotificationHistory>(
       `/interests/notifications/history?limit=${INTEREST_HISTORY_PAGE_SIZE}`,
       'useInterestNotificationHistory',
@@ -72,10 +72,11 @@ export function useInterestNotificationHistory(enabled = true) {
   return {
     notifications: data?.notifications,
     total: data?.total ?? 0,
-    // Derived from `data`, never from `error`: a refetch clears the error, and
-    // a spinner keyed on it would unmount the list mid-refresh.
+    // Derived from `data`, never from `error`: an error says a read failed, not
+    // that nothing is on screen.
     firstLoad: data === undefined && loading,
-    loading,
+    // Any read in flight, a re-read of the shown history included (`aria-busy`).
+    loading: loading || refreshing,
     error,
     refetch,
   };

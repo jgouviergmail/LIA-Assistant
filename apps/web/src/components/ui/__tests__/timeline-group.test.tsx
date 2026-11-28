@@ -48,4 +48,25 @@ describe('TimelineDayGroup', () => {
     expect(frameOf('contenu')).toHaveClass('bg-background');
     expect(frameOf('contenu')).not.toHaveClass('bg-card');
   });
+
+  it('keeps an action out of its heading: the day is named by its words alone', () => {
+    renderWithProviders(
+      <TimelineDayGroup
+        headingId="day-3"
+        heading="Jeudi 23 octobre"
+        aside={<button type="button">Supprimer les SMS de ce jour</button>}
+        level={2}
+        dayNumber="23"
+        month="oct."
+      >
+        <p>contenu</p>
+      </TimelineDayGroup>
+    );
+
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading).toHaveAccessibleName('Jeudi 23 octobre');
+    const action = screen.getByRole('button', { name: 'Supprimer les SMS de ce jour' });
+    expect(heading).not.toContainElement(action);
+    expect(screen.getByRole('region', { name: 'Jeudi 23 octobre' })).toContainElement(action);
+  });
 });

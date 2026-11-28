@@ -92,6 +92,7 @@ class TestTheRepositorySurface:
             "stream_for_export",
             "list_latest",
             "list_for_run",
+            "list_for_runs",
             "list_for_user",
             "decrypted_result",
             "decrypted_label",

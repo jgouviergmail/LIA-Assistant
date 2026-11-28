@@ -520,12 +520,12 @@ def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _install(monkeypatch: pytest.MonkeyPatch, web: _Web) -> None:
     """The tool's own client, over the scripted web."""
-    real_client = httpx.AsyncClient
+    real_client = tool_module.PinnedAsyncClient
 
     def factory(**kwargs: object) -> httpx.AsyncClient:
         return real_client(transport=httpx.MockTransport(web.handler), **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(tool_module.httpx, "AsyncClient", factory)
+    monkeypatch.setattr(tool_module, "PinnedAsyncClient", factory)
 
 
 async def _fetch(url: str, **arguments: object) -> object:
@@ -737,6 +737,34 @@ class TestRedirectsAreValidatedBeforeTheyAreContacted:
         assert result.success is True
         assert web.contacted == [f"https://{PUBLIC_IP}/old", f"https://{PUBLIC_IP}/new"]
         assert result.structured_data["url"] == "https://example.com/new"
+
+    async def test_a_redirect_setting_a_cookie_no_header_can_carry_still_reads_the_page(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Production, 2026-11-20: a consent cookie holding an ``é`` failed the next hop
+        (``UnicodeEncodeError``) and the whole read; the valid cookie still travels."""
+
+        def consent_redirect(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                302,
+                headers=[
+                    (b"location", b"https://example.com/new"),
+                    (b"set-cookie", "consent=accepté; Path=/".encode()),
+                    (b"set-cookie", b"session=abc123; Path=/"),
+                ],
+            )
+
+        web = _Web(
+            {
+                "https://example.com/old": consent_redirect,
+                "https://example.com/new": (200, SAMPLE_HTML),
+            }
+        )
+        _install(monkeypatch, web)
+        result = await _fetch("https://example.com/old")
+        assert result.success is True
+        assert result.structured_data["url"] == "https://example.com/new"
+        assert web.requests[1].headers.get("cookie") == "session=abc123"
 
     async def test_a_relative_redirect_is_resolved_against_its_hop(
         self, monkeypatch: pytest.MonkeyPatch

@@ -9,6 +9,30 @@ from pathlib import Path
 
 from tests.redis_test_url import validated_test_redis_url
 
+
+def _prefer_ipv4_loopback(url: str) -> str:
+    """Rewrite a ``localhost`` DB or Redis host to ``127.0.0.1`` on Windows.
+
+    On Windows, ``localhost`` resolves to BOTH ``::1`` (IPv6) and ``127.0.0.1``
+    (IPv4). Docker Desktop publishes the container port on IPv4 only, so every
+    connection first attempts the IPv6 address, waits for it to fail, then falls
+    back to IPv4 — adding ~10 s per connection (the ~21 s repeated-setup cost the
+    A/B test measured). Forcing the literal IPv4 loopback removes the doomed IPv6
+    attempt entirely (~30× faster setup). No-op off Windows and for non-localhost
+    hosts (a remote ``DOCKER_HOST`` or an explicit external DB is untouched).
+    """
+    import sys
+
+    if sys.platform != "win32":
+        return url
+    # Only the host token, and only the exact ``localhost`` label (never a
+    # substring of a password/db name): the host follows the credentials
+    # (``@localhost:`` / ``@localhost/``) or, without any, the scheme.
+    for before, after in (("@localhost", "@127.0.0.1"), ("://localhost", "://127.0.0.1")):
+        url = url.replace(f"{before}:", f"{after}:").replace(f"{before}/", f"{after}/")
+    return url
+
+
 # Scrub the DEVELOPER environment injected by the task runner. Taskfile.yml
 # declares ``dotenv: [.env]``: every task — including the test tasks — runs
 # with the ENTIRE repo-root .env (the developer environment) exported into its
@@ -78,6 +102,11 @@ else:
 # Validate before use: redis-py query parameters can override the path DB.
 _test_redis_url = validated_test_redis_url(os.environ.get("TEST_REDIS_URL"))
 if _test_redis_url is not None:
+    # Every reader of TEST_REDIS_URL gets the IPv4 loopback: a ``localhost`` endpoint
+    # cost each Redis connection the doomed IPv6 attempt (measured 2026-11-28 on
+    # Windows: ~5 s of setup per integration test, a 12-hour suite).
+    _test_redis_url = _prefer_ipv4_loopback(_test_redis_url)
+    os.environ["TEST_REDIS_URL"] = _test_redis_url
     os.environ["REDIS_URL"] = _test_redis_url
 # The DB index carried by REDIS_URL is NOT what the clients open:
 # ``infrastructure/cache/redis.py`` rebuilds the URL with ``redis_cache_db`` /
@@ -132,10 +161,15 @@ def _clean_llm_instance_cache():
     instance into subsequent tests requesting the same config.
     """
     from src.infrastructure.llm.factory import clear_llm_instance_cache
+    from src.infrastructure.llm.structured_output_forms import reset_tolerated_forms
 
     clear_llm_instance_cache()
+    # The forms a refused shape was answered in are learned per process: a test's
+    # rescue would otherwise send the next test's request straight to the tolerant form.
+    reset_tolerated_forms()
     yield
     clear_llm_instance_cache()
+    reset_tolerated_forms()
 
 
 @pytest.fixture(autouse=True)
@@ -266,26 +300,6 @@ def _detect_environment() -> tuple[bool, str | None]:
 
     use_external = bool(explicit_test_db) or (is_docker and bool(external_db))
     return use_external, external_db
-
-
-def _prefer_ipv4_loopback(url: str) -> str:
-    """Rewrite a ``localhost`` DB host to ``127.0.0.1`` on Windows.
-
-    On Windows, ``localhost`` resolves to BOTH ``::1`` (IPv6) and ``127.0.0.1``
-    (IPv4). Docker Desktop publishes the container port on IPv4 only, so every
-    connection first attempts the IPv6 address, waits for it to fail, then falls
-    back to IPv4 — adding ~10 s per connection (the ~21 s repeated-setup cost the
-    A/B test measured). Forcing the literal IPv4 loopback removes the doomed IPv6
-    attempt entirely (~30× faster setup). No-op off Windows and for non-localhost
-    hosts (a remote ``DOCKER_HOST`` or an explicit external DB is untouched).
-    """
-    import sys
-
-    if sys.platform != "win32":
-        return url
-    # Only the host token, and only the exact ``localhost`` label (never a
-    # substring of a password/db name): rewrite ``@localhost:`` / ``@localhost/``.
-    return url.replace("@localhost:", "@127.0.0.1:").replace("@localhost/", "@127.0.0.1/")
 
 
 def _force_testcontainers_ipv4_on_windows() -> None:
@@ -561,9 +575,9 @@ def test_database_url_sync(postgres_container: PostgresContainer | None) -> str:
 def pytest_asyncio_loop_factories(config, item):
     """Provide the event-loop factory for async tests (pytest-asyncio >= 1.x hook).
 
-    On Windows, psycopg v3 requires SelectorEventLoop instead of
-    ProactorEventLoop. Media-only modules explicitly requiring async subprocesses
-    use Proactor per item; no process-wide policy changes or PG override occur.
+    On Windows, psycopg v3 requires SelectorEventLoop. Modules that exercise
+    async subprocesses and do not use psycopg opt into Proactor per item.
+    This changes neither the process-wide policy nor the database connection.
     Replaces the former session-scoped
     ``event_loop_policy`` fixture override, deprecated by pytest-asyncio
     in favor of this hook. A SINGLE factory is returned so test IDs stay
@@ -667,6 +681,9 @@ def _db_schema_ready(test_database_url_sync: str) -> Generator[None]:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
         Base.metadata.drop_all(conn)
         Base.metadata.create_all(conn)
+        from tests.helpers.database_contracts import install_database_contracts
+
+        install_database_contracts(conn)
     _provision_langgraph_tables(test_database_url_sync)
     yield
     with engine.begin() as conn:
@@ -762,6 +779,10 @@ def sync_engine(test_database_url_sync: str):
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        from tests.helpers.database_contracts import install_database_contracts
+
+        install_database_contracts(conn)
 
     yield engine
 

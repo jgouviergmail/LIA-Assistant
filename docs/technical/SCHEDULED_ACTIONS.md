@@ -244,7 +244,7 @@ En cas d'erreur transitoire (`TimeoutError`, `ConnectionError`, `OSError`), l'ex
 
 ### Auto-disable apres echecs
 
-Apres **5 echecs consecutifs** (`SCHEDULED_ACTIONS_MAX_CONSECUTIVE_FAILURES`), l'action est automatiquement desactivee (`is_enabled=False`, `status='error'`). Le re-enable via toggle reset les compteurs et recalcule le prochain declenchement. La personne est prévenue au premier échec de la série, puis à la mise en pause (`scheduled_action_notices.failure_notice`, qui lit la ligne que `mark_execution_failure` rend : le seuil garde un seul propriétaire).
+Apres **5 echecs consecutifs** (`SCHEDULED_ACTIONS_MAX_CONSECUTIVE_FAILURES`), l'action est automatiquement desactivee (`is_enabled=False`, `status='error'`). Le re-enable via toggle reset les compteurs et recalcule le prochain declenchement. La personne est prévenue au premier échec de la série, puis à la mise en pause (`scheduled_action_notices.failure_notice`, qui lit la ligne que `mark_execution_failure` rend : le seuil garde un seul propriétaire). Une exécution en échec n'est dite que par cet avis, jamais aussi par son texte. Une réponse que le modèle n'a pas écrite (refus du fournisseur, réponse vide, délai ou erreur du nœud de réponse) est un échec : la phrase qui le dit reste dans la conversation, la routine est marquée en échec (`answer_not_produced`, ADR-303 amendement 2026-11-24).
 
 ### Limite d'utilisation atteinte (ADR-272)
 

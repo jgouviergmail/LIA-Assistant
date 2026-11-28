@@ -74,6 +74,55 @@ export type RunOutcome =
   | 'skipped_quota'
   | 'skipped_busy';
 
+/**
+ * What a check of a ticket's contract decided, in the rule's own order
+ * (`ContractOutcome`): the panel words each decision, so a member the backend
+ * adds must fail the sync guard rather than reach the screen as a raw key.
+ */
+export const CONTRACT_OUTCOMES = ['met', 'retry', 'unmet', 'blocked', 'unverified'] as const;
+
+export type ContractOutcome = (typeof CONTRACT_OUTCOMES)[number];
+
+/** What the check found for ONE point of the contract (`CriterionStatus`). */
+export const CRITERION_STATUSES = ['met', 'missing', 'blocked'] as const;
+
+export type CriterionStatus = (typeof CRITERION_STATUSES)[number];
+
+/** Why a check could not judge (`UnverifiedReason`) — said, never guessed past. */
+export const UNVERIFIED_REASONS = [
+  'judge_failed',
+  'quota',
+  'record_unreadable',
+  'malformed',
+  'changed',
+] as const;
+
+export type UnverifiedReason = (typeof UNVERIFIED_REASONS)[number];
+
+/** One point of a contract and what the last check found for it. */
+export interface CriterionRow {
+  /** The point, in the owner's words. */
+  text: string;
+  /** One of `CRITERION_STATUSES`. */
+  status: string;
+  /** What the check found: the proof, or what is missing. */
+  evidence: string;
+}
+
+/** What the last check of a ticket's contract decided (`ContractVerdictRow`). */
+export interface ContractVerdict {
+  /** One of `CONTRACT_OUTCOMES`. */
+  outcome: string;
+  /** Each point judged, in the owner's order; empty when none could be. */
+  criteria: CriterionRow[];
+  /** What the person must answer, on a blocker; else empty. */
+  question: string;
+  /** One of `UNVERIFIED_REASONS` when nothing could be judged; else null. */
+  reason: string | null;
+  /** Automatic passes the current cycle has used. */
+  passes: number;
+}
+
 /** One ticket, exactly as `TicketRow` publishes it. */
 export interface TicketRow {
   id: string;
@@ -81,6 +130,16 @@ export interface TicketRow {
   parent_id: string | null;
   title: string;
   description: string | null;
+  /**
+   * The contract « Terminé quand… »: the owner's points, one per line; null for
+   * a ticket with none. LIA's run is checked against it before the ticket
+   * comes back.
+   */
+  done_when: string | null;
+  /** The owner's choice for THIS ticket: a kept contract closes it. */
+  close_when_met: boolean;
+  /** The last check; null when nothing was checked, or the contract changed since. */
+  contract_verdict: ContractVerdict | null;
   status: string;
   priority: string;
   start_at: string | null;
@@ -160,6 +219,31 @@ export interface BoardPage {
   total: number;
   counts_by_status: Record<string, number>;
   lanes: LaneRow[];
+  /**
+   * How many OPEN tickets each ticket of the page comes after, by ticket id —
+   * an exact aggregate; a ticket absent from it waits on nothing. Absent from
+   * an API that predates the order between tickets.
+   */
+  waiting_on?: Record<string, number>;
+  /**
+   * The three bounds a contract « Terminé quand… » is held to (ADR-184): its
+   * longest text, how many points it may list, and how many automatic passes
+   * LIA takes toward it. They travel with the board because it is the read
+   * every form has made by the time it opens. Absent from an API that predates
+   * the contract.
+   */
+  done_when_max_chars?: number;
+  contract_max_criteria?: number;
+  contract_max_passes?: number;
+  /** How many tickets one ticket may come after — the creation form's bound. */
+  max_after?: number;
+}
+
+/** The contract's published bounds, as the forms read them. */
+export interface ContractLimits {
+  maxChars: number;
+  maxCriteria: number;
+  maxPasses: number;
 }
 
 /** One category, as `CategoryRow` publishes it. */
@@ -228,11 +312,42 @@ export interface EventRow {
   created_at: string;
 }
 
+/** A ticket around another, as the detail names it. */
+export interface LinkedTicket {
+  id: string;
+  title: string;
+  /** Its column: it is done once it is closed. */
+  status: string;
+}
+
+/**
+ * The tickets around one ticket, as the READER sees them.
+ *
+ * A ticket on a board the reader cannot see is never named, only counted
+ * (`*_hidden`, exact): a peer holding a ticket learns that it waits on two of
+ * its owner's tickets, never what they are. `max_after` is the published bound
+ * (ADR-184).
+ */
+export interface TicketLinks {
+  /** Tickets it comes after, visible to the reader. */
+  after: LinkedTicket[];
+  after_hidden: number;
+  /** Tickets that come after it, visible to the reader: the oldest, a bounded list. */
+  then: LinkedTicket[];
+  /** How many more come after it, in sight but past that list (exact). */
+  then_more: number;
+  then_hidden: number;
+  /** Tickets one ticket may come after. */
+  max_after: number;
+}
+
 export interface TicketDetail {
   ticket: TicketRow;
   children: TicketRow[];
   comments: CommentRow[];
   events: EventRow[];
+  /** The order around it; absent from an API that predates it. */
+  links?: TicketLinks;
 }
 
 export interface NeedsMePage {
@@ -318,6 +433,16 @@ export interface BoardFilters {
 export interface TicketCreateBody {
   title: string;
   description?: string | null;
+  /** The contract « Terminé quand… », one point per line. */
+  done_when?: string | null;
+  /** Close the ticket once its contract is kept. */
+  close_when_met?: boolean;
+  /**
+   * Tickets of the reader's own board this one comes after. Written WITH the
+   * ticket, so one handed to LIA is never claimable before it is told what it
+   * waits for.
+   */
+  after?: string[];
   priority?: string;
   status?: string;
   start_at?: string | null;
@@ -341,6 +466,15 @@ export interface TicketCreateBody {
 export interface TicketUpdateBody {
   title?: string;
   description?: string | null;
+  /** Rewrite the contract (owner only); an EMPTY string removes it. */
+  done_when?: string;
+  /** Close the ticket once its contract is kept (owner only). */
+  close_when_met?: boolean;
+  /**
+   * Replace the WHOLE list of tickets it comes after (owner only): an empty
+   * list clears the order, an absent field leaves it.
+   */
+  after?: string[];
   priority?: string;
   status?: string;
   start_at?: string | null;

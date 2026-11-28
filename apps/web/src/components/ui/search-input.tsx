@@ -119,11 +119,22 @@ export function SearchInput({
     if (debounceMs === 0) onSearchChangeRef.current(next);
   };
 
+  const field = useRef<HTMLInputElement>(null);
+
   // ✅ FIX: Use ref in handleClear - no dependency on onSearchChange
   const handleClear = useCallback(() => {
     setInputValue('');
     onSearchChangeRef.current('');
   }, []);
+
+  /**
+   * The clear button leaves with the text it cleared: the keyboard it held goes back to the
+   * field, where the next search is typed — the person's own act chose it, never the page.
+   */
+  const clearFromButton = useCallback(() => {
+    handleClear();
+    field.current?.focus();
+  }, [handleClear]);
 
   return (
     <div className="relative">
@@ -134,6 +145,7 @@ export function SearchInput({
         </div>
 
         <Input
+          ref={field}
           type="search"
           role="searchbox"
           aria-label={
@@ -149,7 +161,13 @@ export function SearchInput({
             }
           }}
           placeholder={resolvedPlaceholder}
-          className={cn('pl-10', clearable && inputValue && 'pr-20', className)}
+          // `type="search"` makes Chromium and WebKit draw their own clear cross:
+          // this box owns its clear affordance (`clearable`), so theirs is removed.
+          className={cn(
+            'pl-10 [&::-webkit-search-cancel-button]:appearance-none',
+            clearable && inputValue && 'pr-20',
+            className
+          )}
           {...props}
         />
 
@@ -159,12 +177,13 @@ export function SearchInput({
               itself from the active locale. */}
           {loading && <LoadingSpinner size="default" spinnerColor="muted" />}
 
-          {/* Clear button */}
-          {clearable && inputValue && !loading && (
+          {/* Clear button — kept while a read runs: a focused one taken away would throw
+              the keyboard to <body> on every search the person types (owner rule 2026-11-26). */}
+          {clearable && inputValue && (
             <button
               type="button"
-              onClick={handleClear}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={clearFromButton}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={clearLabel ?? t('settings.search.clear')}
             >
               <X className="h-4 w-4" aria-hidden="true" />

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, BookOpen, Bot, Globe, Search } from '@/lib/icons';
 import Link from 'next/link';
+import { DashboardLink } from '@/components/dashboard/DashboardNavigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
@@ -131,10 +132,13 @@ export function WorldCatalogue({
                 .filter(item => !['world', 'settings', 'chat'].includes(item.segment))
                 .map(item => (
                   <Button key={item.segment} variant="outline" className="min-h-11" asChild>
-                    <Link href={buildLocalizedPath(destinationPath(item.segment), lng)}>
+                    <ApplicationLink
+                      segment={item.segment}
+                      href={buildLocalizedPath(destinationPath(item.segment), lng)}
+                    >
                       {t(item.labelKey)}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
-                    </Link>
+                    </ApplicationLink>
                   </Button>
                 ))}
             </div>
@@ -142,5 +146,17 @@ export function WorldCatalogue({
         )}
       </div>
     </div>
+  );
+}
+
+/** The rehearsal remains in its native private panel when entered from World. */
+function ApplicationLink({
+  segment,
+  ...props
+}: Omit<React.ComponentProps<typeof Link>, 'href'> & { segment: string; href: string }) {
+  return segment === 'theatre' || segment === 'language' ? (
+    <DashboardLink {...props} />
+  ) : (
+    <Link {...props} />
   );
 }

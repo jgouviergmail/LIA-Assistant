@@ -55,7 +55,9 @@ def _png(width: int = 1536, height: int = 1024, mode: str = "RGB") -> bytes:
 
 
 def _result(png: bytes | None = None) -> ImageResult:
-    return ImageResult(png=png or _png(), model="image-model", provider="vendor")
+    return ImageResult(
+        data=png or _png(), mime_type="image/png", model="image-model", provider="vendor"
+    )
 
 
 def _offer() -> ModelOptions:

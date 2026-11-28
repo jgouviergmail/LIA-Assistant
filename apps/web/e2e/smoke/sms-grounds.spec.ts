@@ -6,6 +6,7 @@
  */
 import { test, expect, idleNotificationStream } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { smsSendingOff } from '../fixtures/sms-sending';
 
 const id = 'df63b582-413f-4fd4-9f63-df30d1d3a4a2';
 const sms = {
@@ -35,11 +36,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await authenticate({ language: 'fr', timezone: 'Europe/Paris' });
       await mockApi([
         idleNotificationStream,
+        smsSendingOff,
         {
           url: '**/api/v1/config',
           json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
         },
-        { url: '**/api/v1/sms/search', json: { items: [sms], ...page1 } },
+        { url: '**/api/v1/sms/{search,display-search}', json: { items: [sms], ...page1 } },
         {
           url: '**/api/v1/sms/senders**',
           json: {
@@ -72,7 +74,7 @@ for (const scheme of ['light', 'dark'] as const) {
         has: page.locator('summary', { hasText: sms.display_name }),
       });
       await sender.locator('summary').click();
-      const senderDay = sender.locator('div.rounded-xl').filter({ hasText: sms.body });
+      const senderDay = sender.locator('div.rounded-surface').filter({ hasText: sms.body });
       await expect(senderDay).toBeVisible();
       const blocked = main.locator('details').filter({
         has: page.locator('summary', { hasText: 'Expéditeurs bloqués' }),

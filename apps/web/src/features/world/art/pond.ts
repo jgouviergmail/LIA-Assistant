@@ -2,6 +2,7 @@ import type { Painter } from './painter';
 import type { WorldProp, Point } from '../types';
 import { project } from '../geometry';
 import { paintFloorSurface } from './floors';
+import { paintLawnCell } from './lawn';
 import { floorVariant } from './prop-style';
 
 import { POND_ROWS } from '../house-layout';
@@ -30,6 +31,8 @@ export function paintPond(p: Painter, o: WorldProp): void {
       c.save();
       c.translate(at.x, at.y);
       paintFloorSurface(p, 'grass', floorVariant('grass', o.x + x, o.y + y));
+      // The same drifting tone as the lawn around, so the bank never shows a square.
+      paintLawnCell(c, o.x + x, o.y + y, { x: 0, y: 0 });
       c.restore();
     }
   });
@@ -94,6 +97,32 @@ export function paintPond(p: Painter, o: WorldProp): void {
     c.stroke();
   }
 }
+/** Deterministic fish position and heading; its pauses are part of the cycle. */
+export function pondFishAt(
+  time: number,
+  index: number
+): { progress: number; angle: number; swimming: boolean; x: number; y: number } {
+  // Two eased half-journeys with a long pause at each end.
+  const cycle = (((time + index * 17) % 48) + 48) % 48;
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const progress =
+    cycle < 12
+      ? 0
+      : cycle < 24
+        ? smooth((cycle - 12) / 12)
+        : cycle < 36
+          ? 1
+          : 1 - smooth((cycle - 36) / 12);
+  const turn =
+    cycle < 3 ? smooth(cycle / 3) : cycle < 24 ? 1 : cycle < 27 ? 1 - smooth((cycle - 24) / 3) : 0;
+  return {
+    progress,
+    x: 4 + progress * 2.5,
+    y: 3.4 + progress * 2,
+    angle: Math.atan2(72, 16) + (1 - turn) * Math.PI,
+    swimming: (cycle >= 12 && cycle < 24) || cycle >= 36,
+  };
+}
 export function paintPondLife(
   c: CanvasRenderingContext2D,
   prop: WorldProp,
@@ -102,13 +131,11 @@ export function paintPondLife(
 ): void {
   c.save();
   for (let i = 0; i < 2; i++) {
-    // The derivative stays non-negative: each fish coasts, then briefly lingers.
-    const clock = time * (0.11 + i * 0.015) + i * Math.PI;
-    const phase = clock + Math.sin(clock) * 0.55;
-    const at = project({ x: prop.x + 5 + Math.cos(phase) * 1.5, y: prop.y + 4 + Math.sin(phase) });
+    const { x, y, angle, swimming } = pondFishAt(time, i);
+    const at = project({ x: prop.x + x + i * 0.15, y: prop.y + y + i * 0.12 });
     c.save();
     c.translate(at.x, at.y);
-    c.rotate(Math.atan2(Math.cos(phase) * 16, -Math.sin(phase) * 48));
+    c.rotate(angle);
     c.globalAlpha = 0.65 * (1 - night);
     c.fillStyle = i ? '#f1d2a1' : '#e59a63';
     c.beginPath();
@@ -118,7 +145,7 @@ export function paintPondLife(
     c.fill();
     c.beginPath();
     c.moveTo(-4, 0);
-    c.lineTo(-8, -2 + Math.sin(time * 3) * 1.3);
+    c.lineTo(-8, -2 + (swimming ? Math.sin(time * 3) * 1.3 : 0));
     c.lineTo(-8, 2);
     c.closePath();
     c.fill();

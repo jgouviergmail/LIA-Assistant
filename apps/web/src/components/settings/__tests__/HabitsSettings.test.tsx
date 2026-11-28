@@ -60,6 +60,7 @@ vi.mock('@/hooks/useHabits', async importOriginal => {
     useHabits: () => ({
       overview: state.overview,
       loading: false,
+      refreshing: false,
       unavailable: state.unavailable,
       loadError: state.loadError,
       refetch,

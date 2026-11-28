@@ -47,6 +47,14 @@ SECTION_DOCUMENTS_TTL_SECONDS = 600  # 10 min — Drive activity cadence
 # a handful of indexed aggregates on a local table. The TTL only makes the
 # section readable by the cache-only readers; it never serves the card.
 SECTION_WORKBOARD_TTL_SECONDS = 60
+# The Media card (lot I) reads the guide and the person's list locally, but the cinema's best
+# rated through TMDB: a slow source the progressive load never waits for, so the card is
+# cache-eligible. Briefly, for nothing invalidates it: a change made on the Media page (a film
+# kept, another country), the operator's switch turned back on, a pick that ended and tonight
+# turning at 01:00 all show within two minutes. A re-read costs the guide's local reads, TMDB's
+# lists coming from their own cache; a switch turned OFF hides the card at once, the page
+# reading the one verdict the header and the Media page share.
+SECTION_MEDIA_TTL_SECONDS = 120
 
 # =============================================================================
 # Per-widget content limits (agenda/mails/birthdays/reminders item caps, agenda
@@ -63,20 +71,11 @@ SECTION_WORKBOARD_TTL_SECONDS = 60
 # `CONTACTS_BIRTHDAYS_DIRECTORY_MAX` — never the agents' item ceiling, under which
 # birthdays past the first page would never be seen (`connectors/birthdays.py`).
 
-# Forecast 3-h slots fetched from OpenWeatherMap.
-# 40 slots × 3 h = 120 h = 5 days (the free-tier maximum).
-# Aggregated into the 5-day strip; the card's alert reads its first 24 h only.
-BRIEFING_WEATHER_FORECAST_CNT = 40
-
 # How far ahead the card's forecast alert looks — its documented contract,
 # « the next notable change in the next 24 h ». The alert shows an HOUR with no
 # day: read over the whole 5-day list, it announced a rain four days away as
 # « Rain at 15:00 », today.
 BRIEFING_FORECAST_ALERT_HORIZON_HOURS = 24
-
-# The 3-h slots a provider serving its own daily summaries is read for (W1b): the
-# alert's horizon alone — its daily strip comes from ONE daily request instead.
-BRIEFING_WEATHER_ALERT_SLOTS = BRIEFING_FORECAST_ALERT_HORIZON_HOURS // 3
 
 # How long a section's push generation lives (seconds). It fences a read IN
 # FLIGHT, which lasts seconds; an expired generation reads as 0 and only ever
@@ -98,6 +97,7 @@ SECTION_TASKS = "tasks"
 SECTION_DOCUMENTS = "documents"
 SECTION_WORKBOARD = "workboard"
 SECTION_SMS = "sms"
+SECTION_MEDIA = "media"
 
 SECTION_NAMES: tuple[str, ...] = (
     SECTION_WEATHER,
@@ -111,6 +111,7 @@ SECTION_NAMES: tuple[str, ...] = (
     SECTION_TASKS,
     SECTION_DOCUMENTS,
     SECTION_WORKBOARD,
+    SECTION_MEDIA,
 )
 
 # Sections the LLM greeting and synthesis never read. The threshold deciding
@@ -118,7 +119,8 @@ SECTION_NAMES: tuple[str, ...] = (
 # summarises: counting one it never sees would let a synthesis run on a single
 # summarised card. The workboard card is the person's own board, shown as
 # exact counts and links; the synthesis was deliberately not extended to it.
-SECTIONS_NOT_SUMMARISED: tuple[str, ...] = (SECTION_WORKBOARD, SECTION_SMS)
+# The Media card is tonight's picks as the section chose them: nothing to summarise.
+SECTIONS_NOT_SUMMARISED: tuple[str, ...] = (SECTION_WORKBOARD, SECTION_SMS, SECTION_MEDIA)
 
 # Default DISPLAY order of the grid (UXR Lot 5, B4) — mirrors the historical
 # TodayBriefing layout so users without stored preferences keep the exact
@@ -136,6 +138,7 @@ SECTION_DISPLAY_ORDER_DEFAULT: tuple[str, ...] = (
     SECTION_TASKS,
     SECTION_DOCUMENTS,
     SECTION_WORKBOARD,
+    SECTION_MEDIA,
 )
 
 # The only card a brand-new account sees (owner decision 2026-10-22): every

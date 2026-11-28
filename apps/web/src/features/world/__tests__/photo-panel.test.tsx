@@ -131,6 +131,40 @@ it('shows a bounded encoding failure and retries only after a fresh owner action
   await screen.findByRole('img');
   expect(renderPhoto).toHaveBeenCalledTimes(2);
 });
+it('keeps a failure said while its retry renders, renders once, then hands the keyboard on', async () => {
+  const { scene } = setup();
+  let finish: ((image: PhotoImage) => void) | undefined;
+  vi.mocked(renderPhoto)
+    .mockRejectedValueOnce(new Error('world_photo_encode'))
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+  render(<WorldPhotoPanel lng="fr" ownerId="owner" scene={scene} />);
+  const retry = await screen.findByRole('button', { name: 'world.photo.retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  await waitFor(() => expect(finish).toBeDefined());
+
+  // The failure stays said while the photo is made again: the Retry keeps the keyboard, says it
+  // is on its way, and refuses a second render.
+  expect(screen.getByRole('alert')).toHaveTextContent('world.photo.error');
+  expect(screen.getByRole('button', { name: 'world.photo.retry' })).toBe(retry);
+  expect(retry).toHaveFocus();
+  expect(retry).toHaveAttribute('aria-busy', 'true');
+  fireEvent.click(retry);
+  expect(renderPhoto).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    if (!finish) throw new Error('No pending encoding');
+    finish(photo());
+  });
+  await screen.findByRole('img');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(document.body).not.toHaveFocus();
+});
 it('never shares twice while the chooser is pending and reports cancellation truthfully', async () => {
   const { scene } = setup();
   vi.mocked(renderPhoto).mockResolvedValue(photo());

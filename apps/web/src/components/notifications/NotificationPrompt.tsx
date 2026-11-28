@@ -97,8 +97,12 @@ export function NotificationPrompt({
    * Handle enable notifications button click.
    * This MUST be a direct user interaction for permission to work.
    */
+  // Refused, never disabled: a refusal the press itself brings (the browser says « denied »)
+  // would blur the very button the person pressed and drop the keyboard out of the dialog.
+  const enableRefused = permissionStatus === 'denied' || needsIOSInstall;
+
   const handleEnableNotifications = async () => {
-    if (!isCurrent()) return;
+    if (!isCurrent() || enableRefused || isLoading) return;
     logger.info('NotificationPrompt: User clicked enable', {
       component: 'NotificationPrompt',
       permissionStatus,
@@ -274,7 +278,8 @@ export function NotificationPrompt({
           </Button>
           <Button
             onClick={handleEnableNotifications}
-            disabled={isLoading || permissionStatus === 'denied' || needsIOSInstall}
+            aria-disabled={enableRefused || undefined}
+            isLoading={isLoading}
           >
             {isLoading ? t('common.loading') : t('notifications.enable_button')}
           </Button>

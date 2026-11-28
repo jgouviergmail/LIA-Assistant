@@ -1,7 +1,7 @@
 /** Two actual browser processes, native accounts and Redis; no socket or gesture doubles. */
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { openNativeWorld, enterWorld, revealWorldControls } from '../fixtures/world-admission';
+import { openNativeWorld, enterWorld } from '../fixtures/world-admission';
 import { worldProofUrl } from './world-route';
 import { signIn } from './world-arcade-helpers';
 import en from '../../locales/en/translation.json';
@@ -43,8 +43,8 @@ async function enter(
   return page;
 }
 async function gesture(page: Page, name: string) {
-  await revealWorldControls(page);
-  await page.getByRole('button', { name: en.world.emotes.title, exact: true }).click();
+  const trigger = page.getByRole('button', { name: en.world.emotes.title, exact: true });
+  if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
   await page.getByRole('menuitem', { name: new RegExp(name) }).click();
   await expect(page.locator('canvas.world-canvas')).toBeFocused();
 }

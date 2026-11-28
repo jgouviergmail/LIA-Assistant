@@ -1,0 +1,577 @@
+/*
+ * The three cabinets are objects of their own: a board keeps its wood, felt and
+ * lacquer in both themes. Only the chrome around it (players, status, rules) follows
+ * the theme.
+ */
+.world-arcade {
+  --arcade-teal: #249b93;
+  --arcade-copper: #bb5b3e;
+  --arcade-gold: #f6c453;
+  --arcade-focus: #f3b75e;
+}
+
+/* ── Who plays, whose turn, how it ended ─────────────────────────────── */
+.arcade-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+.arcade-players {
+  order: -1;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.arcade-player {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.arcade-player[data-active='true'] {
+  border-color: var(--arcade-teal);
+  background: color-mix(in srgb, var(--arcade-teal) 13%, transparent);
+  box-shadow: inset 0 -3px var(--arcade-teal);
+  font-weight: 600;
+}
+.arcade-player .arcade-piece {
+  flex: none;
+  width: 1.45rem;
+  height: 1.45rem;
+}
+.arcade-score {
+  margin-inline-start: auto;
+  padding-inline-start: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.arcade-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+.arcade-status[data-turn='yours']::before {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--arcade-teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--arcade-teal) 28%, transparent);
+}
+.arcade-status[data-outcome] {
+  grid-column: 1 / -1;
+  justify-content: center;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.75rem;
+  text-align: center;
+}
+.arcade-status[data-outcome='won'] {
+  background: color-mix(in srgb, var(--arcade-teal) 20%, transparent);
+}
+.arcade-status[data-outcome='lost'] {
+  background: color-mix(in srgb, var(--arcade-copper) 18%, transparent);
+}
+.arcade-status[data-outcome='draw'] {
+  background: color-mix(in srgb, var(--arcade-gold) 24%, transparent);
+}
+.arcade-status[data-outcome='ended'] {
+  background: color-mix(in srgb, var(--color-muted-foreground) 14%, transparent);
+}
+
+/* ── The lobby: a small picture of the game ──────────────────────────── */
+.arcade-lobby {
+  text-align: center;
+}
+.arcade-objective {
+  max-width: 28rem;
+  margin-inline: auto;
+  font-size: 0.875rem;
+  color: var(--color-muted-foreground);
+}
+.arcade-preview {
+  display: grid;
+  margin: 0.5rem auto 1rem;
+  width: 9.5rem;
+  aspect-ratio: 1;
+  padding: 0.5rem;
+  border-radius: 0.7rem;
+  box-shadow:
+    0 5px 0 #785230,
+    0 10px 18px #0003;
+}
+.arcade-preview--tic_tac_toe {
+  grid-template-columns: repeat(3, 1fr);
+  background: linear-gradient(125deg, #f8f1df, #e8dcc1);
+  border: 3px solid #c5ad85;
+}
+.arcade-preview--tic_tac_toe i {
+  position: relative;
+  border-right: 2px solid #baa98a;
+  border-bottom: 2px solid #baa98a;
+}
+.arcade-preview--tic_tac_toe i:nth-child(3n) {
+  border-right: 0;
+}
+.arcade-preview--tic_tac_toe i:nth-child(n + 7) {
+  border-bottom: 0;
+}
+.arcade-preview--tic_tac_toe i:nth-child(2)::before,
+.arcade-preview--tic_tac_toe i:nth-child(5)::before,
+.arcade-preview--tic_tac_toe i:nth-child(7)::before {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  border: 4px solid #bb5b3e;
+  border-radius: 50%;
+}
+.arcade-preview--tic_tac_toe i:nth-child(1)::before,
+.arcade-preview--tic_tac_toe i:nth-child(1)::after,
+.arcade-preview--tic_tac_toe i:nth-child(4)::before,
+.arcade-preview--tic_tac_toe i:nth-child(4)::after,
+.arcade-preview--tic_tac_toe i:nth-child(9)::before,
+.arcade-preview--tic_tac_toe i:nth-child(9)::after {
+  content: '';
+  position: absolute;
+  left: 44%;
+  top: 14%;
+  width: 12%;
+  height: 72%;
+  border-radius: 1rem;
+  background: #176f6b;
+  transform: rotate(45deg);
+}
+.arcade-preview--tic_tac_toe i:nth-child(1)::after,
+.arcade-preview--tic_tac_toe i:nth-child(4)::after,
+.arcade-preview--tic_tac_toe i:nth-child(9)::after {
+  transform: rotate(-45deg);
+}
+.arcade-preview--four_in_row {
+  grid-template-columns: repeat(7, 1fr);
+  align-content: end;
+  gap: 3px;
+  background: linear-gradient(140deg, #248f86, #12645f);
+  border: 3px solid #b37a44;
+}
+.arcade-preview--four_in_row i {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #164e4b;
+  box-shadow: inset 0 2px 3px #002f2ccc;
+}
+/* A position gravity allows: gold opened, terracotta answered. */
+.arcade-preview--four_in_row i:nth-child(25),
+.arcade-preview--four_in_row i:nth-child(33),
+.arcade-preview--four_in_row i:nth-child(39),
+.arcade-preview--four_in_row i:nth-child(41) {
+  background: radial-gradient(circle at 34% 28%, #fff1c9, #ecbd69 45%, #c98a36);
+  box-shadow: none;
+}
+.arcade-preview--four_in_row i:nth-child(32),
+.arcade-preview--four_in_row i:nth-child(38),
+.arcade-preview--four_in_row i:nth-child(40) {
+  background: radial-gradient(circle at 34% 28%, #f2a58c, #c76449 45%, #9c4029);
+  box-shadow: none;
+}
+.arcade-preview--reversi {
+  grid-template-columns: repeat(8, 1fr);
+  background: #235c46;
+  border: 5px solid #a77543;
+  padding: 0;
+}
+.arcade-preview--reversi i {
+  border: 1px solid #173e30;
+}
+.arcade-preview--reversi i:nth-child(28),
+.arcade-preview--reversi i:nth-child(37) {
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffffff, #ede6d2 55%, #c9bfa3);
+}
+.arcade-preview--reversi i:nth-child(29),
+.arcade-preview--reversi i:nth-child(36) {
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #5d6a64, #262e2a 55%, #0f1613);
+}
+
+/* ── The table a board stands on ─────────────────────────────────────── */
+/* A board too wide for a narrow screen scrolls sideways; the room below is its shadow's. */
+.arcade-table {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+}
+.arcade-stage {
+  --arcade-board: 24rem;
+  width: 100%;
+  max-width: var(--arcade-board);
+  margin-inline: auto;
+}
+/* On a wide screen the round fits the window, result and rematch included: the board
+   gives up height before the dialog scrolls. A phone scrolls, and keeps its width. */
+@media (min-width: 40rem) {
+  .arcade-stage {
+    max-width: clamp(15rem, calc(100dvh - 28.5rem), var(--arcade-board));
+  }
+}
+.arcade-grid {
+  border-radius: 0.75rem;
+  padding: 0.5rem;
+  box-shadow:
+    0 6px 0 #805b37,
+    0 12px 20px #0003;
+}
+.arcade-grid--tic_tac_toe {
+  --arcade-board: 19rem;
+  background: linear-gradient(125deg, #f8f1df, #e8dcc1);
+  border: 3px solid #c5ad85;
+}
+.arcade-grid--tic_tac_toe .arcade-cell {
+  border-right: 3px solid #baa98a;
+  border-bottom: 3px solid #baa98a;
+}
+.arcade-grid--tic_tac_toe .arcade-cell:last-child {
+  border-right: 0;
+}
+.arcade-grid--tic_tac_toe [role='row']:last-child .arcade-cell {
+  border-bottom: 0;
+}
+.arcade-grid--reversi {
+  padding: 0.3rem;
+  background: linear-gradient(140deg, #b98651, #96683a);
+  border: 4px solid #80572f;
+}
+.arcade-grid--reversi .arcade-cell {
+  background-color: #25664d;
+  background-image: radial-gradient(#ffffff0c 0.6px, transparent 0.8px);
+  background-size: 4px 4px;
+  border: 1px solid #184b38;
+}
+.arcade-cell {
+  position: relative;
+}
+.arcade-cell:active,
+.arcade-column:active {
+  transform: none;
+  scale: 1;
+}
+.arcade-cell:focus-visible {
+  background-color: #fffdf6b3;
+}
+.arcade-grid--reversi .arcade-cell:focus-visible {
+  background-color: #2f8062;
+}
+.arcade-cell:focus-visible,
+.arcade-column:focus-visible {
+  outline: 3px solid var(--arcade-focus);
+  outline-offset: -3px;
+  z-index: 1;
+}
+.arcade-cell[data-winning='true'] {
+  background-color: #f6c45366;
+}
+
+/* ── Where a move may go, and the piece it would place ───────────────── */
+.arcade-legal {
+  width: 32%;
+  height: 32%;
+  border: 2px solid #f0d58cd9;
+  border-radius: 50%;
+  background: #f0d58c33;
+}
+/* On a board where every empty cell may be played, marking them all says nothing. */
+.arcade-grid--tic_tac_toe .arcade-legal {
+  display: none;
+}
+.arcade-ghost {
+  opacity: 0;
+  pointer-events: none;
+}
+.arcade-cell .arcade-ghost {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.arcade-cell:focus-visible .arcade-ghost {
+  opacity: 0.5;
+}
+.arcade-cell:focus-visible .arcade-legal {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .arcade-cell:hover:not([aria-disabled='true']) {
+    background-color: #fffdf6b3;
+  }
+  .arcade-grid--reversi .arcade-cell:hover:not([aria-disabled='true']) {
+    background-color: #2f8062;
+  }
+  .arcade-cell:hover:not([aria-disabled='true']) .arcade-ghost {
+    opacity: 0.5;
+  }
+  .arcade-cell:hover:not([aria-disabled='true']) .arcade-legal {
+    opacity: 0;
+  }
+}
+
+/* ── Pieces ──────────────────────────────────────────────────────────── */
+.arcade-piece {
+  display: block;
+  position: relative;
+  width: 72%;
+  height: 72%;
+  flex: none;
+}
+.arcade-piece--tic_tac_toe.arcade-piece--1::before,
+.arcade-piece--tic_tac_toe.arcade-piece--1::after {
+  content: '';
+  position: absolute;
+  left: 43%;
+  top: 2%;
+  width: 14%;
+  height: 96%;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #1d857f, #176f6b 55%, #0f5552);
+  transform: rotate(45deg);
+  box-shadow: 0 2px 1px #0003;
+}
+.arcade-piece--tic_tac_toe.arcade-piece--1::after {
+  transform: rotate(-45deg);
+}
+.arcade-piece--tic_tac_toe.arcade-piece--2 {
+  border: clamp(5px, 0.75vw, 9px) solid #bb5b3e;
+  border-radius: 50%;
+  box-shadow:
+    0 2px 1px #0003,
+    inset 0 2px 1px #0002;
+}
+.arcade-piece--reversi {
+  width: 80%;
+  height: 80%;
+  border-radius: 50%;
+  box-shadow:
+    0 2px 3px #000a,
+    inset 0 -3px 4px #0004,
+    inset 0 2px 3px #fff5;
+}
+.arcade-piece--reversi.arcade-piece--1 {
+  background: radial-gradient(circle at 34% 28%, #6b7872, #2a332f 42%, #111815);
+  border: 1px solid #0b1410;
+}
+.arcade-piece--reversi.arcade-piece--2 {
+  background: radial-gradient(circle at 34% 28%, #ffffff, #f3edda 45%, #cfc5a8);
+  border: 1px solid #b8ad91;
+}
+.arcade-piece--four_in_row {
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  box-shadow:
+    0 2px 3px #0008,
+    inset 0 -3px 4px #0003,
+    inset 0 2px 3px #fff9;
+}
+.arcade-piece--four_in_row.arcade-piece--1 {
+  background: radial-gradient(circle at 34% 28%, #fff1c9, #f0c670 38%, #dba248 72%, #c98a36);
+  border: 2px solid #b97b31;
+}
+.arcade-piece--four_in_row.arcade-piece--2 {
+  background: radial-gradient(circle at 34% 28%, #f5b29b, #d27057 38%, #b9523a 72%, #9c4029);
+  border: 4px double #f4d8a5;
+}
+/* What the last move changed stays marked until the next one. */
+.arcade-piece--reversi[data-changed='true']::after,
+.arcade-piece--four_in_row[data-changed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 39%;
+  border-radius: 50%;
+  background: #e8503f;
+  box-shadow: 0 0 0 1.5px #fff8;
+}
+/* The line that won stands out; the rest of the board steps back. */
+.arcade-stage[data-won='true'] .arcade-piece:not([data-winning='true']) {
+  opacity: 0.5;
+}
+.arcade-piece--four_in_row[data-winning='true'] {
+  box-shadow:
+    0 0 0 3px #fff0bf,
+    0 0 12px 4px #f6c453d9,
+    inset 0 2px 3px #fff9;
+}
+
+/* ── Four in a row: the frame, its holes, and the columns over it ────── */
+.arcade-stage--four {
+  --four-edge: 4px;
+  --four-pad: 0.45rem;
+  --four-gap: 3px;
+  --arcade-board: 26rem;
+  position: relative;
+}
+/* Room above the frame for the piece that waits over a column. */
+.arcade-tray {
+  aspect-ratio: 7.6 / 1;
+}
+.arcade-four {
+  border-collapse: separate;
+  border-spacing: var(--four-gap);
+  padding: var(--four-pad);
+  background: linear-gradient(140deg, #2a9a90, #12645f);
+  border: var(--four-edge) solid #b37a44;
+  border-radius: 0.75rem;
+  box-shadow:
+    0 6px 0 #80552e,
+    0 12px 20px #0003;
+}
+.arcade-hole {
+  border-radius: 50%;
+  background: #164e4b;
+  box-shadow:
+    inset 0 3px 5px #002f2ccc,
+    0 1px #ffffff55;
+}
+/* One button per column, laid exactly over the frame's own columns. */
+.arcade-columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: var(--four-gap);
+  padding-inline: calc(var(--four-edge) + var(--four-pad) + var(--four-gap));
+}
+.arcade-column {
+  min-width: 0;
+}
+.arcade-column .arcade-ghost {
+  width: 86%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-top: 5%;
+}
+.arcade-column:focus-visible .arcade-ghost {
+  opacity: 1;
+}
+.arcade-stage--four:has(.arcade-column[data-world-game-column='0']:focus-visible)
+  .arcade-hole[data-landing='0'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='1']:focus-visible)
+  .arcade-hole[data-landing='1'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='2']:focus-visible)
+  .arcade-hole[data-landing='2'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='3']:focus-visible)
+  .arcade-hole[data-landing='3'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='4']:focus-visible)
+  .arcade-hole[data-landing='4'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='5']:focus-visible)
+  .arcade-hole[data-landing='5'],
+.arcade-stage--four:has(.arcade-column[data-world-game-column='6']:focus-visible)
+  .arcade-hole[data-landing='6'] {
+  box-shadow:
+    inset 0 0 0 3px #f6d98c,
+    inset 0 3px 5px #002f2ccc;
+}
+@media (hover: hover) {
+  .arcade-column:hover:not([aria-disabled='true']) {
+    background: linear-gradient(#ffffff00 8%, #ffffff24 30%, #ffffff24 85%, #ffffff00);
+  }
+  .arcade-column:hover .arcade-ghost {
+    opacity: 1;
+  }
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='0']:hover)
+    .arcade-hole[data-landing='0'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='1']:hover)
+    .arcade-hole[data-landing='1'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='2']:hover)
+    .arcade-hole[data-landing='2'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='3']:hover)
+    .arcade-hole[data-landing='3'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='4']:hover)
+    .arcade-hole[data-landing='4'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='5']:hover)
+    .arcade-hole[data-landing='5'],
+  .arcade-stage--four:has(.arcade-column[data-world-game-column='6']:hover)
+    .arcade-hole[data-landing='6'] {
+    box-shadow:
+      inset 0 0 0 3px #f6d98c,
+      inset 0 3px 5px #002f2ccc;
+  }
+}
+.arcade-column[aria-disabled='true']:hover {
+  background: transparent;
+}
+
+/* ── Motion: a piece arrives, a line wins. Never under reduced motion. ─ */
+@media (prefers-reduced-motion: no-preference) {
+  .arcade-ghost,
+  .arcade-legal {
+    transition: opacity 120ms ease-out;
+  }
+  .arcade-piece[data-changed='true'] {
+    animation: arcade-place 180ms ease-out both;
+  }
+  .arcade-piece--four_in_row[data-changed='true'] {
+    animation: arcade-drop 260ms cubic-bezier(0.3, 0, 0.6, 1.25) both;
+  }
+  .arcade-piece--reversi[data-changed='true'] {
+    animation-name: arcade-flip;
+  }
+  .arcade-cell[data-winning='true'] {
+    animation: arcade-win 900ms ease-in-out 2;
+  }
+  .arcade-column:focus-visible .arcade-ghost {
+    animation: arcade-wait 1.1s ease-in-out infinite;
+  }
+  @media (hover: hover) {
+    .arcade-column:hover .arcade-ghost {
+      animation: arcade-wait 1.1s ease-in-out infinite;
+    }
+  }
+}
+@keyframes arcade-place {
+  from {
+    transform: scale(0.72);
+    opacity: 0.5;
+  }
+}
+@keyframes arcade-drop {
+  from {
+    transform: translateY(-140%);
+    opacity: 0.7;
+  }
+}
+@keyframes arcade-flip {
+  from {
+    transform: rotateY(80deg);
+  }
+}
+@keyframes arcade-win {
+  50% {
+    background-color: #f6c453b3;
+  }
+}
+@keyframes arcade-wait {
+  50% {
+    transform: translateY(8%);
+  }
+}
+
+.arcade-rules {
+  border-top: 1px solid var(--color-border);
+}
+.arcade-rules summary {
+  list-style: none;
+}
+.arcade-rules summary::-webkit-details-marker {
+  display: none;
+}
+.arcade-rules[open] .arcade-rules-chevron {
+  transform: rotate(180deg);
+}

@@ -135,3 +135,59 @@ async def test_explicit_sms_scope_reports_unavailability_without_an_empty_claim(
     output, _ = await _run_tool(scope=RelationOverviewScope(sections=[OverviewSection.SMS]))
     assert "sms" in output.structured_data["unavailable"]
     assert "sms" not in output.structured_data
+
+
+def test_a_sent_sms_is_evidence_of_what_the_person_wrote_never_of_what_arrived():
+    """Spec 2026-11-18: the conversation holds the person's own SMS; the debrief and the
+    assistant's overview read each one as what it is, filtered like every exchange."""
+    from uuid import uuid4
+
+    from src.domains.relations.overview.blocks import local_blocks
+    from src.domains.relations.schemas import IdentityConfidence, RelationDetail
+    from src.domains.shared.relation_sms import PersonalSms
+
+    now = datetime.now(UTC)
+    received = PersonalSms(
+        id=uuid4(),
+        sender="+33612345678",
+        display_name="Alice",
+        body="Tu viens ce soir ?",
+        received_at=now,
+        date_kind="received",
+    )
+    sent = PersonalSms(
+        id=uuid4(),
+        direction="out",
+        sender="+33612345678",
+        display_name="Alice",
+        body="Oui, vers 20 h",
+        received_at=now,
+        date_kind="captured",
+        origin="lia",
+    )
+    detail = RelationDetail(
+        display_name="Alice",
+        identity_confidence=IdentityConfidence.EXACT,
+        open_loops=[],
+        recent_calls=[],
+        memories=[],
+        sms_available=True,
+        sms_total=2,
+        sms=[sent, received],
+    )
+
+    both = local_blocks(detail, RelationOverviewScope(sections=["sms"]))
+    assert [item["direction"] for item in both["sms"]] == ["sent", "received"]
+    assert both["sms"][0]["recipient"] == "+33612345678" and "sender" not in both["sms"][0]
+    assert both["sms"][0]["sent_at"] == now.isoformat()
+    assert both["sms"][1]["sender"] == "+33612345678" and "recipient" not in both["sms"][1]
+    assert both["sms_total"] == 2
+
+    only_sent = local_blocks(detail, RelationOverviewScope(sections=["sms"], directions=["sent"]))
+    assert [item["body"] for item in only_sent["sms"]] == ["Oui, vers 20 h"]
+    # Filtered, the stored total no longer describes the rows shown: it is not published.
+    assert "sms_total" not in only_sent
+    only_received = local_blocks(
+        detail, RelationOverviewScope(sections=["sms"], directions=["received"])
+    )
+    assert [item["body"] for item in only_received["sms"]] == ["Tu viens ce soir ?"]

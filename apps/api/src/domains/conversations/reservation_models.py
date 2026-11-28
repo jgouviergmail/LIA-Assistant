@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, false
+from sqlalchemy import CheckConstraint, DateTime, ForeignKeyConstraint, Index, String, false
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,9 +16,8 @@ class ConversationReservationWork(BaseModel):
 
     __tablename__ = "conversation_reservation_work"
 
-    activity_id: Mapped[UUID] = mapped_column(
-        ForeignKey("conversation_executions.id", ondelete="CASCADE"), nullable=False
-    )
+    activity_id: Mapped[UUID] = mapped_column(nullable=False)
+    user_id: Mapped[UUID] = mapped_column(nullable=False)
     worker_id: Mapped[UUID] = mapped_column(nullable=False)
     owner_token: Mapped[UUID] = mapped_column(default=uuid4, nullable=False)
     purpose: Mapped[ReservationPurpose] = mapped_column(String(16), nullable=False)
@@ -36,9 +35,14 @@ class ConversationReservationWork(BaseModel):
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     standby_relay_settled: Mapped[bool] = mapped_column(server_default=false(), nullable=False)
-    standby_recap: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["activity_id", "user_id"],
+            ["live_reservations.id", "live_reservations.user_id"],
+            name="fk_live_work_parent",
+            ondelete="CASCADE",
+        ),
         Index("ix_conversation_reservation_work_activity_phase", "activity_id", "phase"),
         CheckConstraint(
             "purpose IN ('opening', 'request', 'closing', 'relay')",
@@ -49,8 +53,7 @@ class ConversationReservationWork(BaseModel):
             name="ck_conversation_reservation_work_closed_at",
         ),
         CheckConstraint(
-            "(NOT standby_relay_settled OR purpose = 'relay') "
-            "AND (standby_recap IS NULL OR standby_relay_settled)",
+            "NOT standby_relay_settled OR purpose = 'relay'",
             name="ck_conversation_reservation_work_standby_recap",
         ),
     )

@@ -4,12 +4,15 @@ The composer's « + » lists the `ready` documents of EVERY space of the
 account — active or not — with an exact total (ADR-185: the page and the
 count come from one filtered statement), a name needle whose LIKE wildcards
 are escaped, and never a system space's document (it belongs to nobody) nor
-one still indexing. Real PostgreSQL: a stubbed session has no ILIKE.
+one still indexing. Narrowed to one space, it lists that space alone — and a
+space of another account lists nothing, never its documents. Real
+PostgreSQL: a stubbed session has no ILIKE.
 """
 
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.rag_spaces.models import RAGDocument, RAGDocumentStatus, RAGSpace
@@ -55,6 +58,11 @@ async def _seed(db: AsyncSession):
     return user
 
 
+async def _spaces_by_name(db: AsyncSession) -> dict[str, RAGSpace]:
+    rows = (await db.scalars(select(RAGSpace))).all()
+    return {space.name: space for space in rows}
+
+
 async def test_lists_ready_documents_of_every_own_space_with_an_exact_total(
     async_session: AsyncSession,
 ) -> None:
@@ -93,3 +101,33 @@ async def test_the_page_is_ordered_newest_first_then_by_id(async_session: AsyncS
     assert [r.id for r in first] == [r.id for r in again]
     stamps = [(r.created_at, str(r.id)) for r in first]
     assert stamps == sorted(stamps, key=lambda s: (s[0], s[1]), reverse=True)
+
+
+async def test_one_space_lists_its_own_documents_alone(async_session: AsyncSession) -> None:
+    user = await _seed(async_session)
+    spaces = await _spaces_by_name(async_session)
+    repo = RAGDocumentRepository(async_session)
+
+    rows, total = await repo.search_ready_for_user(
+        user.id, needle=None, limit=10, offset=0, space_id=spaces["Archive"].id
+    )
+
+    assert total == 2
+    assert {r.original_filename for r in rows} == {"old lease 2019.pdf", "notes_100%.txt"}
+    # The needle narrows within the space, never beyond it.
+    rows, total = await repo.search_ready_for_user(
+        user.id, needle="lease", limit=10, offset=0, space_id=spaces["Archive"].id
+    )
+    assert total == 1 and rows[0].original_filename == "old lease 2019.pdf"
+
+
+async def test_a_space_of_another_account_lists_nothing(async_session: AsyncSession) -> None:
+    user = await _seed(async_session)
+    spaces = await _spaces_by_name(async_session)
+    repo = RAGDocumentRepository(async_session)
+
+    for name in ("Theirs", "lia-faq-test"):
+        rows, total = await repo.search_ready_for_user(
+            user.id, needle=None, limit=10, offset=0, space_id=spaces[name].id
+        )
+        assert (rows, total) == ([], 0)

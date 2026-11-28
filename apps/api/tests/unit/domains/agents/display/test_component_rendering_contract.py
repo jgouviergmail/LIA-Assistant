@@ -332,16 +332,15 @@ class TestRenderListSemantics:
         def render(self, data: dict[str, Any], ctx: RenderContext, **_kwargs: Any) -> str:
             return "" if data["n"] % 2 else f"<div>{data['n']}</div>"
 
-    def test_max_items_folds_extra_cards_without_removing_selected_results(self) -> None:
+    def test_max_items_neither_folds_nor_removes_selected_results(self) -> None:
         component = self._Counting()
 
         html = component.render_list([{"n": i} for i in range(10)], RenderContext(max_items=3))
 
         assert [call["n"] for call in component.calls] == list(range(10))
-        initial, folded = html.split("<details", 1)
-        assert "<div>2</div>" in initial
-        assert "<div>3</div>" not in initial
-        assert "<div>9</div>" in folded
+        assert "<details" not in html
+        for kept in range(0, 10, 2):
+            assert f"<div>{kept}</div>" in html
 
     def test_position_flags_are_passed_to_each_card(self) -> None:
         seen: list[tuple[bool, bool]] = []

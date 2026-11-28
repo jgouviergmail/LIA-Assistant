@@ -97,52 +97,10 @@ function tablelamp(m: Model, o: WorldProp): void {
   m.face(top, '#f8e9c8');
   m.box(0.28, 0.28, 1.56, 0.04, 0.04, 0.04, metal);
 }
-function rock(m: Model, o: WorldProp, w: number, d: number): void {
-  const v = propStyleVariant(o),
-    h = 0.23 + v * 0.05;
-  const top = [
-    { x: 0.14 * w, y: 0.12 * d, z: h },
-    { x: 0.8 * w, y: 0.06 * d, z: h + 0.05 },
-    { x: 0.94 * w, y: 0.68 * d, z: h - 0.02 },
-    { x: 0.25 * w, y: 0.95 * d, z: h - 0.04 },
-  ];
-  m.face(
-    [top[0], top[1], { x: 0.94 * w, y: 0, z: 0 }, { x: 0.06 * w, y: 0.08 * d, z: 0 }],
-    '#938f7b'
-  );
-  m.face(
-    [top[3], top[0], { x: 0.06 * w, y: 0.08 * d, z: 0 }, { x: 0.12 * w, y: d, z: 0 }],
-    '#888571'
-  );
-  m.face([top[2], top[3], { x: 0.12 * w, y: d, z: 0 }, { x: w, y: 0.8 * d, z: 0 }], '#827e6d');
-  m.face([top[1], top[2], { x: w, y: 0.8 * d, z: 0 }, { x: 0.94 * w, y: 0, z: 0 }], '#9b9784');
-  m.face(top, '#b8b49b');
-  m.surface(0.3 * w, 0.24 * d, h + 0.055, 0.24 * w, 0.13 * d, '#c8c1a7');
-}
 function reeds(m: Model): void {
-  for (let i = 0; i < 6; i++) {
-    const x = 0.12 + (i % 3) * 0.2,
-      y = 0.12 + Math.floor(i / 3) * 0.25,
-      h = 0.55 + (i % 3) * 0.15;
-    m.box(x, y, 0, 0.025, 0.025, h, '#5f8746');
-    m.face(
-      [
-        { x, y, z: h * 0.7 },
-        { x: x - 0.16, y: y + 0.04, z: h * 0.95 },
-        { x: x - 0.04, y, z: h * 0.42 },
-      ],
-      '#85a651'
-    );
-    m.face(
-      [
-        { x, y, z: h * 0.55 },
-        { x: x + 0.14, y: y + 0.12, z: h * 0.84 },
-        { x: x + 0.04, y: y + 0.03, z: h * 0.3 },
-      ],
-      '#467950'
-    );
-    if (i % 2 === 0) m.box(x - 0.025, y - 0.025, h, 0.075, 0.075, 0.18, '#8f653d');
-  }
+  // Only rooted stubs are baked; the same six upper stems are painted live.
+  for (let i = 0; i < 6; i++)
+    m.box(0.12 + (i % 3) * 0.2, 0.12 + Math.floor(i / 3) * 0.25, 0, 0.025, 0.025, 0.12, '#5f8746');
 }
 function vegetables(m: Model, o: WorldProp, w: number, d: number): void {
   const v = propStyleVariant(o),
@@ -196,7 +154,6 @@ const MODELS: Partial<Record<WorldProp['kind'], Factory>> = {
   },
   shelf: bookshelf,
   tablelamp,
-  rock,
   reeds: m => reeds(m),
   vegetable: vegetables,
 };

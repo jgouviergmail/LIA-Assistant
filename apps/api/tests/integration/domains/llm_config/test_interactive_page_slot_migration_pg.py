@@ -33,6 +33,14 @@ _MIGRATION = (
 )
 #: What identifies a row or dates it, and so is not a setting to carry over.
 _NOT_TUNING = frozenset({"id", "llm_type", "created_at", "updated_at", "updated_by"})
+#: Columns a LATER revision added, each with the revision that added it: the table
+#: this one copied did not hold them, so it rightly carries none of them over.
+_ADDED_AFTER_THE_REVISION = frozenset(
+    {
+        "writing_input_tokens",  # 0db2f7946a8e, 2026-11-23 (the Writing input budget)
+        "writing_framing_tokens",  # 0db2f7946a8e, 2026-11-23 (the Writing framing margin)
+    }
+)
 
 
 def _load() -> ModuleType:
@@ -104,12 +112,14 @@ async def test_every_tuning_column_reaches_the_page_s_row(async_session: AsyncSe
     document = await _row(session, "document_generation")
     page = await _row(session, "interactive_page")
     assert document is not None and page is not None
-    tuning = set(document) - _NOT_TUNING
+    assert _ADDED_AFTER_THE_REVISION <= set(document), "a later column is gone: update the list"
+    tuning = set(document) - _NOT_TUNING - _ADDED_AFTER_THE_REVISION
     assert tuning, "the table holds no setting: the comparison proves nothing"
     assert {column: page[column] for column in tuning} == {
         column: document[column] for column in tuning
     }
     assert all(document[column] is not None for column in tuning)
+    assert all(page[column] is None for column in _ADDED_AFTER_THE_REVISION)
     assert page["id"] != document["id"]
     assert page["updated_by"] is None
 

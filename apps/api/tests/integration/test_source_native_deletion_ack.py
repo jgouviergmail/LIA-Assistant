@@ -1,10 +1,13 @@
-"""Native synced-file deletion never removes bytes before a known SQL acknowledgement."""
+"""Synced-file deletion never removes bytes before a known SQL acknowledgement."""
 
 import asyncio
+from contextlib import nullcontext
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.domains.rag_spaces.drive_ingest import discard_document
@@ -15,14 +18,22 @@ from src.domains.rag_spaces.source_worker_lease import (
     source_worker_scope,
 )
 from src.domains.rag_spaces.storage_paths import stored_file_path
+from src.domains.users.models import User
+from tests.helpers.committed_account_session import async_session as async_session
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize("ack", ["known", "failed", "lost", "cancelled", "active_job"])
-async def test_native_document_deletion_waits_for_ack_before_file_cleanup(
-    async_session, test_user, monkeypatch, tmp_path, ack
-):
+@pytest.mark.parametrize("native", [False, True])
+async def test_document_deletion_waits_for_ack_before_file_cleanup(
+    async_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    ack: str,
+    native: bool,
+) -> None:
     for flag in (
         "application_tools_enabled",
         "rag_spaces_enabled",
@@ -73,7 +84,7 @@ async def test_native_document_deletion_waits_for_ack_before_file_cleanup(
     file.write_bytes(b"old")
     original = async_session.commit
 
-    async def acknowledgement():
+    async def acknowledgement() -> None:
         assert file.read_bytes() == b"old", "Old bytes must exist before SQL acknowledgement"
         if ack == "failed":
             raise OSError("controlled SQL failure")
@@ -92,7 +103,7 @@ async def test_native_document_deletion_waits_for_ack_before_file_cleanup(
     scope = SourceWorkerLease(
         kind="drive", source_id=source_id, space_id=space_id, actor_id=owner, worker_id=token
     )
-    with source_worker_scope(scope):
+    with source_worker_scope(scope) if native else nullcontext():
         if ack == "known":
             await discard_document(async_session, document, user_id=owner, space_id=space_id)
         else:

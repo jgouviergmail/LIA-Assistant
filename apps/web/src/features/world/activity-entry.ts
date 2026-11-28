@@ -1,12 +1,15 @@
 import type { SettingsSectionToken } from '@/lib/settings-sections';
 import type { GeneratedAssetTab } from '@/types/generated-assets';
 import type { SceneActivity, WorldWorkspace } from './activity-catalogue';
+import type { LanguageVenue } from '@/types/training';
+import type { FolkId } from './quarter-folk';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import { bookmarksReadable } from '@/lib/bookmarks/availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
 import { SETTINGS_SEARCH_META } from '@/lib/settings-search';
 import { smsAvailable } from '@/lib/sms/availability';
 import { workboardAvailable } from '@/lib/workboard/availability';
+import { languageQuarterAvailable, theatreAvailable } from '@/lib/training/availability';
 import { worldActions } from './functions';
 import type { BoardFilters } from '@/types/workboard';
 import type { DashboardDestination } from '@/components/dashboard/DashboardNavigation';
@@ -14,11 +17,14 @@ import { CABINET_GAMES, type CabinetId } from './game-catalogue';
 import type { TextTranslator } from '@/i18n/types';
 
 export const WORKSPACE_SELECTION = {
+  language: 'world-language',
+  theatre: 'world-theatre',
   dashboard: 'world-dashboard',
   registers: 'world-registers',
   relations: 'world-relations',
   meetings: 'world-meetings',
   workboard: 'world-workboard',
+  focus: 'world-focus',
   alerts: 'world-alerts',
   sms: 'world-sms',
 } as const satisfies Record<WorldWorkspace, string>;
@@ -40,13 +46,22 @@ export interface ActivityEntry {
   selection: WorldSelection;
   draft?: string;
   tab?: GeneratedAssetTab;
+  venue?: LanguageVenue;
+  /** The character of the quarter the person came to talk with. */
+  npc?: FolkId;
   meetingId?: string;
   workboardFilters?: BoardFilters;
   ticketId?: string;
   smsMessageId?: string;
+  smsReply?: boolean;
 }
 export function dashboardEntry(destination: DashboardDestination): ActivityEntry {
   switch (destination.kind) {
+    case 'theatre':
+    case 'language':
+      return { selection: WORKSPACE_SELECTION[destination.kind] };
+    case 'focus':
+      return { selection: WORKSPACE_SELECTION.focus };
     case 'settings':
       return { selection: destination.token ?? 'configuration' };
     case 'draft':
@@ -64,7 +79,11 @@ export function dashboardEntry(destination: DashboardDestination): ActivityEntry
     case 'registers':
       return { selection: WORKSPACE_SELECTION.registers };
     case 'sms':
-      return { selection: WORKSPACE_SELECTION.sms, smsMessageId: destination.messageId };
+      return {
+        selection: WORKSPACE_SELECTION.sms,
+        smsMessageId: destination.messageId,
+        ...(destination.reply ? { smsReply: true } : {}),
+      };
   }
 }
 type Translate = TextTranslator;
@@ -98,7 +117,11 @@ export function activityEntry(activity: SceneActivity | 'lia', t: Translate): Ac
     case 'gallery':
       return { selection: 'generated-assets', tab: activity.tab };
     case 'workspace':
-      return { selection: WORKSPACE_SELECTION[activity.id] };
+      return {
+        selection: WORKSPACE_SELECTION[activity.id],
+        ...(activity.venue && { venue: activity.venue }),
+        ...(activity.npc && { npc: activity.npc }),
+      };
     case 'widget':
       return { selection: 'world-radio' };
     case 'compose':
@@ -123,6 +146,7 @@ export function activityTitle(activity: SceneActivity, t: Translate): string {
         family: t('settings.generated_assets.family.' + activity.tab),
       });
     case 'workspace':
+      if (activity.venue) return t('languageQuarter.venues.' + activity.venue);
       return t(activity.id === 'registers' ? 'registers.title' : 'world.activities.' + activity.id);
     case 'widget':
       return t('radio.page.title');
@@ -141,6 +165,8 @@ export function activityTitle(activity: SceneActivity, t: Translate): string {
  */
 export function workspaceAvailable(id: WorldWorkspace, config: AppConfig | null): boolean {
   const gates: Partial<Record<WorldWorkspace, boolean>> = {
+    language: languageQuarterAvailable(config),
+    theatre: theatreAvailable(config),
     meetings: meetingsAvailable(config),
     workboard: workboardAvailable(config),
     sms: smsAvailable(config),

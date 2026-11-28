@@ -184,6 +184,46 @@ logiques. Aucun cycle d'import ajouté.
 28 tests dans `tests/unit/domains/agents/services/test_tool_embeddings_cache.py`,
 plus le câblage dans `test_tool_selector_cache.py`.
 
+## Amendement 2026-11-26 — un worker qui survit se rétablit, et le dit
+
+Le §2 n'est plus vrai depuis le 2026-08-15 : un quota épuisé sur le démonstrateur
+faisait refuser le démarrage à **tous** les workers, en boucle, et l'étape
+`init_semantic_services` avale désormais l'échec (voir
+`test_agents_semantic_resilience.py`). Cette décision n'avait pas amendé cet ADR, et
+la dégradation que le §2 redoutait s'est produite en production le **2026-11-25** :
+trois minutes après un déploiement, la construction partagée du catalogue (1 816
+textes, 48 s, plus que les 40 s d'attente) a fini en six refus du fournisseur
+(HTTP 429), et **trois workers sur quatre ont servi six heures sans classement
+sémantique des outils**, sans que rien ne le dise.
+
+Mourir n'est pas rétabli (un quota épuisé tuerait de nouveau tous les workers) ;
+c'est la moitié manquante de la survie qui est ajoutée :
+
+- **Une relance en arrière-plan** (`domains/agents/services/tool_selector_recovery.py`) :
+  après un échec au démarrage, le worker réessaie après
+  `SEMANTIC_TOOL_SELECTOR_RETRY_FIRST_SECONDS` (60 s), puis après une attente qui
+  double jusqu'à `SEMANTIC_TOOL_SELECTOR_RETRY_MAX_SECONDS` (900 s), multipliée par un
+  facteur tiré autour de 1 (± `SEMANTIC_TOOL_SELECTOR_RETRY_JITTER`, 0,5) pour que les
+  workers tombés ensemble ne réessaient pas ensemble ; un pair qui construit encore le
+  cache à ce moment est attendu par sa revendication (§3). Chaque tentative lit
+  d'abord le cache disque : quand un pair l'a écrit,
+  le rétablissement ne coûte aucun appel au fournisseur. La boucle s'arrête quand le
+  sélecteur est prêt, quand une tentative montre qu'il n'y a rien à préparer
+  (catalogue vide), ou à l'arrêt du worker ; une annulation n'est jamais comptée
+  comme un échec de plus. La tâche appartient au lifespan, et la séquence d'arrêt
+  l'annule juste après le planificateur, avant que ses dépendances ne ferment.
+- **Un signal** : la jauge `semantic_tool_selector_ready` (1 prêt, 0 sinon), en mode
+  `livemin` (le worker vivant le moins prêt), et l'alerte du noyau
+  `SemanticToolSelectorNotReady` (`min(...) == 0` pendant 30 minutes, ADR-119), avec sa
+  recette de preuve (ADR-266) et son
+  [runbook](../runbooks/alerts/SemanticToolSelectorNotReady.md). Un tour servi sans
+  classement journalise `tool_scoring_skipped_selector_not_ready`.
+
+Ce qui reste vrai : le verrou de §3 n'est toujours pas renouvelé par son détenteur ;
+une construction plus longue que l'attente se fait encore voler sa revendication.
+Ce n'est plus qu'un coût (des appels refusés, rattrapés par la relance), plus une
+dégradation durable ; le corriger reste possible si cela se répète.
+
 ## Références
 
 - [ADR-162 — Indexation de la connaissance système, mono-écrivain](ADR-162-System-Knowledge-Indexation-Single-Writer.md)

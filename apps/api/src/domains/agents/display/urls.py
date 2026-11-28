@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import html
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 
 def _escape(text: str) -> str:
@@ -207,28 +207,75 @@ def build_directions_url(destination: str) -> str:
     return f"https://www.google.com/maps/dir/?api=1&destination={encoded_destination}"
 
 
-def build_place_url(place_id: str | None = None, query: str | None = None) -> str:
+#: The hosts Google answers a place's own link on (``googleMapsUri``). The browser admits
+#: exactly these into the Position map (``apps/web/src/lib/place-position-data.ts``): a link
+#: emitted here and refused there costs the whole map (2026-11-26). One oracle holds both,
+#: ``apps/web/src/lib/__tests__/google-maps-links.json``.
+GOOGLE_MAPS_HOSTS = frozenset(
+    {"maps.google.com", "www.google.com", "google.com", "maps.app.goo.gl"}
+)
+#: What Python and the browser's URL parser read apart is refused on both sides.
+_UNSAFE_LINK_CHARACTERS = re.compile(r"[\x00-\x20\x7f\\]")
+
+
+def _google_maps_link(url: str | None) -> str:
+    """``url`` when it is a link of Google Maps over HTTPS, else an empty string.
+
+    Refused as the browser refuses it: another host, another scheme, credentials, a port
+    other than HTTPS's own, a blank, a control character or a backslash.
     """
-    Build a Google Maps Place URL to view a place's page (not directions).
+    if not url or not isinstance(url, str) or _UNSAFE_LINK_CHARACTERS.search(url):
+        return ""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return ""
+    if (
+        parts.scheme != "https"
+        or (parts.hostname or "") not in GOOGLE_MAPS_HOSTS
+        or port not in (None, 443)
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        return ""
+    return url
+
+
+def build_place_url(
+    place_id: str | None = None, query: str | None = None, maps_url: str | None = None
+) -> str:
+    """
+    The Google Maps page of a place (not directions).
+
+    The link Google itself gave for the place wins (``googleMapsUri``): it opens that
+    place on the web and in the application alike. Without it, the documented Maps
+    URL names the place by its words and its id (``query`` is required there,
+    ``query_place_id`` wins when Google knows it). The former
+    ``maps/place/?q=place_id:`` form is documented nowhere and opened the wrong place
+    (owner report 2026-11-25).
 
     Args:
         place_id: Google Place ID (e.g., 'ChIJ...')
-        query: Fallback search query (name + address) if no place_id
+        query: The place's words (name + address)
+        maps_url: The place's own link as the provider gave it, if any
 
     Returns:
-        Google Maps Place/Search URL
+        Google Maps Place/Search URL, empty when nothing names the place
 
     Example:
-        >>> build_place_url(place_id="ChIJN1t_tDeuEmsRUsoyG83frY4")
-        'https://www.google.com/maps/place/?q=place_id:ChIJN1t_tDeuEmsRUsoyG83frY4'
+        >>> build_place_url(place_id="ChIJabc", query="Eiffel Tower, Paris")
+        'https://www.google.com/maps/search/?api=1&query=Eiffel%20Tower%2C%20Paris&query_place_id=ChIJabc'
         >>> build_place_url(query="Eiffel Tower, Paris")
         'https://www.google.com/maps/search/?api=1&query=Eiffel%20Tower%2C%20Paris'
     """
+    given = _google_maps_link(maps_url)
+    if given:
+        return given
+    words = str(query or place_id or "").strip()
+    if not words:
+        return ""
+    url = f"https://www.google.com/maps/search/?api=1&query={quote(words, safe='')}"
     if place_id:
-        # Direct place page with place_id
-        return f"https://www.google.com/maps/place/?q=place_id:{quote(str(place_id), safe='')}"
-    elif query:
-        # Search URL as fallback
-        encoded_query = quote(str(query), safe="")
-        return f"https://www.google.com/maps/search/?api=1&query={encoded_query}"
-    return ""
+        url += f"&query_place_id={quote(str(place_id), safe='')}"
+    return url

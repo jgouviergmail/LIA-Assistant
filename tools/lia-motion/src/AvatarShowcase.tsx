@@ -19,7 +19,6 @@ import { strokeContours } from '../../../apps/web/src/components/eyes/rig/stroke
 import { springStep, type SpringState } from '../../../apps/web/src/components/eyes/rig/spring';
 import { speechTapes } from '../../../apps/web/src/components/eyes/rig/speech';
 import { tapeTargetAt } from '../../../apps/web/src/components/eyes/rig/tape';
-import { smileyMouthWidth } from '../../../apps/web/src/components/eyes/smiley/rest-mouth';
 import type { RigEyeStyleId } from '../../../apps/web/src/components/eyes/eye-styles';
 import type { EyeExpression } from '../../../apps/web/src/components/eyes/expression-engine';
 import { MONITOR_SCREEN } from '../../../apps/web/src/components/eyes/monitor-geometry';
@@ -186,7 +185,7 @@ const CHARACTER_GEOMETRY = {
 
 type Character = keyof typeof CHARACTER_GEOMETRY;
 type NativeAvatarProps = {
-  kind: Character | 'smiley';
+  kind: Character;
   size: number;
   values: ChannelValues;
   variant?: 'male' | 'female';
@@ -262,23 +261,6 @@ function FaceMouth({
 
 /** Material and static landmarks are selected independently of the live pose. */
 function nativeAvatarGeometry(kind: NativeAvatarProps['kind'], variant: 'female' | 'male') {
-  if (kind === 'smiley') {
-    return {
-      eyeY: (0.65 + 0.42) / 2.6,
-      mouthY: 1.22 / 2.6,
-      eyeW: 0.84 / 2.6,
-      gap: 0.12 / 2.6,
-      mouthW: 1.45 / 2.6,
-      ink: '#59331d',
-      browWidthRatio: 0.92,
-      browHeightEm: variant === 'female' ? 0.17 : 0.28,
-      bodyAsset: 'avatars/smiley/v1/body.webp',
-      bodyTransform: 'none',
-      gazeXScale: 0.025,
-      gazeYScale: 0.0173,
-      mouthHeightEm: 0.95,
-    };
-  }
   const geometry = CHARACTER_GEOMETRY[kind];
   return {
     ...geometry,
@@ -320,7 +302,6 @@ function NativeAvatar({
   grounded = false,
   headTurnOnly = false,
 }: NativeAvatarProps) {
-  const smiley = kind === 'smiley';
   const geometry = { ...nativeAvatarGeometry(kind, variant), ...(bodyAssetOverride ? { bodyAsset: bodyAssetOverride } : {}) };
   const eyeWidth = size * geometry.eyeW;
   const eyeGap = geometry.gap;
@@ -329,8 +310,8 @@ function NativeAvatar({
   const browHeight = (size / 2.6) * geometry.browHeightEm;
   const faceX = values.gazeX * size * geometry.gazeXScale;
   const faceY = values.gazeY * size * geometry.gazeYScale;
-  const mouthWidth = size * geometry.mouthW * (smiley ? smileyMouthWidth(values) : values.mouthW);
-  const mouthTop = smiley ? size * geometry.mouthY : size * geometry.mouthY - (size * 0.21) / 2.6;
+  const mouthWidth = size * geometry.mouthW * values.mouthW;
+  const mouthTop = size * geometry.mouthY - (size * 0.21) / 2.6;
   const articulatedHead = headTurnOnly && kind === 'bip' && variant === 'male';
   // BIP's published painting has a real collar below the oversized head.
   // Both layers read the SAME untouched PNG; a narrow native collar overlap
@@ -357,19 +338,6 @@ function NativeAvatar({
           src={staticFile(geometry.bodyAsset)}
           style={{...artwork,...(articulatedHead?{clipPath:'inset(0 0 34.1% 0)'}:{})}}
         />
-        {smiley && variant === 'female' ? (
-          <Img
-            src={staticFile('avatars/smiley/v1/bow.webp')}
-            style={{
-              position: 'absolute',
-              width: size * 0.43,
-              height: size * 0.43,
-              left: size * 0.05,
-              top: -size * 0.1,
-              transform: 'rotate(-13deg)',
-            }}
-          />
-        ) : null}
         <div
           style={{ position: 'absolute', inset: 0, transform: `translate(${faceX}px, ${faceY}px)` }}
         >
@@ -377,14 +345,12 @@ function NativeAvatar({
             const blink = clamp(values[`blink${side}`]);
             const x =
               size / 2 + ((side === 'L' ? -1 : 1) * (eyeWidth + size * eyeGap)) / 2 - eyeWidth / 2;
-            const squint = smiley
-              ? Math.max(0, 1 - values[`sy${side}`])
-              : Math.max(0, 1 - values[`sy${side}`]) * 0.35;
+            const squint = Math.max(0, 1 - values[`sy${side}`]) * 0.35;
             const topLid = values[`lidTop${side}`] + squint * values[`oy${side}`];
             const bottomLid = values[`lidBot${side}`] + squint * (100 - values[`oy${side}`]);
-            const textureBase = smiley ? 'avatars/smiley/v1' : `avatars/spirit/v1/${variant}`;
-            const eyeAsset = `${textureBase}/${!smiley && side === 'R' ? 'eye-right' : 'eye'}.webp`;
-            const maskAsset = `${textureBase}/${!smiley && side === 'R' ? 'sclera-mask-right' : 'sclera-mask'}.webp`;
+            const textureBase = `avatars/spirit/v1/${variant}`;
+            const eyeAsset = `${textureBase}/${side === 'R' ? 'eye-right' : 'eye'}.webp`;
+            const maskAsset = `${textureBase}/${side === 'R' ? 'sclera-mask-right' : 'sclera-mask'}.webp`;
             const assetMask = `url("${staticFile(eyeAsset)}") center / contain no-repeat`;
             const pupilMask = `url("${staticFile(maskAsset)}") center / contain no-repeat`;
             return (
@@ -439,7 +405,7 @@ function NativeAvatar({
                           inset: 0,
                           width: '100%',
                           height: '100%',
-                          transform: `translate(${values.gazeX * size * (smiley ? 0.027 : 0.0173)}px, ${values.gazeY * size * 0.014}px) scale(${clamp(values[`pupil${side}`], 0.92, 1.08)})`,
+                          transform: `translate(${values.gazeX * size * 0.0173}px, ${values.gazeY * size * 0.014}px) scale(${clamp(values[`pupil${side}`], 0.92, 1.08)})`,
                         }}
                       />
                     </div>
@@ -459,8 +425,7 @@ function NativeAvatar({
                         (values[`oy${side}`] * (1 - values[`sy${side}`]) +
                           values[`lidTop${side}`] * values[`sy${side}`])) /
                         100 -
-                      browHeight * (smiley ? 1 : 0.5) -
-                      (smiley ? (size * 0.06) / 2.6 : 0) +
+                      browHeight * 0.5 +
                       (values[`browY${side}`] * size) / 2.6,
                     overflow: 'visible',
                   }}
@@ -501,14 +466,14 @@ export function NativeCharacter({
   frame: suppliedFrame,
   variant = 'male',
 }: {
-  kind?: Character | 'smiley';
+  kind?: Character;
   size: number;
   frame?: number;
   variant?: 'male' | 'female';
 }) {
   const currentFrame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const style = kind === 'smiley' ? 'smiley' : 'billes';
+  const style = 'billes';
   const samples = useMemo(() => sampleNativeRig(style, fps), [style, fps]);
   const frame = Math.floor(Math.max(0, suppliedFrame ?? currentFrame)) % samples.length;
   return (
@@ -880,7 +845,6 @@ export function AvatarShowcase({ frame: suppliedFrame }: { frame?: number }) {
     () =>
       ({
         billes: sampleNativeRig('billes', fps),
-        smiley: sampleNativeRig('smiley', fps),
         ...Object.fromEntries(
           MONITOR_STYLES.filter(style => style !== 'billes').map(style => [
             style,
@@ -891,7 +855,6 @@ export function AvatarShowcase({ frame: suppliedFrame }: { frame?: number }) {
     [fps]
   );
   const values = rigs.billes[cycleFrame];
-  const smileyValues = rigs.smiley[cycleFrame];
   const beat = beatAt(seconds);
   const characters: readonly Character[] = [
     'spirit',
@@ -989,31 +952,6 @@ export function AvatarShowcase({ frame: suppliedFrame }: { frame?: number }) {
             Compagnon
           </span>
         </div>
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          left: 340,
-          top: 160,
-          width: 280,
-          height: 303,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            width: 203,
-            height: 36,
-            top: 221,
-            borderRadius: '50%',
-            background: 'radial-gradient(ellipse,rgba(238,174,80,.17),transparent 69%)',
-          }}
-        />
-        <NativeAvatar kind="smiley" size={222} values={smileyValues} />
-        <div style={{ fontSize: 19, marginTop: 29, fontWeight: 650 }}>Smiley</div>
       </div>
       <div style={{ position: 'absolute', right: 31, top: 133 }}>
         <PsychePanel seconds={seconds} label={beat.label} mood={beat.mood} />

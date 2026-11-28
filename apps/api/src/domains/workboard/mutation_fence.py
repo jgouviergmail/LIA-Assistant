@@ -31,7 +31,10 @@ async def lock_mutation_ticket(
         | ({prospective_holder} if prospective_holder else set())
     )
     await db.execute(
-        select(User.id).where(User.id.in_(identities)).order_by(User.id).with_for_update()
+        select(User.id)
+        .where(User.id.in_(identities))
+        .order_by(User.id)
+        .with_for_update(key_share=True)
     )
     pairs = sorted(
         {canonical_pair(owner, identity) for identity in identities if identity != owner}

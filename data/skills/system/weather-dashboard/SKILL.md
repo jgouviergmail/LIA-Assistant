@@ -8,7 +8,7 @@ description: >
 category: quotidien
 priority: 55
 outputs: [text, frame]
-compatibility: "Requires an OpenWeatherMap API key (configured in Connectors)"
+compatibility: "Uses the instance's Google Weather (always on unless the administrator withholds it)"
 plan_template:
   deterministic: true
   steps:

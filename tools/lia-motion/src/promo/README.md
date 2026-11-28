@@ -28,11 +28,11 @@ played by the product's rig runtime, stepped at 60 Hz from each script's origin
 | 0-15 | 0-8 | `Opening` (hook) | Ten domains, one per beat: « Ton quotidien est éparpillé. » |
 | 16-23 | 8-12 | `Opening` (reveal) | The thread links them on the drop: « LIA garde le fil. » |
 | 24-47 | 12-24 | `Context` | The dashboard builds itself; the thread links its sources; memory |
-| 48-63 | 24-32 | `Chapter` 1 | « Les autres répondent. LIA te connaît. » — memory, interests, habits, commitments, portrait, psyche, personalities and avatars |
+| 48-63 | 24-32 | `Chapter` 1 | « Les autres répondent. LIA te connaît. » — memory, interests, habits, personal growth (rehearse, practise a language, focus), portrait, psyche, personalities and avatars |
 | 64-95 | 32-48 | `Action` | One sentence, three specialists in parallel, one click on « Confirmer » |
-| 96-111 | 48-56 | `Chapter` 2 | « Elle fait le travail. » — documents, images, skills, MCP and plugins, knowledge spaces, context menus, interactive pages |
+| 96-111 | 48-56 | `Chapter` 2 | « Elle fait le travail. » — documents, images, skills, MCP and plugins, knowledge spaces, writing with tracked suggestions, interactive pages |
 | 112-127 | 56-64 | `Anticipate` | On the phone, LIA writes first; one tap decides (the breakdown) |
-| 128-143 | 64-72 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, push, radio |
+| 128-143 | 64-72 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, media (a listed film on the air), radio |
 | 144-151 | 72-76 | `Simple` | Computer and phone, four settings in four clicks |
 | 152-167 | 76-84 | `Chapter` 4 | « Partout avec toi. » — Live and Live direct, calls, Telegram, SMS, the mobile apps, the World, six languages |
 | 168-179 | 84-90 | `Chapter` 5 | « Ton cercle, connecté. » — relayed messages, connections, read-only sharing, shared capabilities, access log |

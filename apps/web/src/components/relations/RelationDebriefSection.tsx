@@ -73,7 +73,7 @@ function Shell({
     <section
       aria-busy={busy || undefined}
       aria-labelledby={titleId}
-      className="rounded-xl border border-border bg-card p-4"
+      className="rounded-surface border border-border bg-card p-4"
     >
       {/* The panel's title is separated from its body by the line the Alerts
           registers draw (owner request 2026-10-21). */}
@@ -120,7 +120,7 @@ function DebriefSwitch({
       aria-checked={enabled}
       aria-labelledby={labelId}
       onClick={() => onChange(!enabled)}
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span id={labelId} className="text-xs text-muted-foreground">
         {t('relations.debrief_switch')}
@@ -396,7 +396,7 @@ export function RelationDebriefSection({
   return (
     <Shell busy={building} action={action} foot={foot}>
       {view.refreshFailed && (
-        <p className="mb-3 flex items-start gap-2 rounded-md border bg-muted/60 p-2 text-xs text-muted-foreground">
+        <p className="mb-3 flex items-start gap-2 rounded-lg border bg-muted/60 p-2 text-xs text-muted-foreground">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {t('relations.debrief_refresh_failed')}
         </p>

@@ -810,7 +810,7 @@ jobs:
         # image by test_one_value_one_owner_guard.py; the archive is checked
         # against the release's own sums before it is unpacked.
         run: |
-          VER=3.15.0
+          VER=3.16.0
           BASE="https://github.com/prometheus/prometheus/releases/download/v${VER}"
           curl -fsSL -o "prometheus-${VER}.linux-amd64.tar.gz" "${BASE}/prometheus-${VER}.linux-amd64.tar.gz"
           curl -fsSL -o sha256sums.txt "${BASE}/sha256sums.txt"

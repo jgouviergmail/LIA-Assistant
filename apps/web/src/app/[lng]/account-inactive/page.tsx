@@ -62,8 +62,8 @@ export default function AccountInactivePage() {
       >
         {/* Warning icon */}
         <div className="flex justify-center mb-6 md:mb-8">
-          <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center">
-            <AlertTriangle className="w-8 h-8 md:w-10 md:h-10 text-orange-600 dark:text-orange-400" />
+          <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-warning/15 flex items-center justify-center">
+            <AlertTriangle className="w-8 h-8 md:w-10 md:h-10 text-warning" />
           </div>
         </div>
 
@@ -79,10 +79,10 @@ export default function AccountInactivePage() {
           </p>
 
           {/* Info box */}
-          <div className="bg-blue-50 dark:bg-blue-950/50 border-l-4 border-blue-500 p-4 md:p-5 rounded-r-lg">
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 md:p-5">
             <div className="flex gap-3">
-              <Info className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />
-              <p className="text-sm md:text-base text-blue-700 dark:text-blue-300">
+              <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
+              <p className="text-sm md:text-base text-foreground">
                 <strong>{t('account_inactive.info_title')}</strong>{' '}
                 {t('account_inactive.info_message')}
               </p>
@@ -90,10 +90,10 @@ export default function AccountInactivePage() {
           </div>
 
           {/* Spam warning */}
-          <div className="bg-amber-50 dark:bg-amber-950/50 border-l-4 border-amber-500 p-4 md:p-5 rounded-r-lg">
+          <div className="rounded-lg border border-warning/30 bg-warning/10 p-4 md:p-5">
             <div className="flex gap-3">
-              <MailWarning className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-              <p className="text-sm md:text-base text-amber-700 dark:text-amber-300">
+              <MailWarning className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
+              <p className="text-sm md:text-base text-foreground">
                 <strong>{t('account_inactive.spam_warning_title')}</strong>{' '}
                 {t('account_inactive.spam_warning_message')}
               </p>

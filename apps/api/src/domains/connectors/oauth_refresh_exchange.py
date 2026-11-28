@@ -13,6 +13,7 @@ with no transaction open (ADR-304).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -179,7 +180,7 @@ async def exchange_refresh_token(
     scopes: Sequence[str],
     owner_id: UUID | None,
 ) -> RefreshedToken:
-    """Exchange a refresh token, retrying an outage, and read the answer once.
+    """Exchange a refresh token within one total deadline, retries and waits included.
 
     Args:
         endpoint: The provider's token endpoint.
@@ -199,8 +200,11 @@ async def exchange_refresh_token(
     if endpoint.sends_scope and scopes:
         form["scope"] = " ".join(scopes)
     try:
-        response = await _post_with_retries(endpoint, form, owner_id)
-    except (httpx.RequestError, httpx.HTTPStatusError) as error:
+        # HTTPX bounds each phase/read, not the whole response. A provider sending
+        # fragments must not keep the exchange alive past the refresh claim.
+        async with asyncio.timeout(worst_case_refresh_seconds()):
+            response = await _post_with_retries(endpoint, form, owner_id)
+    except (TimeoutError, httpx.RequestError, httpx.HTTPStatusError) as error:
         logger.error("oauth_token_refresh_network_failure", error_type=type(error).__name__)
         raise RefreshRefused(RefreshRefusal.TRANSIENT) from None
     if response.status_code != 200:

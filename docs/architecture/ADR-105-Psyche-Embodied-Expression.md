@@ -73,6 +73,49 @@ Replace the adjective directives with an `<InnerVoice>` block that (A) gives **c
 - [ ] Production A/B or re-measurement confirms perceptibility without uncanny/guilt-trip reports.
 - [ ] Retire `PSYCHE_EMBODIED_INJECTION` + the graduated format once validated.
 
+## Amendment 2026-11-24: the personality is the base, the psyche only colours it (owner)
+
+Measured on the dev instance. The person changed personality four times in three
+minutes; each change resets the mood to the new personality's baseline
+(`sync_traits_from_personality`), which left it under the faint threshold with the
+label `neutral`. The block then sent, at the END of the prompt and with no mention of
+the personality: « A faint neutral undercurrent colours your voice — Even, balanced
+tone. No particular coloring. Clear and plain. » The `<Personality>` block was in the
+same request, at its top. One response model answered in character all the same;
+another followed its last instruction and four chosen characters answered alike,
+neutral. Two contradictory instructions, arbitrated by whichever model reads them.
+
+Owner rule: the mood, and the psyche at large, colours and influences the personality
+and never erases it; the personality is the base trait.
+
+1. **Every level names the character first.** The faint line and the full opening both
+   begin « You are the assistant described in `<Personality>` »; the steadiness note
+   comes after it, never before.
+2. **A neutral mood adds nothing.** `faint_neutral` hands the voice to the personality;
+   the neutral grammar and directive no longer ask for an even, plain or professional
+   tone (`MOOD_LABEL_NEUTRAL`, one name for the label).
+3. **The state colours the voice, it is not the voice.** « it IS your voice this turn.
+   Speak FROM it » became « it colours that character's voice this turn. Speak as that
+   character, FROM this state », and the frame ends on: the state colours that
+   character, it never replaces it. Lever C stays (not a label to note); what it frames
+   changed.
+4. **A relationship stage names a distance, never a register.** `ORIENTATION` asked for
+   « polite and professional… formal suggestions », and `EXPLORATORY` to « show
+   personality more freely »: a new relationship is now the character not presuming
+   closeness, at every stage the same character.
+5. The graduated rollback path and the legacy compact block carry the same sentence.
+
+Not measured: the blind evaluation above validated the former wording's perceptibility
+of a mood; no blind round was run on the new one (a paid measurement, not yet agreed).
+What remains a mood's own colour and may still weigh on a strong character — « Muted,
+plain vocabulary » (melancholic), the serenity floor's « no extremes » — is left as it
+was, now under the rule that it colours the character.
+
+Guards: `test_desaturation.py` (the character opens every block in every mood at three
+magnitudes; no block asks for a plain or balanced tone; a neutral mood adds no
+instruction; no stage or neutral line names a register), and the goldens of
+`test_embodied_lines_golden.py`, reworded on purpose.
+
 ---
 
 ## Related Decisions

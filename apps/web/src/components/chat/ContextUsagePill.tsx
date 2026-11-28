@@ -26,9 +26,11 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { languageOf } from '@/i18n/settings';
 
 import { formatEuro, formatNumber } from '@/lib/format';
 import type { ContextUsage } from '@/types/chat-state';
+import { HEADER_BADGE_TONE, HEADER_CONTROL_SHAPE } from './header-chrome';
 
 /**
  * Conversation-wide totals folded into the pill tooltip (QW-12) — the header
@@ -51,11 +53,10 @@ type Props = {
 };
 
 /**
- * Chrome shared with the knowledge badge. One string, so the two stay
- * identical: they sit side by side and any drift is visible at a glance.
+ * Chrome shared with the knowledge badge, read from the header's one door
+ * (`header-chrome.ts`): they sit side by side and any drift is visible at a glance.
  */
-const BADGE_CHROME =
-  'rounded-full border border-border/60 bg-muted/50 px-2 sm:px-3 py-1.5 text-muted-foreground shadow-sm';
+const BADGE_CHROME = `${HEADER_CONTROL_SHAPE} ${HEADER_BADGE_TONE} px-2 sm:px-3`;
 
 /** Stroke of the filled arc — the single conditional colour left. */
 function ringForRatio(ratio: number): string {
@@ -75,7 +76,7 @@ function formatTokens(n: number): string {
 }
 
 export function ContextUsagePill({ usage, totals }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [showTooltip, setShowTooltip] = useState(false);
 
   // Clamp the visual ratio at 1.0 for the ring even if the backend reported
@@ -105,8 +106,8 @@ export function ContextUsagePill({ usage, totals }: Props) {
   const tooltipKey =
     usage.ratio > 1 ? 'chat.context_usage.tooltip_overflow' : 'chat.context_usage.tooltip';
   const tooltip = t(tooltipKey, {
-    tokens: usage.tokens.toLocaleString(),
-    threshold: usage.threshold.toLocaleString(),
+    tokens: formatNumber(usage.tokens, languageOf(i18n.language)),
+    threshold: formatNumber(usage.threshold, languageOf(i18n.language)),
     percent: realPercent,
   });
 
@@ -159,7 +160,7 @@ export function ContextUsagePill({ usage, totals }: Props) {
       {showTooltip && (
         <div
           role="tooltip"
-          className="absolute right-0 top-full mt-1 z-50 rounded-md bg-popover text-popover-foreground border border-border shadow-md px-2 py-1 text-xs"
+          className="absolute right-0 top-full mt-1 z-50 rounded-xl bg-popover text-popover-foreground border border-border shadow-md px-2 py-1 text-xs"
         >
           <span className="whitespace-nowrap">
             {t('chat.context_usage.tooltip_compact', {
@@ -204,5 +205,10 @@ export function ContextUsagePill({ usage, totals }: Props) {
 function UserMessageCount({ count }: { count?: number }) {
   const { t } = useTranslation();
   if (count === undefined) return null;
-  return <>{count} {t(count > 1 ? 'chat.page.message_plural' : 'chat.page.message')}{' · '}</>;
+  return (
+    <>
+      {count} {t(count > 1 ? 'chat.page.message_plural' : 'chat.page.message')}
+      {' · '}
+    </>
+  );
 }

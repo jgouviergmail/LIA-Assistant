@@ -110,7 +110,7 @@ async def test_text_lost_lease_is_uncertain_and_not_relaunched() -> None:
     @asynccontextmanager
     async def lost(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
-        raise ClaimLost("briefing_text", "taken_over")
+        raise ClaimLost("briefing_text", "ownership_lost")
 
     with progressive_installed(rig):
         act = await _act(user)

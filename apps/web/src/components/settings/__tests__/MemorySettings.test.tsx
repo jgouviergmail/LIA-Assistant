@@ -9,7 +9,14 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { act, fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import {
+  act,
+  fireEvent,
+  renderWithProviders,
+  screen,
+  waitFor,
+  within,
+} from '@/__tests__/test-utils';
 import { handOff, setHandoffOwner, handoffStore } from '@/lib/workbench/handoff';
 import { makeUser } from '@/__tests__/factories';
 
@@ -425,6 +432,132 @@ describe('MemorySettings — importing an export', () => {
     // The guard, not the attribute, is what refuses a second file meanwhile.
     await user.click(action);
     expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+describe('MemorySettings — a busy control keeps the keyboard, never disabled', () => {
+  it('holds Delete all while a deletion runs: the closing confirmation hands the focus back to it', async () => {
+    useMemories.mockReturnValue(hook({ deletingAll: true }));
+    const { user } = render();
+
+    const action = await screen.findByRole('button', { name: 'memories.delete_all' });
+    expect(action).toHaveAttribute('aria-busy', 'true');
+    expect(action).toBeEnabled();
+    await user.click(action);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('holds Delete all once nothing is left, refusing it, the focus kept', async () => {
+    useMemories.mockReturnValue(hook());
+    const { user, rerender } = render();
+    const action = await screen.findByRole('button', { name: 'memories.delete_all' });
+    action.focus();
+
+    // The mass deletion landed: nothing left to delete, its very result.
+    useMemories.mockReturnValue(hook({ memories: [], total: 0 }));
+    rerender(<MemorySettings lng="en" />);
+
+    expect(action).toHaveAttribute('aria-disabled', 'true');
+    expect(action).not.toBeDisabled();
+    expect(action).toHaveFocus();
+    await user.click(action);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('holds Save while an edit is saved, focus kept, a second save refused', async () => {
+    const updateMemory = vi.fn();
+    useMemories.mockReturnValue(hook({ updateMemory }));
+    const { user, rerender } = render();
+    await openCategory(user);
+    await user.click(await screen.findByRole('button', { name: 'memories.edit' }));
+    const save = await screen.findByRole('button', { name: 'common.save' });
+    save.focus();
+
+    useMemories.mockReturnValue(hook({ updateMemory, updating: true }));
+    rerender(<MemorySettings lng="en" />);
+
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).not.toBeDisabled();
+    expect(save).toHaveFocus();
+    await user.click(save);
+    expect(updateMemory).not.toHaveBeenCalled();
+  });
+
+  it('holds the create button while a memory is created, focus kept, a second one refused', async () => {
+    let settle: (value: Memory) => void = () => undefined;
+    const createMemory = vi.fn<MemoriesHook['createMemory']>(
+      () =>
+        new Promise(resolve => {
+          settle = resolve;
+        })
+    );
+    useMemories.mockReturnValue(hook({ createMemory }));
+    const { user } = render();
+    await user.click(screen.getByRole('button', { name: 'memories.create' }));
+    await user.type(
+      await screen.findByLabelText('memories.field_content *'),
+      'Prefers jasmine tea'
+    );
+    const create = screen.getByRole('button', { name: 'memories.create_button' });
+
+    await user.click(create);
+
+    await waitFor(() => expect(create).toHaveAttribute('aria-disabled', 'true'));
+    expect(create).not.toBeDisabled();
+    expect(create).toHaveFocus();
+    await user.click(create);
+    expect(createMemory).toHaveBeenCalledTimes(1);
+    await act(async () => settle(memory()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('holds the pinned memory’s confirmation while a deletion runs, refusing, then acting on its own memory', async () => {
+    let release: () => void = () => {};
+    const deleteMemory = vi.fn(
+      (id: string) =>
+        new Promise<void>(resolve => {
+          if (id === 'm1') release = resolve;
+          else resolve();
+        })
+    );
+    const pinned = [
+      memory({ pinned: true }),
+      memory({ id: 'm2', pinned: true, content: 'Lives in Lyon' }),
+    ];
+    useMemories.mockReturnValue(hook({ memories: pinned, deleteMemory }));
+    const { user, rerender } = render();
+    await openCategory(user);
+    const [first, second] = await screen.findAllByRole('button', { name: DELETE });
+    await user.click(first);
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: /memories\.delete/,
+      })
+    );
+    expect(deleteMemory).toHaveBeenCalledWith('m1');
+
+    // The other pinned memory's deletion is asked while the first is on its way.
+    await user.click(second);
+    const dialog = await screen.findByRole('alertdialog');
+    useMemories.mockReturnValue(hook({ memories: pinned, deleteMemory, deleting: true }));
+    rerender(<MemorySettings lng="en" />);
+
+    // Its spinner joins the name while it runs: the confirm is the dialog's button saying delete.
+    const confirm = within(dialog).getByRole('button', { name: /memories\.delete/ });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(deleteMemory).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // The first deletion lands: the question asked about the other memory stays open.
+    await act(async () => release());
+    useMemories.mockReturnValue(hook({ memories: pinned, deleteMemory }));
+    rerender(<MemorySettings lng="en" />);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Lives in Lyon');
+    await user.click(within(dialog).getByRole('button', { name: /memories\.delete/ }));
+    expect(deleteMemory).toHaveBeenLastCalledWith('m2');
   });
 });
 

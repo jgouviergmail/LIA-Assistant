@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class PageMode(str, Enum):
@@ -21,7 +23,7 @@ class PageMode(str, Enum):
     CODE = "code"
 
 
-class PageContent(BaseModel):
+class PageContent(OutputSchema):
     """What the writer returns."""
 
     filename_stem: str = Field(description="Suggested filename, without extension.")

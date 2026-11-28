@@ -36,6 +36,7 @@ import structlog
 
 from src.core.exceptions import ConnectorAPIError
 from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
     FIELD_MAILBOX_DRAFT_ID,
     FIELD_MAILBOX_DRAFT_REVISION,
     FIELD_SET_ASIDE_ON_PAGE,
@@ -167,6 +168,9 @@ def _as_draft(message: dict[str, Any]) -> dict[str, Any]:
     """A Graph message in the draft vocabulary: dated by its last save, its quote kept."""
     saved_at = message.get("lastModifiedDateTime") or message.get("receivedDateTime")
     draft = normalize_graph_message({**message, "receivedDateTime": saved_at}, keep_quoted=True)
+    body = message.get("body") or {}
+    if str(body.get("contentType")).lower() == "html":
+        draft[FIELD_MAILBOX_DRAFT_HTML] = body.get("content")
     draft[FIELD_MAILBOX_DRAFT_ID] = str(message.get("id", ""))
     revision = message.get("changeKey")
     draft[FIELD_MAILBOX_DRAFT_REVISION] = revision if isinstance(revision, str) else ""

@@ -56,6 +56,22 @@ describe('HourWindow', () => {
     expect(screen.getByRole('combobox', { name: 'End hour' })).toHaveTextContent('21:00');
   });
 
+  it('a window that cannot be changed at all disables both lists', () => {
+    renderWithProviders(
+      <HourWindow
+        label="Notification hours"
+        startAriaLabel="Start hour"
+        endAriaLabel="End hour"
+        startHour={8}
+        endHour={21}
+        disabled
+        onChange={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('combobox', { name: 'Start hour' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'End hour' })).toBeDisabled();
+  });
+
   it('while its choice is saved, both lists stay focusable and refuse to open', async () => {
     // `disabled` on the list that holds the focus hands the focus to the page.
     renderWithProviders(

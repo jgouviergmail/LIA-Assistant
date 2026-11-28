@@ -276,7 +276,6 @@ function ConnectorForm({
         onClick={() => void submit()}
         isLoading={saving}
         aria-disabled={!state.dirty || !state.toSave}
-        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
       >
         {t('settings.live_mode.save')}
       </Button>
@@ -470,7 +469,9 @@ function VoiceSelect({
           className="min-h-11 min-w-11 shrink-0"
           aria-label={`${t('settings.live_mode.voice_sample')} — ${voice}`}
           title={t('settings.live_mode.voice_sample')}
-          disabled={sample.playing || disabled || !voice}
+          disabled={disabled || !voice}
+          // Busy while its own sample plays, never disabled: the button keeps the keyboard.
+          isLoading={sample.playing}
           onClick={() => void sample.play(voice, undefined, draft.provider)}
         >
           <Volume2 className="h-4 w-4" aria-hidden="true" />

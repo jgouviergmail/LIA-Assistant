@@ -231,7 +231,7 @@ function PeerLinkSection({ link }: { link: RelationPeerLink | null }) {
     );
 
   return (
-    <section className="rounded-xl border border-primary/25 bg-primary/5 p-4">
+    <section className="rounded-surface border border-primary/25 bg-primary/5 p-4">
       <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
         <Handshake className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         {t('relations.peer_link_title')}
@@ -339,7 +339,7 @@ function OpenLoopsSection({
                 icon={Check}
                 label={t('settings.open_loops.done', { subject: loop.subject })}
                 title={t('settings.open_loops.done_label')}
-                hover="hover:text-green-600"
+                hover="hover:text-success"
                 busy={pendingId === loop.id}
                 onClick={() => void act(loop.id, 'done')}
               />
@@ -353,7 +353,7 @@ function OpenLoopsSection({
                 icon={CircleSlash}
                 label={t('settings.open_loops.dismiss', { subject: loop.subject })}
                 title={t('settings.open_loops.dismiss_label')}
-                hover="hover:text-orange-600"
+                hover="hover:text-warning"
                 busy={pendingId === loop.id}
                 onClick={() => void act(loop.id, 'dismissed')}
               />
@@ -393,7 +393,7 @@ function CommitmentButton({
       aria-disabled={busy}
       aria-label={label}
       title={title}
-      className={`rounded-md border border-border bg-background/80 p-1.5 ${
+      className={`rounded-lg border border-border bg-background/80 p-1.5 ${
         busy ? 'opacity-40' : `hover:bg-background ${hover}`
       }`}
     >
@@ -420,7 +420,7 @@ function CallsSection({
         <SectionRow key={call.id} className="py-1.5">
           <Link
             href={`${settingsSectionHref(lng, 'telephony-calls')}&call=${encodeURIComponent(call.id)}`}
-            className="-mx-2 block min-w-0 rounded-md px-2 py-1.5 transition-colors [overflow-wrap:anywhere] hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mx-2 block min-w-0 rounded-lg px-2 py-1.5 transition-colors [overflow-wrap:anywhere] hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {/* The title is WHEN the call happened, like a mail row (owner
                 request 2026-10-21): how long ago, then the day, the date and
@@ -689,7 +689,7 @@ function MemoriesSection({
         <SectionRow key={memory.id} className="py-1.5">
           <Link
             href={settingsSectionHref(lng, 'memories')}
-            className="-mx-2 block min-w-0 rounded-md px-2 py-1.5 transition-colors [overflow-wrap:anywhere] hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mx-2 block min-w-0 rounded-lg px-2 py-1.5 transition-colors [overflow-wrap:anywhere] hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <SectionRowTitle>
               <RelationWhen start={memory.created_at} />
@@ -729,13 +729,13 @@ function RelationHeader({
     : t('relations.favorite_add', { name: detail.display_name });
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-card p-4">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onBack}
           aria-label={t('relations.back')}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -762,7 +762,7 @@ function RelationHeader({
           onClick={onToggleFavorite}
           aria-label={starLabel}
           aria-pressed={isFavorite}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border/60 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Star
             aria-hidden="true"
@@ -782,7 +782,7 @@ function RelationHeader({
           aria-label={t('relations.refresh_all')}
           title={t('relations.refresh_all')}
           className={cn(
-            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             refreshing && 'cursor-not-allowed opacity-50'
           )}
         >
@@ -889,9 +889,7 @@ function RelationSections({
           />
           <ProviderEmailsSection
             section={context?.emails}
-            personName={detail.display_name}
             windowDays={context?.email_window_days ?? 0}
-            lng={lng}
             busy={refreshing.includes('emails')}
             onRefresh={() => onRefresh(['emails'])}
           />
@@ -1075,7 +1073,7 @@ export function RelationDetailPanel({
           can over-match even on an EXACT loop/call identity (a common first
           name landing in an unrelated note). Honesty over false precision. */}
       {(detail.identity_confidence === 'normalized' || detail.memories.length > 0) && (
-        <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+        <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           {t('relations.identity_best_effort')}
         </p>
       )}

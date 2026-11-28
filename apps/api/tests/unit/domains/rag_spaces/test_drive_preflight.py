@@ -48,15 +48,24 @@ def _existing(modified: str | None) -> MagicMock:
 # ============================================================================
 
 
+def _unchanged(existing: MagicMock, file: dict) -> bool:
+    return drive_ingest.is_unchanged(existing, file)
+
+
 def test_unchanged_when_the_stored_stamp_is_not_older() -> None:
-    assert drive_ingest.is_unchanged(_existing(NEWER), drive_file("a", modifiedTime=NEWER)) is True
-    assert drive_ingest.is_unchanged(_existing(NEWER), drive_file("a", modifiedTime=OLDER)) is True
+    assert _unchanged(_existing(NEWER), drive_file("a", modifiedTime=NEWER)) is True
+    assert _unchanged(_existing(NEWER), drive_file("a", modifiedTime=OLDER)) is True
 
 
 def test_modified_when_drive_is_newer_or_a_stamp_is_missing() -> None:
-    assert drive_ingest.is_unchanged(_existing(OLDER), drive_file("a", modifiedTime=NEWER)) is False
-    assert drive_ingest.is_unchanged(_existing(None), drive_file("a", modifiedTime=NEWER)) is False
-    assert drive_ingest.is_unchanged(_existing(NEWER), {"id": "a"}) is False
+    assert _unchanged(_existing(OLDER), drive_file("a", modifiedTime=NEWER)) is False
+    assert _unchanged(_existing(None), drive_file("a", modifiedTime=NEWER)) is False
+    assert _unchanged(_existing(NEWER), {"id": "a"}) is False
+
+
+def test_the_stamps_alone_say_whether_the_document_still_says_what_drive_says() -> None:
+    """ADR-395: whether the original is still STORED is the other half — the caller's."""
+    assert _unchanged(_existing(NEWER), drive_file("a", modifiedTime=OLDER)) is True
 
 
 # ============================================================================
@@ -93,7 +102,9 @@ def _source(space_id: uuid.UUID) -> MagicMock:
     return source
 
 
-async def _run_preflight(service, client, existing_by_id, *, capacity_used=0, max_docs=100):
+async def _run_preflight(
+    service, client, existing_by_id, *, capacity_used=0, max_docs=100, lost=frozenset()
+):
     space_id, user_id = uuid.uuid4(), uuid.uuid4()
     source = _source(space_id)
     service.space_repo.get_by_id = AsyncMock(return_value=MagicMock(user_id=user_id))
@@ -109,9 +120,16 @@ async def _run_preflight(service, client, existing_by_id, *, capacity_used=0, ma
     settings_mock.rag_spaces_drive_sync_enabled = True
     settings_mock.rag_drive_sync_confirm_threshold = 10
     settings_mock.rag_spaces_max_docs_per_space = max_docs
+    for existing in existing_by_id.values():
+        existing.id = uuid.uuid4()
+
+    async def presence(documents):
+        return {doc.id: doc.drive_file_id not in lost for doc in documents}
+
     with (
         patch.object(service, "_get_drive_client", return_value=client),
         patch("src.domains.rag_spaces.drive_sync.settings", settings_mock),
+        patch("src.domains.rag_spaces.drive_sync.originals_present", presence),
     ):
         return await service.preflight(space_id, source.id, user_id)
 
@@ -148,6 +166,16 @@ async def test_preflight_classifies_every_file_of_the_tree(service) -> None:
     assert report.max_files == RAG_DRIVE_MAX_FILES_PER_SYNC
     assert report.max_folders == RAG_DRIVE_MAX_FOLDERS_PER_WALK
     assert report.requires_confirmation is False
+
+
+@pytest.mark.asyncio
+async def test_a_lost_original_is_counted_as_modified(service) -> None:
+    """The count shown before a sync is what the sync will do: re-read a lost original."""
+    client = FakeDriveClient({"root": [drive_file("same", modifiedTime=OLDER)]})
+    report = await _run_preflight(service, client, {"same": _existing(OLDER)}, lost={"same"})
+    assert report.unchanged == 0
+    assert report.modified == 1
+    assert report.to_index == 1
 
 
 @pytest.mark.asyncio

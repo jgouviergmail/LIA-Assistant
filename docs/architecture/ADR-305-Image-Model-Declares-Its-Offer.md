@@ -1,6 +1,6 @@
 # ADR-305 — An image model declares its offer; one provider client serves it
 
-**Status**: accepted — 2026-09-23
+**Status**: accepted — 2026-09-23; amended 2026-11-18 (Gemini Nano Banana 2.1, an encoded image and its type, a bill in two parts)
 **Amends**: ADR-184 (a constraint the system enforces is published to whoever produces the value), ADR-272 (every euro the platform pays is counted), ADR-279 (generated files), ADR-063 (one exchange rate reaches every worker)
 
 ## Context
@@ -175,3 +175,57 @@ size and the family's byte limit reads it right.
   administrator's model; a stored intent that stops being offered is mapped, never lost.
 - **Following the vendor's redirect or fetching any https URL.** The result URL is the
   one server-side fetch the vendor directs; it is held to the vendor's hosts.
+
+## Amendment 2026-11-18 — Gemini Nano Banana 2.1: an encoded image, a bill in two parts
+
+**A third family, `GEMINI_NANO_BANANA`** (`gemini-nano-banana-2.1`), served by
+`providers/gemini_images.py` on Google's Interactions API. The vendor is asked a size
+as an aspect ratio and a resolution: the family's table (`GEMINI_IMAGE_SIZES`, 14
+ratios at 1K, 2K and 4K, the vendor's own) is both what the family accepts and what
+the client sends; the billing tiers are the resolutions. One quality, `standard`: the
+vendor has no such setting. A reference image is billed as input tokens, so the family
+refuses a per-image reference price; the source is fitted within the output size and
+14 MiB (a request is capped at 20 MB, base64 included).
+
+**The client contract is an encoded image and its type, no longer a PNG.** Measured on
+2026-11-18: the Interactions API answers JPEG and refuses `image/png` as an output
+format (a 400). Converting it to PNG in the client would have made every Gemini image a
+lossless re-encode — and, for a person who chose JPEG, a second lossy pass — and a 4K
+PNG weighs about 30 MB on the Raspberry Pi that stores it. `ImageResult` carries `data`
+and `mime_type`; `encode_for_delivery` keeps the vendor's bytes when they already are
+in the person's format and converts once otherwise, falling back to the vendor's own
+format when a conversion fails. OpenAI and Qwen declare `image/png`, unchanged.
+
+**A bill in two parts is recorded in two parts.** Gemini bills each image at its
+per-image price and, beside it, tokens: the prompt and a reference image in (1.50 USD
+per million), the thinking and any text out (7.50) — measured at 16 to 30 % on top of
+a 1K image over three calls (a 1K generation: 17 tokens in, 1,382 out of which 1,120 are
+the image, 756 of thinking; the same prompt again billed 1,360 tokens out). The client returns them as `ImageTokenUsage` (out: everything generated
+but the image's tokens, plus the thinking; without the per-modality breakdown the
+output is all taken for the image, never billed twice, and said); `ImageGenerationError`
+carries the tokens a call reported too, because a model can think and draw nothing.
+`call_billed` records them through `track_image_token_usage` as an `image_generation`
+call of the run, at the model's token tariff (`llm_model_pricing`) — beside a delivered
+image, a lost one, or none. A cancelled call still records nothing.
+
+**The vendor keeps nothing.** The Interactions API stores every interaction for 55 days
+by default (paid tier) for a server-side state no image request reads back: the client
+sends `store: false` (with it the answer carries no interaction id, measured) — and the
+Gemini speech client, on the same API, does too from this day. One request, never sent
+again (ADR-221); a 4K answer (~23 MB of JSON) is parsed off the event loop.
+
+**Prices**, read on the pricing page (Standard tier, no introductory rate) and
+measured: the image tokens at 30 USD per million — 1,120 tokens at 1K (0.0336 USD) and
+3,780 at 4K (0.1134; the size table of the image guide says 2,520, which the API does
+not bill), 1,680 at 2K (0.0504). The seed offers the three orientations at each
+resolution; the catalogue row (kind `image`, placeholders, `declared`), the token
+tariff and the nine prices reach upgraded instances through migration `f2b8d4e6a1c9`,
+guarded equal to the seeds.
+
+**Measured** on dev with the deployment's key (2026-11-18, about 0.20 USD): a 1K
+generation in 12.7 s, a 1K edit to 3:2 in 12.0 s (1264×848, the reference image 1,120
+input tokens), a 4K generation in 32.6 s (4096×4096, an 8.6 MB JPEG).
+
+**Still a stated limit:** OpenAI's prompt and reference image, billed as tokens beside
+its images, are not counted — the token part now exists, but OpenAI prices text and
+image input tokens apart, which one token tariff per model cannot express.

@@ -97,6 +97,36 @@ describe('the lia-response components of the HTML directive', () => {
     );
   });
 
+  it('writes rows as a list: the time apart from the title, the chip joined by its mark', () => {
+    expect(
+      md(
+        '<ul class="lia-rows"><li><time>06:43</time><strong>Digest</strong>' +
+          '<span class="lia-rows__meta">Ten topics</span><span class="lia-chip">News</span></li></ul>'
+      )
+    ).toBe('- 06:43 **Digest** Ten topics · News');
+  });
+
+  it('writes a timeline as a numbered list, each time above what happens then', () => {
+    expect(
+      md(
+        '<ol class="lia-timeline"><li><time>18:30</time><p><strong>Lesson</strong></p>' +
+          '<p>One guest.</p></li><li><time>20:00</time><p>Dinner</p></li></ol>'
+      )
+    ).toBe('1. 18:30\n\n   **Lesson**\n\n   One guest.\n2. 20:00\n\n   Dinner');
+  });
+
+  it('drops the icon of a section heading and keeps a lead as its paragraphs', () => {
+    expect(md('<h2><span class="material-symbols-outlined">mail</span>Inbox</h2>')).toBe(
+      '## Inbox'
+    );
+    expect(
+      md(
+        '<div class="lia-lead"><p class="lia-lead__kicker">Monday</p>' +
+          '<p class="lia-lead__title">A quiet <strong>day</strong>.</p></div>'
+      )
+    ).toBe('Monday\n\nA quiet **day**.');
+  });
+
   it('fences the code with its language, entities decoded, indentation kept', () => {
     expect(out).toContain(
       '```python\nif current_replicas < target_replicas and health_status == "OK":\n    scale_cluster(target_replicas)\n```'

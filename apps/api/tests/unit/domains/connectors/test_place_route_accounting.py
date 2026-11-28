@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -13,10 +14,15 @@ import pytest
 from src.core.exceptions import BaseAPIException
 from src.domains.agents.tools.location_resolution import ResolvedLocation
 from src.domains.chat import service as chat_service
+from src.domains.chat.tracking_batch import UsageBatch
 from src.domains.connectors import place_route_service as service
 from src.domains.connectors.place_route_schemas import PlaceRouteRequest
 
 pytestmark = pytest.mark.unit
+
+#: A tracker persists in two commits: the usage envelope is durably ACCEPTED, then its
+#: ledgers are APPLIED once (`chat/tracking_persistence.persist_tracker`).
+COMMITS_PER_PERSISTENCE = 2
 
 
 def _route(distance):
@@ -29,13 +35,26 @@ def _route(distance):
 
 @pytest.fixture
 def accounting(monkeypatch):
-    import src.domains.chat.repository as chat_repository
-    import src.domains.google_api.repository as google_repository
+    import src.domains.chat.tracking_persistence as tracking_persistence
     from src.domains.usage_limits.instance_budget import InstanceBudgetService
 
     state = SimpleNamespace(rows=[], gate_commits=[], refuse=False)
     db = MagicMock()
     db.commit = AsyncMock()
+    db.flush = AsyncMock()
+    db.execute = AsyncMock(return_value=MagicMock(scalar_one=lambda: datetime.now(UTC)))
+    accepted: dict[object, SimpleNamespace] = {}
+
+    class Batches:
+        """The usage envelope's acceptance: received once, applied once (its real contract)."""
+
+        def __init__(self, _db: object) -> None:
+            pass
+
+        async def accept(self, batch: UsageBatch) -> SimpleNamespace:
+            return accepted.setdefault(batch.id, SimpleNamespace(applied_at=None))
+
+    monkeypatch.setattr(tracking_persistence, "UsageBatchRepository", Batches)
 
     @asynccontextmanager
     async def db_context():
@@ -45,11 +64,12 @@ def accounting(monkeypatch):
     chat_repo = MagicMock()
     chat_repo.bulk_create_token_logs = AsyncMock()
     chat_repo.create_or_update_token_summary = AsyncMock()
-    monkeypatch.setattr(chat_repository, "ChatRepository", MagicMock(return_value=chat_repo))
+    # The tracker's ledger writer holds its own references (tracking_persistence).
+    monkeypatch.setattr(tracking_persistence, "ChatRepository", MagicMock(return_value=chat_repo))
     google_repo = MagicMock()
     google_repo.bulk_create_logs = AsyncMock(side_effect=lambda rows: state.rows.extend(rows))
     monkeypatch.setattr(
-        google_repository, "GoogleApiUsageRepository", MagicMock(return_value=google_repo)
+        tracking_persistence, "GoogleApiUsageRepository", MagicMock(return_value=google_repo)
     )
     # Keep the REAL commit/_do_persist/record-clear path; only repository I/O is simulated.
     monkeypatch.setattr(chat_service.TrackingContext, "_update_user_statistics", AsyncMock())
@@ -148,8 +168,8 @@ async def test_two_km_correction_files_each_legitimate_call_once(accounting, mon
     assert [row["endpoint"] for row in state.rows] == expected
     assert all(row["user_id"] == owner for row in state.rows)
     assert len({row["run_id"] for row in state.rows}) == 1
-    assert state.gate_commits == [0, 1]
-    assert accounting.db.commit.await_count == len(expected)
+    assert state.gate_commits == [0, COMMITS_PER_PERSISTENCE]
+    assert accounting.db.commit.await_count == len(expected) * COMMITS_PER_PERSISTENCE
     assert accounting.budget.await_count == len(expected)
     assert accounting.transport.post.await_count == (1 if outcome in ("refused", "unpriced") else 2)
     summaries = [
@@ -194,6 +214,7 @@ async def test_repeated_cancellation_during_intermediate_commit_does_not_refile_
             await task
         await asyncio.sleep(0)
     assert waited_for_paid_write
-    assert len(accounting.state.rows) == accounting.db.commit.await_count == 1
+    assert len(accounting.state.rows) == 1
+    assert accounting.db.commit.await_count == COMMITS_PER_PERSISTENCE
     assert accounting.transport.post.await_count == 1
     accounting.transport.aclose.assert_awaited_once()

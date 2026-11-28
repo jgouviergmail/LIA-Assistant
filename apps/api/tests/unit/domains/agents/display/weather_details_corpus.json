@@ -1,0 +1,190 @@
+[
+  {
+    "id": "current_alerts",
+    "data": {
+      "type": "current",
+      "location": {
+        "name": "Saint-Rémy-en-Bouzemont-Saint-Genest-et-Isson",
+        "country": "FR"
+      },
+      "date": "2026-11-20",
+      "temperature": "11.6°C",
+      "feels_like": "9.2°C",
+      "description": "Très nuageux avec des averses éparses",
+      "icon": "04n",
+      "weather_main": "Clouds",
+      "humidity": "78%",
+      "wind_speed": "23 km/h",
+      "wind_direction": "225°",
+      "temp_min": "6.4°C",
+      "temp_max": "12.6°C",
+      "pressure": "1004 hPa",
+      "visibility": "16.0 km",
+      "clouds": "88",
+      "sunrise": "2026-11-20T07:06:00+00:00",
+      "sunset": "2026-11-20T16:04:00+00:00",
+      "wind_gust": "41 km/h",
+      "uv_index": 0,
+      "precipitation_probability": "14",
+      "thunderstorm_probability": "4",
+      "rain_amount": "0.4 mm / 1 h",
+      "dew_point": "6.1°C",
+      "wind_chill": "9.0°C",
+      "temp_change_24h": "+0.8°C",
+      "observation_time": "2026-11-20T17:15:00+00:00",
+      "official_alerts": {
+        "status": "used",
+        "alerts": [
+          {
+            "title": "Vigilance orange vent violent sur le littoral et l'intérieur des terres",
+            "severity": "SEVERE",
+            "event": "WIND",
+            "starts": "2026-11-20T06:00+01:00",
+            "ends": "2026-11-21T06:00+01:00",
+            "source": "Météo-France",
+            "source_url": "https://vigilance.meteofrance.fr/"
+          },
+          {
+            "title": "Vigilance jaune pluie-inondation",
+            "severity": "MODERATE",
+            "event": "RAIN",
+            "starts": "2026-11-21T21:00+01:00",
+            "ends": "2026-11-22T09:00+01:00",
+            "source": "Météo-France",
+            "source_url": "https://vigilance.meteofrance.fr/"
+          }
+        ]
+      }
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--overcast \"><div class=\"lia-weather-alerts\" role=\"region\" aria-label=\"Alertes officielles\"><ul><li class=\"lia-weather-alert lia-weather-alert--severe\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">warning</span></span><div class=\"lia-weather-alert__body\"><p class=\"lia-weather-alert__head\"><span class=\"lia-weather-alert__level\">Sévère</span><span class=\"lia-weather-alert__title\">Vigilance orange vent violent sur le littoral et l&#x27;intérieur des terres</span></p><p class=\"lia-weather-alert__meta\"><span class=\"lia-weather-alert__period\">Jusqu&#x27;à Sam 06:00</span><span class=\"lia-weather-alert__source\">Source : <a href=\"https://vigilance.meteofrance.fr/\" target=\"_blank\" rel=\"noopener\">Météo-France</a></span></p></div></li><li class=\"lia-weather-alert lia-weather-alert--moderate\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">warning</span></span><div class=\"lia-weather-alert__body\"><p class=\"lia-weather-alert__head\"><span class=\"lia-weather-alert__level\">Modérée</span><span class=\"lia-weather-alert__title\">Vigilance jaune pluie-inondation</span></p><p class=\"lia-weather-alert__meta\"><span class=\"lia-weather-alert__period\">À partir de Sam 21:00</span><span class=\"lia-weather-alert__source\">Source : <a href=\"https://vigilance.meteofrance.fr/\" target=\"_blank\" rel=\"noopener\">Météo-France</a></span></p></div></li></ul></div><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">cloud</span></span></span><span class=\"lia-weather__temp\">12°C</span><div class=\"lia-weather__desc\">Très nuageux avec des averses éparses</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">vendredi 20 novembre 2026</div><div class=\"lia-weather__city\">Saint-Rémy-en-Bouzemont-Saint-Genest-et-Isson</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Ressenti</span><span class=\"lia-weather__stat-value\">9°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">78%</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">23 km/h SO</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Voir plus</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span><span class=\"lia-weather-detail__name\">Températures</span></dt><dd class=\"lia-weather-detail__value\">6°C / 13°C</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Précipitations</span></dt><dd class=\"lia-weather-detail__value\">14%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thunderstorm</span></span><span class=\"lia-weather-detail__name\">Risque d&#x27;orage</span></dt><dd class=\"lia-weather-detail__value\">4%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Cumul de pluie</span></dt><dd class=\"lia-weather-detail__value\">0.4 mm / 1 h</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span><span class=\"lia-weather-detail__name\">Rafales</span></dt><dd class=\"lia-weather-detail__value\">41 km/h</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span><span class=\"lia-weather-detail__name\">Point de rosée</span></dt><dd class=\"lia-weather-detail__value\">6.1°C</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span><span class=\"lia-weather-detail__name\">Refroidissement éolien</span></dt><dd class=\"lia-weather-detail__value\">9.0°C</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span><span class=\"lia-weather-detail__name\">Variation sur 24 h</span></dt><dd class=\"lia-weather-detail__value\">+0.8°C</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span><span class=\"lia-weather-detail__name\">Indice UV</span></dt><dd class=\"lia-weather-detail__value\">0 <span class=\"lia-weather-detail__band\">Faible</span></dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">speed</span></span><span class=\"lia-weather-detail__name\">Pression</span></dt><dd class=\"lia-weather-detail__value\">1004 hPa</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">visibility</span></span><span class=\"lia-weather-detail__name\">Visibilité</span></dt><dd class=\"lia-weather-detail__value\">16.0 km</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">filter_drama</span></span><span class=\"lia-weather-detail__name\">Couverture nuageuse</span></dt><dd class=\"lia-weather-detail__value\">88%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">wb_twilight</span></span><span class=\"lia-weather-detail__name\">Lever du soleil</span></dt><dd class=\"lia-weather-detail__value\">08:06</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">nights_stay</span></span><span class=\"lia-weather-detail__name\">Coucher du soleil</span></dt><dd class=\"lia-weather-detail__value\">17:04</dd></div></dl><p class=\"lia-weather-details__observed\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">schedule</span></span><span>vendredi 20 novembre 2026 à 18:15</span></p></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=m%C3%A9t%C3%A9o+Saint-R%C3%A9my-en-Bouzemont-Saint-Genest-et-Isson\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Prévisions</a></div></div><hr class=\"lia-response-separator\">"
+  },
+  {
+    "id": "forecast_alerts",
+    "data": {
+      "type": "forecast",
+      "location": {
+        "name": "Lyon",
+        "country": "FR"
+      },
+      "timezone": "Europe/Paris",
+      "forecasts": [
+        {
+          "type": "forecast",
+          "location": {
+            "name": "Lyon",
+            "country": "FR"
+          },
+          "timezone": "Europe/Paris",
+          "date": "2026-11-20",
+          "temp_min": "4.0°C",
+          "temp_max": "9.0°C",
+          "description": "Averses de pluie modérées",
+          "night_description": "Pluie faible",
+          "icon": "10d",
+          "weather_main": "Rain",
+          "precipitation_probability": "60",
+          "thunderstorm_probability": "10",
+          "rain_amount": "6.2 mm",
+          "wind_speed": "28 km/h",
+          "wind_gust": "54 km/h",
+          "uv_index": 1,
+          "sunrise": "2026-11-20T07:01:00+00:00",
+          "sunset": "2026-11-20T16:01:00+00:00",
+          "official_alerts": {
+            "status": "used",
+            "alerts": [
+              {
+                "title": "Vigilance orange vent violent sur le littoral et l'intérieur des terres",
+                "severity": "SEVERE",
+                "event": "WIND",
+                "starts": "2026-11-20T06:00+01:00",
+                "ends": "2026-11-21T06:00+01:00",
+                "source": "Météo-France",
+                "source_url": "https://vigilance.meteofrance.fr/"
+              },
+              {
+                "title": "Vigilance jaune pluie-inondation",
+                "severity": "MODERATE",
+                "event": "RAIN",
+                "starts": "2026-11-21T21:00+01:00",
+                "ends": "2026-11-22T09:00+01:00",
+                "source": "Météo-France",
+                "source_url": "https://vigilance.meteofrance.fr/"
+              }
+            ]
+          }
+        },
+        {
+          "type": "forecast",
+          "location": {
+            "name": "Lyon",
+            "country": "FR"
+          },
+          "timezone": "Europe/Paris",
+          "date": "2026-11-21",
+          "temp_min": "4.0°C",
+          "temp_max": "9.0°C",
+          "description": "Averses de pluie modérées",
+          "night_description": "Pluie faible",
+          "icon": "10d",
+          "weather_main": "Rain",
+          "precipitation_probability": "60",
+          "thunderstorm_probability": "10",
+          "rain_amount": "6.2 mm",
+          "wind_speed": "28 km/h",
+          "wind_gust": "54 km/h",
+          "uv_index": 1,
+          "sunrise": "2026-11-20T07:01:00+00:00",
+          "sunset": "2026-11-20T16:01:00+00:00"
+        },
+        {
+          "type": "forecast",
+          "location": {
+            "name": "Lyon",
+            "country": "FR"
+          },
+          "timezone": "Europe/Paris",
+          "date": "2026-11-22",
+          "temp_min": "4.0°C",
+          "temp_max": "9.0°C",
+          "description": "Averses de pluie modérées",
+          "night_description": "Pluie faible",
+          "icon": "10d",
+          "weather_main": "Rain",
+          "precipitation_probability": "60",
+          "thunderstorm_probability": "10",
+          "rain_amount": "6.2 mm",
+          "wind_speed": "28 km/h",
+          "wind_gust": "54 km/h",
+          "uv_index": 1,
+          "sunrise": "2026-11-20T07:01:00+00:00",
+          "sunset": "2026-11-20T16:01:00+00:00"
+        }
+      ]
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--forecast \"><div class=\"lia-weather__header-row\"><span class=\"lia-weather__city\">Lyon</span><p class=\"lia-card__meta\">Europe/Paris</p></div><div class=\"lia-weather-alerts\" role=\"region\" aria-label=\"Alertes officielles\"><ul><li class=\"lia-weather-alert lia-weather-alert--severe\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">warning</span></span><div class=\"lia-weather-alert__body\"><p class=\"lia-weather-alert__head\"><span class=\"lia-weather-alert__level\">Sévère</span><span class=\"lia-weather-alert__title\">Vigilance orange vent violent sur le littoral et l&#x27;intérieur des terres</span></p><p class=\"lia-weather-alert__meta\"><span class=\"lia-weather-alert__period\">Jusqu&#x27;à Sam 06:00</span><span class=\"lia-weather-alert__source\">Source : <a href=\"https://vigilance.meteofrance.fr/\" target=\"_blank\" rel=\"noopener\">Météo-France</a></span></p></div></li><li class=\"lia-weather-alert lia-weather-alert--moderate\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">warning</span></span><div class=\"lia-weather-alert__body\"><p class=\"lia-weather-alert__head\"><span class=\"lia-weather-alert__level\">Modérée</span><span class=\"lia-weather-alert__title\">Vigilance jaune pluie-inondation</span></p><p class=\"lia-weather-alert__meta\"><span class=\"lia-weather-alert__period\">À partir de Sam 21:00</span><span class=\"lia-weather-alert__source\">Source : <a href=\"https://vigilance.meteofrance.fr/\" target=\"_blank\" rel=\"noopener\">Météo-France</a></span></p></div></li></ul></div><div class=\"lia-weather-series\"><details class=\"lia-weather-slot lia-weather--rainy\" open><summary><span class=\"lia-weather-slot__time\">vendredi 20 novembre 2026</span><span class=\"lia-weather-slot__icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather-slot__temp\">4°C / 9°C</span><span class=\"lia-weather-slot__description\">Averses de pluie modérées</span></summary><div class=\"lia-weather-slot__detail\"><div class=\"lia-weather-reading lia-weather lia-weather--rainy \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather__temp\">9°C</span><div class=\"lia-weather__desc\">Averses de pluie modérées</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">vendredi 20 novembre 2026</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Températures</span><span class=\"lia-weather__stat-value\">4°C / 9°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">-</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">28 km/h</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Voir plus</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Précipitations</span></dt><dd class=\"lia-weather-detail__value\">60%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thunderstorm</span></span><span class=\"lia-weather-detail__name\">Risque d&#x27;orage</span></dt><dd class=\"lia-weather-detail__value\">10%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Cumul de pluie</span></dt><dd class=\"lia-weather-detail__value\">6.2 mm</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span><span class=\"lia-weather-detail__name\">Rafales</span></dt><dd class=\"lia-weather-detail__value\">54 km/h</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span><span class=\"lia-weather-detail__name\">Indice UV</span></dt><dd class=\"lia-weather-detail__value\">1 <span class=\"lia-weather-detail__band\">Faible</span></dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">wb_twilight</span></span><span class=\"lia-weather-detail__name\">Lever du soleil</span></dt><dd class=\"lia-weather-detail__value\">08:01</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">nights_stay</span></span><span class=\"lia-weather-detail__name\">Coucher du soleil</span></dt><dd class=\"lia-weather-detail__value\">17:01</dd></div><div class=\"lia-weather-detail lia-weather-detail--wide\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">dark_mode</span></span><span class=\"lia-weather-detail__name\">Nuit</span></dt><dd class=\"lia-weather-detail__value\">Pluie faible</dd></div></dl></div></details></div></div></div></details><details class=\"lia-weather-slot lia-weather--rainy\"><summary><span class=\"lia-weather-slot__time\">samedi 21 novembre 2026</span><span class=\"lia-weather-slot__icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather-slot__temp\">4°C / 9°C</span><span class=\"lia-weather-slot__description\">Averses de pluie modérées</span></summary><div class=\"lia-weather-slot__detail\"><div class=\"lia-weather-reading lia-weather lia-weather--rainy \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather__temp\">9°C</span><div class=\"lia-weather__desc\">Averses de pluie modérées</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">samedi 21 novembre 2026</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Températures</span><span class=\"lia-weather__stat-value\">4°C / 9°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">-</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">28 km/h</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Voir plus</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Précipitations</span></dt><dd class=\"lia-weather-detail__value\">60%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thunderstorm</span></span><span class=\"lia-weather-detail__name\">Risque d&#x27;orage</span></dt><dd class=\"lia-weather-detail__value\">10%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Cumul de pluie</span></dt><dd class=\"lia-weather-detail__value\">6.2 mm</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span><span class=\"lia-weather-detail__name\">Rafales</span></dt><dd class=\"lia-weather-detail__value\">54 km/h</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span><span class=\"lia-weather-detail__name\">Indice UV</span></dt><dd class=\"lia-weather-detail__value\">1 <span class=\"lia-weather-detail__band\">Faible</span></dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">wb_twilight</span></span><span class=\"lia-weather-detail__name\">Lever du soleil</span></dt><dd class=\"lia-weather-detail__value\">08:01</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">nights_stay</span></span><span class=\"lia-weather-detail__name\">Coucher du soleil</span></dt><dd class=\"lia-weather-detail__value\">17:01</dd></div><div class=\"lia-weather-detail lia-weather-detail--wide\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">dark_mode</span></span><span class=\"lia-weather-detail__name\">Nuit</span></dt><dd class=\"lia-weather-detail__value\">Pluie faible</dd></div></dl></div></details></div></div></div></details><details class=\"lia-weather-slot lia-weather--rainy\"><summary><span class=\"lia-weather-slot__time\">dimanche 22 novembre 2026</span><span class=\"lia-weather-slot__icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather-slot__temp\">4°C / 9°C</span><span class=\"lia-weather-slot__description\">Averses de pluie modérées</span></summary><div class=\"lia-weather-slot__detail\"><div class=\"lia-weather-reading lia-weather lia-weather--rainy \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span></span><span class=\"lia-weather__temp\">9°C</span><div class=\"lia-weather__desc\">Averses de pluie modérées</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">dimanche 22 novembre 2026</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Températures</span><span class=\"lia-weather__stat-value\">4°C / 9°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">-</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">28 km/h</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Voir plus</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Précipitations</span></dt><dd class=\"lia-weather-detail__value\">60%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thunderstorm</span></span><span class=\"lia-weather-detail__name\">Risque d&#x27;orage</span></dt><dd class=\"lia-weather-detail__value\">10%</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">rainy</span></span><span class=\"lia-weather-detail__name\">Cumul de pluie</span></dt><dd class=\"lia-weather-detail__value\">6.2 mm</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span><span class=\"lia-weather-detail__name\">Rafales</span></dt><dd class=\"lia-weather-detail__value\">54 km/h</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span><span class=\"lia-weather-detail__name\">Indice UV</span></dt><dd class=\"lia-weather-detail__value\">1 <span class=\"lia-weather-detail__band\">Faible</span></dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">wb_twilight</span></span><span class=\"lia-weather-detail__name\">Lever du soleil</span></dt><dd class=\"lia-weather-detail__value\">08:01</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">nights_stay</span></span><span class=\"lia-weather-detail__name\">Coucher du soleil</span></dt><dd class=\"lia-weather-detail__value\">17:01</dd></div><div class=\"lia-weather-detail lia-weather-detail--wide\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">dark_mode</span></span><span class=\"lia-weather-detail__name\">Nuit</span></dt><dd class=\"lia-weather-detail__value\">Pluie faible</dd></div></dl></div></details></div></div></div></details></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Comparer les mesures</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-weather-comparison\" tabindex=\"0\" role=\"region\" aria-label=\"Comparer les mesures\"><table><caption>Comparer les mesures</caption><thead><tr><th scope=\"col\">Date / heure</th><th scope=\"col\">Températures</th><th scope=\"col\">Humidité</th><th scope=\"col\">Vent</th><th scope=\"col\">Précipitations</th></tr></thead><tbody><tr><th scope=\"row\">vendredi 20 novembre 2026</th><td>4°C / 9°C</td><td>—</td><td>28 km/h</td><td>60%</td></tr><tr><th scope=\"row\">samedi 21 novembre 2026</th><td>4°C / 9°C</td><td>—</td><td>28 km/h</td><td>60%</td></tr><tr><th scope=\"row\">dimanche 22 novembre 2026</th><td>4°C / 9°C</td><td>—</td><td>28 km/h</td><td>60%</td></tr></tbody></table></div></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=m%C3%A9t%C3%A9o+Lyon\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Prévisions</a></div></div><hr class=\"lia-response-separator\">"
+  },
+  {
+    "id": "alerts_unavailable",
+    "data": {
+      "type": "current",
+      "location": {
+        "name": "Lyon",
+        "country": "FR"
+      },
+      "date": "2026-11-20",
+      "temperature": "8°C",
+      "description": "Ciel dégagé",
+      "icon": "01n",
+      "weather_main": "Clear",
+      "humidity": "61%",
+      "wind_speed": "6 km/h",
+      "pressure": "1021 hPa",
+      "official_alerts": {
+        "status": "unavailable",
+        "alerts": []
+      }
+    },
+    "html": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--clear-night \"><div class=\"lia-weather-alerts\" role=\"region\" aria-label=\"Alertes officielles\"><p class=\"lia-weather-alerts__note\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">info</span></span><span>Alertes officielles indisponibles pour le moment</span></p></div><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">dark_mode</span></span></span><span class=\"lia-weather__temp\">8°C</span><div class=\"lia-weather__desc\">Ciel dégagé</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">vendredi 20 novembre 2026</div><div class=\"lia-weather__city\">Lyon</div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Ressenti</span><span class=\"lia-weather__stat-value\">-</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidité</span><span class=\"lia-weather__stat-value\">61%</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Vent</span><span class=\"lia-weather__stat-value\">6 km/h</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Voir plus</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">speed</span></span><span class=\"lia-weather-detail__name\">Pression</span></dt><dd class=\"lia-weather-detail__value\">1021 hPa</dd></div></dl></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=m%C3%A9t%C3%A9o+Lyon\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Prévisions</a></div></div><hr class=\"lia-response-separator\">"
+  }
+]

@@ -19,7 +19,7 @@ export function GallerySection() {
       aria-labelledby="gallery-title"
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card py-12 sm:py-20"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl gutter-page">
         <FadeInOnScroll>
           <div className="mb-4 text-center">
             <h2 id="gallery-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">

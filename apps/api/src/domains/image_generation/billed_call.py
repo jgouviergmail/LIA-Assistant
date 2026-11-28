@@ -3,9 +3,13 @@
 The image tools and a document's illustrations run the same act: open the
 configured model's client on this loop, ask it, and record what the vendor
 BILLED (ADR-272) — an image delivered, or an image produced and lost on the way
-(``ImageDeliveryError``). A refusal, a throttle or a timeout bills nothing. A
+(``ImageDeliveryError``). A refusal, a throttle or a timeout bills no image. A
 failure is re-raised typed: each caller says it in its own words, the tool to
 the model, a document in its report.
+
+A vendor that bills TOKENS beside the image (Gemini: the prompt, a reference
+image, its thinking) has them recorded whenever it reports them — beside a
+delivered image, a lost one, or a call that thought and drew nothing.
 
 A cancelled call records nothing: whether the vendor finished is unknown, and a
 generation whose outcome is unknown is neither relaunched nor guessed (ADR-221).
@@ -21,9 +25,14 @@ from src.domains.image_generation.options_cache import ModelOptions
 from src.domains.image_generation.providers.base import (
     ImageDeliveryError,
     ImageGenerationClient,
+    ImageGenerationError,
     ImageResult,
+    ImageTokenUsage,
 )
-from src.domains.image_generation.tracker import track_image_generation_call
+from src.domains.image_generation.tracker import (
+    track_image_generation_call,
+    track_image_token_usage,
+)
 
 #: What to ask the configured model's client.
 ProviderCall = Callable[[ImageGenerationClient], Awaitable[ImageResult]]
@@ -35,13 +44,33 @@ def _elapsed_ms(started: float) -> float:
     return (time.monotonic() - started) * 1000
 
 
+async def _record_tokens(
+    options: ModelOptions,
+    usage: ImageTokenUsage | None,
+    *,
+    started_at: float,
+    duration_ms: float,
+    failed: bool,
+) -> None:
+    """Record the tokens the vendor billed beside the image, when it reported any."""
+    if usage is not None:
+        await track_image_token_usage(
+            model=options.model,
+            provider=options.provider,
+            usage=usage,
+            started_at=started_at,
+            duration_ms=duration_ms,
+            failed=failed,
+        )
+
+
 async def call_billed(options: ModelOptions, call: ProviderCall, *, bill: Bill) -> ImageResult:
     """Run one vendor call on the configured model's client, and bill what it cost.
 
     Args:
         options: The configured model's offer; its provider picks the client.
         call: What to ask the client.
-        bill: Records the call's cost; invoked once for every image the vendor
+        bill: Records the images' cost; invoked once for every image the vendor
             billed — delivered, or produced and lost on the way.
 
     Returns:
@@ -52,13 +81,31 @@ async def call_billed(options: ModelOptions, call: ProviderCall, *, bill: Bill) 
             bill when the vendor billed it.
     """
     started = time.monotonic()
+    started_at = time.time()
     try:
         async with create_image_client(options.provider) as client:
             result = await call(client)
-    except ImageDeliveryError:
-        bill(_elapsed_ms(started))
+    except ImageGenerationError as error:
+        duration_ms = _elapsed_ms(started)
+        if isinstance(error, ImageDeliveryError):
+            bill(duration_ms)
+        await _record_tokens(
+            options,
+            error.token_usage,
+            started_at=started_at,
+            duration_ms=duration_ms,
+            failed=True,
+        )
         raise
-    bill(_elapsed_ms(started))
+    duration_ms = _elapsed_ms(started)
+    bill(duration_ms)
+    await _record_tokens(
+        options,
+        result.token_usage,
+        started_at=started_at,
+        duration_ms=duration_ms,
+        failed=False,
+    )
     return result
 
 

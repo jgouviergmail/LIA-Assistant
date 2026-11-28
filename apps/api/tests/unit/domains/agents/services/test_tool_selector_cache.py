@@ -300,3 +300,45 @@ class TestTheVectorsAreStoredCompact:
         ]
         assert len(mismatch_lines) == 2, "one warning per call, not one per vector"
         assert not per_vector_lines
+
+
+# ==========================================================================
+# Readiness is published (ADR-163 amendment 2026-11-26)
+# ==========================================================================
+
+
+def _ready() -> float:
+    """Current value of the readiness gauge SemanticToolSelectorNotReady reads."""
+    from src.infrastructure.observability.metrics_tool_selector import (
+        semantic_tool_selector_ready,
+    )
+
+    return float(semantic_tool_selector_ready._value.get())
+
+
+@pytest.mark.unit
+class TestReadinessIsPublished:
+    """Only a selector that holds the embeddings reads ready."""
+
+    async def test_only_a_successful_initialisation_reads_ready(
+        self, cache_dir: Path, monkeypatch: pytest.MonkeyPatch, provider: Any
+    ) -> None:
+        SemanticToolSelector.reset_instance()
+        working = provider.aembed_documents
+
+        async def _rejected(texts: list[str]) -> list[list[float]]:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+        monkeypatch.setattr(provider, "aembed_documents", _rejected)
+        with pytest.raises(RuntimeError):
+            await SemanticToolSelector().initialize([_manifest("alpha")])
+        assert _ready() == 0
+
+        monkeypatch.setattr(provider, "aembed_documents", working)
+        await SemanticToolSelector().initialize([_manifest("alpha")])
+        assert _ready() == 1
+
+    async def test_a_reset_selector_reads_not_ready(self, cache_dir: Path, provider: Any) -> None:
+        await SemanticToolSelector().initialize([_manifest("alpha")])
+        SemanticToolSelector.reset_instance()
+        assert _ready() == 0

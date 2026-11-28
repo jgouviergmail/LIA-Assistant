@@ -1,12 +1,12 @@
 """Telephony (agentic outbound calls) settings.
 
-Deployment-wide knobs only. Per-user ElevenLabs credentials (API key, webhook
-secret) and identifiers (agent_id, phone_number_id) live in the
-``ELEVENLABS_TELEPHONY`` connector, encrypted — never here.
+Deployment-wide knobs only. The person's own vendor credentials (API key,
+webhook secret) and identifiers (agent_id, phone_number_id) live in their
+telephony connector — one vendor per account (ADR-393) — encrypted, never here.
 
 What the vendor agent SOUNDS like is not here either (owner decision,
 2026-09-16): its model and reasoning effort, its language, its voice, its
-audio format and its duration cap are administered on the ElevenLabs portal,
+audio format and its duration cap are administered on the vendor's portal,
 for the agent, and changed there without restarting the application. LIA
 passes only what is its own — prompts, greeting, tools, context, data
 contract (``telephony/client.py``).
@@ -80,7 +80,10 @@ class TelephonySettings(BaseSettings):
         default=TELEPHONY_RINGING_TIMEOUT_SECONDS_DEFAULT,
         ge=5,
         le=120,
-        description="Ringing timeout passed to ElevenLabs telephony_call_config.",
+        description=(
+            "How long the line may ring, where the vendor lets a call say so "
+            "(ElevenLabs telephony_call_config; Fish Audio has no such field)."
+        ),
     )
     telephony_prefetch_window_days: int = Field(
         default=TELEPHONY_PREFETCH_WINDOW_DAYS_DEFAULT,

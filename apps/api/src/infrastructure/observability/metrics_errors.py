@@ -94,7 +94,10 @@ llm_structured_output_outcomes_total = Counter(
     #          truncated (a refusal, ADR-275),
     #          rejected (an answer came back, nothing usable in it), call_failed
     #          (the call itself raised: a provider or transport failure, never
-    #          the model's answer — ADR-100, 2026-10-23). Both native doors count:
+    #          the model's answer — ADR-100, 2026-10-23), form_rescued / form_refused
+    #          (a request SHAPE the provider refused, sent once in its form with no
+    #          grammar, answered or not — ADR-306, 2026-11-24, alert
+    #          StructuredOutputFormRefused). Both native doors count:
     #          the buffered forced tool and the auto-tool call, which a Claude
     #          refusing a forced tool takes for every call (ADR-100, 2026-10-22).
     # schema is the Pydantic class name — a closed set declared in code.

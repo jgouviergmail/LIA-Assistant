@@ -218,7 +218,7 @@ function TicketList({
             href={`/${lng}/dashboard/workboard/${encodeURIComponent(ticket.id)}`}
             prefetch={false}
             className={cn(
-              'flex min-h-11 flex-col items-start gap-1 rounded-md px-2 py-1 text-sm hover:bg-muted/60',
+              'flex min-h-11 flex-col items-start gap-1 rounded-lg px-2 py-1 text-sm hover:bg-muted/60',
               FOCUS
             )}
           >

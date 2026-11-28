@@ -316,22 +316,6 @@ class TestBuildPlacesOutput:
         assert output.structured_data["radius"] == 500
 
 
-class TestBuildWeatherOutput:
-    """Tests for :meth:`ToolOutputMixin.build_weather_output`."""
-
-    def test_weather_exposed_as_single_item_list(self) -> None:
-        helper = _HelperAccessor()
-        payload: dict[str, Any] = {"name": "Paris", "main": {"temp": 15}}
-        output = helper.build_weather_output(
-            weather_data=payload,
-            location="Paris",
-        )
-
-        assert output.structured_data["count"] == 1
-        assert output.structured_data["weathers"][0]["name"] == "Paris"
-        assert output.structured_data["location"] == "Paris"
-
-
 class TestBuildStandardOutput:
     """Tests for :meth:`ToolOutputMixin.build_standard_output`."""
 

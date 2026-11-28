@@ -246,6 +246,28 @@ describe('steps', () => {
   });
 });
 
+describe('a ticket that comes after others', () => {
+  // Lot 29a: LIA takes it only once the tickets before it are closed — a card
+  // in « À faire » that nothing is moving would otherwise read as forgotten.
+  it('says how many open tickets it waits on, from the page’s own figure', () => {
+    render({ waitingOn: { t1: 2 } });
+
+    expect(screen.getByText('workboard.card.waits_on')).toBeInTheDocument();
+  });
+
+  it('says nothing when it waits on none', () => {
+    render({ waitingOn: { another: 2 } });
+
+    expect(screen.queryByText('workboard.card.waits_on')).toBeNull();
+  });
+
+  it('says nothing on a closed ticket, whatever the order still holds', () => {
+    render({ ticket: ticket({ status: 'done' }), waitingOn: { t1: 2 } });
+
+    expect(screen.queryByText('workboard.card.waits_on')).toBeNull();
+  });
+});
+
 describe("what LIA's last run did", () => {
   it('reports a failure as a SENTENCE, keeping the evidence in the tooltip', () => {
     // `last_run_error` stores `code: technical message`. Printing it whole put
@@ -557,7 +579,9 @@ describe('what tells urgent from high at a glance', () => {
     // them apart on a board read across.
     const { container } = render({ ticket: ticket({ priority: 'urgent' }) });
 
-    expect(container.querySelector('[data-testid="ticket-card"]')?.className).toContain('bg-rose');
+    expect(container.querySelector('[data-testid="ticket-card"]')?.className).toContain(
+      'bg-destructive/10'
+    );
   });
 
   it("leaves every other priority on the card's normal surface", () => {

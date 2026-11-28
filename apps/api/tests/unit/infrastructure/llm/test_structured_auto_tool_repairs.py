@@ -20,7 +20,7 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import Runnable
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
@@ -167,12 +167,13 @@ async def test_an_undeclared_key_that_says_something_is_refused_by_its_path_alon
 
 
 async def test_the_last_door_counts_its_refusal_once() -> None:
-    """A thinking Claude has no buffered fallback: the refusal is final and counted."""
+    """An undeclared generation keeps auto choice: a schema refusal stays final."""
     before = _outcome("rejected")
     goal = {"label": "product", "source_quote": "1234 × 5678", "note": "kept"}
     with pytest.raises(StructuredOutputError) as caught:
         await _get_native_structured_output(
             _Claude(
+                model_name="claude-undeclared",
                 responses=[_call({"intent": "action", "goals": [goal]})],
                 thinking={"type": "adaptive"},
             ),
@@ -180,7 +181,8 @@ async def test_the_last_door_counts_its_refusal_once() -> None:
             _Analysis,
             provider="anthropic",
         )
-    assert "forced-tool fallback refused" in str(caught.value)
+    assert isinstance(caught.value.original_error, ValidationError)
+    assert caught.value.original_error.errors()[0]["loc"] == ("goals", 0, "note")
     assert _outcome("rejected") == before + 1
 
 

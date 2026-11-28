@@ -23,6 +23,7 @@ import { useAppConfig } from '@/hooks/useAppConfig';
 import type { Language } from '@/i18n/settings';
 import apiClient from '@/lib/api-client';
 import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
+import { DEFAULT_TELEPHONY_PROVIDER } from '@/lib/telephony/providers';
 
 import { AvailableConnectorCard } from './AvailableConnectorCard';
 import { ConnectedConnectorCard } from './ConnectedConnectorCard';
@@ -57,7 +58,7 @@ export function TelephonyConnectorGroup({
   );
 
   const disconnect = () => {
-    // Telephony-specific: also deletes the LIA ElevenLabs agent.
+    // Telephony-specific: also deletes the agent LIA created at the provider.
     apiClient
       .delete('/telephony/connector')
       .then(() => refetch())
@@ -126,7 +127,7 @@ export function TelephonyConnectorGroup({
             />
           ) : (
             <AvailableConnectorCard
-              connectorType="elevenlabs_telephony"
+              connectorType={DEFAULT_TELEPHONY_PROVIDER.connectorType}
               label={t('settings.connectors.telephony.label')}
               description={t('settings.connectors.telephony.description')}
               connectTitle={t('settings.connectors.google.connect')}

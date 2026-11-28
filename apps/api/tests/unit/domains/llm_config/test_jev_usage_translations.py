@@ -26,13 +26,15 @@ LOCALES = ("en", "fr", "de", "es", "it", "zh")
 
 #: How each language names the expected reply (the badge's and the slider's word) and the
 #: initiative, so the email usage's words can be read for what they say.
-REPLY_WORD = {
-    "en": "reply",
-    "fr": "réponse",
-    "de": "antwort",
-    "es": "respuesta",
-    "it": "risposta",
-    "zh": "回复",
+#: The reply, by its noun (the settings: « réponse attendue ») or its verb (the badge says what
+#: the reader has to do since the owner's request of 2026-11-24: « À répondre »).
+REPLY_WORDS = {
+    "en": ("reply",),
+    "fr": ("réponse", "répondre"),
+    "de": ("antwort",),
+    "es": ("respuesta", "responder"),
+    "it": ("risposta", "rispondere"),
+    "zh": ("回复",),
 }
 INITIATIVE_WORD = {
     "en": "initiative",
@@ -104,8 +106,10 @@ def test_the_email_usage_names_its_reply_question_wherever_it_is_described(local
         "help": jev["usageHelp"][usage.value],
         "llm slot": data["settings"]["admin"]["llmConfig"]["types"][JEV_USAGES[usage].llm_type],
     }
-    reply = REPLY_WORD[locale]
-    silent = sorted(name for name, text in texts.items() if reply not in text.lower())
+    words = REPLY_WORDS[locale]
+    silent = sorted(
+        name for name, text in texts.items() if not any(word in text.lower() for word in words)
+    )
     assert silent == [], f"{locale}: the expected reply is not named in {silent}"
 
     assert (

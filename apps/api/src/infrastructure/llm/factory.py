@@ -204,6 +204,14 @@ LLMType = Literal[
     "email_digest",
     # What LIA does from the Tools: one short structured call per click (ADR-372)
     "tool_assist",
+    # The inbox analysis of the Tools: a sort of every mail, a brief of those worth reading
+    "mail_analysis_sort",
+    "mail_analysis_brief",
+    # The Media section's AI: tonight's reasons, a search's filters, why watch it; a translation
+    "media_curator",
+    "media_translation",
+    # The contract check of a ticket: one short structured call after a run (lot 29b)
+    "workboard_contract_judge",
     # Image prompt enhancement: an optional rewrite before the image model (ADR-315)
     "image_prompt_enhancement",
     # Meeting minutes — structured synthesis of a transcribed recording (ADR-258)
@@ -226,6 +234,8 @@ LLMType = Literal[
     # Relationship debrief — daily synthesis of one contact's file (personal CRM)
     "relation_debrief",
     "vision_analysis",
+    # A page of a document whose words are pictures, read by OCR (owner request 2026-11-26).
+    "document_ocr",
     # Personal radio (ADR-324): the writer, the analyst and the verifier each
     # answer through the structured door; the voice slot names a TTS engine.
     "radio_writer",
@@ -234,6 +244,14 @@ LLMType = Literal[
     "radio_translator",
     "radio_voice",
     "world_message_translator",
+    "world_companion_remarks",
+    "focus_coach",
+    "writing_assist",
+    "language_partner",
+    "language_coach",
+    "theatre_actor",
+    "theatre_feedback",
+    "theatre_research",
 ]
 
 

@@ -17,9 +17,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.core.constants import OUT_OF_TURN_EXECUTION_MODE_DEFAULT, ExecutionMode
+from src.domains.workboard.contract import ContractVerdict
 
 #: How the caller names an assignment that stays inside their own account.
 #: A peer is named by id instead (``assignee_user_id``), because a name is
@@ -43,6 +44,17 @@ class TicketCreate(BaseModel):
     description: str | None = Field(
         default=None, description="The brief LIA runs when assigned; the owner's words."
     )
+    done_when: str | None = Field(
+        default=None,
+        description=(
+            "When the ticket is done, one criterion per line — the owner's words. "
+            "Each run that ends is checked against it."
+        ),
+    )
+    close_when_met: bool = Field(
+        default=False,
+        description="Close the ticket once its contract is kept, rather than ask for validation.",
+    )
     priority: str = Field(default="medium", description="low | medium | high | urgent")
     status: str = Field(default="todo", description="The column to create it in.")
     start_at: datetime | None = Field(default=None, description="UTC instant work may start.")
@@ -64,6 +76,14 @@ class TicketCreate(BaseModel):
         description=(
             "One of the caller's OWN categories — the board lane to file it under. "
             "Omitted, a step takes its parent's and any other ticket stays unfiled."
+        ),
+    )
+    after: list[UUID] = Field(
+        default_factory=list,
+        description=(
+            "Tickets of the caller's OWN board this one comes after: LIA takes it "
+            "only once each of them is done, and reads what they delivered. Written "
+            "with the ticket, so it is never claimable before it is told what it waits for."
         ),
     )
 
@@ -101,6 +121,13 @@ class TicketUpdate(BaseModel):
 
     title: str | None = None
     description: str | None = None
+    done_when: str | None = Field(
+        default=None,
+        description="Rewrite the contract (owner only); an empty one removes it.",
+    )
+    close_when_met: bool | None = Field(
+        default=None, description="Close the ticket once its contract is kept (owner only)."
+    )
     priority: str | None = None
     status: str | None = None
     start_at: datetime | None = None
@@ -122,6 +149,13 @@ class TicketUpdate(BaseModel):
     )
     clear_category: bool = Field(
         default=False, description="Take it out of its category (owner only)."
+    )
+    after: list[UUID] | None = Field(
+        default=None,
+        description=(
+            "Replace the WHOLE list of tickets it comes after (owner only): an empty "
+            "list clears the order, absent leaves it as it is."
+        ),
     )
 
     @model_validator(mode="before")
@@ -183,6 +217,40 @@ class CommentCreate(BaseModel):
     body: str = Field(description="Plain text.")
 
 
+class LinkedTicket(BaseModel):
+    """A ticket around another, as the detail panel names it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID = Field(description="The ticket.")
+    title: str = Field(description="Its title.")
+    status: str = Field(description="Its column; it is done once it is closed.")
+
+
+class TicketLinks(BaseModel):
+    """The tickets around one ticket, as the reader sees them.
+
+    A ticket on a board the reader cannot see is never named, only counted: a peer
+    holding a ticket learns that it waits on two of its owner's tickets, never what
+    they are.
+    """
+
+    after: list[LinkedTicket] = Field(description="Tickets it comes after, visible to the reader.")
+    after_hidden: int = Field(
+        ge=0, description="Tickets it comes after, out of the reader's sight."
+    )
+    then: list[LinkedTicket] = Field(
+        description="Tickets that come after it, visible: the oldest, a bounded list."
+    )
+    then_more: int = Field(
+        ge=0, description="Tickets that come after it, visible but beyond the list (exact)."
+    )
+    then_hidden: int = Field(ge=0, description="Tickets that come after it, out of sight.")
+    max_after: int = Field(
+        ge=1, description="Tickets one ticket may come after (setting), published (ADR-184)."
+    )
+
+
 class MoveRequest(BaseModel):
     """The drag-and-drop write: which column, where in it — and which lane.
 
@@ -217,6 +285,29 @@ class MoveRequest(BaseModel):
         return self
 
 
+class CriterionRow(BaseModel):
+    """One criterion of a contract and what the last check found for it."""
+
+    text: str = Field(description="The criterion, in the owner's words.")
+    status: str = Field(description="met | missing | blocked")
+    evidence: str = Field(description="What the check found: the proof, or what is missing.")
+
+
+class ContractVerdictRow(BaseModel):
+    """What the last check of a ticket's contract decided (lot 29b)."""
+
+    outcome: str = Field(description="met | retry | unmet | blocked | unverified")
+    criteria: list[CriterionRow] = Field(
+        description="Each criterion judged, in the owner's order; empty when none could be."
+    )
+    question: str = Field(description="What the person must answer, on a blocker; else empty.")
+    reason: str | None = Field(
+        description="Why nothing could be judged, on unverified: judge_failed | quota | "
+        "record_unreadable | malformed | changed."
+    )
+    passes: int = Field(ge=0, description="Automatic passes the current cycle has used.")
+
+
 class TicketRow(BaseModel):
     """One ticket, as the board and the detail panel read it.
 
@@ -232,6 +323,12 @@ class TicketRow(BaseModel):
     parent_id: UUID | None
     title: str
     description: str | None
+    #: The contract « Terminé quand… » and the owner's choice for a kept one.
+    done_when: str | None
+    close_when_met: bool
+    #: The last check, read through the ONE reader of the stored shape: a
+    #: payload it cannot read is no verdict, never a broken board.
+    contract_verdict: ContractVerdictRow | None
     status: str
     priority: str
     start_at: datetime | None
@@ -274,6 +371,15 @@ class TicketRow(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @field_validator("contract_verdict", mode="before")
+    @classmethod
+    def _readable_verdict(cls, value: object) -> object:
+        """The stored verdict as its reader understands it, or None."""
+        if isinstance(value, ContractVerdictRow):
+            return value
+        verdict = ContractVerdict.from_payload(value)
+        return None if verdict is None else verdict.to_payload()
+
 
 class LaneRow(BaseModel):
     """One lane of the board: a category, and its exact count per column.
@@ -304,12 +410,33 @@ class BoardPage(BaseModel):
     draws what it drew before categories existed. Otherwise it leads with the
     unfiled lane, then the reader's own categories in their order, then the
     categories of the tickets they hold for somebody else.
+
+    ``waiting_on`` says how many OPEN tickets each ticket of the page comes after
+    (lot 29a), an exact aggregate; a ticket absent from it waits on nothing.
+
+    The three bounds a contract « Terminé quand… » is held to, and how many
+    tickets one may come after, travel with the page (ADR-184): the board is the
+    read every form has already made when it opens, so the creation form and the
+    detail state them without a request of their own.
     """
 
     tickets: list[TicketRow]
     total: int = Field(ge=0, description="Exact number of tickets the filter matches.")
     counts_by_status: dict[str, int] = Field(description="Exact count per column, all columns.")
     lanes: list[LaneRow] = Field(description="The board's lanes, in display order; may be empty.")
+    waiting_on: dict[UUID, int] = Field(
+        description="Open tickets each ticket of the page comes after; absent means none."
+    )
+    done_when_max_chars: int = Field(
+        ge=1, description="Longest contract a ticket may carry (runtime setting)."
+    )
+    contract_max_criteria: int = Field(
+        ge=1, description="Points one contract may list (runtime setting)."
+    )
+    contract_max_passes: int = Field(
+        ge=0, description="Automatic passes toward an unmet contract (runtime setting)."
+    )
+    max_after: int = Field(ge=1, description="Tickets one ticket may come after (runtime setting).")
 
 
 class CategoryCreate(BaseModel):
@@ -412,6 +539,9 @@ class TicketDetail(BaseModel):
     children: list[TicketRow]
     comments: list[CommentRow]
     events: list[EventRow]
+    links: TicketLinks = Field(
+        description="The tickets around it (lot 29a), as the reader sees them."
+    )
 
 
 class DeleteResult(BaseModel):

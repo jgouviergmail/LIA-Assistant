@@ -78,21 +78,27 @@ for (const sample of [
       // Known archived symbols now render through the account's SVG catalogue.
       // Require painted geometry, so a missing icon cannot silently pass the
       // layout and contrast scan with an empty wrapper or raw ligature text.
+      // A closed slot paints its sky in its header; an open one in its reading,
+      // its header keeping the time alone (owner request 2026-11-24).
       await expect
         .poll(
           () =>
-            first
-              .locator('.lia-weather-slot__icon .lia-symbol-icon > svg')
-              .evaluateAll(
-                symbols =>
-                  symbols.length === 3 &&
-                  symbols.every(
-                    symbol =>
-                      symbol.getBoundingClientRect().width > 0 &&
-                      symbol.getBoundingClientRect().width <=
-                        1.5 * Number.parseFloat(getComputedStyle(symbol).fontSize)
-                  )
-              ),
+            first.evaluateAll(
+              slots =>
+                slots.length === 3 &&
+                slots.every(slot => {
+                  const symbol = slot.querySelector(
+                    slot.hasAttribute('open')
+                      ? '.lia-weather__icon .lia-symbol-icon > svg'
+                      : '.lia-weather-slot__icon .lia-symbol-icon > svg'
+                  );
+                  if (!symbol) return false;
+                  const width = symbol.getBoundingClientRect().width;
+                  return (
+                    width > 0 && width <= 1.5 * Number.parseFloat(getComputedStyle(symbol).fontSize)
+                  );
+                })
+            ),
           { message: 'Weather symbols must render as visible SVGs, not ligature names' }
         )
         .toBe(true);
@@ -139,7 +145,8 @@ for (const sample of [
       await details.focus();
       await details.press('Enter');
       await expect(first.nth(1).getByText(/1008 hPa/)).toBeVisible();
-      await expect(first.nth(1).getByText(/2.4 m\/s/)).toBeVisible();
+      // The gust in the dashboard's unit (2.4 m/s from the provider).
+      await expect(first.nth(1).getByText(/9 km\/h/)).toBeVisible();
       const card = page.locator('.lia-card.lia-weather').first();
       await card.scrollIntoViewIfNeeded();
       const compare = card.locator(':scope > .lia-collapsible-wrapper summary');

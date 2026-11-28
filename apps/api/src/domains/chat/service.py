@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import (
-    RUN_RECORDS_MAX_RUNS,
     TRACKER_COMMIT_CANCELLATION_GRACE_ATTEMPTS,
 )
 from src.core.context import current_tracker
@@ -31,11 +30,7 @@ from src.core.field_names import (
     FIELD_TOKENS_CACHE,
     FIELD_TOKENS_IN,
     FIELD_TOKENS_OUT,
-    FIELD_TTS_CHARACTERS,
     FIELD_TTS_COST_EUR,
-)
-from src.domains.chat.models import (
-    UserStatistics,
 )
 
 # Run-level record collectors live in ``run_records`` (one timeline + one
@@ -50,17 +45,17 @@ from src.domains.chat.run_records import (
     _run_tts_records,
     anchor_run_start,
     cleanup_run,
-    evict_excess_runs,
     run_offset_ms,
 )
 from src.domains.chat.schemas import TokenSummaryDTO, UserStatisticsResponse
+from src.domains.chat.tracking_batch import UsageBatch, summarize_usage
+from src.domains.chat.tracking_persistence import persist_tracker
 from src.domains.chat.tracking_records import (
     GoogleApiRecord,
     ImageGenerationRecord,
     TokenUsageRecord,
     TTSUsageRecord,
     breakdown_entry,
-    token_log_row,
     tts_usage_record,
 )
 from src.domains.users.conversation_authority import hold_conversation_source
@@ -105,6 +100,8 @@ class TrackingContext:
         conversation_id: UUID | None,
         auto_commit: bool = True,
         db: AsyncSession | None = None,
+        *,
+        publish_run_records: bool = True,
     ) -> None:
         """
         Initialize TrackingContext.
@@ -132,6 +129,7 @@ class TrackingContext:
         )
         self.auto_commit = auto_commit
         self._external_db = db
+        self._publish_run_records = publish_run_records
 
         # In-memory aggregation (avoids N database queries)
         self._node_records: list[TokenUsageRecord] = []
@@ -169,13 +167,15 @@ class TrackingContext:
         self._lock = asyncio.Lock()
         # commit() and __aexit__ can be open at once on a cancelled turn: ONE writes.
         self._persist_lock = asyncio.Lock()
+        self._pending_batch: UsageBatch | None = None
 
         # ContextVar token for cleanup in __aexit__
         self._context_token: Any = None
 
         # Anchor the run-level t0 (first context of the run wins) so every
         # started_offset_ms lands on one timeline (debug-panel waterfall).
-        anchor_run_start(run_id)
+        if publish_run_records:
+            anchor_run_start(run_id)
 
         logger.debug(
             "tracking_context_initialized",
@@ -615,55 +615,15 @@ class TrackingContext:
             "tts_usd_to_eur_rate": usd_to_eur_rate,
         }
 
-    def get_summary(self) -> dict:
-        """
-        Get aggregated summary for SSE metadata.
-
-        Returns dict with totals across all nodes:
-            - tokens_in: Total prompt tokens
-            - tokens_out: Total completion tokens
-            - tokens_cache: Total cached tokens
-            - cost_eur: Total cost in EUR (LLM only)
-            - message_count: Number of user messages
-            - google_api_requests: Number of Google API calls (non-cached)
-            - google_api_cost_eur: Total Google API cost in EUR
-
-        Returns:
-            dict: Aggregated summary
-        """
-        # For incremental commits, message_count should only be counted once
-        # After first commit, _message_count_committed is True → return 0 for subsequent commits
-        message_count_for_commit = 0 if self._message_count_committed else self._message_count
-
-        # Google API: count only non-cached calls for requests, sum all costs (0 for cached)
-        google_api_requests = sum(r.units for r in self._google_api_records if not r.cached)
-        google_api_cost_eur = sum(float(r.cost_eur) for r in self._google_api_records)
-
-        # Image Generation: sum all image counts and costs
-        image_generation_requests = sum(r.image_count for r in self._image_generation_records)
-        image_generation_cost_eur = sum(float(r.cost_eur) for r in self._image_generation_records)
-
-        # TTS: sum characters and cost (paid providers only — Edge never records)
-        tts_characters = sum(r.characters for r in self._tts_records)
-        tts_cost_eur = sum(float(r.cost_eur) for r in self._tts_records)
-
-        return {
-            FIELD_TOKENS_IN: sum(r.prompt_tokens for r in self._node_records),
-            FIELD_TOKENS_OUT: sum(r.completion_tokens for r in self._node_records),
-            FIELD_TOKENS_CACHE: sum(r.cached_tokens for r in self._node_records),
-            FIELD_COST_EUR: sum(r.cost_eur for r in self._node_records),
-            FIELD_MESSAGE_COUNT: message_count_for_commit,
-            # Google API tracking
-            FIELD_GOOGLE_API_REQUESTS: google_api_requests,
-            FIELD_GOOGLE_API_COST_EUR: google_api_cost_eur,
-            # Image Generation tracking
-            FIELD_IMAGE_GENERATION_REQUESTS: image_generation_requests,
-            FIELD_IMAGE_GENERATION_COST_EUR: image_generation_cost_eur,
-            # TTS tracking (mirror Google API / image gen pattern): the run's
-            # row and user_statistics, by create_or_update via the same flow
-            FIELD_TTS_CHARACTERS: tts_characters,
-            FIELD_TTS_COST_EUR: tts_cost_eur,
-        }
+    def get_summary(self) -> dict[str, int | float]:
+        """Aggregate the current native usage slice with the persistence batch's calculation."""
+        return summarize_usage(
+            self._node_records,
+            self._google_api_records,
+            self._image_generation_records,
+            self._tts_records,
+            0 if self._message_count_committed else self._message_count,
+        )
 
     @staticmethod
     def cleanup_run_records(run_id: str) -> None:
@@ -1045,155 +1005,8 @@ class TrackingContext:
         return self.conversation_id
 
     async def _do_persist(self, db: AsyncSession, *, commit: bool) -> None:
-        """
-        Internal persistence logic.
-
-        Args:
-            db: Database session to use
-            commit: Whether to commit the transaction (False when using external session)
-        """
-        from src.domains.chat.repository import ChatRepository
-
-        conversation_id = await self._bill_conversation(db)
-        chat_repo = ChatRepository(db)
-
-        # DEBUG: Log what's in _node_records before persistence (Phase 2.1.7 - Planner diagnostic)
-        logger.info(
-            "persist_to_database_node_records_snapshot",
-            run_id=self.run_id,
-            node_records_count=len(self._node_records),
-            node_names=[record.node_name for record in self._node_records],
-            total_tokens=sum(
-                record.prompt_tokens + record.completion_tokens + record.cached_tokens
-                for record in self._node_records
-            ),
-        )
-
-        # 1. Create detailed logs for each node call using bulk operation
-        logs_data = [token_log_row(record) for record in self._node_records]
-        await chat_repo.bulk_create_token_logs(
-            run_id=self.run_id,
-            user_id=self.user_id,
-            logs=logs_data,
-        )
-
-        # 1b. Create Google API usage logs (only non-cached)
-        google_api_billable = [r for r in self._google_api_records if not r.cached]
-        if google_api_billable:
-            from src.domains.google_api.repository import GoogleApiUsageRepository
-
-            google_api_repo = GoogleApiUsageRepository(db)
-            google_api_logs = [
-                {
-                    "user_id": self.user_id,
-                    "run_id": self.run_id,
-                    "api_name": record.api_name,
-                    "endpoint": record.endpoint,
-                    "cost_usd": float(record.cost_usd),
-                    "cost_eur": float(record.cost_eur),
-                    "usd_to_eur_rate": float(record.usd_to_eur_rate),
-                    "cached": False,
-                    "request_count": record.units,
-                }
-                for record in google_api_billable
-            ]
-            await google_api_repo.bulk_create_logs(google_api_logs)
-
-        # 2. Create or update aggregated message summary (UPSERT)
-        summary = self.get_summary()
-        await chat_repo.create_or_update_token_summary(
-            run_id=self.run_id,
-            user_id=self.user_id,
-            session_id=self.session_id,
-            conversation_id=conversation_id,
-            summary_data=summary,
-        )
-
-        # 2b. Add this run's cost to the instance-wide daily ledger. Same
-        # transaction as the summary above: the two either both land or both
-        # roll back, so the ceiling can never be fed a partial view.
-        from src.domains.usage_limits.instance_budget import InstanceBudgetService
-
-        await InstanceBudgetService.record_run_summary(db, summary)
-
-        # 3. Update user statistics (upsert)
-        await self._update_user_statistics(db, summary)
-
-        # Only commit if not using external session
-        if commit:
-            await db.commit()
-
-        # Track committed records count BEFORE clearing (for logging and incremental support)
-        records_committed_count = len(self._node_records)
-
-        # Phase 2.1.7: Comprehensive token logging with breakdown
-        # Log includes all 3 token types for transparency and debugging
-        logger.info(
-            "token_usage_persisted",
-            run_id=self.run_id,
-            user_id=str(self.user_id),
-            node_count=records_committed_count,
-            # Token breakdown (explicit for debugging)
-            prompt_tokens=summary[FIELD_TOKENS_IN],
-            completion_tokens=summary[FIELD_TOKENS_OUT],
-            cached_tokens=summary[FIELD_TOKENS_CACHE],
-            # Total (prompt + completion + cached)
-            total_tokens=summary[FIELD_TOKENS_IN]
-            + summary[FIELD_TOKENS_OUT]
-            + summary[FIELD_TOKENS_CACHE],
-            cost_eur=summary[FIELD_COST_EUR],
-            # Google API tracking
-            google_api_requests=summary.get(FIELD_GOOGLE_API_REQUESTS, 0),
-            google_api_cost_eur=summary.get(FIELD_GOOGLE_API_COST_EUR, 0),
-            # Incremental commit tracking
-            total_committed_so_far=self._total_committed_records + records_committed_count,
-            external_session=self._external_db is not None,
-        )
-
-        # Incremental commit support: clear records after persistence
-        # This allows new records (e.g., TTS costs) to be added and committed later
-        # Essential for voice HD mode where TTS costs are tracked AFTER initial LLM commit
-        self._total_committed_records += records_committed_count
-        self._message_count_committed = True
-
-        # Debug Panel: Publish records to run-level collector so that ALL
-        # TrackingContexts sharing this run_id (pipeline + background tasks)
-        # contribute to a single unified view in the debug panel.
-        _run_records.setdefault(self.run_id, []).extend(self._node_records)
-        _run_google_api_records.setdefault(self.run_id, []).extend(self._google_api_records)
-        _run_image_generation_records.setdefault(self.run_id, []).extend(
-            self._image_generation_records
-        )
-        # TTS records are kept in the run-level collector so a delayed
-        # archive_message (e.g. parallel voice path) still sees the data.
-        _run_tts_records.setdefault(self.run_id, []).extend(self._tts_records)
-
-        # Leak guard (F23, 2026-07): runs that never reach
-        # cleanup_run_records (errors, abandoned HITL interrupts) used to
-        # accumulate forever on a long-running server.
-        for evicted_run_id in evict_excess_runs():
-            logger.warning(
-                "run_records_evicted",
-                evicted_run_id=evicted_run_id,
-                max_runs=RUN_RECORDS_MAX_RUNS,
-            )
-
-        # Legacy: keep local copy for backward compatibility
-        self._committed_records_copy.extend(self._node_records)
-        self._committed_google_api_copy.extend(self._google_api_records)
-
-        self._node_records.clear()
-        self._google_api_records.clear()
-        self._image_generation_records.clear()
-        self._tts_records.clear()
-
-        # On a tracker-owned transaction, release the source and the budget
-        # rows before Redis, and invalidate only after the new spend is visible.
-        if getattr(settings, "usage_limits_enabled", False):
-            with suppress(Exception):
-                from src.domains.usage_limits.service import UsageLimitService
-
-                await UsageLimitService.invalidate_cache_static(self.user_id)
+        """Ingest one stable native usage envelope; only a committed receipt clears it."""
+        await persist_tracker(self, db, commit=commit)
 
     async def _update_user_statistics(self, db: AsyncSession, summary: dict) -> None:
         """
@@ -1212,7 +1025,8 @@ class TrackingContext:
 
         # Get user for cycle calculation using repository
         user_repo = UserRepository(db)
-        user = await user_repo.get_by_id(self.user_id)
+        # Paid usage outlives deactivation and soft account deletion.
+        user = await user_repo.get_by_id(self.user_id, include_inactive=True)
         if not user:
             logger.error(
                 "user_not_found_for_statistics",
@@ -1220,24 +1034,15 @@ class TrackingContext:
             )
             return
 
-        # Calculate current cycle start date
-        current_cycle_start = StatisticsService.calculate_cycle_start(user.created_at)
-
-        # Get existing statistics to check cycle
+        # Recovery attributes the received batch to its original cycle, never today's.
+        current_cycle_start = StatisticsService.calculate_cycle_start(
+            user.created_at, now=self._pending_batch.received_at if self._pending_batch else None
+        )
         stats_repo = UserStatisticsRepository(db)
-        stats = await stats_repo.get_by_user_id(self.user_id)
-
-        # Check if cycle changed (determine is_new_cycle flag)
-        is_new_cycle = False
-        if stats and stats.current_cycle_start < current_cycle_start:
-            is_new_cycle = True
-
-        # Create or update using repository (handles both INSERT and UPDATE)
         await stats_repo.create_or_update(
             user_id=self.user_id,
             current_cycle_start=current_cycle_start,
             summary_data=summary,
-            is_new_cycle=is_new_cycle,
         )
 
 
@@ -1245,7 +1050,9 @@ class StatisticsService:
     """Service for calculating and retrieving user statistics."""
 
     @staticmethod
-    def calculate_cycle_start(user_created_at: datetime) -> datetime:
+    def calculate_cycle_start(
+        user_created_at: datetime, *, now: datetime | None = None
+    ) -> datetime:
         """
         Calculate the start of the current billing cycle.
 
@@ -1254,11 +1061,12 @@ class StatisticsService:
 
         Args:
             user_created_at: User signup timestamp
+            now: Attribution instant; defaults to the present for ordinary readers.
 
         Returns:
             datetime: Start of current billing cycle
         """
-        now = datetime.now(UTC)
+        now = now or datetime.now(UTC)
         signup_day = user_created_at.day
 
         # Start with same day of current month
@@ -1276,42 +1084,6 @@ class StatisticsService:
             cycle_start = cycle_start - relativedelta(months=1)
 
         return cycle_start
-
-    @staticmethod
-    def reset_cycle_if_needed(
-        stats: UserStatistics,
-        current_cycle_start: datetime,
-        user_id: UUID,
-    ) -> bool:
-        """
-        Reset billing cycle counters if cycle has changed.
-
-        Checks if current_cycle_start is newer than stats.current_cycle_start
-        and resets ALL cycle_* counters (tokens, cost, messages, Google API,
-        image generation, STT, TTS) via UserStatistics.reset_cycle().
-
-        Args:
-            stats: UserStatistics object to potentially reset
-            current_cycle_start: Expected start of current billing cycle
-            user_id: User UUID for logging
-
-        Returns:
-            bool: True if cycle was reset, False otherwise
-        """
-        if stats.current_cycle_start < current_cycle_start:
-            # Zero EVERY cycle_* silo via the single source of truth —
-            # hand-resetting a subset leaks image/STT/TTS counters into the
-            # new cycle (audit wave 2, C2)
-            stats.reset_cycle(current_cycle_start)
-
-            logger.info(
-                "billing_cycle_reset",
-                user_id=str(user_id),
-                new_cycle_start=current_cycle_start.isoformat(),
-            )
-            return True
-
-        return False
 
     @staticmethod
     async def get_user_statistics(user_id: UUID, db: AsyncSession) -> UserStatisticsResponse:
@@ -1371,9 +1143,19 @@ class StatisticsService:
             )
 
         # Check if cycle needs reset
-        elif StatisticsService.reset_cycle_if_needed(stats, current_cycle_start, user_id):
+        elif stats.current_cycle_start < current_cycle_start:
+            stats = await stats_repo.create_or_update(
+                user_id=user_id,
+                current_cycle_start=current_cycle_start,
+                summary_data={
+                    FIELD_TOKENS_IN: 0,
+                    FIELD_TOKENS_OUT: 0,
+                    FIELD_TOKENS_CACHE: 0,
+                    FIELD_COST_EUR: 0,
+                    FIELD_MESSAGE_COUNT: 0,
+                },
+            )
             await db.commit()
-            await db.refresh(stats)
 
         response = UserStatisticsResponse.model_validate(stats)
 

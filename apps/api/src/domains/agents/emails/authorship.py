@@ -70,6 +70,9 @@ WRITING_TOOLS: Final = frozenset(
         "create_mailbox_draft_tool",
         "create_mailbox_reply_draft_tool",
         "update_mailbox_draft_tool",
+        # An SMS leaves in the person's name too (spec 2026-11-18, § 5.8).
+        "send_sms_tool",
+        "reply_sms_tool",
     }
 )
 #: The catalogue's other tools carrying a ``body``, left as the agent gives it, and why

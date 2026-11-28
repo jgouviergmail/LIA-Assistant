@@ -29,6 +29,7 @@ from src.domains.agents.web_fetch.url_validator import (
     validate_url,
 )
 from src.infrastructure.utils.bounded_read import ACCEPT_ENCODING_HEADER
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 # ============================================================================
 # FIXTURES
@@ -420,7 +421,7 @@ class TestPinnedRequest:
         verdict = UrlValidationResult(
             valid=True, url="https://example.com/page", resolved_ips=("93.184.216.34",)
         )
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             async with pinned_stream(
                 client, "GET", verdict, headers={"host": "evil.example", "X-Probe": "1"}
             ) as response:
@@ -439,7 +440,7 @@ class TestPinnedRequest:
         verdict = UrlValidationResult(
             valid=True, url="https://example.com/page", resolved_ips=("93.184.216.34",)
         )
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             async with pinned_stream(
                 client, "GET", verdict, headers={"User-Agent": "probe"}
             ) as response:
@@ -460,7 +461,7 @@ class TestPinnedRequest:
         verdict = UrlValidationResult(
             valid=True, url="https://example.com/page", resolved_ips=("93.184.216.34",)
         )
-        async with httpx.AsyncClient(
+        async with PinnedAsyncClient(
             transport=httpx.MockTransport(handler), follow_redirects=True
         ) as client:
             async with pinned_stream(client, "GET", verdict) as response:
@@ -490,7 +491,7 @@ class TestPinnedRequest:
             valid=True, url="https://example.com/page", resolved_ips=("93.184.216.34",)
         )
         # The client advertises brotli, as httpx does the day the package is installed.
-        async with httpx.AsyncClient(
+        async with PinnedAsyncClient(
             transport=httpx.MockTransport(handler),
             headers={"accept-encoding": "gzip, deflate, br, zstd"},
         ) as client:

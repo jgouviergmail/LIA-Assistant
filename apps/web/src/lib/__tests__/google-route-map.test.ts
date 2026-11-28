@@ -109,6 +109,52 @@ describe('one SDK, exact local overlays', () => {
     expect(Object.keys(window.liaRouteMapsCallbacks ?? {})).toHaveLength(0);
     expect(document.head.querySelector('script[src*="maps.googleapis.com"]')).toBeNull();
   });
+  it('draws a dark plan whose roads and water are told from the ground, and none on a light theme', async () => {
+    // Owner report 2026-11-24: one colour for all geometry left a dark plan with
+    // nothing but its labels; the satellite view, which no style reaches, was fine.
+    const { mountRouteMap, DARK_PLAN_STYLE } = await import('../google-route-map');
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map(offset => {
+        const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+        return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    const geometry = (feature?: string) =>
+      DARK_PLAN_STYLE.find(
+        rule =>
+          rule.elementType === 'geometry' &&
+          ('featureType' in rule ? rule.featureType : undefined) === feature
+      )?.stylers[0].color;
+    const ground = geometry();
+    if (!ground) throw new Error('the dark plan lost its ground');
+    for (const feature of ['road', 'road.arterial', 'road.highway', 'water', 'poi.park']) {
+      const tone = geometry(feature);
+      if (!tone) throw new Error(`the dark plan draws no ${feature}`);
+      expect(contrast(tone, ground), feature).toBeGreaterThanOrEqual(1.15);
+    }
+    // A road reads on the ground, and a bigger road reads more.
+    expect(contrast(geometry('road') ?? ground, ground)).toBeGreaterThanOrEqual(1.5);
+    expect(luminance(geometry('road.highway') ?? ground)).toBeGreaterThan(
+      luminance(geometry('road') ?? ground)
+    );
+
+    const element = document.createElement('div');
+    document.body.append(element);
+    document.documentElement.classList.add('dark');
+    const controller = mountRouteMap(maps, element, data, vi.fn(), vi.fn());
+    expect(instances[0].setOptions).toHaveBeenLastCalledWith({ styles: DARK_PLAN_STYLE });
+    document.documentElement.classList.remove('dark');
+    await vi.waitFor(() =>
+      expect(instances[0].setOptions).toHaveBeenLastCalledWith({ styles: null })
+    );
+    controller.destroy();
+    element.remove();
+  });
   it('draws all exact paths, fits the real primary and clears listeners/overlays on disposal', async () => {
     const { mountRouteMap } = await import('../google-route-map');
     const clicked = vi.fn();

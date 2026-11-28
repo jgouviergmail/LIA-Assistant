@@ -42,11 +42,11 @@ export function UsageWarningBanner({ warning }: UsageWarningBannerProps) {
       role="status"
       className={cn(
         'flex items-center gap-3 border-b px-4 py-2',
-        isCritical ? 'border-amber-500/40 bg-amber-500/15' : 'border-amber-500/25 bg-amber-500/10'
+        isCritical ? 'border-warning/40 bg-warning/15' : 'border-warning/30 bg-warning/10'
       )}
     >
-      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-500" />
-      <p className="text-xs text-amber-900 dark:text-amber-200">
+      <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+      <p className="text-xs text-foreground">
         <span className="font-semibold">
           {t(`usage_limits.warning.${warning.level}`, { percent: warning.usagePct })}
         </span>{' '}

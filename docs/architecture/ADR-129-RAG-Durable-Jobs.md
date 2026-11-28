@@ -7,6 +7,12 @@
 `docs/architecture/ADR-056-RAG-Drive-Sync.md`, `docs/architecture/ADR-127*` (telephony
 durability, the pattern imitated), `docs/superpowers/specs/2026-07-14-rag-durable-jobs-design.md`.
 
+> **Amendment 2026-11-21**: The historical dimension-change maintenance path
+> described below is superseded by the owner's decision in
+> [ADR-150](ADR-150-RAG-Generational-Continuity.md). The durable target now includes
+> model and dimensions, and existing serving passages remain through a dimension
+> rebuild. Redis coordinates drainers; SQL attempts authorize publication.
+
 ---
 
 ## Context and Problem Statement
@@ -150,7 +156,7 @@ the document reaper requeued 25, then 7, of the first sync's `PENDING` documents
 protection is the source's live lease. All of it ran in the minutes the embedding provider's quota
 was already exhausted (ADR-254 amendment of the same day).
 
-- `source_lease_keepalive.source_lease_kept` renews the lease on a timer for as long as its body
+- `source_worker_runtime.process_source_batch` renews the lease on a timer for as long as its body
   runs, each renewal on a short session of its own, and is cancelled and joined before the caller
   goes on to release the lease. A timer, not one renewal per document: a document may itself last
   longer than the lease once a provider asks its callers to wait.
@@ -160,12 +166,22 @@ was already exhausted (ADR-254 amendment of the same day).
   pass.
 - `RAG_JOB_HEARTBEAT_INTERVAL_SECONDS` is the cadence. The setting was published in every
   environment template since this ADR and read by nothing; this is its reader.
-- A renewal that FAILS is logged and tried again at the next cadence (the lease outlives several);
-  one that is REFUSED means the source is no longer `SYNCING`, and the renewal stops. Both events
-  join the evidence of `RagSourceRecoveryLoop`.
-- A native source worker is left alone: it already renews around each external call under its own
-  unique claim (`source_worker_runtime.source_worker_external`).
+- The original keeper continued work after failed or refused renewal. The 2026-11-21 cold review
+  replaced it with the existing `source_worker_external` ownership mechanism: a failed, timed-out
+  or refused renewal cancels and joins work. Native and background source workers use this same door.
 
 Held on real PostgreSQL by `tests/integration/domains/rag_spaces/
-test_source_lease_kept_while_embedding.py` (both source tables: the lease is alive again once the
-documents have embedded, and neither reaper query returns the source or its queued documents).
+test_source_lease_kept_while_embedding.py` (both source tables and authorities: a healthy owner
+renews while embedding; expiry, takeover or completion stops the old batch).
+
+## Amendment 2026-11-21 — every source execution owns its claim
+
+Full synchronization, push, restoration and recovery now carry a unique token from acquisition
+through `run_source_worker`. Recovery allocates a new token and conditions its update on the
+observed old owner and expiry, including legacy NULL owners. Anonymous heartbeats are refused;
+expired owners cannot revive their claim. Every source mutation checks the live account, parent
+and source before committing. The application-tools switch and one-shot consent policy apply
+only to application actions; automatic synchronization keeps its declared recovery policy.
+
+The separate anonymous keeper was removed. Its fail-open and expiry-revival test expectations
+were replaced by real PostgreSQL ownership/cancellation proofs; no threshold was relaxed.

@@ -195,6 +195,13 @@ from src.domains.agents.application.space_create_spec import SPACE_CREATE_OPERAT
 from src.domains.agents.application.space_delete_spec import SPACE_DELETE_OPERATION
 from src.domains.agents.application.space_read_spec import SPACE_UI_READ_OPERATION
 from src.domains.agents.application.space_update_spec import SPACE_UPDATE_OPERATION
+from src.domains.agents.application.weather_alert_spec import (
+    WEATHER_ALERT_PREFERENCES_UPDATE_OPERATION,
+    WEATHER_ALERT_RULE_CREATE_OPERATION,
+    WEATHER_ALERT_RULE_DELETE_OPERATION,
+    WEATHER_ALERT_RULE_UPDATE_OPERATION,
+    WEATHER_ALERTS_READ_OPERATION,
+)
 from src.domains.agents.application.workboard_comment_spec import WORKBOARD_COMMENT_OPERATION
 from src.domains.agents.application.workboard_create_spec import WORKBOARD_CREATE_OPERATION
 from src.domains.agents.application.workboard_delete_spec import WORKBOARD_DELETE_OPERATION
@@ -355,6 +362,11 @@ NATIVE_OPERATIONS = (
     REMINDER_CREATE_OPERATION,
     REMINDER_DELETE_OPERATION,
     REMINDER_UPDATE_OPERATION,
+    WEATHER_ALERTS_READ_OPERATION,
+    WEATHER_ALERT_PREFERENCES_UPDATE_OPERATION,
+    WEATHER_ALERT_RULE_CREATE_OPERATION,
+    WEATHER_ALERT_RULE_UPDATE_OPERATION,
+    WEATHER_ALERT_RULE_DELETE_OPERATION,
     ROUTINE_STATE_OPERATION,
     ROUTINE_CREATE_OPERATION,
     ROUTINE_DELETE_OPERATION,

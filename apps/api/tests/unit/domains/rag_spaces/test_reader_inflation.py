@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from src.domains.rag_spaces import processing
+from src.domains.rag_spaces import extraction
+from src.domains.rag_spaces.extraction import extract_text
 from src.domains.rag_spaces.inflation import InflatesTooFar
-from src.domains.rag_spaces.processing import extract_text
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +49,7 @@ def test_an_archive_declaring_past_the_ceiling_is_refused_before_its_reader_star
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     started: list[Path] = []
-    monkeypatch.setattr(processing, "extract_text_docx", lambda path: started.append(path) or "")
+    monkeypatch.setattr(extraction, "extract_text_docx", lambda path: started.append(path) or "")
     stored = padded_docx(tmp_path, megabytes=2)
     assert stored.stat().st_size < 100 * 1024, "what was sent is small"
 

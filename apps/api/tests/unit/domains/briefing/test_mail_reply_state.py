@@ -258,3 +258,23 @@ def test_the_radio_does_not_announce_mail_the_person_already_answered() -> None:
     assert any('"Waiting"' in line for line in said)
     assert not any('"Answered"' in line for line in said)
     assert "Unread e-mails in the inbox: 2" in said
+
+
+async def test_the_card_never_lists_lia_s_own_sms_command_email(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-11-18, § 5.5: its subject is the sending code; a model qualifies the card."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    command = {
+        **_received("cmd"),
+        "from": "Me <me@example.org>",
+        "to": "me@example.org",
+        "subject": mint_code(),
+    }
+    mailbox = _mailbox([command, _received("m1")], {})
+
+    data = await _fetch(monkeypatch, mailbox)
+
+    assert [item.id for item in data.items] == ["m1"]
+    assert data.total_unread_today == 2  # the mailbox's own figure, which holds it

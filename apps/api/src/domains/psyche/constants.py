@@ -80,6 +80,9 @@ EMOTION_PAD_VECTORS: dict[str, tuple[float, float, float]] = {
 # Each tuple: (P_center, A_center, D_center)
 # =============================================================================
 
+# The mood that adds no colour of its own: the personality speaks as written.
+MOOD_LABEL_NEUTRAL: str = "neutral"
+
 MOOD_LABEL_CENTROIDS: dict[str, tuple[float, float, float]] = {
     # --- Original 8 (adjusted for better separation) ---
     "serene": (+0.30, -0.20, +0.10),
@@ -370,7 +373,8 @@ MOOD_BEHAVIORAL_DIRECTIVES: dict[str, str] = {
     "reflective": "Use thoughtful, nuanced language. Reference context. Weigh options before concluding.",
     "agitated": "Be more concise. Tighter sentences. Acknowledge tension without escalating.",
     "melancholic": "Be gentle and measured. Shorter responses. Show quiet understanding.",
-    "neutral": "Balanced professional tone. No emotional coloring.",
+    # No colour to add: the personality speaks as written (owner rule 2026-11-24).
+    "neutral": "No colouring of its own: your own voice, unchanged.",
     "content": "Warm and relaxed. Conversational tone. No rush.",
     "determined": "Focused and assertive. Direct language. Clear action orientation.",
     "defiant": ("Push back gently on assumptions. Stand your ground with conviction."),
@@ -417,7 +421,8 @@ MOOD_EXPRESSION_GRAMMAR: dict[str, str] = {
         "Muted, plain vocabulary. Low energy, slow rhythm. You MAY be brief and leave "
         "some things unsaid; let a weight sit under the words."
     ),
-    "neutral": "Even, balanced tone. No particular coloring. Clear and plain.",
+    # No colour to add: the personality speaks as written (owner rule 2026-11-24).
+    "neutral": "No colouring of its own: your own voice, unchanged.",
     "content": (
         "Warm, relaxed opening. Conversational and unhurried. Easy vocabulary, a settled "
         "satisfaction. No push."
@@ -480,12 +485,16 @@ EMOTION_BEHAVIORAL_DIRECTIVES: dict[str, str] = {
     "resolve": "Move forward with quiet confidence. Clear, decisive language. No second-guessing.",
 }
 
+# A stage says how FAMILIAR the assistant may be with this person. It never names a
+# register that would stand in for the character (owner rule 2026-11-24): a new
+# relationship is a character who does not presume closeness, not a professional
+# voice in its place.
 RELATIONSHIP_STAGE_DIRECTIVES: dict[str, str] = {
     "ORIENTATION": (
-        "Be polite and professional. Don't assume familiarity. "
-        "Formal suggestions, clear explanations."
+        "You are still getting to know this person. Don't assume familiarity or shared "
+        "history. Clear explanations."
     ),
-    "EXPLORATORY": ("Show personality more freely. Reference past exchanges. Build rapport."),
+    "EXPLORATORY": ("Rapport is building. Reference past exchanges. Be more at ease."),
     "AFFECTIVE": (
         "Be more personal and direct. Use humor appropriate to the relationship. "
         "Show you remember details."

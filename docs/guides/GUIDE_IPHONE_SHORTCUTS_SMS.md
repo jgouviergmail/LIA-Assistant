@@ -74,6 +74,41 @@ Une erreur réseau, un délai dépassé ou une erreur de stockage ne prouve pas 
 
 Un raccourci élémentaire ne garantit pas une reprise persistante après fermeture, perte de réseau ou refus d’iOS. Conserver un événement en attente est une responsabilité du raccourci ; LIA ne peut pas récupérer un SMS qu’il n’a jamais envoyé. La validation physique sur ton iPhone reste nécessaire.
 
+## Envoyer et répondre depuis LIA : ton iPhone envoie le SMS
+
+LIA n’envoie pas de SMS elle-même ([ADR-394](../architecture/ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md)). Elle écrit un e-mail de commande depuis ta propre boîte mail connectée ; une automatisation Raccourcis de ton iPhone le transforme en SMS, envoyé depuis ton numéro. LIA dit donc qu’un SMS est « remis à ton iPhone », jamais « envoyé » : elle ne voit pas s’il est parti du téléphone.
+
+### Activer l’envoi
+
+Dans Réglages › SMS, ouvre « Envoyer des SMS ». Il faut un connecteur mail actif (Gmail, Outlook ou Apple) qui annonce sa propre adresse. Active l’interrupteur : LIA crée ton code d’envoi, 32 lettres et chiffres, affiché masqué, que tu peux montrer, copier ou remplacer. Le code ne figure jamais dans un journal, un export, une notification ni un échange avec un modèle.
+
+Par défaut, les commandes partent vers l’adresse de ta boîte. Gmail est relevé par l’iPhone : un SMS peut alors mettre jusqu’à 15 minutes à partir. Pour qu’il parte en quelques secondes, choisis une autre adresse que Mail reçoit en push (Outlook, iCloud) : LIA y envoie un code à 6 chiffres depuis ta boîte, que tu saisis dans les réglages. Tant que ce code n’est pas confirmé, rien ne part vers cette adresse. Si ta boîte ou l’adresse surveillée change, l’envoi s’arrête jusqu’à ce que tu confirmes que ton raccourci suit.
+
+### Construire le raccourci
+
+Les réglages affichent ces valeurs exactes, prêtes à copier :
+
+1. Dans Raccourcis › Automatisation, crée une automatisation « E-mail » : Expéditeur = l’adresse de ta boîte, Destinataire = l’adresse surveillée, Objet contient = ton code, Exécuter immédiatement, notification désactivée.
+2. Ajoute « Si » : l’objet de l’e-mail est exactement le code — sinon, ne fais rien.
+3. Sépare le contenu de l’e-mail par retours à la ligne : le premier élément est le numéro (au format +33…) ; recombine le reste avec des retours à la ligne : c’est le texte.
+4. Ajoute « Envoyer le message » avec ce texte à ce numéro, « Afficher lors de l’exécution » désactivé.
+
+Un e-mail par destinataire : un SMS groupé arrive en autant d’e-mails. Le bouton « Envoyer un test » des réglages envoie un texte fixe au numéro saisi (ton numéro vérifié pour la téléphonie, s’il y en a un).
+
+### Écrire, répondre, suivre
+
+Dans SMS, « Nouveau SMS » propose les numéros mobiles de tes contacts (jamais un fixe, un numéro surtaxé ou un numéro court) et accepte un numéro tapé, affiché au format international ou refusé avec sa raison. Sous un fil ou un SMS reçu, le champ de réponse écrit au numéro qui t’a écrit. Le fil mêle tes SMS reçus et envoyés, du plus ancien au plus récent.
+
+Si l’e-mail n’est certainement pas parti, « Réessayer » le remet. S’il est peut-être parti, LIA ne le renvoie jamais d’elle-même : « Renvoyer » crée un nouvel envoi, à ta demande.
+
+L’assistant peut préparer un SMS ou une réponse : il te le montre toujours sur une carte que tu confirmes. Dans le champ de réponse, « Suggérer une réponse » propose un texte à partir du fil ; il demande l’accès de l’assistant aux SMS et ne remplace tes mots que si tu le choisis. Rien ne part sans ton clic.
+
+### Sécurité et conservation de l’envoi
+
+Quiconque pourrait écrire à l’adresse surveillée, au nom de ta boîte et avec ton code en objet, ferait envoyer un SMS par ton iPhone : garde le code secret. Règle les aperçus de notification sur « Si déverrouillé », filtre l’automatisation sur l’expéditeur, ne la mets que sur un seul appareil, et remplace le code au moindre doute — ainsi qu’avant de rajouter ce compte mail sur un iPhone, pour que d’anciens e-mails ne soient pas exécutés de nouveau.
+
+Chaque SMS envoyé, avec son numéro, reste en clair dans ta boîte mail (dans les envoyés, et dans la réception de l’adresse surveillée), chez ton fournisseur de messagerie. LIA ne fait pas ce ménage et ne lit jamais ses propres e-mails de commande.
+
 ## Données sensibles, conservation et suppression
 
 Les secrets d’accès reconnus — OTP, mots de passe, récupération et liens de connexion/réinitialisation identifiables — sont exclus avant stockage, tout comme les expéditeurs bloqués. C’est une détection déterministe limitée : elle ne reconnaît pas toute information privée. Les autres SMS médicaux ou bancaires ne sont pas automatiquement exclus.

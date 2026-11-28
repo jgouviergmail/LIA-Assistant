@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { Download, Loader2, RotateCcw, Share2 } from '@/lib/icons';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { PhotoScene } from './photo-projection';
@@ -58,7 +59,8 @@ function OwnedPhotoPanel({
           }
         }}
       />
-      {photo.loading && (
+      {/* A retry keeps its failure said while the photo is made again: its Retry says so. */}
+      {photo.loading && !photo.error && (
         <p role="status" className="flex items-center gap-2 text-sm">
           <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
           {t('world.photo.preparing')}
@@ -68,16 +70,17 @@ function OwnedPhotoPanel({
         <div role="alert" className="space-y-2 text-sm">
           <p>{t('world.photo.error')}</p>
           {photo.preview && <p>{t('world.photo.previous')}</p>}
-          <Button
+          <RetryButton
             className="min-h-11"
-            variant="outline"
-            onClick={() => {
-              if (!busy && photo.isCurrent()) photo.retry();
+            busy={photo.loading}
+            refused={sharing}
+            onRetry={() => {
+              if (photo.isCurrent()) photo.retry();
             }}
           >
             <RotateCcw aria-hidden="true" className="size-4" />
             {t('world.photo.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
       {photo.preview && (

@@ -25,6 +25,7 @@ import type {
   ContactValue,
   SearchHit,
   WorkbenchContact,
+  WorkbenchContactGroup,
   WorkbenchContactSummary,
 } from './types';
 import type { ProposedContact, ProposedValue } from './assist';
@@ -106,6 +107,8 @@ export interface NewContactBody {
   website?: string;
   birthday?: string;
   notes?: string;
+  /** The groups it is put in, by name; a name nobody holds makes the group. */
+  groups?: string[];
   idempotency_key: string;
 }
 
@@ -124,6 +127,66 @@ export interface ContactChangeBody {
   emails?: ContactValue[];
   phones?: ContactValue[];
   addresses?: ContactAddress[];
+  /** Every group it ends in, by name: sent only when the set changed. */
+  groups?: string[];
+}
+
+/** The groups a contact's form opened on, and the ones it holds now (owner request 2026-11-26). */
+export interface GroupsChoice {
+  held: readonly string[];
+  chosen: readonly string[];
+}
+
+/** A group's name as the form compares it: the server matches names as a person would. */
+export function groupNameKey(name: string): string {
+  return name.trim().toLocaleLowerCase();
+}
+
+/** @returns Whether the chosen groups are another set than the held ones. */
+export function groupsChanged({ held, chosen }: GroupsChoice): boolean {
+  const before = new Set(held.map(groupNameKey));
+  const after = new Set(chosen.map(groupNameKey));
+  return before.size !== after.size || [...after].some(name => !before.has(name));
+}
+
+/** One line the group field offers: a group the account holds, or a typed name nobody holds. */
+export interface GroupOffer {
+  key: string;
+  name: string;
+  /** How many contacts it holds; null where that cannot be exact, and for a new name. */
+  count: number | null;
+  /** A typed name no group of the person bears: the group is made when the contact is saved. */
+  typed: boolean;
+}
+
+/** A name as the group list's search reads it: no case, no accent. */
+function searchable(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase().trim();
+}
+
+/**
+ * @returns What the group field offers for `query`: a typed name nobody holds first, then the
+ *   person's own groups matching it (every one for an empty query), never one already chosen.
+ */
+export function groupOffers(
+  known: readonly WorkbenchContactGroup[],
+  chosen: readonly string[],
+  query: string
+): GroupOffer[] {
+  const taken = new Set(chosen.map(groupNameKey));
+  const words = searchable(query);
+  const own = known.filter(group => group.own);
+  const matching = own
+    .filter(group => !taken.has(groupNameKey(group.name)) && searchable(group.name).includes(words))
+    .map(group => ({ key: group.id, name: group.name, count: group.count, typed: false }));
+  const typed = query.trim();
+  const named =
+    taken.has(groupNameKey(typed)) || own.some(group => searchable(group.name) === words);
+  if (!typed || named) return matching;
+  return [
+    { key: `typed:${groupNameKey(typed)}`, name: typed, count: null, typed: true },
+    ...matching,
+  ];
 }
 
 export type ContactList = 'emails' | 'phones' | 'addresses';
@@ -408,7 +471,8 @@ function nameBesideParts(initial: ContactFields, fields: ContactFields): string 
 export function contactChange(
   id: string,
   initial: ContactFields,
-  fields: ContactFields
+  fields: ContactFields,
+  groups?: GroupsChoice
 ): ContactChangeBody | null {
   const change: ContactChangeBody = { id };
   const texts = [
@@ -434,17 +498,36 @@ export function contactChange(
     if (fields.birthday) change.birthday = fields.birthday;
     else change.clear_birthday = true;
   }
+  Object.assign(change, listChanges(initial, fields), groupChange(groups));
+  return Object.keys(change).length === 1 ? null : change;
+}
+
+/** The typed lists a change replaces: each one only when it changed. */
+function listChanges(
+  initial: ContactFields,
+  fields: ContactFields
+): Pick<ContactChangeBody, 'emails' | 'phones' | 'addresses'> {
+  const change: Pick<ContactChangeBody, 'emails' | 'phones' | 'addresses'> = {};
   const emails = cleanValues(fields.emails);
   if (!same(emails, cleanValues(initial.emails))) change.emails = emails;
   const phones = cleanValues(fields.phones);
   if (!same(phones, cleanValues(initial.phones))) change.phones = phones;
   const addresses = cleanAddresses(fields.addresses);
   if (!same(addresses, cleanAddresses(initial.addresses))) change.addresses = addresses;
-  return Object.keys(change).length === 1 ? null : change;
+  return change;
+}
+
+/** The groups a change names: the whole set it ends in, only when it is another set. */
+function groupChange(groups: GroupsChoice | undefined): Pick<ContactChangeBody, 'groups'> {
+  return groups && groupsChanged(groups) ? { groups: groups.chosen.map(name => name.trim()) } : {};
 }
 
 /** @returns The new contact's body: every list cleaned, and the submission's key. */
-export function newContactBody(fields: ContactFields, idempotencyKey: string): NewContactBody {
+export function newContactBody(
+  fields: ContactFields,
+  idempotencyKey: string,
+  groups: readonly string[] = []
+): NewContactBody {
   const organization = fields.organization.trim();
   const notes = fields.notes.trim();
   const texts = ['given_name', 'family_name', 'job_title', 'website'] as const;
@@ -460,6 +543,7 @@ export function newContactBody(fields: ContactFields, idempotencyKey: string): N
     addresses: cleanAddresses(fields.addresses),
     ...(organization ? { organization } : {}),
     ...(notes ? { notes } : {}),
+    ...(groups.length ? { groups: groups.map(name => name.trim()) } : {}),
     idempotency_key: idempotencyKey,
   };
 }

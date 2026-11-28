@@ -190,3 +190,66 @@ def test_preexisting_archive_symlink_is_never_followed_or_truncated(tmp_path):
         if sink:
             sink.close()
     assert target.read_text(encoding="utf-8") == "PRESERVE"
+
+
+async def test_an_original_the_archive_cannot_hold_is_stated_never_dropped(tmp_path, monkeypatch):
+    """ADR-395: the knowledge originals had been erased; the export said nothing.
+
+    The archive lists every document (``data/rag_documents.json``) and copies
+    the originals it finds; the ones it could not copy are now named in
+    ``files/rag_documents/_missing.txt`` — the space archive's own convention.
+    """
+    from src.core.config import settings
+    from src.core.constants import RAG_SPACES_ARCHIVE_MISSING_MEMBER
+    from src.domains.account_export.archive_stream import write_streaming_archive
+
+    owner, space = uuid4(), uuid4()
+    rag = tmp_path / "rag"
+    (rag / str(owner) / str(space)).mkdir(parents=True)
+    (rag / str(owner) / str(space) / "kept.pdf").write_bytes(b"%PDF kept")
+    monkeypatch.setattr(settings, "rag_spaces_storage_path", str(rag))
+    monkeypatch.setattr(settings, "attachments_storage_path", str(tmp_path / "attachments"))
+
+    async def rows(table, owner_id):
+        if table == "rag_documents":
+            yield {"space_id": space, "filename": "kept.pdf", "original_filename": "Bail.pdf"}
+            yield {
+                "space_id": space,
+                "filename": "gone.pdf",
+                "original_filename": "Prise de sang.PDF",
+            }
+
+    path = tmp_path / "archive.zip"
+    await write_streaming_archive(
+        path, {"language": "fr"}, owner, ["rag_documents"], rows, lambda *_: None, "fr"
+    )
+
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        missing = archive.read(f"files/rag_documents/{RAG_SPACES_ARCHIVE_MISSING_MEMBER}")
+    assert f"files/rag_documents/{space}/kept.pdf" in names
+    assert missing.decode("utf-8") == f"{space}/gone.pdf\tPrise de sang.PDF\n"
+
+
+async def test_nothing_is_said_when_every_original_is_there(tmp_path, monkeypatch):
+    from src.core.config import settings
+    from src.domains.account_export.archive_stream import write_streaming_archive
+
+    owner, space = uuid4(), uuid4()
+    rag = tmp_path / "rag"
+    (rag / str(owner) / str(space)).mkdir(parents=True)
+    (rag / str(owner) / str(space) / "kept.pdf").write_bytes(b"%PDF kept")
+    monkeypatch.setattr(settings, "rag_spaces_storage_path", str(rag))
+    monkeypatch.setattr(settings, "attachments_storage_path", str(tmp_path / "attachments"))
+
+    async def rows(table, owner_id):
+        if table == "rag_documents":
+            yield {"space_id": space, "filename": "kept.pdf", "original_filename": "Bail.pdf"}
+
+    path = tmp_path / "archive.zip"
+    await write_streaming_archive(
+        path, {"language": "fr"}, owner, ["rag_documents"], rows, lambda *_: None, "fr"
+    )
+
+    with zipfile.ZipFile(path) as archive:
+        assert not any(name.endswith("_missing.txt") for name in archive.namelist())

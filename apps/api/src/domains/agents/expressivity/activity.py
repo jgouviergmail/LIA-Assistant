@@ -52,6 +52,7 @@ DRAFT_FAMILIES: dict[str, ActivityFamily] = {
             "file_share",
             "phone_call",
             "peer_message",
+            "sms",
         ),
         "communicating",
     ),

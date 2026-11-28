@@ -845,8 +845,8 @@
     },
     "150": {
       "title": "Suchen während einer Neuindexierung",
-      "summary": "Einen Wissensraum neu zu indexieren, ließ ihn teilweise leer. Zwei Generationen bestehen nebeneinander, und ein Zeiger schaltet erst um, wenn die neue bereit ist.",
-      "src": "d478f783ae28"
+      "summary": "Die bisherige Generation bleibt durchsuchbar, während ihr Ersatz aufgebaut wird, auch wenn sich die Vektorgröße ändert. Erst wenn der neue Bestand bereit ist, wird umgeschaltet. Ein kompakter Index erkennt die Generationen, ohne alle Textabschnitte erneut zu lesen.",
+      "src": "2ecc35a656aa"
     },
     "151": {
       "title": "Die CI ruft auf, was der Entwickler startet",
@@ -905,8 +905,8 @@
     },
     "162": {
       "title": "Nur ein Worker indexiert die System-FAQ",
-      "summary": "Vier Worker indexierten das Systemwissen gleichzeitig neu und überlasteten den Anbieter. Nur einer nimmt sich das Recht zu indexieren, und sein Cache übersteht das Deployment.",
-      "src": "bc751adfff36"
+      "summary": "Eine PostgreSQL-Lease weist die Indexierung einem Worker zu und wird erneuert, ohne während der Anbieteraufrufe eine Transaktion offen zu halten. Der bisherige Bestand bleibt verfügbar; nur der weiterhin gültige Eigentümer darf den Ersatz veröffentlichen. Der Werkzeug-Cache übersteht das Deployment.",
+      "src": "1245439d67d0"
     },
     "163": {
       "title": "Nur ein Worker berechnet die Werkzeug-Embeddings",
@@ -1620,8 +1620,8 @@
     },
     "305": {
       "title": "Mehrere Bildanbieter",
-      "summary": "Jede Familie von Bildmodellen deklariert, was sie akzeptiert und wie sie abgerechnet wird: OpenAI und Qwen Image laufen je über einen einzigen Client, und ein Bild lässt sich nachbearbeiten.",
-      "src": "a06d68d95f8a"
+      "summary": "Jede Familie von Bildmodellen deklariert, was sie akzeptiert und wie sie abgerechnet wird: OpenAI, Qwen Image und Gemini laufen je über einen einzigen Client, und ein Bild lässt sich nachbearbeiten.",
+      "src": "d828ed16be52"
     },
     "306": {
       "title": "Claude-Modelle, zum richtigen Preis abgerechnet",
@@ -1850,8 +1850,8 @@
     },
     "352": {
       "title": "Orte vor ihren Details verorten",
-      "summary": "Position bündelt ausgewählte Google Places vor ihren einzelnen Karten, auch in HTML und Markdown. Die interaktive Karte startet erst per Klick mit Kostenanzeige; bei Ausfall bleibt die Quellenliste nutzbar.",
-      "src": "b00abdd45dc8"
+      "summary": "Position bündelt ausgewählte Google Places vor ihren einzelnen Karten, auch in HTML und Markdown. Die interaktive Karte lädt von selbst, sobald die Karte auf dem Bildschirm betrachtet wird, die Kosten stehen daneben, und nie für eine Karte außerhalb des Bildschirms; ein abgelehntes Laden gibt eine Schaltfläche zurück, um sie anzufordern. Bei Ausfall bleibt die Quellenliste nutzbar.",
+      "src": "21df2f5aaf04"
     },
     "353": {
       "title": "API-Scans vorübergehend blockieren",
@@ -1870,8 +1870,8 @@
     },
     "356": {
       "title": "Eine lesbare Karte mit denselben Nummern in Liste und Markierungen",
-      "summary": "Die Karte wartet auf eine ausdrückliche Aktivierung, ohne eine große leere Fläche vorzuhalten. Dieselben Details öffnen sich am Computer in einem Popup und am Telefon in einem Dialog, jeweils mit nur einem Scrollbereich. Liste und Markierungen teilen die Nummern der ursprünglichen Reihenfolge; ein Ort ohne Koordinaten behält seine Nummer und seinen Link, ohne die anderen zu verschieben. Solange der Inhalt gleich bleibt, bleibt eine aktivierte Karte bei automatischen Anzeigeaktualisierungen aktiv.",
-      "src": "86fdd7895d3b"
+      "summary": "Die Karte behält ihren Platz, während sie lädt, und klappt ohne große leere Fläche zusammen, wenn ihr Laden abgelehnt wird. Dieselben Details öffnen sich am Computer in einem Popup und am Telefon in einem Dialog, jeweils mit nur einem Scrollbereich. Liste und Markierungen teilen die Nummern der ursprünglichen Reihenfolge; ein Ort ohne Koordinaten behält seine Nummer und seinen Link, ohne die anderen zu verschieben. Solange der Inhalt gleich bleibt, bleibt eine geladene Karte bei automatischen Anzeigeaktualisierungen geladen.",
+      "src": "42323a21a192"
     },
     "357": {
       "title": "Generischer Telefon-Eingang und persönliche SMS",
@@ -2047,6 +2047,56 @@
       "title": "ntfy bringt die Benachrichtigungen auf jedes Gerät",
       "summary": "ntfy bietet einen weiteren Weg für LIAs Benachrichtigungen: Jede Person kann auf dem Server der Instanz oder einem öffentlichen Server abonnieren, dessen Adresse vor jedem Versand geprüft wird. Standardmäßig geht nur ein Hinweis ohne Inhalt hinaus; den vollständigen Text wählt die Person selbst, sensible Themen bleiben verborgen. Themen und Tokens der Abonnements bleiben verschlüsselt, weil ein Thema wie ein Passwort wirken kann.",
       "src": "6854697b101e"
+    },
+    "392": {
+      "title": "Konzentration hält Zeit privat und Ausführung unter Verantwortung",
+      "summary": "Der Timer läuft ohne Modell. Jede Person startet ihre eigene Zeit, hält Notizen privat und fordert bezahlte Hilfe gesondert an. Eine verlorene Antwort startet das Modell nicht erneut; gelöschte Worte geben keine Ausführung mit unbekanntem Ende frei.",
+      "src": "6ab3344eff05"
+    },
+    "393": {
+      "title": "Fish Audio, ein zweiter Sprachdienst",
+      "summary": "Du kannst eine Live- oder Live-direkt-Sitzung führen und LIA ihre Anrufe tätigen lassen, mit deinem Fish-Audio-Agenten ebenso wie mit ElevenLabs. Bei Fish Audio läuft ein Agent mit seiner zuletzt veröffentlichten Version: LIA veröffentlicht ihre Werkzeuge dort nur bei Bedarf, nie über deine noch offenen Einstellungen hinweg, und sagt dir dann, was zu tun ist. Die Telefonie läuft jetzt über eine gemeinsame Naht für beide Dienste; mit Fish Audio wurde noch kein echter Anruf getätigt.",
+      "src": "396ffb8aa144"
+    },
+    "394": {
+      "title": "Eine SMS geht von deinem iPhone aus",
+      "summary": "Du kannst aus LIA eine SMS schreiben und beantworten. LIA sendet sie nicht selbst: Sie schreibt eine Befehls-E-Mail aus deinem Postfach, und ein Kurzbefehl auf deinem iPhone sendet sie von deiner Nummer. Das Senden wird in den Einstellungen eingeschaltet, die überwachte Adresse wird mit einem Code bestätigt, und LIA sagt „an dein iPhone übergeben“, nie „gesendet“. Der Assistent bereitet eine SMS auf einer Karte vor, die du bestätigst, und kann eine Antwort vorschlagen.",
+      "src": "b340866dce71"
+    },
+    "395": {
+      "title": "Deine Dateien überstehen die Updates",
+      "summary": "Die Originale der Dokumente deiner Wissensräume lagen im Container der Anwendung und verschwanden bei jedem Update, ohne dass die Suche es zeigte. Jeder Ordner, in dem LIA Dateien ablegt, ist jetzt deklariert und liegt auf einem Volume, das Updates übersteht, und die Anwendung verweigert den Start, wenn einer es nicht tut. Ein Dokument, das sein Original verloren hat, sagt es; die aus Drive, Gmail, einer Besprechung oder einer aufbewahrten Antwort können mit einem Klick der Administration zurückkommen, und wenn du dein Konto löschst, werden auch deine Export-Archive gelöscht.",
+      "src": "77269ffd7733"
+    },
+    "396": {
+      "title": "Üben ohne Unterhaltung: Theater und Sprachenviertel",
+      "summary": "Du probst ein heikles Gespräch oder übst eine Sprache mit LIA, doch eine Sitzung ist keine Unterhaltung: Sie speist weder dein Gedächtnis noch deine Tagebücher, und andere Bildschirme sehen nur, wie viele, wie lange und unter welchen Titeln in der Woche. Laut gesprochen läuft eine Sitzung über deinen eigenen Live-Schlüssel, auf einem leeren Probenagenten. Vorbereiten, dein Vokabelheft wiederholen und Übungen beantworten kostet nichts; jeder kostenpflichtige Aufruf zeigt seine Kosten.",
+      "src": "67e6b7149919"
+    },
+    "397": {
+      "title": "Wetterwarnungen ohne Modell",
+      "summary": "Du legst deine Schwellenwerte für das Wetter an deinen Orten fest — Frost, Böen, Regen wahrscheinlich — und die Stufe amtlicher Warnungen, die dich betrifft. Eine regelmäßige Prüfung kontrolliert sie, ohne ein Modell aufzurufen, und meldet dir jedes Ereignis einmal, innerhalb deiner Benachrichtigungszeiten; eine kritische Regel oder eine extreme Warnung setzt sich darüber hinweg. LIA kann sie im Chat für dich verwalten, eine Regel wird erst nach deiner Bestätigung geschrieben.",
+      "src": "2ab338d65fe6"
+    },
+    "398": {
+      "title": "Schreibvorschläge beziehen sich auf eine Version",
+      "summary": "LIA arbeitet mit einer gespeicherten Version. Die Person prüft die Passage vor der Übernahme. Original und frühere Versionen bleiben verfügbar.",
+      "src": "759c7a5e1f42"
+    },
+    "399": {
+      "title": "Jede Mail nur einmal beurteilt",
+      "summary": "Jede Mail, die in deinem Posteingang ankommt, wird einmal eingeordnet — dringend, Aktion erwartet, wichtig, Information, Abrechnung oder unnötig — und zusammengefasst mit dem, was LIA über den Absender weiß und was sie in deinem Kalender ändert. Das Panel über dem Postfach in den Tools, die Sortierung der Liste, der Assistent und die Einstellungen lesen alle dasselbe Urteil: Nichts wird zweimal bezahlt. Deine Korrektur gewinnt immer, und du kannst sie für alle Mails eines Absenders geben.",
+      "src": "900a437a6209"
+    },
+    "400": {
+      "title": "Ein Dokument ganz gelesen, auch gescannt",
+      "summary": "Ein Dokument wird jetzt ganz gelesen, in angekündigten Teilen, statt ohne ein Wort abgeschnitten zu werden. Ein gescanntes PDF, das Foto einer Seite oder eine Word-Datei aus eingefügten Scans wird von einem KI-Modell gelesen, das Bilder liest, Seite für Seite, überall dort, wo LIA ein Dokument liest: Wissensräume, Dateien des Drives, Anhänge. Was das kostet, wird für die Person gezählt, und jede Lesung steht im Register; eine Seite, die nicht gelesen werden konnte, wird genannt.",
+      "src": "a72df8aa53c6"
+    },
+    "401": {
+      "title": "Fernsehen und Kino, nie zur falschen Uhrzeit",
+      "summary": "LIA liest das TV-Programm jedes Landes aus einer erklärten Quelle, geprüft an Sendungen zu fester Uhrzeit, und die Filme im Kino bei TMDB; die Seite, der Assistent und seine Karten lesen dieselben Fakten, und was LIA nicht weiß, wird gesagt, nie geraten. Ein Film auf deiner Liste wird höchstens einmal pro Fernsehtag angekündigt, zu deinen Zeiten, wenn er läuft.",
+      "src": "93bed5b3d64c"
     }
   }
 }

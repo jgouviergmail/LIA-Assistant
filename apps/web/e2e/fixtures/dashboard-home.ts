@@ -142,9 +142,45 @@ export function homeBriefing(): BriefingResponse {
           temp_max_c: 22 + index,
           condition_code: 'Clouds',
           icon_emoji: '☁️',
+          precipitation_percent: [20, 70, 5, 40, 90][index],
+          thunderstorm_percent: [0, 10, 0, 0, 30][index],
         })),
         air_quality: { value: 32, category: 'Gut', index_label: 'Universal AQI' },
         pollen: [{ name: 'Gräser', category: 'Gering', index: 1 }],
+        feels_like_c: 19.4,
+        sunrise_local: '06:31',
+        sunset_local: '18:12',
+        // The next 24 hours from 13:00 Honolulu (HOME_NOW), one point per hour.
+        hourly_forecast: items(24, index => ({
+          starts_at: new Date(Date.UTC(2026, 9, 15, 23 + index)).toISOString(),
+          time_local: `${String((13 + index) % 24).padStart(2, '0')}:00`,
+          temperature_c: 21 + 3 * Math.sin((index / 24) * 2 * Math.PI),
+          precipitation_percent: index >= 4 && index <= 7 ? 35 + index * 5 : 5,
+          condition_code: index >= 4 && index <= 7 ? 'Rain' : 'Clouds',
+        })),
+        // An authority's long warning, in its own language: the card must wrap it.
+        official_alerts: {
+          state: 'used',
+          truncated: false,
+          alerts: [
+            {
+              title:
+                'Unwetterwarnung vor schweren Sturmböen mit Geschwindigkeiten über 100 km/h im gesamten Küstenbereich',
+              severity: 'SEVERE',
+              event_type: 'WIND',
+              starts_at: '2026-10-15T22:00:00Z',
+              ends_at: '2026-10-16T16:00:00Z',
+              starts_local: '12:00',
+              starts_date_iso: '2026-10-15',
+              ends_local: '06:00',
+              ends_date_iso: '2026-10-16',
+              in_force: true,
+              source_name: 'Deutscher Wetterdienst',
+              source_url: 'https://www.dwd.de/',
+            },
+          ],
+        },
+        today_iso: '2026-10-15',
       }),
       agenda: section({
         events: items(HOME_CAPS.agenda, index => ({

@@ -142,7 +142,7 @@ export function ApplicationIngestionTokenCard({ status, checkResult, readError }
   }
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(generateLabel)}
       aria-busy={mode === 'busy'}
     >

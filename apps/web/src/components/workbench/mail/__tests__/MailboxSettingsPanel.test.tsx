@@ -97,11 +97,15 @@ function panel({
   open = true,
   features = GMAIL,
   signature = '',
+  signatureReading = false,
+  onRereadSignature = vi.fn(),
   onSaveSignature = vi.fn().mockResolvedValue(undefined),
 }: {
   open?: boolean;
   features?: WorkbenchFeature[];
-  signature?: string;
+  signature?: string | null;
+  signatureReading?: boolean;
+  onRereadSignature?: () => void;
   onSaveSignature?: (text: string) => Promise<void>;
 } = {}) {
   const onSaved = vi.fn();
@@ -120,12 +124,14 @@ function panel({
       }}
       labels={[{ id: 'Label_7', kind: 'user', role: null, name: 'Work' }]}
       signature={signature}
+      signatureReading={signatureReading}
+      onRereadSignature={onRereadSignature}
       onSaveSignature={onSaveSignature}
       onRefused={onRefused}
       onSaved={onSaved}
     />
   );
-  return { ...rendered, onSaved, onRefused, onSaveSignature };
+  return { ...rendered, onSaved, onRefused, onSaveSignature, onRereadSignature };
 }
 
 function readsOf(path: string): number {
@@ -221,6 +227,31 @@ async function filtersTab(user: ReturnType<typeof panel>['user']) {
   await user.click(screen.getByRole('tab', { name: 'workbench.mail.settings.filters' }));
 }
 
+/** The panel once the signature is read, as a re-read draws it again. */
+function signatureRead(signature: string, onSaveSignature: (text: string) => Promise<void>) {
+  return (
+    <MailboxSettingsPanel
+      lng="en"
+      open
+      onOpenChange={vi.fn()}
+      tool={{
+        tool: 'mail',
+        state: 'ready',
+        provider: 'google_gmail',
+        features: [],
+        bounds: { search_max_chars: 200, signature_max_chars: 1000 },
+      }}
+      labels={[]}
+      signature={signature}
+      signatureReading={false}
+      onRereadSignature={vi.fn()}
+      onSaveSignature={onSaveSignature}
+      onRefused={vi.fn()}
+      onSaved={vi.fn()}
+    />
+  );
+}
+
 describe('MailboxSettingsPanel — the signature', () => {
   const text = () => screen.getByLabelText('workbench.mail.settings.signature_label');
 
@@ -243,6 +274,29 @@ describe('MailboxSettingsPanel — the signature', () => {
     expect(onSaveSignature).toHaveBeenCalledWith('Ana');
   });
 
+  it('keeps the form, and the focus on Save, through the re-read its own save starts', async () => {
+    const { user, rerender, onSaveSignature } = panel({ features: [], signature: '' });
+    const redraw = (signature: string) => rerender(signatureRead(signature, onSaveSignature));
+    // Read late: the mailbox's signature is adopted.
+    redraw('Ana');
+    expect(text()).toHaveValue('Ana');
+    await user.type(text(), ' B');
+    const save = screen.getByRole('button', { name: 'workbench.mail.settings.save' });
+    save.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(onSaveSignature).toHaveBeenCalledWith('Ana B'));
+    redraw('Ana B');
+    expect(screen.getByRole('button', { name: 'workbench.mail.settings.save' })).toBe(save);
+    expect(save).toHaveFocus();
+    expect(text()).toHaveValue('Ana B');
+
+    // Changed elsewhere while the person writes another one: their words stay.
+    await user.clear(text());
+    await user.type(text(), 'Draft');
+    redraw('Other');
+    expect(text()).toHaveValue('Draft');
+  });
+
   it('says a refusal and keeps what was typed', async () => {
     const refused = new Error('no');
     const { user, onRefused, onSaved } = panel({
@@ -263,6 +317,37 @@ describe('MailboxSettingsPanel — the signature', () => {
     panel({ features: [], signature: '' });
 
     expect(text()).toHaveAttribute('maxlength', '1000');
+  });
+
+  it('offers no form before the stored signature is read: a Save would replace it unseen', () => {
+    panel({ features: [], signature: null, signatureReading: true });
+
+    expect(screen.queryByLabelText('workbench.mail.settings.signature_label')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'workbench.mail.settings.save' })).toBeNull();
+  });
+
+  it('says a read that failed, and reads again on the person’s word', async () => {
+    const { user, onRereadSignature } = panel({ features: [], signature: null });
+
+    expect(screen.getByText('workbench.mail.settings.failed')).toBeInTheDocument();
+    expect(screen.queryByLabelText('workbench.mail.settings.signature_label')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'workbench.states.retry' }));
+
+    expect(onRereadSignature).toHaveBeenCalledOnce();
+  });
+
+  it('holds what it stores, its edges trimmed, and so adopts a later change', async () => {
+    const { user, rerender, onSaveSignature } = panel({ features: [], signature: '' });
+    const redraw = (signature: string) => rerender(signatureRead(signature, onSaveSignature));
+    await user.type(text(), 'Ana{enter}');
+    await user.click(screen.getByRole('button', { name: 'workbench.mail.settings.save' }));
+
+    await waitFor(() => expect(onSaveSignature).toHaveBeenCalledWith('Ana'));
+    expect(text()).toHaveValue('Ana');
+    redraw('Ana');
+    // Changed elsewhere afterwards: the form follows, nobody is writing there.
+    redraw('Bob');
+    expect(text()).toHaveValue('Bob');
   });
 });
 

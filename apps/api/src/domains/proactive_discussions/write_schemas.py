@@ -10,6 +10,7 @@ from typing import Annotated, Self
 
 from pydantic import AwareDatetime, Field, StrictBool, StrictInt, model_validator
 
+from src.core.constants import DISCUSSION_TOPIC_MAX_CHARS
 from src.domains.shared.discussion_sources import DiscussionValue, SensitiveTopic, SourceKey
 
 
@@ -22,7 +23,8 @@ class DiscussionPolicyPatch(DiscussionValue):
     sources: tuple[SourceKey, ...] | None = None
     sensitive_topics: tuple[SensitiveTopic, ...] | None = None
     forbidden_topics: Annotated[
-        tuple[Annotated[str, Field(min_length=1, max_length=160)], ...] | None,
+        tuple[Annotated[str, Field(min_length=1, max_length=DISCUSSION_TOPIC_MAX_CHARS)], ...]
+        | None,
         Field(max_length=100),
     ] = None
     paused_until: AwareDatetime | None = None

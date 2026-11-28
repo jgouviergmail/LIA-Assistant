@@ -39,11 +39,12 @@ from pydantic import BaseModel
 from src.core.config import settings
 from src.core.i18n import get_locale_for_language
 from src.core.i18n_api_messages import APIMessages
-from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES, FILE_CONTENT_TYPE_BINARY
+from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES
 from src.domains.agents.context import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.drive_file_reading import preview_fields
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.validation_helpers import (
@@ -746,18 +747,8 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                     else:
                         content = await client.get_file_content(fid)
 
-                # Merge content into metadata for consistent output
-                full_payload = {**metadata}
-                if content:
-                    if isinstance(content, bytes):
-                        try:
-                            full_payload["content"] = content.decode("utf-8")[:10000]
-                        except UnicodeDecodeError:
-                            # No sentence in the payload: the card names a binary
-                            # file in its reader's language from the type alone.
-                            full_payload["content_type"] = FILE_CONTENT_TYPE_BINARY
-                    else:
-                        full_payload["content"] = content[:10000]
+                # Merge content into metadata for consistent output: a cut is stated.
+                full_payload = {**metadata, **preview_fields(metadata, content)}
 
                 return (fid, full_payload, None)
             except Exception as e:
@@ -831,16 +822,8 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 ensure_ascii=False,
             )
 
-        # Handle bytes content for regular files
-        content_str = None
-        if content:
-            if isinstance(content, bytes):
-                try:
-                    content_str = content.decode("utf-8")[:5000]
-                except UnicodeDecodeError:
-                    content_str = "[Binary content - not displayable]"
-            else:
-                content_str = content[:5000] if len(content) > 5000 else content
+        # The file's words as the listing previews them, a cut stated (never silent).
+        preview = preview_fields(metadata, content)
 
         # Regular file response
         return json.dumps(
@@ -853,7 +836,7 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                         "mime_type": metadata.get("mimeType"),
                         "size": metadata.get("size"),
                         "modified_time": metadata.get("modifiedTime"),
-                        "content": content_str,
+                        **preview,
                     }
                 },
             },
@@ -972,22 +955,9 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
             return output
 
-        # Regular file: Merge content into metadata for _simplify_file_payload
-        full_payload = {**metadata}
-        if content:
-            # Handle bytes content (from binary files like PDFs)
-            # Convert to string if possible, otherwise indicate binary content
-            if isinstance(content, bytes):
-                try:
-                    # Try to decode as UTF-8 text
-                    content_str = content.decode("utf-8")[:10000]
-                    full_payload["content"] = content_str
-                except UnicodeDecodeError:
-                    # Binary content (PDF, images, etc.): no text to preview. No
-                    # sentence in the payload — the card names it from the type.
-                    full_payload["content_type"] = FILE_CONTENT_TYPE_BINARY
-            else:
-                full_payload["content"] = content[:10000]  # Limit content size
+        # Regular file: its words as the listing previews them, a cut stated. A binary
+        # file is named by the card from its type (no sentence in the payload).
+        full_payload = {**metadata, **preview_fields(metadata, content)}
 
         # Wrap single file in list for build_files_output
         files = [full_payload]

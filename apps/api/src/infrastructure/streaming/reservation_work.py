@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.conversation_execution import ReservedWork, RunAdmission
+from src.core.conversation_execution import LiveAdmission, ReservedWork
 from src.core.reservation_work import require_reserved_work, reservation_work_scope
 from src.core.worker_identity import WORKER_BOOT_ID
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
@@ -62,10 +62,12 @@ async def require_live_work() -> None:
         await ConversationReservationRepository(db).require_current(work)
 
 
-async def release_closed_record(admission: RunAdmission) -> None:
+async def release_closed_record(admission: LiveAdmission) -> None:
     """Remove only the exact closed reservation's cache, retryable after a lost acknowledgment."""
     store = LiveSessionStore(await get_redis_cache())
-    record = await store.get(admission.target.owner_id)
+    record = await store.get(admission.owner_id)
+    await store.unregister_active(admission.stream_id)
+    await store.unregister_standby(admission.stream_id)
     if record is not None and record.lia_activity_id == admission.activity_id:
         await store.release(record.user_id, record.token)
 

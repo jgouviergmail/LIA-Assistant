@@ -11,3 +11,7 @@ reply|How the person writes their e-mails (from their own sent mail; their voice
 # The new-mail writer (email_content_generation_prompt), whose own rules on the
 # greeting, the sign-off and the signature it replaces.
 compose|WRITING STYLE of the sender, from their own sent e-mails: their voice only, never their facts. Unless the INSTRUCTION says otherwise, it decides the greeting, the sign-off, the signature, the register, the length and the tone, in place of rules 3, 4 and 5 below:
+
+# The SMS writer (sms_content_prompt), before the conversation: the voice of the e-mails,
+# never their shape — an SMS keeps no greeting formula, no sign-off and stays short.
+sms|How the person writes, from their own sent e-mails (their voice only: word choice, "tu" or "vous", warmth; never their facts, and never an e-mail's greeting, sign-off or length — an SMS stays short):

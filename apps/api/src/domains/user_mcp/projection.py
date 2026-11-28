@@ -82,6 +82,7 @@ def server_to_response(
         has_credentials=metadata["has_credentials"],
         has_oauth_credentials=metadata["has_oauth_credentials"],
         oauth_scopes=metadata["oauth_scopes"],
+        oauth_redirections=metadata["oauth_redirections"],
         tool_count=tool_count,
         tools=tools,
         last_connected_at=server.last_connected_at,

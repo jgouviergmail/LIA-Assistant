@@ -194,6 +194,10 @@ class DraftSave(_Outgoing):
     origin: DraftOrigin | None = Field(
         default=None, description="The message a new draft answers or forwards, if any."
     )
+    training_handoff_id: UUID | None = Field(
+        default=None,
+        description="Reviewed imported rehearsal body, adopted only by this explicit first save.",
+    )
     idempotency_key: UUID | None = Field(
         default=None, description="The page's key for a creation (required for one)."
     )
@@ -204,13 +208,31 @@ class DraftSave(_Outgoing):
             raise ValueError("a change names the revision the editor holds")
         if self.draft_id is None and self.idempotency_key is None:
             raise ValueError("a creation carries the page's key for it")
-        if self.origin is not None and self.draft_id is not None:
-            raise ValueError("what a draft answers is named at its creation")
-        if self.origin is not None and self.origin.kind == "forward" and not self.to:
-            raise ValueError("a forward is addressed from its first save")
-        if self.origin is not None and (self.bcc or self.subject is not None):
-            raise ValueError("an answer has its message's subject and no blind copy")
+        self._check_answer()
+        self._check_rehearsal_import()
         return self
+
+    def _check_answer(self) -> None:
+        """What a draft answers is fixed at its creation, its subject and copies with it."""
+        if self.origin is None:
+            return
+        if self.draft_id is not None:
+            raise ValueError("what a draft answers is named at its creation")
+        if self.origin.kind == "forward" and not self.to:
+            raise ValueError("a forward is addressed from its first save")
+        if self.bcc or self.subject is not None:
+            raise ValueError("an answer has its message's subject and no blind copy")
+
+    def _check_rehearsal_import(self) -> None:
+        """A rehearsal import creates one new draft under its composition identity."""
+        if self.training_handoff_id is not None and (
+            self.draft_id is not None
+            or self.origin is not None
+            or self.idempotency_key != self.training_handoff_id
+        ):
+            raise ValueError(
+                "a rehearsal import creates one new draft under its composition identity"
+            )
 
 
 class DraftSelection(BaseModel):
@@ -288,5 +310,8 @@ class MailDraft(BaseModel):
     bcc: list[MailAddress] = Field(description="Its blind copies.")
     subject: str = Field(description="Its subject.")
     body: str = Field(description="Its whole text, the quoted message included.")
+    html: str | None = Field(
+        default=None, description="Editable, sanitized formatting, if available."
+    )
     attachments: list[MailAttachment] = Field(description="Its files.")
     updated_at: datetime | None = Field(description="When it was last saved (UTC).")

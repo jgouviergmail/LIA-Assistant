@@ -43,6 +43,11 @@ const names = [
   'tools-files',
   'tools-lights',
   'dashboard-actions',
+  'writing',
+  'media',
+  'theatre',
+  'language-quarter',
+  'focus',
 ];
 const selectedNames = selection?.startsWith('--only=')
   ? selection.slice('--only='.length).split(',')
@@ -219,7 +224,7 @@ if (mode === 'capture' || mode === 'typecheck') {
   await compileFixtures(compilerConfig);
   if (mode === 'typecheck') {
     console.log(
-      'Eighteen extended screenshot scenes checked against current application contracts.'
+      `${names.length} extended screenshot scenes checked against current application contracts.`
     );
     process.exit(0);
   }

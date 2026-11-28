@@ -154,11 +154,61 @@ These are reasoning models with **vision support** (image inputs accepted). The 
 | `frequency_penalty` / `presence_penalty` | Not Anthropic parameters — never sent |
 | reasoning | The stored intent is rendered by `kwargs_for` on the generation's resolved profile (ADR-245), in the shape its row declares |
 
-**Structured output** (ADR-100, ADR-306). A forced `tool_choice` is refused with thinking on, and by some generations outright (`accepts_forced_tool_choice`). `get_structured_output` then takes the auto-tool door (`tool_choice="auto"` and a one-line directive): over the seven days to 2026-10-22 it carried about four production structured calls in five. Its arguments are validated by Pydantic, NOT constrained by the API: a mechanical deviation is repaired by the chain the forced-tool door uses ([`tool_call_rescue.repair_refused_answer`](../../apps/api/src/infrastructure/llm/tool_call_rescue.py)), anything else is refused. No other door follows it, so a call that fails before any answer — a 5xx, a 429, a cut connection — is raised as `StructuredOutputCallError`, chained to the provider's exception and counted `call_failed`, never as the model's « no valid tool call » (ADR-100 amendment 2026-10-23). Strict tool use (`strict: true`), documented by the vendor as compatible with thinking, is not requested yet.
+**Structured output** (ADR-100, ADR-306, amendment 2026-11-22). Declared generations
+with `accepts_json_schema` use native JSON output (`output_config.format`) when
+[`anthropic_schema.uses_native_json_schema`](../../apps/api/src/infrastructure/llm/anthropic_schema.py)
+admits the schema. This enforces an explicit result, including an empty extraction,
+while preserving the configured thinking and effort. A versioned directive maps
+task wording about a structured tool to the JSON response. The original JSON text
+is validated before repairs: the SDK can close incomplete JSON itself, which must
+never turn a budget cut into a successful, shorter extraction (ADR-275).
+An explicit provider refusal is rejected before accepting even schema-valid JSON.
+
+Dynamic dictionaries, recursive/unsupported grammar constructs, a schema with an
+optional property, one past the published ceiling on unions or past the size the
+compiler was measured to take less a margin (`anthropic_schema.grammar_weight`: two per
+property, three per array, one per alternative of a union, one per definition, up to
+`ANTHROPIC_GRAMMAR_MEASURED_LIMIT` — ADR-306 amendment 2026-11-25 (b)), and undeclared/legacy
+models retain their tool path. The schema is never narrowed to fit. Manual thinking rejects forced tool
+use; adaptive thinking on accepting generations skips thinking when forced, and
+some generations reject forcing outright. These combinations retain `auto`, whose
+result is optional and may fail. A final miss reports the observed validation
+reason, not an inferred model incompatibility; no second generation follows.
+Mechanical repairs remain shared through
+[`tool_call_rescue.repair_refused_answer`](../../apps/api/src/infrastructure/llm/tool_call_rescue.py).
+Transport/provider failures remain `StructuredOutputCallError`, preserving their
+cause and counted as `call_failed` (ADR-100 amendment 2026-10-23).
+
+### Structured output: the form each provider reads
+
+Every schema the structured-output door is given inherits `OutputSchema`
+([`output_schema.py`](../../apps/api/src/infrastructure/llm/output_schema.py)); what is SENT depends
+on what the provider does with it (ADR-306 amendments 2026-11-24 and 2026-11-25, decided once in
+[`native_form.py`](../../apps/api/src/infrastructure/llm/native_form.py)):
+
+| Request | Who | What it carries |
+|---|---|---|
+| `json_schema`, compiled into a grammar | Claude's native JSON (admitted schemas), OpenAI's strict mode (strict-compatible schemas), Ollama's `format` | The fixed shape: every property required, no other key, no `default`; a tagged union as `anyOf`, a tuple as `items` |
+| `function_calling`, a function declared to a permissive decoder | Claude's tool, OpenAI's plain function, Gemini, DeepSeek and the others | The schema as Pydantic publishes it, its defaults kept; a tuple as `items` |
+| Prompt-engineered JSON | Providers with no native door; DeepSeek with thinking on; Gemini for a union of objects | The fixed shape, written in the prompt |
+
+The answer is always read by the class: a key left out takes its Python default, an extra key is
+ignored. OpenAI's strict mode admits only the keywords documented or measured accepted
+([`strict_schema.py`](../../apps/api/src/infrastructure/llm/strict_schema.py)). A refused request
+shape (HTTP 400 or 422) is sent once in the provider's tolerant form
+([`structured_output_forms.py`](../../apps/api/src/infrastructure/llm/structured_output_forms.py)).
+`python -m scripts.llm.structured_schema_proof` sends every schema to each family through the
+production door (a paid measurement, on the proof account). It states the bounds the read
+enforces in its prompt and tells an answer whose SHAPE was not followed (`shape_broken`) from
+one whose value broke a rule of the read (`content_refused`).
 
 ### Gemini
 
 **Models**: `gemini-2.0-flash`, `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3-pro-preview`
+
+**Structured output**: by function calling. A union of objects is not declared as a function
+(the adapter drops `oneOf` and `const`, and the call comes back malformed as `anyOf`): it is
+asked as prompt-engineered JSON (`native_form.native_door_carries`).
 
 | Parameter | Constraint |
 |-----------|-----------|

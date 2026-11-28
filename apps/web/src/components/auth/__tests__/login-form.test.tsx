@@ -4,7 +4,8 @@
  * The remember-me checkbox is queried BY ROLE AND NAME (not by test-id or
  * class), which proves the programmatic label association end to end:
  * label[htmlFor] + aria-labelledby → accessible name. Covers nominal toggle,
- * the disabled state while a login is in flight, the error state after a
+ * the busy state while a login is in flight (focusable, never disabled, and
+ * one login however often the form is submitted), the error state after a
  * rejected login, and keyboard focusability. And the bot check (ADR-364): the
  * form waits for its token, sends it, names a refused check, and asks for a
  * new token after every submit.
@@ -91,19 +92,50 @@ describe('LoginForm — remember-me accessible name and states (F012)', () => {
     expect(document.activeElement).toBe(checkbox);
   });
 
-  it('disables the named checkbox while the login is in flight', async () => {
+  it('keeps the named checkbox focusable but refuses a change while the login is in flight', async () => {
     let resolveLogin: (v: unknown) => void = () => {};
     mockLogin.mockImplementation(() => new Promise(r => (resolveLogin = r)));
     render(<LoginForm />);
     fillCredentials();
-
-    fireEvent.click(screen.getByRole('button', { name: 'auth.login_button' }));
-
     const checkbox = screen.getByRole('checkbox', { name: 'auth.remember_me' });
-    await waitFor(() => expect(checkbox).toHaveProperty('disabled', true));
+    checkbox.focus();
+
+    // Enter on the box submits the form implicitly, from the box.
+    fireEvent.submit(checkbox.closest('form')!);
+
+    // Busy, never disabled: a disabled box would throw the keyboard to <body>.
+    await waitFor(() => expect(checkbox).toHaveAttribute('aria-disabled', 'true'));
+    expect(checkbox).not.toBeDisabled();
+    expect(checkbox).toHaveFocus();
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
 
     resolveLogin({});
-    await waitFor(() => expect(checkbox).toHaveProperty('disabled', false));
+    await waitFor(() => expect(checkbox).not.toHaveAttribute('aria-disabled'));
+  });
+
+  it('keeps the fields focusable and read-only, and logs in once, while the login is in flight', async () => {
+    let resolveLogin: (v: unknown) => void = () => {};
+    mockLogin.mockImplementation(() => new Promise(r => (resolveLogin = r)));
+    render(<LoginForm />);
+    fillCredentials();
+    const password = screen.getByLabelText('auth.password_label');
+    password.focus();
+    const form = password.closest('form')!;
+
+    // Enter in the field: the form submits implicitly.
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(password).toHaveAttribute('readonly'));
+    expect(password).not.toBeDisabled();
+    expect(password).toHaveFocus();
+    expect(screen.getByLabelText('auth.email_label')).toHaveAttribute('readonly');
+    // A submit that reaches the form while the login runs (`requestSubmit`) is refused.
+    fireEvent.submit(form);
+    expect(mockLogin).toHaveBeenCalledTimes(1);
+
+    resolveLogin({});
+    await waitFor(() => expect(password).not.toHaveAttribute('readonly'));
   });
 
   it('shows the translated error after a rejected login, controls stay named', async () => {

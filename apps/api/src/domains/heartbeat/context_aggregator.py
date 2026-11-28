@@ -52,8 +52,10 @@ from src.domains.heartbeat.context_sources import (
     detect_weather_changes,
     fetch_birthdays_context,
     fetch_departure_advice,
+    fetch_focus_context,
     fetch_open_loops_context,
     fetch_recent_other_notifications,
+    fetch_theatre_context,
     fetch_workboard_context,
 )
 from src.domains.heartbeat.context_sources import (
@@ -74,6 +76,7 @@ from src.domains.heartbeat.source_policy import is_source_available, is_source_e
 from src.domains.heartbeat.tasks_context import fetch_tasks_context
 from src.domains.interests.models import InterestNotification, UserInterest
 from src.domains.push_channels.wake import WakePayload
+from src.domains.shared.consultation_surfaces import SourceNotOpened
 from src.infrastructure.database.session import get_db_context
 
 logger = structlog.get_logger(__name__)
@@ -235,6 +238,9 @@ class ContextAggregator:
             ("open_loops", fetch_open_loops_context, common, True),
             ("habits", fetch_habits_context, (user_id, user, settings), True),
             ("workboard", fetch_workboard_context, common, True),
+            # Each reader opens its own short session (``private_sessions``).
+            ("focus", fetch_focus_context, common, False),
+            ("theatre", fetch_theatre_context, common, False),
         )
         planned = [
             (name, self._with_fresh_session(fetch, *args) if scoped else fetch(*args))
@@ -246,23 +252,9 @@ class ContextAggregator:
         ]
         started = perf_counter()
         results = await asyncio.gather(*(coro for _, coro in planned), return_exceptions=True)
-
-        for (name, _), result in zip(planned, results, strict=True):
-            if isinstance(result, BaseException):
-                logger.warning(
-                    "heartbeat_source_failed",
-                    source=name,
-                    error=str(result),
-                    user_id=str(user_id),
-                )
-                context.failed_sources.append(name)
-                continue
-
-            if result is None:
-                continue
-
-            # Apply result to context based on source name
-            self._apply_source_result(context, name, result)
+        first_pass_opened = self._settle_first_pass(
+            context, [name for name, _ in planned], results, user_id
+        )
 
         # Second pass: fetch journals AND memories with a dynamic query built
         # from the aggregated context (calendar summary, weather, interests).
@@ -281,11 +273,51 @@ class ContextAggregator:
             # What the GATES let through, never the declaration: appending
             # ``SECOND_PASS_SOURCES`` wholesale recorded a journal read for
             # people who had switched their journals off.
-            opened=[name for name, _ in planned] + second_pass_opened,
+            opened=first_pass_opened + second_pass_opened,
             failed=context.failed_sources,
             duration_ms=int((perf_counter() - started) * 1000),
         )
         return context
+
+    def _settle_first_pass(
+        self,
+        context: HeartbeatContext,
+        names: list[str],
+        results: list[Any],
+        user_id: UUID,
+    ) -> list[str]:
+        """Apply what each planned fetch answered, and say which sources were opened.
+
+        A fetch that raised is a failed source; one whose reader found its own gate
+        closed (``SourceNotOpened`` — a capability the operator switched off, asked at
+        call time) opened nothing and is left out of the register, exactly like a
+        source the deployment flag skipped before its coroutine was built.
+
+        Args:
+            context: The context being built; receives results and failed sources.
+            names: The planned source names, in gather order.
+            results: What each fetch returned, or the exception it raised.
+            user_id: Whose sweep, for the failure log.
+
+        Returns:
+            The planned sources that were actually opened.
+        """
+        opened: list[str] = []
+        for name, result in zip(names, results, strict=True):
+            if isinstance(result, SourceNotOpened):
+                continue
+            opened.append(name)
+            if isinstance(result, BaseException):
+                logger.warning(
+                    "heartbeat_source_failed",
+                    source=name,
+                    error=str(result),
+                    user_id=str(user_id),
+                )
+                context.failed_sources.append(name)
+            elif result is not None:
+                self._apply_source_result(context, name, result)
+        return opened
 
     async def _second_pass(
         self,
@@ -542,13 +574,11 @@ class ContextAggregator:
             Tuple of ``(current_weather, changes, location_source, city_name)``
             or ``None`` if unavailable.
         """
-        # Resolve the active weather provider (lot E, 2026-08): Google
-        # Weather (platform key) or OpenWeatherMap (personal key) — both
-        # OWM-shaped, so everything below is provider-agnostic.
-        from src.domains.connectors.weather_provider import resolve_weather_client
+        # The instance's Google Weather, the one weather source (ADR-307).
+        from src.domains.connectors.weather_provider import open_weather_client
 
         connector_service = ConnectorService(db)
-        client = await resolve_weather_client(user_id, connector_service)
+        client = await open_weather_client(user_id, connector_service)
         if client is None:
             return None
 
@@ -572,7 +602,7 @@ class ContextAggregator:
         heartbeat_weather_location_source_total.labels(source=source).inc()
 
         # Fetch current + forecast + city (reverse geocode) in parallel
-        from src.domains.heartbeat.geocoding import resolve_city_name
+        from src.domains.connectors.geocoding import resolve_city_name
 
         # The key and the location are read; end their transaction before the
         # three provider calls, so no pooled connection waits on them (ADR-304).
@@ -581,7 +611,7 @@ class ContextAggregator:
             results = await asyncio.gather(
                 client.get_current_weather(lat=lat, lon=lon, units="metric"),
                 client.get_forecast(lat=lat, lon=lon, units="metric", cnt=16),
-                resolve_city_name(lat=lat, lon=lon, client=client),
+                resolve_city_name(lat=lat, lon=lon),
                 return_exceptions=True,
             )
         finally:

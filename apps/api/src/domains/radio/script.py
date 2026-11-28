@@ -18,6 +18,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from src.domains.radio.formats import RadioRole
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class Energy(StrEnum):
@@ -129,7 +130,7 @@ class ScriptLine(BaseModel):
     )
 
 
-class ScriptDraft(BaseModel):
+class ScriptDraft(OutputSchema):
     """A radio segment's script."""
 
     model_config = ConfigDict(frozen=True)

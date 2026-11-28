@@ -42,7 +42,7 @@ import { ToolDialogHeader } from './ToolForm';
 const SEARCH_PATH = '/workbench/search';
 const CHORD_LABEL = 'Ctrl/⌘ K';
 const LINK_CLASS =
-  'block rounded-md px-2 py-2 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'block rounded-lg px-2 py-2 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 function isSearchChord(event: KeyboardEvent): boolean {
   return (
@@ -179,7 +179,11 @@ function SearchAnswer({ lng, found, onOpen }: AnswerProps) {
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.search.unavailable')
         }
-        action={{ label: t('workbench.states.retry'), onClick: () => void found.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void found.refresh(),
+          busy: found.refreshing,
+        }}
       />
     );
   }

@@ -5,6 +5,11 @@ import { SmsMessageList } from '../SmsMessageList';
 import type { SmsMessage } from '@/types/sms';
 
 const message: SmsMessage = {
+  direction: 'in' as const,
+  state: null,
+  author: null,
+  in_reply_to_id: null,
+  error_code: null,
   id: 'df63b582-413f-4fd4-9f63-df30d1d3a4a2',
   sender: '+33612345678',
   display_name: 'Alice',

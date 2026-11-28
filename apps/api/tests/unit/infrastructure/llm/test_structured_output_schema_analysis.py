@@ -19,7 +19,8 @@ that only descends ``properties`` and ``items`` sees a FLAT schema and reports
 depth 1 for a model nested seven levels deep.
 """
 
-from typing import Any
+from datetime import date
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, ConfigDict, Field
@@ -114,6 +115,60 @@ class NestedTolerant(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     child: FlatTolerant
+
+
+class _TagA(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["a"]
+    value: str
+
+
+class _TagB(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["b"]
+    count: int
+
+
+class WithTaggedUnion(BaseModel):
+    """A tagged union is emitted as ``oneOf`` beside a ``discriminator``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Annotated[_TagA | _TagB, Field(discriminator="kind")]
+
+
+class WithTuple(BaseModel):
+    """A tuple is emitted as ``prefixItems``, with no ``items``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pair: tuple[int, int]
+
+
+class WithSet(BaseModel):
+    """A set is emitted with ``uniqueItems``, which no measurement covered."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tags: set[str]
+
+
+class EveryMeasuredKeyword(BaseModel):
+    """Every keyword the strict path is documented or measured (2026-11-25) to accept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=40, pattern=r"^[a-z]+$", description="A label.")
+    day: date
+    weight: int = Field(ge=0, le=10, multiple_of=2)
+    ratio: float = Field(gt=0, lt=1)
+    kind: Literal["x", "y"]
+    fixed: Literal["only"]
+    names: list[str] = Field(min_length=1, max_length=3)
+    maybe: str | None
+    leaf: Leaf
 
 
 class SelfReferential(BaseModel):
@@ -339,6 +394,47 @@ class TestStrictCompatibilityVerdict:
 
         assert compatible is False
         assert "property_limit" in reason
+
+    @pytest.mark.parametrize(
+        ("schema", "refused"),
+        [
+            (WithTaggedUnion, "oneOf"),
+            (WithTuple, "prefixItems"),
+            (WithSet, "uniqueItems"),
+        ],
+    )
+    def test_a_keyword_outside_the_strict_subset_goes_by_function_calling(
+        self, schema: type[BaseModel], refused: str
+    ) -> None:
+        """Measured 2026-11-25 (LS-2 proof): ``oneOf`` and a tuple were judged compatible and
+        OpenAI answered 400 on every call. Only what the strict path is documented or measured
+        to accept is sent there; anything else keeps the permissive path."""
+        compatible, reason = _analyze_schema_strict_compatibility(schema)
+
+        assert compatible is False
+        assert reason.startswith("unsupported_keyword: ")
+        assert refused in reason.removeprefix("unsupported_keyword: ").split(" at ")[0]
+
+    def test_an_array_without_items_goes_by_function_calling(self) -> None:
+        """OpenAI: « array schema missing items » — whatever else the array carries."""
+
+        class Bare(BaseModel):
+            model_config = ConfigDict(
+                extra="forbid",
+                json_schema_extra={"properties": {"values": {"type": "array"}}},
+            )
+
+            values: list[str]
+
+        compatible, reason = _analyze_schema_strict_compatibility(Bare)
+
+        assert compatible is False
+        assert reason == "array_without_items: /properties/values"
+
+    def test_every_keyword_documented_or_measured_stays_on_the_strict_path(self) -> None:
+        compatible, reason = _analyze_schema_strict_compatibility(EveryMeasuredKeyword)
+
+        assert (compatible, reason) == (True, "compatible")
 
     def test_schema_generation_failure_degrades_to_incompatible(self) -> None:
         class Broken:

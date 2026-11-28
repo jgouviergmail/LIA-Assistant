@@ -3,7 +3,10 @@
 The three executors a confirmed create, update or delete draft runs, and the helper only they
 read. Their own module since ADR-369 lot 9: ``google_contacts_tools.py`` is frozen at its audited
 size, and the fields a contact gained had to be paid for by a cohesive move rather than a raised
-cap. Google, Microsoft and Apple alike, through dynamic provider resolution.
+cap. Google, Microsoft and Apple alike, through dynamic provider resolution. Once the contact is
+written, the groups its draft names are applied by the door the « Tools » form shares (owner
+request 2026-11-26); a group the provider refused is named in the result, which stays a success:
+the contact exists.
 """
 
 from typing import Any
@@ -12,9 +15,27 @@ from uuid import UUID
 import structlog
 
 from src.core.i18n_api_messages import APIMessages
-from src.domains.agents.tools.contact_extras import details_of
+from src.domains.agents.tools.contact_extras import apply_groups, details_of
+from src.domains.connectors.clients.contact_group_membership import GroupsOutcome
 
 logger = structlog.get_logger(__name__)
+
+
+async def _groups_said(
+    client: Any, resource_name: str | None, draft_content: dict[str, Any], saved: str
+) -> tuple[list[str], str]:
+    """Apply the groups a confirmed draft names; the ones not applied, and what is said."""
+    if resource_name:
+        outcome = await apply_groups(client, resource_name, draft_content)
+    else:
+        # No id came back: no group can be reached, every one asked is said.
+        asked = [
+            *draft_content.get("add_to_groups", []),
+            *draft_content.get("remove_from_groups", []),
+        ]
+        outcome = GroupsOutcome(not_applied=tuple(str(name) for name in asked))
+    missed = list(outcome.not_applied)
+    return missed, (APIMessages.contact_saved_without_groups(saved, missed) if missed else saved)
 
 
 def _build_contact_url(resource_name: str | None) -> str | None:
@@ -95,6 +116,12 @@ async def execute_contact_draft(
 
     resource_name = result.get("resourceName")
     html_link = _build_contact_url(resource_name)
+    missed, message = await _groups_said(
+        client,
+        resource_name,
+        draft_content,
+        APIMessages.contact_created_successfully(draft_content["name"]),
+    )
 
     return {
         "success": True,
@@ -102,7 +129,8 @@ async def execute_contact_draft(
         "html_link": html_link,
         "name": draft_content["name"],
         "email": draft_content.get("email"),
-        "message": APIMessages.contact_created_successfully(draft_content["name"]),
+        "groups_not_applied": missed,
+        "message": message,
     }
 
 
@@ -143,13 +171,20 @@ async def execute_contact_update_draft(
         user_id=str(user_id),
         resource_name=resource_name,
     )
+    missed, message = await _groups_said(
+        client,
+        resource_name,
+        draft_content,
+        APIMessages.contact_updated_successfully(display_name),
+    )
 
     return {
         "success": True,
         "resource_name": resource_name,
         "html_link": html_link,
         "name": display_name,
-        "message": APIMessages.contact_updated_successfully(display_name),
+        "groups_not_applied": missed,
+        "message": message,
     }
 
 

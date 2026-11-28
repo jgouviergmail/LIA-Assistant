@@ -98,6 +98,7 @@ def test_shared_mcp_invalidation_contains_no_server_data_or_digest() -> None:
         ("gemini_live", ["connectors", "live_connectors"]),
         ("gpt_live", ["connectors", "live_connectors"]),
         ("elevenlabs_live", ["connectors", "live_connectors"]),
+        ("fishaudio_live", ["connectors", "live_connectors"]),
     ],
 )
 def test_connection_unlink_invalidates_its_owned_card_list_without_private_identity(

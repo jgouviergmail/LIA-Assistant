@@ -43,12 +43,12 @@ person, for information.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+import httpx
 import structlog
 
 from src.core.config import settings
@@ -56,7 +56,6 @@ from src.core.constants import (
     ELEVENLABS_LIVE_INPUT_FORMAT,
     ELEVENLABS_LIVE_OUTPUT_FORMAT_PREFIX,
     ELEVENLABS_LIVE_OVERRIDE_METADATA_KEY,
-    ELEVENLABS_LIVE_PORTAL_VOICE,
     ELEVENLABS_LIVE_PROBE_SETTLE_SECONDS,
     ELEVENLABS_LIVE_SAMPLE_RATE,
     ELEVENLABS_LIVE_SIGNED_URL_TTL_SECONDS,
@@ -64,32 +63,45 @@ from src.core.constants import (
     ELEVENLABS_LIVE_TOOL_TIMEOUT_MAX_SECONDS,
     ELEVENLABS_LIVE_TOOLS_METADATA_KEY,
     ELEVENLABS_LIVE_WS_SUBPROTOCOL,
-    LIVE_DELEGATION_TOOL_NAME,
-    TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY,
+    LIVE_PORTAL_VOICE,
 )
+from src.core.i18n_types import Language
+from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
+from src.domains.live.providers import elevenlabs_isolated, elevenlabs_voices
+from src.domains.live.providers.agent_tool_sets import (
+    declarations_of,
+    held_sets,
+    lia_tool_names,
+    recorded_tool_ids,
+    release_all,
+    retire_previous,
+    set_kind_of,
+    tools_fingerprint,
+)
 from src.domains.live.providers.protocol import (
+    AudioTransport,
+    LanguageVoice,
     LiveBilling,
     LiveConnection,
     LiveCredential,
     LiveDelegationWire,
     LiveModelCapabilities,
     LiveSetupInputs,
+    VoiceLanguageBinding,
 )
+from src.domains.live.providers.vendor_llm_usage import elevenlabs_llm_usage
 from src.domains.live.schemas import (
     LiveModel,
     LiveModelCapabilitiesResponse,
     LiveVendorBill,
     LiveVoicesResponse,
 )
-from src.domains.telephony.client import (
-    ElevenLabsAgentsClient,
-    ElevenLabsAgentsError,
-    ToolRelease,
-)
+from src.domains.telephony.client import ElevenLabsAgentsClient, ElevenLabsAgentsError
 from src.domains.telephony.workspace_tools import (
     VENDOR_FAILURES,
     agent_tool_ids,
+    carries,
     create_tools,
     read_workspace_tools,
     repair_set,
@@ -103,7 +115,8 @@ from src.domains.voice_sessions.expression import (
     palette_block,
 )
 from src.domains.voice_sessions.mandate import neutralise_vendor_syntax
-from src.infrastructure.llm.providers.elevenlabs_live_listing import list_agents
+from src.domains.voice_sessions.tool_sets import superseded
+from src.infrastructure.llm.providers.elevenlabs_live_listing import list_agents, list_voices
 from src.infrastructure.observability.metrics_live import (
     live_agent_tools_swept_total,
     live_cue_palette_synced_total,
@@ -111,6 +124,13 @@ from src.infrastructure.observability.metrics_live import (
 
 logger = structlog.get_logger(__name__)
 
+#: What reading the voice of a practised language may fail with: the person's
+#: agent, or their library's listing (refused, never answered, or not JSON).
+_VOICE_READ_FAILURES: Final[tuple[type[Exception], ...]] = (
+    *VENDOR_FAILURES,
+    httpx.HTTPError,
+    ValueError,
+)
 #: The first frame the browser sends, and the only one the API renders.
 INITIATION_TYPE: Final = "conversation_initiation_client_data"
 #: The first frame the provider answers a good initiation with.
@@ -138,24 +158,6 @@ class ElevenLabsLiveRefused(Exception):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
-
-
-def declarations_of(inputs: LiveSetupInputs) -> list[dict[str, Any]]:
-    """The function declarations a setup carries: the delegation one, or the direct tools."""
-    if inputs.tool_declaration is not None:
-        return [inputs.tool_declaration]
-    return list(inputs.direct_tools)
-
-
-def tools_fingerprint(bodies: list[dict[str, Any]]) -> str:
-    """One digest of everything the workspace must hold for a set, in its order.
-
-    Read on the BODIES the workspace is sent, as the phone does: a changed
-    description, a parameter, a timeout an operator raised — any byte LIA sends —
-    names another set, which is created and replaces the old one.
-    """
-    canonical = json.dumps(bodies, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 def client_tool_body(declaration: dict[str, Any], *, timeout_seconds: int) -> dict[str, Any]:
@@ -247,6 +249,7 @@ def vendor_bill_of(payload: dict[str, Any], *, provider_id: str) -> LiveVendorBi
     )
     tts_model = _mapping(charging.get("tts_usage")).get("primary_tts_model")
     duration = _number(metadata.get("call_duration_secs"))
+    usage = elevenlabs_llm_usage(charging)
     return LiveVendorBill(
         provider=provider_id,
         cost_usd=cost_usd,
@@ -255,57 +258,26 @@ def vendor_bill_of(payload: dict[str, Any], *, provider_id: str) -> LiveVendorBi
         call_credits=_credits(charging, "call_charge"),
         platform_credits=_credits(charging, "platform_charge"),
         llm_model=", ".join(str(name) for name in model_usage) or None,
+        llm_tokens=None if usage is None else usage.tokens,
+        llm_cost_usd=None if usage is None else usage.cost_usd,
         tts_model=str(tts_model) if isinstance(tts_model, str) and tts_model else None,
         duration_seconds=None if duration is None else int(duration),
     )
-
-
-def _lia_tool_ids(metadata: dict[str, Any]) -> set[str]:
-    """Every workspace tool id LIA created, across fingerprints."""
-    held = metadata.get(ELEVENLABS_LIVE_TOOLS_METADATA_KEY) or {}
-    return {str(tool_id) for ids in held.values() if isinstance(ids, list) for tool_id in ids}
-
-
-def set_kind_of(inputs: LiveSetupInputs) -> str:
-    """Which KIND of set a setup declares: the delegation function, or the direct tools."""
-    return "delegation" if inputs.tool_declaration is not None else "direct"
-
-
-def _held_sets(metadata: dict[str, Any]) -> tuple[dict[str, list[str]], dict[str, str]]:
-    """The tool sets LIA holds on the connector, by fingerprint, and which one each kind holds."""
-    held = {
-        str(k): [str(i) for i in v]
-        for k, v in (metadata.get(ELEVENLABS_LIVE_TOOLS_METADATA_KEY) or {}).items()
-        if isinstance(v, list)
-    }
-    kinds = {
-        str(k): str(v)
-        for k, v in (metadata.get(ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY) or {}).items()
-    }
-    return held, kinds
-
-
-def _retire_previous(
-    held: dict[str, list[str]], kinds: dict[str, str], kind: str, fingerprint: str
-) -> list[str]:
-    """Make ``fingerprint`` the set of ``kind``; the ids of the set it held before, if another.
-
-    A set the metadata holds under a bare fingerprint (the shape before the
-    kinds were recorded) is simply adopted the first time its kind names it.
-    """
-    previous = kinds.get(kind)
-    kinds[kind] = fingerprint
-    if not previous or previous == fingerprint:
-        return []
-    return held.pop(previous, [])
 
 
 async def _hold_set(
     client: ElevenLabsAgentsClient,
     recorded: list[str] | None,
     bodies: list[dict[str, Any]],
+    carried: list[str],
 ) -> tuple[list[str], list[str], dict[str, dict[str, Any]] | None]:
     """The set this setup needs, exactly as LIA sends it, in the workspace.
+
+    A set the agent already CARRIES is adopted when it holds the very bodies
+    this setup would create — two connectors on one workspace, two accounts
+    on one agent: both then record the same tools, and neither creates,
+    attaches nor releases anything for the other (each kept its own copy
+    before, and every start of one deleted the other's).
 
     A set never recorded (or recorded under another shape) is created whole —
     exact by construction. A recorded one is held against what the workspace
@@ -318,13 +290,44 @@ async def _hold_set(
         refused), and the client tools the workspace served (None when no
         listing was read).
     """
+    # The one listing a start reads: the carried set is judged on it, and a
+    # recorded set is verified and swept on it too.
+    listing = await _carried_listing(client, recorded, bodies, carried)
+    if listing is not None and carries(carried, bodies, listing):
+        logger.info("elevenlabs_live_tools_adopted", tool_count=len(carried))
+        return list(carried), [], listing
     if recorded is None or len(recorded) != len(bodies):
         created = await create_tools(client, bodies)
         logger.info("elevenlabs_live_tools_created", tool_count=len(created))
         return created, created, None
-    listing = await read_workspace_tools(client, "client")
+    if listing is None:
+        listing = await read_workspace_tools(client, "client")
     repair = await repair_set(client, recorded, bodies, listing, surface="live")
     return list(repair.ids), list(repair.recreated), listing
+
+
+async def _carried_listing(
+    client: ElevenLabsAgentsClient,
+    recorded: list[str] | None,
+    bodies: list[dict[str, Any]],
+    carried: list[str],
+) -> dict[str, dict[str, Any]] | None:
+    """The workspace's listing, read when the set the agent carries could be the one LIA sends.
+
+    Best effort, as an economy must be: a listing the vendor refuses adopts
+    nothing, and the start goes on as it did before adoption existed. Nothing
+    is read for the connector's own recorded set — the holding reads for it.
+
+    Returns:
+        The listing, or None when no adoption is conceivable or it could not be read.
+    """
+    if not carried or carried == recorded or len(carried) != len(bodies):
+        return None
+    try:
+        return await read_workspace_tools(client, "client")
+    except VENDOR_FAILURES as exc:
+        logger.warning("elevenlabs_live_tool_adoption_skipped", error_type=type(exc).__name__)
+        return None
 
 
 class ElevenLabsLiveProvider:
@@ -337,11 +340,89 @@ class ElevenLabsLiveProvider:
     #: No default: an agent is the person's own, there is none to preselect.
     default_model = ""
     billing: LiveBilling = "vendor"
+    #: The socket by default; the SDK's LiveKit tracks where the browser asks for them.
+    audio_transports: tuple[AudioTransport, ...] = ("websocket", "webrtc")
+    #: « The accent […] comes from the voice » (the vendor): a voice carries its language.
+    voice_language: VoiceLanguageBinding = "bound"
 
     # -- thin doors the tests replace ----------------------------------------------------
 
     def _client(self, api_key: str) -> ElevenLabsAgentsClient:
         return ElevenLabsAgentsClient(api_key, timeout_seconds=settings.live_probe_timeout_seconds)
+
+    # -- a private session's empty agent (IsolatedAgents) --------------------------------
+
+    async def create_isolated_agent(
+        self,
+        api_key: str,
+        source_agent_id: str,
+        name: str,
+        description: str,
+        *,
+        language: Language | None = None,
+        voice: str | None = None,
+    ) -> str:
+        """Create an empty agent from the person's agent's sound and model, in ``language``.
+
+        ``description`` is not sent: no such field of this vendor's agent was
+        measured against its API, and an unknown field would refuse the creation.
+        """
+        return await elevenlabs_isolated.create_isolated_agent(
+            self._client(api_key), source_agent_id, name, language=language, voice=voice
+        )
+
+    async def refresh_isolated_agent(
+        self,
+        api_key: str,
+        source_agent_id: str,
+        agent_id: str,
+        description: str,
+        *,
+        language: Language | None = None,
+        voice: str | None = None,
+    ) -> None:
+        """Copy the person's current sound and model onto the empty agent, in ``language``."""
+        await elevenlabs_isolated.refresh_isolated_agent(
+            self._client(api_key), source_agent_id, agent_id, language=language, voice=voice
+        )
+
+    async def checked_isolated_agent(
+        self,
+        api_key: str,
+        agent_id: str,
+        *,
+        target: Language | None = None,
+        voice: str | None = None,
+    ) -> CueDialect | None:
+        """The agent's dialect while it is still empty; None once the portal changed it."""
+        return await elevenlabs_isolated.checked_isolated_agent(
+            self._client(api_key), agent_id, target=target, voice=voice
+        )
+
+    # -- the voice of a practised language (LanguageVoices) ------------------------------
+
+    async def _library_voices(self, api_key: str) -> list[dict[str, Any]]:
+        """The voices of the person's library (the tests' seam)."""
+        return await list_voices(api_key)
+
+    async def language_voice(
+        self, api_key: str, inputs: LiveSetupInputs, variant: str, gender: VoiceGender | None
+    ) -> LanguageVoice:
+        """The voice a rehearsal in ``variant`` speaks with: the person's, or one of their library.
+
+        Read from what the vendor declares of each voice (``elevenlabs_voices``):
+        its language, its region, and the gender of the character it plays.
+        An agent or a library that cannot be read names nothing: the person's
+        voice stays, said as not native — the start itself decides, on its own
+        reads, whether the session can open.
+        """
+        try:
+            agent = await self._client(api_key).get_agent(inputs.model)
+            library = await self._library_voices(api_key)
+        except _VOICE_READ_FAILURES as error:
+            logger.warning("elevenlabs_language_voice_unread", error_type=type(error).__name__)
+            return LanguageVoice(voice=None, native=False)
+        return elevenlabs_voices.voice_for_variant(agent, library, variant, gender)
 
     async def _open_socket(self, url: str, *, timeout: float) -> Any:
         """An aiohttp WebSocket on the signed URL, the ``convai`` subprotocol named."""
@@ -388,7 +469,12 @@ class ElevenLabsLiveProvider:
         return models
 
     async def conversation_bill(
-        self, api_key: str, conversation_id: str, *, timeout: float
+        self,
+        api_key: str,
+        conversation_id: str,
+        *,
+        timeout: float,
+        expected_model: str | None = None,
     ) -> LiveVendorBill | None:
         """What the vendor billed for one conversation, on the person's key.
 
@@ -406,6 +492,8 @@ class ElevenLabsLiveProvider:
         except Exception as exc:  # noqa: BLE001 - a bill that cannot be read is shown as none
             logger.info("elevenlabs_live_bill_unavailable", error_type=type(exc).__name__)
             return None
+        if expected_model is not None and payload.get("agent_id") != expected_model:
+            return None
         return vendor_bill_of(payload, provider_id=self.provider_id)
 
     async def list_voices(self, _api_key: str) -> LiveVoicesResponse:
@@ -414,7 +502,7 @@ class ElevenLabsLiveProvider:
 
     def knows_voice(self, name: str) -> bool:
         """Only the sentinel: the form never offers a voice for an agent."""
-        return name == ELEVENLABS_LIVE_PORTAL_VOICE
+        return name == LIVE_PORTAL_VOICE
 
     @property
     def sample_rate(self) -> int:
@@ -546,16 +634,21 @@ class ElevenLabsLiveProvider:
         await _write_expression(client, agent_id, agent, dialect_named(inputs.cue_dialect))
         bodies = set_bodies(inputs)
         fingerprint = tools_fingerprint(bodies)
-        held, kinds = _held_sets(updated)
+        held, kinds = held_sets(
+            updated,
+            tools_key=ELEVENLABS_LIVE_TOOLS_METADATA_KEY,
+            kinds_key=ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY,
+        )
         recorded = held.get(fingerprint)
-        # A set recorded under another shape is replaced whole: its old ids are
-        # released below like a retired set's.
-        reshaped = recorded if recorded is not None and len(recorded) != len(bodies) else []
-        held[fingerprint], created, listing = await _hold_set(client, recorded, bodies)
-        # The set this kind held before, when it is another one: released
-        # below, once the agent no longer names it.
-        retired_ids = [*_retire_previous(held, kinds, set_kind_of(inputs), fingerprint), *reshaped]
         carried = agent_tool_ids(agent)
+        held[fingerprint], created, listing = await _hold_set(client, recorded, bodies, carried)
+        # The set this kind held before, when it is another one, and the copy
+        # an adopted or reshaped set replaces: released below, once the agent
+        # no longer names them.
+        retired_ids = [
+            *retire_previous(held, kinds, set_kind_of(inputs), fingerprint),
+            *superseded(recorded, held[fingerprint]),
+        ]
         if held[fingerprint] != carried:
             try:
                 await client.set_agent_tool_ids(agent_id, held[fingerprint])
@@ -568,7 +661,7 @@ class ElevenLabsLiveProvider:
                 raise
         updated[ELEVENLABS_LIVE_TOOLS_METADATA_KEY] = held
         updated[ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY] = kinds
-        current = _lia_tool_ids(updated)
+        current = recorded_tool_ids(updated, tools_key=ELEVENLABS_LIVE_TOOLS_METADATA_KEY)
         await _sweep(
             client,
             [
@@ -685,13 +778,6 @@ def _metadata_of(ws: Any, message: Any) -> dict[str, Any] | None:
     return None
 
 
-def _lia_tool_names() -> frozenset[str]:
-    """The names LIA gives the client tools it creates: the delegation, every live lookup."""
-    from src.domains.agents.telephony.live_tools import live_tool_specs
-
-    return frozenset({LIVE_DELEGATION_TOOL_NAME, *(spec.name for spec in live_tool_specs())})
-
-
 def _named_as_lia(config: dict[str, Any], names: frozenset[str]) -> bool:
     """Whether a workspace tool's config is a CLIENT tool named as one of LIA's."""
     return config.get("type") == "client" and config.get("name") in names
@@ -725,13 +811,13 @@ async def _sweep(
         except VENDOR_FAILURES as exc:
             logger.warning("elevenlabs_live_tool_sweep_skipped", error_type=type(exc).__name__)
             return
-    names = _lia_tool_names()
+    names = lia_tool_names()
     doomed = [
         tool_id
         for tool_id in candidates
         if tool_id in listing and (tool_id in recorded or _named_as_lia(listing[tool_id], names))
     ]
-    outcomes = await _release_all(client, doomed)
+    outcomes = await release_all(client.release_tool, doomed)
     for outcome in outcomes:
         live_agent_tools_swept_total.labels(outcome=outcome).inc()
     if doomed:
@@ -742,21 +828,6 @@ async def _sweep(
             refused=outcomes.count("refused"),
             left=len(candidates) - len(doomed),
         )
-
-
-async def _release_all(client: ElevenLabsAgentsClient, tool_ids: list[str]) -> list[ToolRelease]:
-    """Release each tool, concurrently under the provisioning bound, outcomes in order."""
-    outcomes: dict[int, ToolRelease] = {}
-    gate = asyncio.Semaphore(TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY)
-
-    async def _release(index: int, tool_id: str) -> None:
-        async with gate:
-            outcomes[index] = await client.release_tool(tool_id)
-
-    async with asyncio.TaskGroup() as group:
-        for index, tool_id in enumerate(tool_ids):
-            group.create_task(_release(index, tool_id))
-    return [outcomes[index] for index in range(len(tool_ids))]
 
 
 def _child(parent: dict[str, Any], key: str) -> dict[str, Any]:

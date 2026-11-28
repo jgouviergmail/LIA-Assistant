@@ -832,7 +832,9 @@ class TestTheClaimFailsLoudly:
         from src.infrastructure.locks.redis_claim import ClaimLost
 
         _wired(mock_db_ctx, mock_repo_cls, mock_limiter_cls, mock_user_repo_cls)
-        mock_handler_cls.return_value.handle = AsyncMock(side_effect=ClaimLost("k", "taken_over"))
+        mock_handler_cls.return_value.handle = AsyncMock(
+            side_effect=ClaimLost("k", "ownership_lost")
+        )
         before = _rejected("claim_lost")
 
         with capture_logs() as logs:
@@ -841,7 +843,7 @@ class TestTheClaimFailsLoudly:
         mock_bot_msg.assert_called_once_with("error", _PERSON)
         mock_sender.send_message.assert_called_once()
         events = {entry["event"]: entry for entry in logs}
-        assert events["channel_message_claim_lost"]["claim_loss"] == "taken_over"
+        assert events["channel_message_claim_lost"]["claim_loss"] == "ownership_lost"
         assert events["channel_message_claim_lost"]["log_level"] == "warning"
         assert "channel_message_routing_error" not in events
         assert _rejected("claim_lost") == before + 1

@@ -23,6 +23,7 @@ from src.core.llm_usage import LLMBillingRecord
 from src.domains.heartbeat.context_prompt import render_context
 from src.domains.heartbeat.sms_context import repair_sms_ids
 from src.domains.sms.summary import SmsSignal
+from src.infrastructure.llm.output_schema import OutputSchema
 
 logger = structlog.get_logger(__name__)
 
@@ -46,6 +47,8 @@ HeartbeatSourceLabel = Literal[
     "OPEN_LOOPS",
     "DEPARTURE_ADVICE",
     "WORKBOARD",
+    "FOCUS_SESSIONS",
+    "THEATRE_REHEARSALS",
     "ANTICIPATED_MOMENT",
 ]
 """Canonical source labels for the decision structured output (ADR-135).
@@ -79,7 +82,7 @@ def _canonical_source_label(raw: object) -> str | None:
     return label if label in _SOURCE_LABELS else None
 
 
-class HeartbeatDecision(BaseModel):
+class HeartbeatDecision(OutputSchema):
     """Structured output from LLM decision phase.
 
     The LLM evaluates aggregated context and decides whether to proactively
@@ -251,6 +254,14 @@ class HeartbeatContext:
 
     # ADR-276 D14: tickets overdue, due soon, or waiting on the person.
     workboard: list[dict[str, Any]] | None = None
+
+    # What the person did in their private workspaces this week (owner rule
+    # 2026-11-18): the lines ``domains/shared/private_sessions`` renders, how
+    # many, how long, and for Focus under which titles. A rehearsal's title
+    # never reaches a notification. Background, like the learned rhythm:
+    # never alone a reason to interrupt (absent from has_meaningful_context).
+    focus_sessions: list[str] | None = None
+    theatre_rehearsals: list[str] | None = None
 
     # Learned rhythm (ADR-214) — {"rhythm": {class: [window labels]}}. The
     # missed-routine offer it used to carry is retired (ADR-375): proposals

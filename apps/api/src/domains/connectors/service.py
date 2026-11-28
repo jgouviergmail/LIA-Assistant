@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import GOOGLE_CONTACTS_SCOPES, GOOGLE_GMAIL_SCOPES
 from src.core.exceptions import (
     raise_invalid_input,
     raise_oauth_flow_failed,
@@ -32,6 +33,7 @@ from src.core.security import (
     encrypt_data,
 )
 from src.core.security.authorization import check_resource_ownership_by_user_id
+from src.domains.connectors.api_key_credentials import stored_api_key_credentials
 from src.domains.connectors.api_key_use import stamp_api_key_use
 from src.domains.connectors.errors import ConnectorRevokedError
 from src.domains.connectors.keyless import is_keyless_available
@@ -59,7 +61,6 @@ from src.domains.connectors.removal_commands import (
 )
 from src.domains.connectors.repository import ConnectorRepository
 from src.domains.connectors.schemas import (
-    GOOGLE_CONTACTS_SCOPES,
     APIKeyCredentials,
     AppleActivationResponse,
     AppleCredentials,
@@ -601,13 +602,7 @@ class ConnectorService:
             connector = await self.repository.create(connector_data)
 
         # Mutual exclusivity: deactivate ALL conflicting connectors (same transaction)
-        conflicting_types = get_conflicting_connector_types(connector_type)
-        deactivated_types: list[str] = []
-        for conflicting_type in conflicting_types:
-            conflicting = await self.repository.get_by_user_and_type(user_id, conflicting_type)
-            if conflicting and conflicting.status == ConnectorStatus.ACTIVE:
-                await self.repository.update(conflicting, {FIELD_STATUS: ConnectorStatus.INACTIVE})
-                deactivated_types.append(conflicting_type.value)
+        deactivated_types = await self._deactivate_conflicting(user_id, connector_type)
 
         # Single atomic commit: connector activation + conflicting deactivation
         await self.db.commit()
@@ -631,6 +626,32 @@ class ConnectorService:
         await self._invalidate_user_connectors_cache(user_id)
 
         return ConnectorResponse.model_validate(connector)
+
+    async def _deactivate_conflicting(
+        self, user_id: UUID, connector_type: ConnectorType
+    ) -> list[str]:
+        """Switch off every ACTIVE connector of the same exclusive category.
+
+        One connector per functional category is active for an account
+        (``CONNECTOR_FUNCTIONAL_CATEGORIES``); an additive category conflicts
+        with nobody. The row and its credentials stay: a switch removes the
+        capability, never the record (ADR-280). Nothing is committed here — the
+        caller commits the activation and the switch together.
+
+        Args:
+            user_id: The account.
+            connector_type: The connector being activated.
+
+        Returns:
+            The connector types switched off.
+        """
+        deactivated: list[str] = []
+        for conflicting_type in get_conflicting_connector_types(connector_type):
+            conflicting = await self.repository.get_by_user_and_type(user_id, conflicting_type)
+            if conflicting and conflicting.status == ConnectorStatus.ACTIVE:
+                await self.repository.update(conflicting, {FIELD_STATUS: ConnectorStatus.INACTIVE})
+                deactivated.append(conflicting_type.value)
+        return deactivated
 
     async def handle_gmail_callback_stateless(self, code: str, state: str) -> ConnectorResponse:
         """
@@ -657,7 +678,8 @@ class ConnectorService:
             state=state,
             connector_type=ConnectorType.GOOGLE_GMAIL,  # FIX: Use GOOGLE_GMAIL (not deprecated GMAIL)
             provider_factory_method=GoogleOAuthProvider.for_gmail,
-            default_scopes=None,  # Gmail scopes returned by provider
+            # An answer without ``scope`` granted exactly what was asked (RFC 6749 §5.1).
+            default_scopes=GOOGLE_GMAIL_SCOPES,
             metadata={"last_synced": None, "created_via": "oauth_flow_stateless"},
         )
 
@@ -2180,6 +2202,11 @@ class ConnectorService:
                 connector_id=str(connector.id),
             )
 
+        # One connector per exclusive category, on this door as on the OAuth
+        # ones: two API-key vendors of one category would otherwise both stay
+        # active, and « which one acts » be left to the category's order.
+        if deactivated := await self._deactivate_conflicting(user_id, connector_type):
+            logger.info("api_key_mutual_exclusivity_deactivated", deactivated_types=deactivated)
         await self.db.commit()
 
         # Invalidate cache
@@ -2263,8 +2290,6 @@ class ConnectorService:
         Returns:
             APIKeyCredentials or None if not found/inactive
         """
-        from src.domains.connectors.schemas import APIKeyCredentials
-
         connector = await self.repository.get_by_user_and_type(user_id, connector_type)
 
         if not connector:
@@ -2282,28 +2307,19 @@ class ConnectorService:
             )
             return None
 
-        # Decrypt credentials
-        try:
-            decrypted_json = decrypt_data(connector.credentials_encrypted)
-            credentials = APIKeyCredentials.model_validate_json(decrypted_json)
-
-            # « Last used », in a transaction of its own: a READ leaves no row
-            # lock in its caller's transaction (ADR-304, api_key_use.py).
-            if connector.connector_metadata:
-                await stamp_api_key_use(connector.id)
-
-            return credentials
-
-        except Exception as e:
-            logger.error(
-                "api_key_credentials_decryption_failed",
-                connector_id=str(connector.id),
-                error=str(e),
-            )
+        credentials = stored_api_key_credentials(connector)
+        if credentials is None:
             raise_invalid_input(
                 "Failed to decrypt API key credentials",
                 connector_id=str(connector.id),
             )
+
+        # « Last used », in a transaction of its own: a READ leaves no row
+        # lock in its caller's transaction (ADR-304, api_key_use.py).
+        if connector.connector_metadata:
+            await stamp_api_key_use(connector.id)
+
+        return credentials
 
     # NOTE (PHASE 1.4): _mask_api_key() removed - duplicate of BaseAPIKeyClient._mask_api_key()
     # If needed elsewhere, use the version in base_api_key_client.py (line 178)

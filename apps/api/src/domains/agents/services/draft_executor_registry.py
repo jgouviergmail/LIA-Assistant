@@ -132,6 +132,12 @@ def ensure_executors_registered() -> None:
         # Telephony
         register_executor(DraftType.PHONE_CALL.value, execute_phone_call_draft)
 
+        # SMS (spec 2026-11-18, § 5.8): the confirmed draft goes through the one sending
+        # door. Flag-independent, like telephony: a confirmed draft resolves to an executor.
+        from src.domains.agents.tools.sms_send_tools import execute_sms_draft
+
+        register_executor(DraftType.SMS.value, execute_sms_draft)
+
         # Automations (chat-created scheduled actions, ADR-140)
         from src.domains.agents.tools.automation_tools import execute_scheduled_action_draft
 
@@ -166,7 +172,7 @@ def ensure_executors_registered() -> None:
         register_executor(DraftType.EMAIL_FILTER_DELETE.value, execute_email_filter_delete_draft)
 
         # Workspace writes (lot F phase write): the draft IS the confirmation gate
-        from src.domains.agents.tools.workspace_docs_tools import (
+        from src.domains.agents.tools.workspace_docs_executors import (
             execute_document_append_draft,
             execute_document_replace_draft,
             execute_spreadsheet_write_draft,

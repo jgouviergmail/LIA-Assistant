@@ -41,7 +41,7 @@ export function MoreContent({ lng }: { lng: string }) {
   return (
     <MoreAnimationProvider>
       {/* Hero */}
-      <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
+      <div className="mx-auto max-w-3xl gutter-page text-center">
         <h1 className="text-3xl font-bold tracking-tight mobile:text-4xl">
           {t('more.hero.title')}
         </h1>
@@ -68,7 +68,7 @@ export function MoreContent({ lng }: { lng: string }) {
             section.tinted && 'border-y border-border/60 bg-card'
           )}
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl gutter-page">
             <FadeInOnScroll className="min-w-0">
               <p className="text-px-11 font-bold uppercase tracking-[0.22em] text-primary">
                 {section.num}
@@ -109,7 +109,7 @@ export function MoreContent({ lng }: { lng: string }) {
         aria-labelledby="more-world-title"
         className="landing-section mt-12 border-y border-border/60 bg-card py-12"
       >
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl gutter-page">
           <h2 id="more-world-title" className="text-2xl font-bold tracking-tight mobile:text-3xl">
             {t('more.world.title')}
           </h2>
@@ -139,7 +139,7 @@ export function MoreContent({ lng }: { lng: string }) {
         aria-labelledby="more-craft-title"
         className="landing-section mt-12 py-12"
       >
-        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
+        <div className="mx-auto max-w-4xl gutter-page text-center">
           <h2 id="more-craft-title" className="text-2xl font-bold tracking-tight mobile:text-3xl">
             {t('more.craft.title')}
           </h2>
@@ -158,7 +158,7 @@ export function MoreContent({ lng }: { lng: string }) {
       </section>
 
       {/* CTA — same block as the FAQ page */}
-      <div className="mx-auto max-w-4xl px-4 sm:px-6">
+      <div className="mx-auto max-w-4xl gutter-page">
         <div className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-8 text-center">
           <h2 className="mb-3 text-2xl font-semibold">{t('landing.cta.title')}</h2>
           <p className="mb-6 text-muted-foreground">{t('landing.cta.subtitle')}</p>

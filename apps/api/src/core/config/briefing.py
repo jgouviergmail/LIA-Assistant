@@ -108,7 +108,7 @@ class BriefingSettings(BaseSettings):
         le=5,
         description=(
             "Number of forecast days shown on the weather card. Default 5 "
-            "(capped at 5 — the OpenWeatherMap free tier maximum)."
+            "(capped at 5 — the card's daily strip has five columns)."
         ),
     )
     briefing_max_open_loops_items: int = Field(

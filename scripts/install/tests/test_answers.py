@@ -53,6 +53,9 @@ BASE_PUBLIC = {
     "personal_radio": "no",
     "speaking_avatar": "no",
     "world": "no",
+    "writing": "no",
+    "personal_growth": "no",
+    "media": "no",
     "web_search": "no",
     "ntfy_server": "no",
 }

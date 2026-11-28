@@ -47,6 +47,10 @@ updates:
         update-types:
           - minor
           - patch
+    # Each hold below is a dated decision of the dependency watch (ADR-331): an
+    # `update-hold` entry of scripts/audit/dependency_watch_accepted.json, written
+    # for the major the workspace is ON. A hold with no entry fails the pull
+    # request; past its review date it fails the watch.
     ignore:
       # TypeScript 7 (native compiler) breaks typescript-eslint (crash on TS
       # internals) and `next build` on Next 16.2 (evidence: Dependabot #179 CI).
@@ -54,10 +58,11 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
-      # ESLint 10 crashes the eslint-config-next 16.2.x plugin chain at config
-      # load ("Class extends value undefined", Dependabot #181 CI) despite the
-      # nominal `eslint >=9` peer range. Revisit when eslint-config-next
-      # supports ESLint 10.
+      # A major of ESLint is adopted by hand, never by a pull request: the
+      # legacy plugin chain (import, jsx-a11y, react) publishes peer ranges that
+      # end at ESLint 9 and runs on 10 through the @eslint/compat adapter, under
+      # exact-version peer rules (ADR-331, amendment 2026-10-31). The move from
+      # 9 to 10 itself crashed that chain at config load (Dependabot #181 CI).
       - dependency-name: eslint
         update-types:
           - version-update:semver-major

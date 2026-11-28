@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffectRequest } from '@/hooks/useEffectRequest';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
+import { usePressedButton } from '@/hooks/usePressedButton';
 
-import { useState, useCallback, useOptimistic, useTransition } from 'react';
+import { useState, useCallback, useOptimistic, useRef, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Coins, RefreshCw } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
@@ -83,9 +85,30 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
   );
 
   const [isPending, startTransition] = useTransition();
+  // A row's act on its way says so on the button pressed; the others refuse, focusable.
+  const rowAct = usePressedButton<string>(isPending);
+  /**
+   * Starts `work` as a transition; the promise settles once it is over, so a pressed act that
+   * returns it is forgotten when the act ends, not when it starts.
+   */
+  const runTransition = (work: () => Promise<void>): Promise<void> =>
+    new Promise(settle => {
+      startTransition(async () => {
+        try {
+          await work();
+        } finally {
+          settle();
+        }
+      });
+    });
   // W4b: replaces the native `confirm()` — an OS dialog whose buttons ignore
   // the app's language and theme, on irreversible pricing edits.
   const { confirm, confirmDialog } = useConfirm();
+  // A deactivated row leaves at once, holding the focus its confirmation gives back: the
+  // keyboard goes to the control of the same kind now at its place, else to « Add an entry ».
+  const tableRegionRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  useFocusKeeper(tableRegionRef, { fallbacks: () => [addButtonRef.current] });
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -268,7 +291,7 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
 
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       updateOptimisticEntries({ id: pricingId, deleted: true });
 
       try {
@@ -319,13 +342,14 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
         <div className="flex flex-col sm:flex-row gap-2">
           <Button
             onClick={handleReloadCache}
-            disabled={reloadingCache}
+            isLoading={reloadingCache}
             aria-label={t('settings.admin.google_api.reload_cache')}
           >
-            <RefreshCw className={`h-4 w-4 mr-2 ${reloadingCache ? 'animate-spin' : ''}`} />
+            <RefreshCw className="h-4 w-4 mr-2" />
             {t('settings.admin.google_api.reload_cache')}
           </Button>
           <Button
+            ref={addButtonRef}
             onClick={() => setShowAddModal(true)}
             aria-label={t('settings.admin.google_api.add_entry')}
           >
@@ -344,7 +368,7 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
       )}
 
       {/* Pricing Table */}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div ref={tableRegionRef} className="overflow-x-auto rounded-lg border border-border">
         <table className="min-w-full divide-y divide-border" role="table">
           <thead className="bg-muted/50">
             <tr>
@@ -455,8 +479,12 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setEditingEntry(entry)}
-                      disabled={isPending}
+                      {...rowAct(`edit:${entry.id}`, () => {
+                        setEditingEntry(entry);
+                        // It only opens the modal: no act of the row is on its way.
+                        return false;
+                      })}
+                      {...focusKeyProps('edit', entry.id)}
                       className="min-w-[80px] justify-center"
                       aria-label={t('settings.admin.google_api.edit')}
                     >
@@ -465,8 +493,10 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
                     <Button
                       variant="destructive"
                       size="sm"
-                      onClick={() => handleDeactivate(entry.id, entry.api_name, entry.endpoint)}
-                      disabled={isPending}
+                      {...rowAct(`disable:${entry.id}`, () =>
+                        handleDeactivate(entry.id, entry.api_name, entry.endpoint)
+                      )}
+                      {...focusKeyProps('disable', entry.id)}
                       className="min-w-[80px] justify-center"
                       aria-label={t('settings.admin.google_api.disable')}
                     >
@@ -504,6 +534,7 @@ export default function AdminGoogleApiPricingSection({ lng }: BaseSettingsProps)
         <GoogleApiPricingModal
           lng={lng}
           entry={editingEntry}
+          pending={isPending}
           onClose={() => {
             setShowAddModal(false);
             setEditingEntry(null);
@@ -542,11 +573,19 @@ interface GoogleApiPricingFormData {
 interface GoogleApiPricingModalProps {
   lng: Language;
   entry: GoogleApiPricing | null;
+  /** The section's change is on its way: the submit says so and refuses another. */
+  pending: boolean;
   onClose: () => void;
   onSubmit: (data: GoogleApiPricingFormData) => void;
 }
 
-function GoogleApiPricingModal({ lng, entry, onClose, onSubmit }: GoogleApiPricingModalProps) {
+function GoogleApiPricingModal({
+  lng,
+  entry,
+  pending,
+  onClose,
+  onSubmit,
+}: GoogleApiPricingModalProps) {
   const { t } = useTranslation(lng, 'translation');
 
   const [formData, setFormData] = useState({
@@ -556,9 +595,12 @@ function GoogleApiPricingModal({ lng, entry, onClose, onSubmit }: GoogleApiPrici
     cost_per_1000_usd: entry?.cost_per_1000_usd || '',
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    await onSubmit(formData);
+    // The busy submit cancels its own click, Enter's implicit one included: this refuses a
+    // submit that reaches the form otherwise.
+    if (pending) return;
+    onSubmit(formData);
   };
 
   return (
@@ -573,7 +615,7 @@ function GoogleApiPricingModal({ lng, entry, onClose, onSubmit }: GoogleApiPrici
       aria-labelledby="modal-title"
     >
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-xl border border-border shadow-xl p-6 max-w-md w-full">
+        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-surface border border-border shadow-xl p-6 max-w-md w-full">
           <h3 id="modal-title" className="text-lg font-bold mb-4 text-foreground">
             {entry
               ? t('settings.admin.google_api.modal.title_edit', {
@@ -651,7 +693,7 @@ function GoogleApiPricingModal({ lng, entry, onClose, onSubmit }: GoogleApiPrici
               <Button type="button" variant="outline" onClick={onClose} className="flex-1">
                 {t('settings.admin.google_api.modal.cancel')}
               </Button>
-              <Button type="submit" variant="default" className="flex-1">
+              <Button type="submit" variant="default" className="flex-1" isLoading={pending}>
                 {entry
                   ? t('settings.admin.google_api.modal.submit_edit')
                   : t('settings.admin.google_api.modal.submit_create')}

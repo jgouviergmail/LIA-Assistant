@@ -21,8 +21,12 @@ from pydantic import (
 
 from src.core.constants import (
     DEFAULT_USER_DISPLAY_TIMEZONE,
+    DISCUSSION_DEFER_MAX_SECONDS,
     DISCUSSION_OPENING_MAX_CHARS,
     DISCUSSION_OPENING_PROOFS_MAX,
+    DISCUSSION_READY_REFERENCES_MAX,
+    DISCUSSION_RESEARCH_REQUESTS_MAX,
+    DISCUSSION_TOPIC_MAX_CHARS,
 )
 from src.domains.shared.discussion_sources import (
     DiscussionValue,
@@ -58,7 +62,7 @@ class DiscussionPolicy(DiscussionValue):
         default=(), description="The sensitive topics the person explicitly allowed."
     )
     forbidden_topics: Annotated[
-        tuple[Annotated[str, Field(min_length=1, max_length=160)], ...],
+        tuple[Annotated[str, Field(min_length=1, max_length=DISCUSSION_TOPIC_MAX_CHARS)], ...],
         Field(max_length=100, description="Topics the person asked LIA to avoid."),
     ] = ()
     paused_until: AwareDatetime | None = Field(
@@ -104,14 +108,14 @@ class SkipDecision(DiscussionValue):
 class DeferDecision(DiscussionValue):
     action: Literal["defer"]
     reason: NonEmpty
-    retry_after_seconds: Annotated[StrictInt, Field(ge=1, le=86400)]
+    retry_after_seconds: Annotated[StrictInt, Field(ge=1, le=DISCUSSION_DEFER_MAX_SECONDS)]
 
 
 # MODEL-FACING (decision): open a discussion on a topic, citing offered evidence.
 class EngageDecision(DiscussionValue):
     action: Literal["engage"]
     reason: NonEmpty
-    topic: Annotated[str, Field(min_length=1, max_length=160)]
+    topic: Annotated[str, Field(min_length=1, max_length=DISCUSSION_TOPIC_MAX_CHARS)]
     sensitive_topics: tuple[SensitiveTopic, ...] = ()
     references: Annotated[
         tuple[NonEmpty, ...], Field(min_length=1, max_length=DISCUSSION_OPENING_PROOFS_MAX)
@@ -135,13 +139,18 @@ _DECISION_ADAPTER: TypeAdapter[DiscussionDecision] = TypeAdapter(DiscussionDecis
 # MODEL-FACING (context): the context is enough; these references support it.
 class ReadyContext(DiscussionValue):
     status: Literal["ready"]
-    references: Annotated[tuple[NonEmpty, ...], Field(min_length=1, max_length=100)]
+    references: Annotated[
+        tuple[NonEmpty, ...], Field(min_length=1, max_length=DISCUSSION_READY_REFERENCES_MAX)
+    ]
 
 
 # MODEL-FACING (context): one more bounded research wave is needed.
 class ResearchContext(DiscussionValue):
     status: Literal["research"]
-    requests: Annotated[tuple[ResearchRequest, ...], Field(min_length=1, max_length=4)]
+    requests: Annotated[
+        tuple[ResearchRequest, ...],
+        Field(min_length=1, max_length=DISCUSSION_RESEARCH_REQUESTS_MAX),
+    ]
 
 
 # MODEL-FACING (context): nothing worth a discussion can be built, and why.

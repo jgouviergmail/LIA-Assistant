@@ -21,6 +21,15 @@ const references: Reference[] = JSON.parse(
   )
 );
 
+/**
+ * The label each end of the route wears over its clock, in the card's language
+ * (`_DISPLAY_ORIGIN` and `_DISPLAY_DESTINATION`, `apps/api/src/core/i18n_v3.py`).
+ */
+const ENDS = {
+  fr: { departure: 'Départ', arrival: 'Arrivée' },
+  en: { departure: 'From', arrival: 'To' },
+} as const;
+
 for (const sample of [
   { width: 1280, language: 'fr', theme: 'light' },
   { width: 1280, language: 'fr', theme: 'dark' },
@@ -90,8 +99,17 @@ for (const sample of [
     expect(stageBox.height).toBeLessThanOrEqual(fallbackBox.height + 1);
     expect(mapRequests).toBe(1);
     await expect(card).toContainText('Place Bellecour');
-    await expect(card.getByText(/(?:Departure|Départ).*09:30/)).toBeVisible();
-    await expect(card.getByText(/(?:Arrival|Arrivée).*09:43/)).toBeVisible();
+    // Each end carries its own clock under its label (`render_route_ends`).
+    for (const [label, clock] of [
+      [ENDS[sample.language].departure, '09:30'],
+      [ENDS[sample.language].arrival, '09:43'],
+    ] as const) {
+      const end = card.locator('.lia-route__endpoint-content').filter({
+        has: page.locator('.lia-route__endpoint-label').getByText(label, { exact: true }),
+      });
+      await expect(end.locator('.lia-route__endpoint-clock')).toBeVisible();
+      await expect(end.locator('.lia-route__endpoint-clock')).toContainText(clock);
+    }
     for (const summary of await card.locator('summary').all()) {
       await summary.focus();
       await summary.press('Enter');

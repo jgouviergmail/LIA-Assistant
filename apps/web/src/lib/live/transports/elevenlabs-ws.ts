@@ -89,6 +89,7 @@ export class ElevenLabsLiveTransport implements LiveTransport {
   private closedResolvers: Array<() => void> = [];
   /** Audio events up to this id were interrupted: dropped rather than played. */
   private interruptedUpTo = -1;
+  private closing: Promise<void> | null = null;
 
   get audio(): LiveTransportAudio {
     return this.currentAudio;
@@ -176,7 +177,7 @@ export class ElevenLabsLiveTransport implements LiveTransport {
       // The agent's WHOLE reply: the text of the turn, and its end.
       const text = textOf(message.agent_response_event, 'agent_response');
       if (text) this.events.onTranscript?.('assistant', text);
-      this.events.onTurnComplete?.();
+      this.events.onTurnComplete?.('provider_turn_complete');
     },
     interruption: message => {
       const id = Number(asRecord(message.interruption_event)?.event_id);
@@ -243,16 +244,27 @@ export class ElevenLabsLiveTransport implements LiveTransport {
   }
 
   async close(): Promise<void> {
+    if (this.closing) return this.closing;
     const socket = this.socket;
-    this.socket = null;
     if (!socket || socket.readyState === WebSocket.CLOSED) return;
-    // Wait for the handshake, bounded: the vendor's bill is stated after it.
-    const closed = new Promise<void>(resolve => this.closedResolvers.push(resolve));
-    socket.close(1000, '');
-    await Promise.race([
-      closed,
-      new Promise<void>(resolve => setTimeout(resolve, ELEVENLABS_CLOSE_WAIT_MS)),
-    ]);
+    // A timeout does not prove this browser joined its transport.
+    this.closing = new Promise<void>((resolve, reject) => {
+      const joined = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.closedResolvers = this.closedResolvers.filter(callback => callback !== joined);
+        reject(new Error('live_socket_close_unconfirmed'));
+      }, ELEVENLABS_CLOSE_WAIT_MS);
+      this.closedResolvers.push(joined);
+      socket.close(1000, '');
+    });
+    try {
+      await this.closing;
+    } finally {
+      this.closing = null;
+    }
   }
 
   private settleClosed(): void {

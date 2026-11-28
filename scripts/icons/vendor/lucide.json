@@ -15319,6 +15319,385 @@
           }
         ]
       ]
+    },
+    "AlignCenter": {
+      "source": "./icons/text-align-center.mjs",
+      "name": "text-align-center",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M21 5H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17 12H7"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 19H5"
+          }
+        ]
+      ]
+    },
+    "AlignJustify": {
+      "source": "./icons/text-align-justify.mjs",
+      "name": "text-align-justify",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M3 5h18"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 12h18"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 19h18"
+          }
+        ]
+      ]
+    },
+    "AlignLeft": {
+      "source": "./icons/text-align-start.mjs",
+      "name": "text-align-start",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M21 5H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M15 12H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17 19H3"
+          }
+        ]
+      ]
+    },
+    "AlignRight": {
+      "source": "./icons/text-align-end.mjs",
+      "name": "text-align-end",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M21 5H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 12H9"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 19H7"
+          }
+        ]
+      ]
+    },
+    "Heading1": {
+      "source": "./icons/heading-1.mjs",
+      "name": "heading-1",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M4 12h8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m17 12 3-2v8"
+          }
+        ]
+      ]
+    },
+    "Heading2": {
+      "source": "./icons/heading-2.mjs",
+      "name": "heading-2",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M4 12h8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1"
+          }
+        ]
+      ]
+    },
+    "Heading3": {
+      "source": "./icons/heading-3.mjs",
+      "name": "heading-3",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M4 12h8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 18V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2"
+          }
+        ]
+      ]
+    },
+    "Outdent": {
+      "source": "./icons/list-indent-decrease.mjs",
+      "name": "list-indent-decrease",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M21 5H11"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 12H11"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 19H11"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m7 8-4 4 4 4"
+          }
+        ]
+      ]
+    },
+    "RemoveFormatting": {
+      "source": "./icons/remove-formatting.mjs",
+      "name": "remove-formatting",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M4 7V4h16v3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M5 20h6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M13 4 8 20"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m15 15 5 5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m20 15-5 5"
+          }
+        ]
+      ]
+    },
+    "Strikethrough": {
+      "source": "./icons/strikethrough.mjs",
+      "name": "strikethrough",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "M16 4H9a3 3 0 0 0-2.83 4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 12a4 4 0 0 1 0 8H6"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "4",
+            "x2": "20",
+            "y1": "12",
+            "y2": "12"
+          }
+        ]
+      ]
+    },
+    "Subscript": {
+      "source": "./icons/subscript.mjs",
+      "name": "subscript",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "m4 5 8 8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m12 5-8 8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M20 19h-4c0-1.5.44-2 1.5-2.5S20 15.33 20 14c0-.47-.17-.93-.48-1.29a2.11 2.11 0 0 0-2.62-.44c-.42.24-.74.62-.9 1.07"
+          }
+        ]
+      ]
+    },
+    "Superscript": {
+      "source": "./icons/superscript.mjs",
+      "name": "superscript",
+      "size": 24,
+      "node": [
+        [
+          "path",
+          {
+            "d": "m4 19 8-8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m12 19-8-8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M20 12h-4c0-1.5.442-2 1.5-2.5S20 8.334 20 7.002c0-.472-.17-.93-.484-1.29a2.105 2.105 0 0 0-2.617-.436c-.42.239-.738.614-.899 1.06"
+          }
+        ]
+      ]
+    },
+    "RectangleHorizontal": {
+      "source": "./icons/rectangle-horizontal.mjs",
+      "name": "rectangle-horizontal",
+      "size": 24,
+      "node": [
+        [
+          "rect",
+          {
+            "width": "20",
+            "height": "12",
+            "x": "2",
+            "y": "6",
+            "rx": "2"
+          }
+        ]
+      ]
+    },
+    "RectangleVertical": {
+      "source": "./icons/rectangle-vertical.mjs",
+      "name": "rectangle-vertical",
+      "size": 24,
+      "node": [
+        [
+          "rect",
+          {
+            "width": "12",
+            "height": "20",
+            "x": "6",
+            "y": "2",
+            "rx": "2"
+          }
+        ]
+      ]
     }
   }
 }

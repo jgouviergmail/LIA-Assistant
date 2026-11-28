@@ -14,9 +14,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { ApiError } from '@/lib/api-client';
 
-const { mutate } = vi.hoisted(() => ({ mutate: vi.fn(async (): Promise<unknown> => ({})) }));
+const { mutate, mutation } = vi.hoisted(() => ({
+  mutate: vi.fn(async (): Promise<unknown> => ({})),
+  mutation: { loading: false },
+}));
 vi.mock('@/hooks/useApiMutation', () => ({
-  useApiMutation: () => ({ mutate, loading: false }),
+  useApiMutation: () => ({ mutate, loading: mutation.loading }),
 }));
 
 const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }));
@@ -48,6 +51,7 @@ const REQUEST_META = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mutation.loading = false;
   confirm.mockResolvedValue(true);
 });
 
@@ -114,6 +118,19 @@ describe('PeerMessageActions — relayed message', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it('Block stays focusable while a request runs, and asks nothing twice', async () => {
+    mutation.loading = true;
+    const { user } = renderWithProviders(<PeerMessageActions metadata={MESSAGE_META} />);
+    const block = screen.getByRole('button', { name: /chat.peer.block/ });
+
+    expect(block).not.toBeDisabled();
+    expect(block).toHaveAttribute('aria-disabled', 'true');
+    expect(block).toHaveAttribute('aria-busy', 'true');
+    await user.click(block);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('maps a backend peers_* code through the localized toast, never raw', async () => {
     mutate.mockRejectedValueOnce(new ApiError('conflict', 409, { detail: 'peers_conflict' }));
     const { user } = renderWithProviders(<PeerMessageActions metadata={MESSAGE_META} />);
@@ -145,6 +162,51 @@ describe('PeerMessageActions — incoming connection request', () => {
     await waitFor(() =>
       expect(screen.getByText('settings.peers.requests.declined')).toBeInTheDocument()
     );
+  });
+
+  it('keeps a chip focused while its request runs, and refuses another answer', async () => {
+    let settle: (value: unknown) => void = () => undefined;
+    mutate.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = resolve;
+        })
+    );
+    const { user, rerender } = renderWithProviders(<PeerMessageActions metadata={REQUEST_META} />);
+    const accept = screen.getByRole('button', { name: /settings.peers.requests.accept/ });
+    const decline = screen.getByRole('button', { name: /settings.peers.requests.decline/ });
+    await user.click(accept);
+
+    mutation.loading = true;
+    rerender(<PeerMessageActions metadata={REQUEST_META} />);
+
+    // Busy, never disabled: the chip the click landed on keeps the keyboard, and only it says
+    // its answer is on its way; the other refuses.
+    expect(accept).not.toBeDisabled();
+    expect(accept).toHaveAttribute('aria-disabled', 'true');
+    expect(accept).toHaveAttribute('aria-busy', 'true');
+    expect(accept).toHaveFocus();
+    expect(decline).toHaveAttribute('aria-disabled', 'true');
+    expect(decline).not.toHaveAttribute('aria-busy');
+    await user.click(decline);
+    expect(mutate).toHaveBeenCalledOnce();
+    mutation.loading = false;
+    settle({});
+  });
+
+  it('hands the keyboard its answer held to the message, once answered', async () => {
+    const { user } = renderWithProviders(
+      <section aria-label="message">
+        <button type="button">Copy</button>
+        <PeerMessageActions metadata={REQUEST_META} />
+      </section>
+    );
+    await user.click(screen.getByRole('button', { name: /settings.peers.requests.accept/ }));
+
+    await waitFor(() =>
+      expect(screen.getByText('settings.peers.requests.accepted')).toBeInTheDocument()
+    );
+    expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus();
   });
 
   it('keeps the chips actionable when the response fails', async () => {

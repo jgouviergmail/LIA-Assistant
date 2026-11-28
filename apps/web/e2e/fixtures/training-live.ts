@@ -1,0 +1,80 @@
+/** Complete private Live wire fixtures; no ordinary conversation or provider credential. */
+import type { LiveConfigResponse, TrainingLiveStart } from '../../src/lib/live/types';
+import { liveSessionDeadlines } from './live';
+
+export const trainingLiveConfig: LiveConfigResponse = {
+  session_max_minutes: 10,
+  session_max_bounds: { min: 1, max: 240 },
+  idle_timeout_bounds: { min: 5, max: 3600 },
+  unlimited_value: 0,
+  session_budget_eur_max: 10,
+  extension_minutes: 10,
+  extension_prompt_seconds: 60,
+  connect_window_seconds: 60,
+  idle_timeout_seconds: 0,
+  hidden_grace_seconds: 30,
+  standby_max_seconds: 0,
+  delegation_timeout_seconds: 0,
+  delegation_result_max_tokens: 0,
+  delegation_tool_name: '',
+  turn_text_max_chars: 4000,
+  delegation_lines: {},
+  direct_lines: {},
+  tone_lines: {},
+};
+
+export function trainingLiveStart(
+  attempt: string,
+  session: string,
+  revision: number,
+  generation: number
+): TrainingLiveStart {
+  return {
+    ...liveSessionDeadlines(10, 60),
+    session_id: session,
+    attempt_id: attempt,
+    revision,
+    generation,
+    provider: 'gemini',
+    model: 'gemini-fixture-live',
+    run_id: `live_session_${session}`,
+    purpose: 'training',
+    mode: 'direct',
+    usd_eur_rate: 0.9,
+    credential: `inert-${generation}`,
+    connection: 'token',
+    audio_transport: 'websocket',
+    setup: { model: 'models/gemini-fixture-live' },
+    session_max_minutes: 10,
+    idle_timeout_seconds: 0,
+    standby_max_seconds: 0,
+    preferences: { interruptions: true, end_of_speech: 'normal', result_delivery: 'interrupt' },
+    capabilities: {
+      async_delegation: true,
+      delivery_scheduling: true,
+      reports_idle: false,
+      cancels_on_interruption: true,
+      configurable_vad: true,
+      resumes: false,
+      thinking: false,
+      direct_tools: true,
+      portal_voice: false,
+      vendor_billed: false,
+    },
+    tool_names: [],
+    delegation_tool_name: '',
+    delegation_timeout_seconds: 0,
+    delegation_result_max_tokens: 0,
+    turn_text_max_chars: 4000,
+    expression: 'prose',
+    rates: {
+      pricing_unit: 'per_1m_tokens',
+      input_unit_price: 1,
+      output_unit_price: 2,
+      audio_input_unit_price: 3,
+      audio_output_unit_price: 4,
+      usd_eur_rate: 0.9,
+    },
+    session_budget_eur: null,
+  };
+}

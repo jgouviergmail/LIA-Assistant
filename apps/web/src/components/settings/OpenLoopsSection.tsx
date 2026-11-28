@@ -23,6 +23,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { CommitmentEditor } from '@/components/commitments/CommitmentEditor';
+import { RetryButton } from '@/components/ui/retry-button';
 import { RowActions } from '@/components/ui/row-actions';
 import { Card } from '@/components/ui/card';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -46,7 +47,8 @@ export function OpenLoopsSection({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
   const { config } = useAppConfig();
   const flagOn = capabilityAvailable(config, 'open_loops');
-  const { loops, unavailable, loadError, refetch, close, update } = useOpenLoops(flagOn);
+  const { loops, loading, refreshing, unavailable, loadError, refetch, close, update } =
+    useOpenLoops(flagOn);
 
   if (!flagOn || unavailable) return null;
 
@@ -59,13 +61,15 @@ export function OpenLoopsSection({ lng }: BaseSettingsProps) {
         // sibling settings sections, never a silently vanished feature.
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">{t('common.error')}</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="text-sm text-primary hover:underline"
+          {/* Room on the right for the spinner its read shows. */}
+          <RetryButton
+            variant="link"
+            className="h-auto p-0 pr-3"
+            busy={loading || refreshing}
+            onRetry={refetch}
           >
             {t('common.retry')}
-          </button>
+          </RetryButton>
         </div>
       ) : loops.length === 0 ? (
         <p className="text-sm italic text-muted-foreground">{t('settings.open_loops.empty')}</p>

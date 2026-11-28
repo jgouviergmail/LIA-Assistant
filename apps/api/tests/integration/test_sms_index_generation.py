@@ -22,6 +22,6 @@ async def test_stale_projection_cannot_be_mistaken_for_a_complete_current_index(
     index.index_version = 99
     await db_session.commit()
     found = await SmsReadService(db_session).list(
-        test_user.id, SmsQuery(query="unique"), assistant=False
+        test_user.id, SmsQuery(query="unique"), assistant=False, direction="conversation"
     )
     assert found.total == 1

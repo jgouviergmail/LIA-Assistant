@@ -92,8 +92,7 @@ export function unfoldsUpward(position: FloatingPosition | null): boolean {
   return position !== null && position.yPct > 50;
 }
 
-const GLASS =
-  'fixed z-30 rounded-full border border-border/60 bg-background/85 shadow-lg backdrop-blur-xl';
+const GLASS = 'fixed z-30 border border-border bg-background/85 shadow-lg backdrop-blur-xl';
 
 export interface ShortcutsDockProps {
   lng: Language;
@@ -163,7 +162,7 @@ export function ShortcutsDock({ lng }: ShortcutsDockProps) {
         style={dockStyle(drag.displayPos, position)}
         className={cn(
           GLASS,
-          'flex h-11 w-11 cursor-grab touch-none items-center justify-center text-primary transition-colors hover:bg-accent/70 active:cursor-grabbing',
+          'flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-primary transition-colors hover:bg-accent/70 active:cursor-grabbing',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           !drag.dragPos && !position && DEFAULT_SPOT_CLASSES
         )}
@@ -187,7 +186,8 @@ export function ShortcutsDock({ lng }: ShortcutsDockProps) {
         style={dockStyle(drag.displayPos, position, growUp)}
         className={cn(
           GLASS,
-          'lia-shortcuts-dock flex select-none touch-none flex-col items-center gap-0.5 p-1',
+          // A floating surface around 8 px buttons, 4 px in: its corner is 12 px.
+          'lia-shortcuts-dock flex select-none touch-none flex-col items-center gap-0.5 rounded-xl p-1',
           'cursor-grab active:cursor-grabbing',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
           !drag.dragPos && !position && DEFAULT_SPOT_CLASSES
@@ -198,7 +198,7 @@ export function ShortcutsDock({ lng }: ShortcutsDockProps) {
           onClick={() => setMinimized(true)}
           aria-label={t('shortcuts_dock.minimize')}
           className={cn(
-            'mb-0.5 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors',
+            'mb-0.5 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors',
             'hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
           )}
         >
@@ -217,7 +217,7 @@ export function ShortcutsDock({ lng }: ShortcutsDockProps) {
                       href={settingsSectionHref(lng, token)}
                       aria-label={label}
                       className={cn(
-                        'flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-accent/70',
+                        'flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-accent/70',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                       )}
                     >

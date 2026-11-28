@@ -35,8 +35,8 @@ transforms:
 - name: allowlist
   config:
     domains:
-    - api.openweathermap.org
     - api.perplexity.ai
+    - api.provider.example
     - api.search.brave.com
     - example.org
 - name: secrets
@@ -56,15 +56,15 @@ transforms:
       - host: api.search.brave.com
     - source:
         type: file
-        path: /etc/lia-egress/config/secrets/run-a/openweathermap.key
+        path: /etc/lia-egress/config/secrets/run-a/provider.key
       replace:
-        proxy_value: sbx_run-a_owm
+        proxy_value: sbx_run-a_provider
         match_headers: []
         match_query: true
         match_body: false
         require: false
       rules:
-      - host: api.openweathermap.org
+      - host: api.provider.example
     - source:
         type: file
         path: /etc/lia-egress/config/secrets/run-b/perplexity.key

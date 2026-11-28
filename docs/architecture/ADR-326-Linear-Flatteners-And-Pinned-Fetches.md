@@ -386,3 +386,48 @@ scripted clock and it refuses a real quadratic function
 floor: under that floor the small run reads as the floor itself, and a quadratic
 function was measured to pass (1.5 ms to 26.5 ms read ×5.3) — a witness has to be
 sized with that in mind, which the helper says.
+
+## Amendment 2026-11-20 — a cookie no header can carry never stops the next hop
+
+Measured on production on 2026-11-20 (05:21 UTC): a news site answered the first hop of a
+redirect chain with a consent cookie holding an `é` — RFC 6265 §4.1.1 admits US-ASCII alone.
+httpx kept it in the client's jar and, building the NEXT hop in `pinned_stream`, read the
+request headers as ASCII before adding `Cookie:`: `UnicodeEncodeError: 'ascii' codec can't
+encode character '\xe9' in position 55`, raised by `client.build_request`, past every handler
+of the web-fetch tool, which failed the whole read. `pinned_stream` now drops from the
+client's jar every cookie a header cannot carry before it builds a request, and logs how many
+(`pinned_fetch_cookies_dropped`, with the host of the hop it was about to send them to — not
+the host that set them); every other cookie still travels, so a site
+that sets its session on a redirect keeps working. The tool-level test replays the chain and
+fails on the production stack without the drop.
+
+
+## Amendment 2026-11-21 — logical origins survive address pinning
+
+The owner approved extending the shared transport after native OAuth qualification exposed
+TLS session reuse between distinct hosts sharing one IP and a CONNECT tunnel verifying the
+IP instead of its hostname. `pinned_stream` now requires `PinnedAsyncClient`. HTTPX retains
+the logical request URL, including native cookie scope and proxy/NO_PROXY matching. The
+transport alone substitutes a validated address and partitions pools by logical origin.
+The network backend keeps the appropriate TLS hostname through both direct and tunneled
+connections; an HTTPS proxy authenticates independently. No certificate verification is disabled.
+
+Active requests are bounded until their streams close, and the caller's keepalive limit
+bounds retained origins, each retaining at most one idle connection. A simultaneous burst
+may need new connections on its next wave; no extra application request is generated.
+All owned pools close on the owning loop. Custom injected transports are test seams; native
+TLS/proxy guarantees are qualified on the production HTTPcore path.
+
+HTTPX constructs a redirect request even when following is disabled. The existing invalid
+cookie sanitizer therefore also runs at that construction boundary; it logs only the count
+and host. The address-order fallback, timeout and unknown-outcome policies are unchanged.
+The compatibility contract is pinned by `test_oauth_tls.py`, `test_pinned_transport.py`, the
+existing address/cookie tests and the public-reader suites. The adapter uses HTTPX's owned
+pool and initialization hooks; dependency upgrades must repeat native qualification.
+
+The native proxy proof also exercises an IPv6 CONNECT authority. HTTPcore 1.0.9 concatenates
+the address and port without the required brackets; the small HTTP proxy adapter supplies
+the bracketed authority to that same native pool and reuses HTTPX's stream and exception
+mapping. Logical TLS verification remains separate. Literal IPv6 URLs use HTTPX's native
+`netloc` for their Host header. An injected test transport closes exactly once with its
+client, including when no request ran, and never during an origin eviction.

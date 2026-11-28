@@ -60,6 +60,10 @@ class TurnDecision:
         stop_reason: Why the turn stopped short, when it did.
         outcome: How it ended — ``interrupted`` until something says otherwise.
         started_at: When this segment began.
+        ended_at: When the act ended, for a run filed AFTER its end by a closer that
+            knows it (a voice connection closed days after its transport was lost);
+            None reads the filing instant, which is the end of every run filed as it
+            stops. A duration is measured, never the wait before somebody filed it.
     """
 
     run_id: str
@@ -76,6 +80,7 @@ class TurnDecision:
     stop_reason: str | None = None
     outcome: DecisionOutcome = DecisionOutcome.INTERRUPTED
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    ended_at: datetime | None = None
 
 
 def turn_decision(

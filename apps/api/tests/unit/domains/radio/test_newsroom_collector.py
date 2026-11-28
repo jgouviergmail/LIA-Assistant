@@ -29,6 +29,7 @@ from src.domains.radio.newsroom.collector import (
 )
 from src.domains.radio.newsroom.parse import ParsedItem
 from src.domains.radio.newsroom.robots import RobotsCache
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 pytestmark = pytest.mark.unit
 
@@ -168,7 +169,7 @@ class Web:
             self.in_flight[host] -= 1
 
     def client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self.handler))
+        return PinnedAsyncClient(transport=httpx.MockTransport(self.handler))
 
 
 async def run(store: FakeNewsroom, web: Web, limits: CollectorLimits = LIMITS) -> PassReport:

@@ -12,7 +12,7 @@ The fields:
 - start_time, end_time: hours as HH:MM, 24 hours, on the person's clock. An hour given in another zone is converted. No hour given: leave them empty.
 - all_day: true only when the text says the whole day, or several whole days. Then the hours stay empty, and end_date is the last day it covers.
 - location: the place as the text writes it. With no physical place, the video-call link the text gives for it (Meet, Teams, Zoom or any other), exactly as written.
-- description: everything the person will need there: the purpose, the agenda, who takes part, references, access codes, a dial-in number, a video-call link that is not already the location, what to bring or prepare. Short lines, in the language of the text, the values exactly as written. Empty only when the title says it all.
+- description: everything the person will need there: the purpose, the agenda, who takes part, references, access codes, a dial-in number, a video-call link that is not already the location, what to bring or prepare. Short lines, in the language of the text, the values exactly as written, at most {description_max_chars} characters. Empty only when the title says it all.
 - attendees: the e-mail addresses of the people who take part, as the text writes them. In a received e-mail, the sender's address too when the e-mail proposes or confirms the meeting with the reader, and the address of anyone it names as taking part (in its headers or its words). Never a name without an address, never the reader's own address, never someone the text only mentions.
 - repeat: none, daily, weekly, monthly or yearly: anything else the text says about repetition stays none.
 - conference: true only when the text asks for a video call and gives no link for it. Otherwise false.

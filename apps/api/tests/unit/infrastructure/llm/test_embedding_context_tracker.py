@@ -22,7 +22,7 @@ class TestPersistEmbeddingTokensConversationTracker:
         mock_tracker = AsyncMock()
         mock_tracker.run_id = "conv-run-123"
 
-        with patch("src.core.context.current_tracker") as mock_ctx_var:
+        with patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var:
             mock_ctx_var.get.return_value = mock_tracker
 
             await persist_embedding_tokens(
@@ -42,6 +42,7 @@ class TestPersistEmbeddingTokensConversationTracker:
             cache_write_tokens=0,
             duration_ms=120.5,
             call_type="embedding",
+            started_at=None,
         )
 
     async def test_passes_duration_ms(self) -> None:
@@ -49,7 +50,7 @@ class TestPersistEmbeddingTokensConversationTracker:
         mock_tracker = AsyncMock()
         mock_tracker.run_id = "conv-run-456"
 
-        with patch("src.core.context.current_tracker") as mock_ctx_var:
+        with patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var:
             mock_ctx_var.get.return_value = mock_tracker
 
             await persist_embedding_tokens(
@@ -70,7 +71,7 @@ class TestPersistEmbeddingTokensConversationTracker:
         mock_tracker.run_id = "conv-run-789"
         mock_tracker.record_node_tokens.side_effect = RuntimeError("lock failure")
 
-        with patch("src.core.context.current_tracker") as mock_ctx_var:
+        with patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var:
             mock_ctx_var.get.return_value = mock_tracker
 
             # Should NOT raise - graceful degradation
@@ -92,7 +93,7 @@ class TestPersistEmbeddingTokensConversationTracker:
         mock_tracker.record_node_tokens.side_effect = RuntimeError("boom")
 
         with (
-            patch("src.core.context.current_tracker") as mock_ctx_var,
+            patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var,
             patch("src.infrastructure.llm.embedding_context.get_embedding_context") as mock_get_ctx,
         ):
             mock_ctx_var.get.return_value = mock_tracker
@@ -110,7 +111,7 @@ class TestPersistEmbeddingTokensConversationTracker:
 
     async def test_skips_zero_token_operations(self) -> None:
         """Zero-token operations are skipped entirely."""
-        with patch("src.core.context.current_tracker") as mock_ctx_var:
+        with patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var:
             mock_ctx_var.get.return_value = AsyncMock()
 
             await persist_embedding_tokens(
@@ -131,7 +132,11 @@ class TestPersistEmbeddingTokensFallback:
     async def test_falls_back_when_no_conversation_tracker(self) -> None:
         """Uses embedding_context when current_tracker is None."""
         with (
-            patch("src.core.context.current_tracker") as mock_ctx_var,
+            patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var,
+            patch(
+                "src.infrastructure.llm.embedding_context.record_instance_llm_spend",
+                new_callable=AsyncMock,
+            ) as instance_spend,
             patch("src.infrastructure.llm.embedding_context.get_embedding_context") as mock_get_ctx,
         ):
             mock_ctx_var.get.return_value = None
@@ -144,13 +149,18 @@ class TestPersistEmbeddingTokensFallback:
                 operation="embed_query",
             )
 
+        instance_spend.assert_awaited_once()
         # Should have checked embedding_context as fallback
         mock_get_ctx.assert_called_once()
 
-    async def test_skips_when_no_context_at_all(self) -> None:
-        """No persistence when both current_tracker and embedding_context are None."""
+    async def test_files_instance_spend_when_no_context_at_all(self) -> None:
+        """Ownerless embeddings are recorded in the instance ledger."""
         with (
-            patch("src.core.context.current_tracker") as mock_ctx_var,
+            patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var,
+            patch(
+                "src.infrastructure.llm.embedding_context.record_instance_llm_spend",
+                new_callable=AsyncMock,
+            ) as instance_spend,
             patch("src.infrastructure.llm.embedding_context.get_embedding_context") as mock_get_ctx,
         ):
             mock_ctx_var.get.return_value = None
@@ -163,3 +173,12 @@ class TestPersistEmbeddingTokensFallback:
                 cost_usd=0.000002,
                 operation="embed_query",
             )
+
+        instance_spend.assert_awaited_once_with(
+            surface="embedding",
+            model_name="text-embedding-3-small",
+            tokens_in=100,
+            tokens_out=0,
+            tokens_cache_write=0,
+            started_at=None,
+        )

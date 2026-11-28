@@ -176,13 +176,12 @@ export function usePagedSection<TPayload, TItem>(
   );
   const endpoint = pagination === 'client' ? path : pagedEndpoint(path, page, pageSize);
   const requestParams = asOf === undefined ? params : { ...params, as_of: asOf };
-  const { loading, error, refetchVerified, isCurrent } = useApplicationAccountQuery<TPayload>(
-    endpoint,
-    'usePagedSection',
-    enabled,
-    accept,
-    { params: requestParams, deps: [refreshKey, queryKey] }
-  );
+  const { loading, refreshing, error, refetchVerified, isCurrent } =
+    useApplicationAccountQuery<TPayload>(endpoint, 'usePagedSection', enabled, accept, {
+      params: requestParams,
+      deps: [queryKey],
+      refreshOn: [refreshKey],
+    });
   const { total, totalPages, items } = pageContents(data, options, page, pageSize);
   if (enabled && pagination === 'client' && data !== undefined && page > totalPages)
     setPage(totalPages);
@@ -205,7 +204,8 @@ export function usePagedSection<TPayload, TItem>(
     page: pagination === 'server' ? visiblePage : page,
     setPage: goTo,
     firstLoad: data === undefined && loading,
-    loading,
+    // Any read in flight, a re-read of the shown page included (`aria-busy`, the pager's lock).
+    loading: loading || refreshing,
     error,
     refetch,
   };

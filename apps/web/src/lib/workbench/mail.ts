@@ -12,6 +12,7 @@
  */
 import { apiEndpointUrl, type QueryParamValue } from '@/lib/api-client';
 import { getIntlLocale, type Language } from '@/i18n/settings';
+import { formatFileSize } from '@/lib/format';
 
 import type { ProposedSearch } from './assist';
 import { dayIn } from './tasks';
@@ -135,7 +136,7 @@ export function listingParams(
 }
 
 /** Whole days between two `YYYY-MM-DD` days. */
-function daysBetween(earlier: string, later: string): number {
+export function daysBetween(earlier: string, later: string): number {
   return Math.round((Date.parse(later) - Date.parse(earlier)) / DAY_MS);
 }
 
@@ -154,6 +155,32 @@ export function receivedLabel(
   zone: string | undefined,
   lng: Language
 ): string | null {
+  const when = receivedWhen(iso, now, zone, lng);
+  return when && (when.day ?? when.time);
+}
+
+/** When a message arrived, as the mail list tells it: its time, then its day unless today. */
+export interface MailWhen {
+  time: string;
+  /** « yesterday », its weekday this week, its day this year, its date before; null today. */
+  day: string | null;
+}
+
+/**
+ * When a message was received, in two parts: its time always, and its day as `receivedLabel`
+ * tells it — none today, where the time alone says it.
+ *
+ * @param iso - The instant (UTC); null or unreadable draws nothing.
+ * @param now - The instant read as now.
+ * @param zone - The account's zone (its days and hours are the ones told).
+ * @param lng - The reader's language.
+ */
+export function receivedWhen(
+  iso: string | null,
+  now: Date,
+  zone: string | undefined,
+  lng: Language
+): MailWhen | null {
   const instant = iso ? new Date(iso) : null;
   if (!instant || Number.isNaN(instant.getTime())) return null;
   const locale = getIntlLocale(lng);
@@ -161,13 +188,19 @@ export function receivedLabel(
   const age = daysBetween(day, dayIn(zone, now));
   const format = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(instant);
-  if (age <= 0) return format({ hour: '2-digit', minute: '2-digit' });
-  if (age === 1) return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day');
-  if (age < 7) return format({ weekday: 'short' });
-  if (day.slice(0, 4) === dayIn(zone, now).slice(0, 4)) {
-    return format({ day: 'numeric', month: 'short' });
+  const time = format({ hour: '2-digit', minute: '2-digit' });
+  if (age <= 0) return { time, day: null };
+  if (age === 1) {
+    return {
+      time,
+      day: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day'),
+    };
   }
-  return format({ day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (age < 7) return { time, day: format({ weekday: 'short' }) };
+  if (day.slice(0, 4) === dayIn(zone, now).slice(0, 4)) {
+    return { time, day: format({ day: 'numeric', month: 'short' }) };
+  }
+  return { time, day: format({ day: '2-digit', month: '2-digit', year: 'numeric' }) };
 }
 
 /** How an act on a selection went. */
@@ -291,21 +324,9 @@ export function initials(address: MailAddress | null): string {
   return address.address.slice(0, 1).toUpperCase();
 }
 
-const KIBIBYTE = 1024;
-
-/** A size in the reader's language and unit (« 182 ko », « 182 kB »). */
+/** A size in the reader's language and unit (« 182 ko », « 182 kB »): the app's one size door. */
 export function fileSize(bytes: number, lng: Language): string {
-  const locale = getIntlLocale(lng);
-  const unit = (value: number, name: string, digits: number) =>
-    new Intl.NumberFormat(locale, {
-      style: 'unit',
-      unit: name,
-      unitDisplay: 'short',
-      maximumFractionDigits: digits,
-    }).format(value);
-  if (bytes < KIBIBYTE) return unit(bytes, 'byte', 0);
-  if (bytes < KIBIBYTE * KIBIBYTE) return unit(Math.round(bytes / KIBIBYTE), 'kilobyte', 0);
-  return unit(bytes / (KIBIBYTE * KIBIBYTE), 'megabyte', 1);
+  return formatFileSize(bytes, lng);
 }
 
 /** The download of one attachment, through the API's origin (never a relative path). */
@@ -388,6 +409,18 @@ export const readMailDensity = density.read;
 export const writeMailDensity = density.write;
 export const subscribeMailDensity = density.subscribe;
 
+/** Whether the inbox analysis above the mailbox is folded to its bar, per device. */
+export type MailAnalysisFold = 'folded' | 'open';
+
+const analysisFold = deviceChoice<MailAnalysisFold>(
+  'lia_workbench_mail_analysis_fold',
+  'folded',
+  'open'
+);
+export const readMailAnalysisFold = analysisFold.read;
+export const writeMailAnalysisFold = analysisFold.write;
+export const subscribeMailAnalysisFold = analysisFold.subscribe;
+
 /** Whether the list draws a conversation as one line, per device. */
 export type MailGrouping = 'flat' | 'grouped';
 
@@ -398,15 +431,27 @@ export const subscribeMailGrouping = grouping.subscribe;
 
 /** One line of the list: a message, or a conversation under its newest message. */
 export interface MailLine {
-  /** What the line shows; its id names the line. */
+  /**
+   * What names the line across re-reads — its row's identity and what a tick holds: the message,
+   * or a conversation's thread, so a reply that arrives never renames the line (owner rule
+   * 2026-11-26: a refresh keeps the row, its focus and its tick).
+   */
+  key: string;
+  /** What the line shows; its id is the message an act on the line starts from. */
   message: MailSummary;
   /** The messages it stands for, as far as they are loaded, in the listing's order. */
   members: readonly MailSummary[];
 }
 
+/** A conversation's line name: never a message id, so the two cannot meet in one tick set. */
+function conversationKey(threadId: string): string {
+  return `thread:${threadId}`;
+}
+
 /** A conversation's line: its newest message, with what any of them says. */
 function conversationLine(members: readonly MailSummary[]): MailLine {
   return {
+    key: conversationKey(members[0].thread_id),
     message: {
       ...members[0],
       is_read: members.every(member => member.is_read),
@@ -425,7 +470,7 @@ function conversationLine(members: readonly MailSummary[]): MailLine {
  * line claims how many messages it holds (ADR-185).
  */
 export function mailLines(rows: readonly MailSummary[], grouped: boolean): MailLine[] {
-  if (!grouped) return rows.map(row => ({ message: row, members: [row] }));
+  if (!grouped) return rows.map(row => ({ key: row.id, message: row, members: [row] }));
   const threads = new Map<string, MailSummary[]>();
   for (const row of rows) {
     const members = threads.get(row.thread_id);
@@ -435,12 +480,39 @@ export function mailLines(rows: readonly MailSummary[], grouped: boolean): MailL
   return [...threads.values()].map(conversationLine);
 }
 
+/**
+ * The ticks that still name a line once some messages left: a message's own, or its
+ * conversation's while one of its messages stays — whichever way the list is grouped.
+ *
+ * @param selected - The ticks, by line name (`MailLine.key`).
+ * @param staying - The messages still listed.
+ * @returns The ticks to keep.
+ */
+export function ticksAfter(
+  selected: ReadonlySet<string>,
+  staying: readonly MailSummary[]
+): Set<string> {
+  const named = new Set(staying.flatMap(row => [row.id, conversationKey(row.thread_id)]));
+  return new Set([...selected].filter(key => named.has(key)));
+}
+
+/**
+ * The messages a selection's lines show, by their own id: what a row a drag starts on names.
+ *
+ * @param lines - The lines on screen.
+ * @param selected - The ticks, by line name.
+ * @returns The ids of the messages those lines show.
+ */
+export function shownIdsOf(lines: readonly MailLine[], selected: ReadonlySet<string>): Set<string> {
+  return new Set(lines.filter(line => selected.has(line.key)).map(line => line.message.id));
+}
+
 /** The messages a selection stands for: it ticks lines, an act takes messages. */
 export function selectedMembers(
   lines: readonly MailLine[],
   selected: ReadonlySet<string>
 ): MailSummary[] {
-  return lines.flatMap(line => (selected.has(line.message.id) ? line.members : []));
+  return lines.flatMap(line => (selected.has(line.key) ? line.members : []));
 }
 
 /** The ids a line stands for; an id no line shows stands for itself. */

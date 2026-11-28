@@ -1069,3 +1069,50 @@ class TestARoutineToldToNotifyOnlyOfSomethingNew:
             result = await stream_instruction(_request(quiet_when_nothing_new=True))
 
         assert result.nothing_new is False
+
+
+class TestAnAnswerNobodyWroteIsAFailure:
+    """ADR-303 amendment 2026-11-24: the response node says why in place of an
+    answer the model did not write — a refusal, an empty reply, its own timeout
+    or error — and declares it on the ``done`` chunk. With nobody watching, a run
+    that ends on that apology failed: six routines « succeeded » on 2026-11-24
+    with nothing in the chat."""
+
+    async def _run(self, done_metadata: dict[str, Any]) -> Any:
+        service = _service_yielding(
+            [
+                _chunk("token", "Je n'ai pas pu rédiger cette réponse."),
+                _chunk("done", "", done_metadata),
+            ]
+        )
+        with patch("src.domains.agents.api.service.AgentService", return_value=service):
+            return await stream_instruction(_request()), service
+
+    async def test_the_declaration_settles_the_run_as_failed(self) -> None:
+        from src.domains.agents.services.unanswered import DONE_KEY, FAILURE_CODE
+
+        result, _ = await self._run({DONE_KEY: "reasoning_extraction"})
+
+        assert result.outcome is RunOutcome.FAILED
+        assert result.error_code == FAILURE_CODE
+        assert result.error is not None and "reasoning_extraction" in result.error
+
+    async def test_the_apology_stays_the_text_a_caller_may_show(self) -> None:
+        from src.domains.agents.services.unanswered import DONE_KEY
+
+        result, _ = await self._run({DONE_KEY: "empty"})
+
+        assert result.text == "Je n'ai pas pu rédiger cette réponse."
+
+    async def test_it_is_never_retried(self) -> None:
+        """The turn ran its tools: replaying it would replay them."""
+        from src.domains.agents.services.unanswered import DONE_KEY
+
+        result, service = await self._run({DONE_KEY: "timeout"})
+
+        assert result.attempts == 1 and len(service.calls) == 1
+
+    async def test_a_done_chunk_without_it_is_a_success(self) -> None:
+        result, _ = await self._run({})
+
+        assert result.outcome is RunOutcome.SUCCESS

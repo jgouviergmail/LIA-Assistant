@@ -113,7 +113,8 @@ export function BulkReconnectDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            disabled={busy || selectedTypes.length === 0}
+            disabled={selectedTypes.length === 0}
+            isLoading={busy}
             onClick={() => onSubmit(selectedTypes)}
           >
             {t('settings.connectors.bulk_reconnect.confirm')}

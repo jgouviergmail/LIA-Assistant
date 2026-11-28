@@ -28,7 +28,7 @@ from src.domains.ingestion.token_commands import read_owned_token
 from src.domains.sms.management_commands import prepare_sms_erasure
 from src.domains.sms.management_schemas import SmsEraseRequest
 from src.domains.sms.preferences import SmsPreferences
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.sender_commands import SmsSenderBlockRequest, prepare_sender_block
 
 _T = TypeVar("_T", bound=BaseModel)

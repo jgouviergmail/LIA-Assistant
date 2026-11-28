@@ -34,7 +34,10 @@ import {
 export interface UseMeetingListReturn {
   meetings: MeetingSummary[];
   total: number;
+  /** Any read in flight, a re-read of the shown page included (`aria-busy`). */
   isLoading: boolean;
+  /** The page's first read is on its way: nothing answered yet (the only placeholder). */
+  firstLoad: boolean;
   /** The feature is off (router absent → 404): callers render nothing. */
   isUnavailable: boolean;
   error: Error | null;
@@ -67,6 +70,8 @@ export function useMeetingList(
   const [meetings, setMeetings] = useApplicationAccountState<MeetingSummary[]>(scopeId, []);
   const [total, setTotal] = useApplicationAccountState(scopeId, 0);
   const [isLoading, setIsLoading] = useApplicationAccountState(scopeId, !!scopeId);
+  // Whether this page has been answered: a re-read of an answered page is a refresh.
+  const [answered, setAnswered] = useApplicationAccountState(scopeId, false);
   const [isUnavailable, setIsUnavailable] = useApplicationAccountState(scopeId, false);
   const [error, setError] = useApplicationAccountState<Error | null>(scopeId, null);
   const [isDeleting, setIsDeleting] = useApplicationAccountState(scopeId, false);
@@ -89,12 +94,14 @@ export function useMeetingList(
       setTotal(page.total);
       setError(null);
       setIsUnavailable(false);
+      setAnswered(true);
       return true;
     } catch (err) {
       if (obsolete()) return false;
       if (err instanceof ApiError && err.status === 404) {
         setIsUnavailable(true);
         setMeetings([]);
+        setAnswered(true);
         return false;
       }
       setError(err instanceof Error ? err : new Error(String(err)));
@@ -115,6 +122,7 @@ export function useMeetingList(
     setError,
     setIsUnavailable,
     setIsLoading,
+    setAnswered,
   ]);
   const refetch = useCallback(async () => {
     await read();
@@ -163,6 +171,8 @@ export function useMeetingList(
     meetings,
     total,
     isLoading: !!scopeId && isLoading,
+    // A failed first read is said by `error`, never staged as a load again by its retry.
+    firstLoad: !!scopeId && isLoading && !answered && !error,
     isUnavailable,
     error,
     refetch,

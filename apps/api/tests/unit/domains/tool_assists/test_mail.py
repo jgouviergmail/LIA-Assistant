@@ -585,3 +585,64 @@ async def test_a_proposed_reply_reads_what_the_person_already_answered(
     mailbox, message_id, fields = seen["asked_of"]
     assert mailbox is client and message_id == MESSAGE_ID
     assert fields["with_words"] is True
+
+
+_COMMAND_CODE = "Z" * 32
+
+
+def _command_mail() -> dict[str, Any]:
+    """One of LIA's own SMS command e-mails, as the Tools' mailbox shows it (spec 2026-11-18)."""
+    return {
+        "id": MESSAGE_ID,
+        "subject": _COMMAND_CODE,
+        "from": "Me <me@example.org>",
+        "to": "me@example.org",
+        "body": "+33612345678\nOn se voit ?",
+    }
+
+
+@pytest.mark.parametrize("assist", ["reply", "translate", "summary"])
+async def test_lia_s_own_sms_command_email_is_never_handed_to_a_model(
+    client: _Client, monkeypatch: pytest.MonkeyPatch, assist: str
+) -> None:
+    """The Tools show the mailbox as it is; asked about a command e-mail, an assist says it
+    holds nothing to read: its subject is the sending code."""
+
+    async def no_model(*args: object, **kwargs: object) -> Any:
+        raise AssertionError("the code must never reach a model")
+
+    client.raw = _command_mail()
+    _no_cache(monkeypatch)
+    monkeypatch.setattr(mail, "draft_reply_body", no_model)
+    monkeypatch.setattr(mail, "translate_text", no_model)
+    monkeypatch.setattr(mail, "EmailDigestService", no_model)
+
+    with pytest.raises(BaseAPIException) as refused:
+        if assist == "reply":
+            await propose_reply(_run(), MESSAGE_ID, None, None)
+        elif assist == "translate":
+            await translate_message(_run(), MESSAGE_ID)
+        else:
+            await summarize_message(_run(), MESSAGE_ID)
+
+    assert isinstance(refused.value.detail, dict)
+    assert refused.value.detail["code"] == "assist_empty"
+
+
+async def test_a_conversation_never_hands_a_command_email_to_the_model(
+    monkeypatch: pytest.MonkeyPatch, thread_slot: list[str]
+) -> None:
+    thread = _Thread(["Command", "Real words"])
+    read = thread.get_message
+
+    async def get_message(message_id: str, *, use_cache: bool) -> dict[str, Any]:
+        if message_id == "m0":
+            return {**_command_mail(), "id": "m0"}
+        return await read(message_id, use_cache=use_cache)
+
+    monkeypatch.setattr(thread, "get_message", get_message)
+    _opened_on(monkeypatch, thread)
+
+    await summarize_conversation(_run(), MESSAGE_ID)
+
+    assert _COMMAND_CODE not in thread_slot[0] and "Real words" in thread_slot[0]

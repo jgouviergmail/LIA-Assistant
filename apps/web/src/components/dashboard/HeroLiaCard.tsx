@@ -43,7 +43,7 @@ export function HeroLiaCard({
   const oppositeVariant = isMale ? 'female' : 'male';
 
   return (
-    <Card className="group relative min-w-0 overflow-hidden rounded-2xl border-primary/15 bg-card shadow-sm">
+    <Card className="group relative min-w-0 overflow-hidden border-primary/15 bg-card shadow-sm">
       <CardContent className="p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 sm:gap-4">

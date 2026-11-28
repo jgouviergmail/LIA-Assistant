@@ -9,9 +9,18 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { offeredDestinations, type OfferConfig } from '@/components/dashboard/offered-destinations';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
+import {
+  offeredDestinations,
+  offeredNavEntries,
+  type OfferConfig,
+} from '@/components/dashboard/offered-destinations';
 import type { AppConfig } from '@/hooks/useAppConfig';
-import { DASHBOARD_DESTINATIONS, type DestinationFeatures } from '@/lib/dashboard-nav';
+import {
+  DASHBOARD_DESTINATIONS,
+  type DashboardNavEntry,
+  type DestinationFeatures,
+} from '@/lib/dashboard-nav';
 
 /** Every flag a destination names, on — derived, so a new gated destination is covered. */
 const CEILINGS: DestinationFeatures = Object.fromEntries(
@@ -34,6 +43,7 @@ describe('offeredDestinations', () => {
   });
 
   it.each([
+    ['theatre', 'theatre'],
     ['world', 'world'],
     ['workbench', 'tools'],
     ['sms', 'sms'],
@@ -83,5 +93,71 @@ describe('offeredDestinations', () => {
 
     expect(segments(null)).toEqual(ungated);
     expect(segments(undefined)).toEqual(ungated);
+  });
+});
+
+/** The members of the personal growth group the row offers, or null without the group. */
+function personalGrowth(entries: readonly DashboardNavEntry[]): string[] | null {
+  const group = entries.find(
+    entry => entry.kind === 'group' && entry.group.id === 'personal_growth'
+  );
+  if (group?.kind !== 'group') return null;
+  return [...group.destinations.map(d => d.segment), ...group.settingsSections];
+}
+
+describe('offeredNavEntries (owner, 2026-11-20)', () => {
+  it('offers the whole group where the instance offers every member', () => {
+    const everything = appConfigFixture({
+      features: { theatre_enabled: true, language_quarter_enabled: true, habits_enabled: true },
+    });
+
+    expect(personalGrowth(offeredNavEntries(everything, false))).toEqual([
+      'focus',
+      'theatre',
+      'language',
+      'health',
+    ]);
+  });
+
+  it('keeps habits out of the personal growth menu regardless of its availability', () => {
+    // Habits are a record under the deployment flag (ADR-214, ADR-280): the
+    // operator's switch keeps them readable, the absent flag does not.
+    const unmounted = appConfigFixture({ features: { habits_enabled: false } });
+    const switchedOff = appConfigFixture({
+      features: { habits_enabled: true },
+      capabilities: { habits: { enabled: false, family: 'personal' } },
+    });
+
+    expect(personalGrowth(offeredNavEntries(unmounted, false))).not.toContain('habits');
+    expect(personalGrowth(offeredNavEntries(switchedOff, false))).not.toContain('habits');
+  });
+
+  it('withdraws a page of the group whose capability the operator switched off', () => {
+    const switchedOff = appConfigFixture({
+      features: { theatre_enabled: true, language_quarter_enabled: true },
+      capabilities: { theatre: { enabled: false, family: 'personal' } },
+    });
+
+    const members = personalGrowth(offeredNavEntries(switchedOff, false));
+    expect(members).not.toContain('theatre');
+    expect(members).toContain('language');
+  });
+
+  it('keeps the doors every account has before the configuration answers', () => {
+    // Focus and the health data are not gated.
+    expect(personalGrowth(offeredNavEntries(null, false))).toEqual(['focus', 'health']);
+  });
+
+  it('reads the destinations of the row from offeredDestinations', () => {
+    const config = appConfigFixture({ features: { meetings_enabled: true, world_enabled: true } });
+    const row = offeredNavEntries(config, false).flatMap(entry =>
+      entry.kind === 'destination' ? [entry.destination.segment] : []
+    );
+
+    expect(row).toEqual(
+      offeredDestinations(config)
+        .filter(destination => destination.group === undefined)
+        .map(destination => destination.segment)
+    );
   });
 });

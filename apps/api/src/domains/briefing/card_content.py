@@ -1,6 +1,16 @@
 """Displayable content on each typed home card."""
 
-from src.domains.briefing.schemas import SmsData, WorkboardData
+from src.domains.briefing.schemas import MediaData, SmsData, WorkboardData
+from src.domains.media.schemas import GuideState
+
+
+def _media_says_something(data: MediaData) -> bool:
+    """The Media card says why it has nothing: a guide not ready, a cinema or a guide that could
+    not be looked at is something to say (a cinema the instance does not serve is not). Only an
+    evening read whole with nothing in it is the empty state."""
+    shown = bool(data.broadcasts or data.film or data.kept)
+    unread = data.cinema_state == "unavailable" or data.kept_state == "unavailable"
+    return shown or unread or data.guide_state is not GuideState.READY
 
 
 def _has_content(data: object) -> bool:
@@ -14,6 +24,8 @@ def _has_content(data: object) -> bool:
         return data.total > 0
     if isinstance(data, WorkboardData):
         return data.open_total > 0 or data.needs_me > 0
+    if isinstance(data, MediaData):
+        return _media_says_something(data)
     for attr in ("events", "items"):
         value = getattr(data, attr, None)
         if value is not None:

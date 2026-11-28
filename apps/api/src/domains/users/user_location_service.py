@@ -61,6 +61,25 @@ class LastKnownLocation:
 
 
 @dataclass(frozen=True, slots=True)
+class PersonPlaces:
+    """The places a person's alerts may watch.
+
+    Attributes:
+        home: The home address's coordinates, when set.
+        position: The last known position, when the person shares it, it is
+            fresh, and it lies beyond the « same place » distance from home (or
+            no home is set) — otherwise the person is at home, and their
+            position IS their home.
+        shares_position: Whether the person shares a position at all (opt-in and
+            one known, fresh or not) — what a settings page says.
+    """
+
+    home: tuple[float, float] | None
+    position: tuple[float, float] | None
+    shares_position: bool
+
+
+@dataclass(frozen=True, slots=True)
 class EffectiveLocation:
     """Location resolved by the proactive cascade."""
 
@@ -247,6 +266,60 @@ class UserLocationService:
         await self._db.refresh(user)
 
         logger.info("last_known_location_wiped", user_id=str(user.id))
+
+    async def get_person_places(self, user: User) -> PersonPlaces:
+        """The person's home and, when distinct from it, their shared position.
+
+        The same rules as the proactive cascade below (opt-in, freshness, the
+        « same place » distance), without its requirement of a home: a person who
+        shares their position and never set a home still has a place.
+
+        Args:
+            user: The person (their encrypted locations are read).
+
+        Returns:
+            Their places; either may be ``None``.
+        """
+        home = _decrypt_home_coords(user)
+        if not user.use_last_known_location:
+            return PersonPlaces(home=home, position=None, shares_position=False)
+        last_known = await self.get_last_known_location(user)
+        if last_known is None:
+            return PersonPlaces(home=home, position=None, shares_position=False)
+        position: tuple[float, float] | None = (last_known.lat, last_known.lon)
+        if last_known.stale:
+            position = None
+        elif home is not None:
+            distance_km = haversine_distance(last_known.lat, last_known.lon, home[0], home[1])
+            if distance_km < settings.last_known_location_min_distance_km:
+                position = None
+        return PersonPlaces(home=home, position=position, shares_position=True)
+
+    async def get_effective_location(self, user: User) -> EffectiveLocation:
+        """The one place a surface the person opens reads: where they are, else home.
+
+        :meth:`get_person_places` decides: their shared position when it is fresh
+        and away from home, else their home. Unlike the proactive cascade below, a
+        home is not required — a person who shares their position and never set a
+        home still has a place, as the weather page tells them.
+
+        Args:
+            user: The person (their encrypted locations are read).
+
+        Returns:
+            The place and where it comes from (``last_known`` or ``home``).
+
+        Raises:
+            NoLocationAvailableError: Neither a home nor a usable shared position.
+        """
+        places = await self.get_person_places(user)
+        if places.position is not None:
+            return EffectiveLocation(
+                lat=places.position[0], lon=places.position[1], source="last_known"
+            )
+        if places.home is not None:
+            return EffectiveLocation(lat=places.home[0], lon=places.home[1], source="home")
+        raise NoLocationAvailableError("User has neither a home nor a usable shared position")
 
     async def get_effective_location_for_proactive(
         self,

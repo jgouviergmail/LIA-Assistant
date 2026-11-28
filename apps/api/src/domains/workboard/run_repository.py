@@ -10,6 +10,7 @@ from src.core.conversation_execution import ExecutionPhase
 from src.core.repository import BaseRepository
 from src.domains.conversations.execution_models import ConversationExecution
 from src.domains.workboard.constants import RunError, RunOutcome, TicketStatus
+from src.domains.workboard.link_queries import no_open_predecessor
 from src.domains.workboard.models import WorkboardTicket
 
 
@@ -43,6 +44,8 @@ class WorkboardRunRepository(BaseRepository[WorkboardTicket]):
                     WorkboardTicket.id == ticket.id,
                     WorkboardTicket.status == TicketStatus.TODO.value,
                     WorkboardTicket.run_claimed_at.is_(None),
+                    # A ticket before it, reopened since the scan, holds it back (lot 29a).
+                    no_open_predecessor(),
                 )
                 .values(
                     status=TicketStatus.IN_PROGRESS.value,

@@ -12,6 +12,7 @@ vi.mock('firebase/app', () => ({
   getApp: vi.fn(() => ({})),
 }));
 vi.mock('firebase/messaging', () => ({
+  isSupported: vi.fn(async () => true),
   getMessaging: vi.fn(() => ({})),
   getToken: sdk.token,
   onMessage: vi.fn((_messaging: unknown, receive: (payload: MessagePayload) => void) => {
@@ -61,6 +62,7 @@ describe('Firebase diagnostics preserve private push data', () => {
       notification: { body: 'private-push-canary@example.invalid' },
     } satisfies MessagePayload;
 
+    await vi.waitFor(() => expect(sdk.receive).toBeDefined());
     sdk.receive?.(payload);
 
     expect(received).toHaveBeenCalledWith(payload);

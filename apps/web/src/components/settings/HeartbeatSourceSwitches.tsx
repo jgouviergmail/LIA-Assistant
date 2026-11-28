@@ -6,6 +6,7 @@ import {
   CakeSlice,
   Calendar,
   CloudSun,
+  Drama,
   Heart,
   ListChecks,
   ListTodo,
@@ -15,6 +16,7 @@ import {
   Repeat,
   Sparkles,
   SquareKanban,
+  Timer,
 } from '@/lib/icons';
 import type { LucideIcon } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
@@ -79,6 +81,9 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
   // one mark.
   habits: Repeat,
   workboard: SquareKanban,
+  // The marks the two workspaces wear in the navigation.
+  focus: Timer,
+  theatre: Drama,
 };
 
 export function HeartbeatSourceSwitches({

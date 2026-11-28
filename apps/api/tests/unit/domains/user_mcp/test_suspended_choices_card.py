@@ -73,6 +73,7 @@ def _service() -> MagicMock:
         "has_credentials": False,
         "has_oauth_credentials": False,
         "oauth_scopes": None,
+        "oauth_redirections": [],
     }
     return service
 

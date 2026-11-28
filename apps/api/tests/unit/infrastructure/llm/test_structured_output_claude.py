@@ -1,4 +1,4 @@
-"""Which door structured output takes on a Claude model (ADR-306).
+"""The retained tool path for schemas with dynamic keys (ADR-306).
 
 ``with_structured_output(method="function_calling")`` FORCES the schema tool.
 Two Claude conditions refuse that with a 400, measured on the Claude API on
@@ -12,6 +12,7 @@ Fable 5's, which accepts a forced tool.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -20,10 +21,11 @@ import httpx
 import pytest
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage
-from pydantic import BaseModel, SecretStr
+from pydantic import Field, SecretStr
 from structlog.testing import capture_logs
 
 from src.infrastructure.llm import structured_output
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
     _get_native_structured_output,
@@ -33,8 +35,10 @@ from src.infrastructure.llm.structured_output import (
 pytestmark = pytest.mark.unit
 
 
-class _Answer(BaseModel):
+class _Answer(OutputSchema):
     text: str
+    # Native JSON forbids arbitrary keys; these tests exercise the tool path.
+    metadata: dict[str, str] = Field(default_factory=dict, description="Dynamic attributes")
 
 
 class _Bound:
@@ -147,8 +151,11 @@ async def test_a_provider_refusal_keeps_its_cause_and_never_retries(
 ) -> None:
     """A refusal cannot heal by resending; a transient failure is its client's to retry.
 
-    The client is at the relaunch policy's zero: the door sends the request ONCE whatever
-    the status (Q3 of 2026-10-28 — zero relaunches is a decision, never the door's three).
+    The client is at the relaunch policy's zero: the door never sends the SAME request twice
+    whatever the status (Q3 of 2026-10-28 — zero relaunches is a decision, never the door's
+    three). A refusal of the request's shape (400, 422) of a grammar-compiled form is sent ONCE
+    in the form with no grammar (ADR-306 amendment 2026-11-24, ``structured_output_forms``):
+    another request, and the first refusal is what is said when it fails too.
     """
     calls: list[httpx.Request] = []
 
@@ -180,7 +187,13 @@ async def test_a_provider_refusal_keeps_its_cause_and_never_retries(
                     llm=llm, messages=[], schema=_Answer, provider="anthropic", max_retries=3
                 )
 
-    assert len(calls) == 1
+    shape_refused = refused and status in (400, 422)
+    sent = [json.loads(call.content) for call in calls]
+    assert len(sent) == (2 if shape_refused else 1)
+    if shape_refused:
+        # The second is ANOTHER request: the prompted JSON, no tool, no output schema.
+        assert sent[0] != sent[1]
+        assert "tools" not in sent[1] and "format" not in (sent[1].get("output_config") or {})
     assert not [entry for entry in logs if entry.get("event") == "structured_output_retry"]
     assert isinstance(caught.value.original_error, anthropic.APIStatusError)
     assert caught.value.original_error.status_code == status

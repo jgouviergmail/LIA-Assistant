@@ -2,13 +2,13 @@
 import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { player } from './world-arcade-helpers';
-import { revealWorldControls, enterWorld } from '../fixtures/world-admission';
+import { revealWorldActions, enterWorld } from '../fixtures/world-admission';
 import { clickWorldProp } from '../fixtures/world-scene-navigation';
 import { WORLD } from '../../src/features/world/definition';
 import en from '../../locales/en/translation.json';
 
 for (const width of [320, 390, 1280]) {
-  test(`route, gestures and photo remain accessible widgets at ${width}px`, async ({
+  test(`route and photo remain accessible actions at ${width}px`, async ({
     browser,
     baseURL,
   }, info) => {
@@ -16,9 +16,9 @@ for (const width of [320, 390, 1280]) {
     const person = await player(browser, baseURL, 8, 'Exploration visitor', width);
     const { page, context } = person;
     try {
-      await revealWorldControls(page);
+      await revealWorldActions(page);
       const group = page.locator('.world-device-controls');
-      for (const name of [en.world.experience.route, en.world.emotes.title, en.world.photo.title]) {
+      for (const name of [en.world.experience.route, en.world.photo.title]) {
         const button = group.getByRole('button', { name, exact: true });
         await expect(button).toBeVisible();
         const box = await button.boundingBox();
@@ -57,7 +57,7 @@ for (const width of [320, 390, 1280]) {
       await enterWorld(page);
       await page.getByRole('button', { name: en.world.session.takeover, exact: true }).click();
       await expect.poll(() => person.view()?.controlling).toBe(true);
-      await revealWorldControls(page);
+      await revealWorldActions(page);
       await expect(route).toHaveAttribute('aria-pressed', String(desired));
       expect(person.errors).toEqual([]);
       expect(person.paid).toEqual([]);

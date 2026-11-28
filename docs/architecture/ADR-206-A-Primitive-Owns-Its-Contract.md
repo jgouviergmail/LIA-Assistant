@@ -157,6 +157,190 @@ anglaise devait partir.
 `FieldFrame` ajoute `space-y-2` : 27 champs auraient bougé. `htmlFor`/`id`
 corrige l'accessibilité à rendu strictement identique.
 
+## Amendment 2026-11-26 — the read door owns the meaning of `loading`, and a list keeps the keyboard
+
+Scope: `hooks/useApiQuery.ts`, `hooks/useApplicationAccountQuery.ts`, `hooks/useFocusKeeper.ts`,
+`hooks/useHandOnLeave.ts`, `hooks/useArrivalFocus.ts`, `hooks/useAdoptedValue.ts`,
+`hooks/usePressedButton.ts`, the refusing look and the held focus of the primitives
+(`ui/held-disabled.ts`, `ui/button.tsx`, `ui/button-variants.ts`, `ui/input.tsx`,
+`ui/textarea.tsx`, `ui/checkbox.tsx`, `ui/switch.tsx`, `ui/filter-chip.tsx`,
+`ui/native-select.tsx`), the controls that leave with what they answered (`ui/retry-button.tsx`,
+`ui/empty-state-button.tsx`, `ui/selection-bar.tsx`, `ui/search-input.tsx`), the knowledge-space
+list (`components/spaces/`), every
+reader of `loading` announcing a re-read, and the screens a re-read remounted (workboard, mail, mail
+analysis, lights, world, assists).
+
+**Context.** Switching a knowledge space on or off reloaded the list visibly and lost the keyboard
+(owner report 2026-11-26: « tout rafraîchissement de la page doit être transparent pour
+l'utilisateur et ne pas perdre le focus »). The cause was the read primitive: `useApiQuery` raised
+`loading` on EVERY read, so any screen writing `loading ? <Skeleton/> : content` unmounted its
+content on each re-read (a resource sync, a poll, a mutation's refetch), the focused switch with it.
+The owner rule of 2026-10-21 was written in `apps/web/CLAUDE.md` and held screen by screen with
+`firstLoad` flags; the census of 2026-11-26 counted 19 hooks whose consumers still swapped content,
+13 of them on every re-read. The same primitive cleared `error` when a read STARTED, so an alert and
+its focused retry unmounted on every retry and every poll.
+
+**Decision — the primitive says what a screen may show.**
+- `loading` is true only while the current request has nothing to show — no answer and no stated
+  failure — from the very render that changed the request (its read about to leave) until that read
+  ends; a read that left and was canceled loads nothing.
+- `refreshing` is a re-read while that answer, or that failure, stays on screen: it is announced
+  (`aria-busy`, a refresh button's busy state), never a reason to swap content.
+- A failure belongs to its request (`requestKey`: endpoint, params, config, `deps`) and stays said
+  until one of its reads lands or fails again; another request's failure is never shown.
+- `deps` name a request; `refreshOn` declares values that only re-read the same request in place
+  (a revision, a job state, a stamp, a refresh key). Both are JSON values
+  (`RequestIdentityPart`). A read effect the same commit installed — a new request, a query just
+  enabled by the very change — reads it itself: `refreshOn` adds no second read (measured
+  2026-11-27: the world's asset counts were read seven times instead of four).
+- `useApplicationAccountQuery` derives its flags from what IT shows for the current account
+  lifetime: an answer of an earlier lifetime stays hidden, so its read is a load.
+- A hook that also exposes a first-load flag (`firstLoad`, `initialLoading`, `hasLoaded`) keeps its
+  documented `loading` as « any read in flight » (`loading || refreshing`).
+
+**Decision — a list keeps the keyboard.** `useFocusKeeper(container, { fallbacks })` follows the
+control holding the focus by its `data-focus-key` (`focusKeyProps`), or the keyed item containing it,
+and gives a lost focus back to the same element, else the same key, else the control of the same
+kind now at its place, else the first fallback that really takes it. A dialog or a menu holds the
+focus without ending the mark; a focus the person moved or let go of is never taken back. Measured
+2026-11-26/27: Chrome blurs a focused node React removes or MOVES, synchronously inside the DOM call
+(`blur` and `focusout`, no `relatedTarget`, the node still attached), where jsdom fires nothing;
+React gives the focus back to a node it only moved, right after its mutations. So the keeper is
+what gives back a control REMOUNTED (regrouped under another parent, keyed anew), REMOVED, or whose
+layer closed; vitest reproduces Chrome's order with `__tests__/chrome-focus.ts`
+(`emulateChromeBlur`), and `e2e/smoke/spaces-list-refresh.spec.ts` proves it in the browser. The keeper follows its region's NODE (a board drawn once loaded is followed from the commit
+that shows it), and a keyed item that cannot take the focus itself (a card a phone does not focus)
+hands it to its first control.
+
+**Decision — a focus on its way is not lost, and a layer moves its own focus** (2026-11-27).
+Between the `focusout` of the control a Tab or a click leaves and the `focusin` of the one it
+reaches, the browser shows `<body>` as active, and the microtasks queued meanwhile run right there —
+React commits a blur handler's update in one. `focusIsLost()` (`hooks/useFocusKeeper.ts`, the one
+predicate of the keeper, `useHandOnLeave` and `useArrivalFocus`) reads the move the `focusout`
+announced (`relatedTarget`) instead of the transient `<body>`. A dialog or a menu opened from the
+list PARKS the mark: whatever moves inside it is its own (a trap brings the focus back, a removed
+control hands it to the layer), and the keeper acts again only once EVERY layer it passed through
+is gone — a confirmation opened from a ticket's panel gives the keyboard back to the panel, never
+to the board behind it. A focus let go of inside such a layer (a click on blank space while a menu
+fades out) is the person's, never taken back at a later commit. A move whose target its own blur's
+commit disabled, hid or made inert is given up by the browser (no `focusin`): `focusIsLost()`
+reads it as lost at once. Measured
+2026-11-27 in Chromium (`e2e/smoke/workboard-contract-order.spec.ts`): each Tab inside a ticket's
+panel was read as a lost focus and sent back to the board's card, the panel's trap brought it back,
+and the field's blur wrote the ticket three times; jsdom runs no microtask inside a programmatic
+move, so only a browser shows it.
+
+**Decision — the page never chooses a field for the person.** The control the person held takes
+the focus back as it is, a field included — and a keyed card gives a field only to the person who
+was typing in one, the very one of the same name in its remounted card; anything else the page chooses — the control now at its place, a fallback, a
+hand-off — is never a field where typing begins (`focusInto(…, { fields: false })`): typing would
+land there unasked, and on a phone its focus raises the keyboard. A choice is entered where Tab
+enters it, at its checked option: an unchecked radio would have Space choose it. A field the person's press asked
+for is not the page's choice: what is drawn in place of the pressed control (`useArrivalFocus`, an
+editor read again), and the search box's clear button, which gives the keyboard back to its field
+for the next search.
+
+**Decision — a row keeps its identity, and what replaces a pressed control takes the keyboard.**
+- A key names what a row IS across re-reads, never what a read happened to say: a conversation's
+  mail line is its thread (`MailLine.key`), not its newest message, and a tick holds that key; an
+  attachment is its place and name, not a Gmail handle that changes on every read; a group of lamps
+  is ONE tree whether a lamp answers or not.
+- A field the person may be editing adopts the server's value only while untouched
+  (`useAdoptedValue`), never through `key={value}`.
+- `useHandOnLeave`: a button, or a bar of them, that leaves the screen holding the focus (a Retry
+  that worked, an empty state's action, a selection bar gone with the selection its act settled)
+  hands it, once the commit is over, to what replaced it: the first control after what still
+  precedes its place in the nearest region still on screen (the failure block it answered may have
+  gone with it), else that region's first control (a message's row, never the next message), else
+  the next region up — never past a named region, never a field. `LeavingButton` (a Save whose row
+  leaves, a Remove with what it removed) and `RetryButton` built on it (every Retry of a failed
+  read), `EmptyState`'s acting button, the actions of `SelectionBar` (to its page checkbox) and
+  `ToolSelectionBar`, a pager button reaching an end and a peer request's answers carry it; a link
+  that navigates does not. A control that leaves with its whole layer (a dialog closing) moves
+  nothing: the layer gives the focus back itself, later (Radix, in a timeout). `ReadFailure` gives
+  the recovered screen the keyboard only when the failure took it (`focusIsLost()`), never from
+  where the person moved it meanwhile.
+- `useArrivalFocus`: what is drawn in place of the control the person pressed (an editor read again
+  after a conflict, the summary back from Cancel) takes the focus on its first control, once.
+- Both move the focus only while it is lost to `<body>`, never from where the person put it; a
+  Retry stays mounted and busy while its retry runs (the door keeps the failure said):
+  `RetryButton` takes `busy` (any read of that request in flight) and refuses a second press, and
+  an act tried again keeps its refusal said until its answer lands (the theme, the icon style, a
+  Word insertion, a draft's save: the failure is cleared on success only).
+
+**Decision — a control is never disabled by the act it started.** Census of 2026-11-26 (the
+TypeScript parser over `src/`): 177 `disabled` attributes naming an act in flight (`saving`,
+`pending`, `busy`, `loading`…) in 76 files — the pressed button, or the field Enter was pressed in,
+blurred on every save. The pressed `Button` takes `isLoading`; a text field of the form being sent
+takes `readOnly`; a checkbox, a radio or a confirmation (`AlertDialogAction`) takes
+`aria-disabled` and a refused change; a form whose button is only `aria-disabled` refuses a second
+submit that reaches it all the same in its `onSubmit` (the busy button itself refuses Enter's
+implicit submission); several buttons sharing one flag take `usePressedButton`, so only the
+pressed one says it is busy — only while its act is in flight (an act whose answer was lost refuses
+every press and spins none), and a press is forgotten once its act is over; a condition the press
+itself can flip (an end reached, a config reset) is said with `aria-disabled`, never `disabled` —
+and so is what the act brings (a form emptied once sent, nothing left after « Delete all », a
+permission the browser denied, fields a connection clears): the toolbar's `blocked`, a guard in
+the handler. No call site can be trusted to foresee every such case, so the primitives make it
+hold (`ui/held-disabled.ts`, 2026-11-27): a `Button`, a field, a checkbox, a switch or a chip
+disabled while it holds the keyboard keeps it, refusing (`aria-disabled`; a field read-only, a box
+or a switch its toggle), until the focus leaves — then it is plainly disabled, out of the tab
+order; a trigger of a menu or a popover (`aria-haspopup`) also refuses the press and the keys that
+would open its layer while it refuses. Held, a primitive also silences the caller's interaction
+handlers (`silencedWhileHeld`: click, mouse, pointer, touch, key, clipboard, drag), as the DOM's
+`disabled` would: a press-and-hold microphone starts no recording, an Enter handler sends nothing
+twice; focus and blur still reach the caller. The primitives draw a refusing control as they draw a
+disabled one (`Button`, `Checkbox`, `FilterChip`, `Switch`: dimmed, `not-allowed`), a busy one
+keeping its spinner and its wait cursor, never dimmed — and a call site adds no `aria-disabled:*`
+class of its own to a Button or a chip that can be busy, which would dim it
+(`components/ui/__tests__/busy-look.guard.test.ts`).
+`components/ui/__tests__/pressed-not-disabled.guard.test.ts` refuses any new `disabled` naming an
+act in flight — by any word of a compound name (`savingHome`, `addBusy`, `isReindexing`), two words
+together (`inFlight`) or a compared state (`status === 'saving'`), and through every local
+constant of that name that passes a value on (`const blocked = busy || managing`) — unless it
+is DECLARED with the reason it is not the control that act started from (a Cancel beside the
+Confirm that is saving, a menu item whose menu closed, a button that only opens a form), or that
+the pressed control says its own state while the primitive holds it; the declaration only shrinks,
+and one entry is marked DEBT (the personal MCP configuration's fieldset, whose fields cannot be
+read-only yet). `usePressedButton` forgets a press whose act throws, and asks for the act's
+promise: an act that returns nothing and starts nothing keeps its press until the group's next act
+ends.
+
+**Consequences.**
+- The knowledge-space list shows a confirmed change at once and re-reads in place (`aria-busy` on
+  the lists); only the switch or star being saved is busy, never `disabled`; a failed toggle is
+  said (`spaces.toggle_error`); a card leaving the « active » view, or a deleted space, hands the
+  focus to its neighbour, then to the filter, the action clearing the filters, or the screen's first
+  control — never to the search.
+- Every reader of `loading` that announced a re-read moved to `refreshing`; hooks with their own
+  read state (`useConnectorItems`, `useGmailLabels`, `useMeetingList`, `usePlaceRoute`,
+  `useSavedLastLocation`, `useSandboxEgress`, `useHealthMetrics`) follow the same contract.
+- A card moved to another column or lane, a mail moved to another section of the inbox analysis, a
+  lamp that stops answering, a chip whose count fell to nothing: the keyboard follows it, or goes to
+  the one now at its place (`useFocusKeeper` on the workboard, the analysis panel, the lamp groups).
+- A mail triage survives a re-read of the same listing that only takes mails away or reorders
+  them, the newest of a conversation included, and the page refilled at its end after an act took
+  some away — mails older than every one kept, judged by their dates so a refilled reply joining
+  its conversation's line still counts (a refilled mail, never weighed, ranks as an ordinary
+  one); a mail it never covered
+  arriving above the page, more mails loaded than left, another folder, search or grouping starts
+  over; « Priority » emptied by such a re-read gives the
+  mailbox's order back, never a blank list. A calendar named by a card takes the focus once, when
+  first known, and a later failed refresh is said by its status without taking the keyboard; a
+  lamp named by a card takes it on arrival only, never again when a re-read moves it.
+- A form is offered once what it would replace was read: the mailbox signature's form waits for
+  the stored signature, says a failed read with its Retry, and keeps what it saves as the API stores
+  it, so it adopts a change made elsewhere afterwards.
+- An unreachable lamp's switch, and the phone board's end arrows, say their state with
+  `aria-disabled` and refuse the press: they could become unusable under the very press that
+  holds them.
+- Withdrawal on a FAILED re-read is unchanged (2026-10-21), and so is `useBriefing`'s deliberate SMS
+  barrier.
+
+**Alternatives rejected.** A `firstLoad` sweep consumer by consumer left the trap in the
+primitive for the next screen — the knowledge-space list is that next screen. Renaming `loading`
+everywhere would have broken ~160 callers for the same result.
+
 ## Références
 
 - ADR-205 — un statut nomme un ton, il n'écrit pas ses couleurs

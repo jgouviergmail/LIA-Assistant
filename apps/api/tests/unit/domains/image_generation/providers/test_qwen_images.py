@@ -72,7 +72,7 @@ def vendor_client() -> Callable[[_Vendor], QwenImageClient]:
     def build(vendor: _Vendor) -> QwenImageClient:
         with (
             patch(
-                "src.domains.image_generation.providers.openai_sdk._require_api_key",
+                "src.domains.image_generation.providers.keys._require_api_key",
                 return_value="sk-qwen",
             ),
             patch(
@@ -115,7 +115,7 @@ class TestGenerate:
                 "watermark": False,
             }
         ]
-        assert result.png == _PNG
+        assert (result.data, result.mime_type) == (_PNG, "image/png")
         assert (result.model, result.provider) == ("qwen-image-3.0-pro", "qwen")
         # The transport is shared: the vendor's key must never reach the result host.
         assert len(vendor.download_headers) == 1

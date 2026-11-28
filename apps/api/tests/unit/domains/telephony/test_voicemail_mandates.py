@@ -10,6 +10,7 @@ import pytest
 
 from src.domains.telephony.agent_prompt import build_agent_config
 from src.domains.telephony.client import ElevenLabsAgentsClient
+from src.domains.telephony.elevenlabs_vendor import ELEVENLABS_TOOLBOX
 
 
 @pytest.mark.unit
@@ -25,7 +26,7 @@ async def test_agent_requests_enable_voicemail_without_writing_its_portal_messag
         return httpx.Response(200, json={"agent_id": "agent_test"})
 
     client = ElevenLabsAgentsClient(api_key="test-key", transport=httpx.MockTransport(handle))
-    config = build_agent_config("fr", "Alex")
+    config = build_agent_config("fr", "Alex", ELEVENLABS_TOOLBOX)
     if operation == "create":
         await client.create_agent(
             name=config.name,

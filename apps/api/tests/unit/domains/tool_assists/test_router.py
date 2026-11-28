@@ -884,3 +884,89 @@ async def test_either_switch_off_closes_every_route(
         answer = await opened.post("/tool-assists/mail/summary", json={"message_id": "m1"})
 
     assert answer.status_code == 403
+
+
+async def test_an_sms_answer_carries_the_person_s_instruction(
+    client: AsyncClient, calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+
+    async def propose(run: AssistRun, message_id: UUID, instruction: str | None) -> str:
+        seen.update(message_id=message_id, instruction=instruction)
+        return "Oui, vers 20 h !"
+
+    monkeypatch.setattr(assists_router.sms, "propose_sms_reply", propose)
+    message_id = uuid4()
+
+    answer = await client.post(
+        "/tool-assists/sms/reply", json={"message_id": str(message_id), "instruction": "dis oui"}
+    )
+
+    assert answer.status_code == 200
+    assert answer.json()["text"] == "Oui, vers 20 h !"
+    assert answer.json()["usage"]["tokens_in"] == 10
+    assert seen == {"message_id": message_id, "instruction": "dis oui"}
+    assert calls == [{"assist": ToolAssist.SMS_REPLY, "user_id": PERSON.id, "language": "fr"}]
+
+
+async def test_an_sms_answer_needs_no_instruction(
+    client: AsyncClient, calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def propose(run: AssistRun, message_id: UUID, instruction: str | None) -> str:
+        assert instruction is None
+        return "Oui !"
+
+    monkeypatch.setattr(assists_router.sms, "propose_sms_reply", propose)
+
+    answer = await client.post("/tool-assists/sms/reply", json={"message_id": str(uuid4())})
+
+    assert answer.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"message_id": "m1"},
+        {"message_id": ""},
+        {"message_id": str(uuid4()), "instruction": ""},
+        {"message_id": str(uuid4()), "instruction": "x" * 10_000},
+    ],
+    ids=["no-uuid", "empty-id", "empty-instruction", "instruction-past-bound"],
+)
+async def test_an_odd_sms_request_reaches_no_model(
+    client: AsyncClient, calls: list[dict[str, Any]], body: dict[str, str]
+) -> None:
+    assert settings.tool_assist_instruction_max_chars < 10_000
+
+    answer = await client.post("/tool-assists/sms/reply", json=body)
+
+    assert answer.status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("off", "status"),
+    [("sms", 403), ("tool_assists", 403), ("workbench", 200)],
+    ids=["sms-off", "assists-off", "tools-off-still-served"],
+)
+async def test_an_sms_answer_needs_the_sms_and_the_assists_never_the_tools(
+    app: FastAPI,
+    calls: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    off: str,
+    status: int,
+) -> None:
+    async def switched(capability: Any) -> bool:
+        return capability.value != off
+
+    async def propose(run: AssistRun, message_id: UUID, instruction: str | None) -> str:
+        return "Oui !"
+
+    monkeypatch.setattr("src.domains.feature_switches.guard.is_capability_enabled", switched)
+    monkeypatch.setattr(assists_router.sms, "propose_sms_reply", propose)
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(transport=transport, base_url="http://test") as opened:
+        answer = await opened.post("/tool-assists/sms/reply", json={"message_id": str(uuid4())})
+
+    assert answer.status_code == status

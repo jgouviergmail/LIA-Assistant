@@ -9,10 +9,10 @@ import {
 } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { publishApplicationResources } from '@/lib/application-resources';
+import { eraseOneSms } from '@/lib/sms/erase';
 import {
   smsCompletionSchema,
   smsProposalSchema,
-  smsSingleEraseProposalSchema,
   type SmsJson,
   type SmsOperation,
   type SmsProposal,
@@ -118,30 +118,15 @@ export function useSmsManagement() {
       setBusy(true);
       setError(false);
       setUncertain(false);
-      let confirming = false;
       try {
-        const selected = smsSingleEraseProposalSchema.parse(
-          await mutate('/sms/commands', {
-            operation_id: 'sms_messages.delete',
-            payload: { message_ids: [messageId] },
-          })
+        const outcome = await eraseOneSms(
+          mutate,
+          messageId,
+          { stillCurrent: isCurrent }
         );
-        if (!isCurrent()) return;
-        if (
-          selected.before.sms_messages_to_delete.message_ids[0] !== messageId ||
-          Date.parse(selected.expires_at) <= Date.now()
-        )
-          throw new Error('sms_single_delete_scope');
-        confirming = true;
-        smsCompletionSchema.parse(
-          await mutate(`/sms/commands/${selected.command_id}/confirm`, {
-            content_digest: selected.content_digest,
-          })
-        );
-      } catch {
         if (isCurrent()) {
-          if (confirming) setUncertain(true);
-          else setError(true);
+          if (outcome === 'uncertain') setUncertain(true);
+          else if (outcome === 'refused') setError(true);
         }
       } finally {
         if (inFlight.current === lifetime) inFlight.current = null;

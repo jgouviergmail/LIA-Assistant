@@ -18,7 +18,7 @@ import type {
   RelationPeerMessage,
   SharedEvent,
 } from '@/hooks/useRelations';
-import type { SmsMessage } from '@/types/sms';
+import type { SmsLine } from '@/types/sms';
 
 export type TimelineKind = 'call' | 'memory' | 'open_loop' | 'peer_message' | 'sms';
 
@@ -29,7 +29,7 @@ export interface RelationTimelineItem {
   call?: RelationCall | null;
   memory?: RelationMemory | null;
   peer_message?: RelationPeerMessage | null;
-  sms?: SmsMessage | null;
+  sms?: SmsLine | null;
 }
 
 /** No count of its own: the card's sections state theirs (ADR-185). */

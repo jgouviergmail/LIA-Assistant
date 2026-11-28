@@ -173,6 +173,14 @@ to native accounting receipts or explicitly saved outcomes.
 
 **Applies to:** persistence schema, retention jobs and replay UX.
 
+**Later recorded scope — 2026-11-18.** The [ADR-392 owner amendment](../../../architecture/ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md#owner-amendment--2026-11-18-kept-until-deleted-and-what-lias-context-may-know)
+changes the effective default for Focus and Theatre to kept until owner deletion,
+honoring shorter positive deployment settings. It permits selected activity
+summaries on the named surfaces. It gives no permission to share rehearsal words
+or enable personal learning. The [Language handoff](03-language-handoff.md#owner-decisions-and-recommendations)
+proposes applying the current shared training retention default to Language,
+pending that scope confirmation, and keeps Language outside those readers.
+
 ## D08 — Base-camp collaboration
 
 **Verified basis:** F10 and F12.

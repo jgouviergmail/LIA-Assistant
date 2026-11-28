@@ -159,8 +159,10 @@ class TestEveryCapabilityIsReadable:
             for domain in surface.domains.values()
             if domain not in DOMAIN_REGISTRY
         }
-        # ``journal`` joined the taxonomy with its lookup tool (ADR-318).
-        assert outside == {"interest"}, (
+        # ``journal`` joined the taxonomy with its lookup tool (ADR-318). The two
+        # private workspaces have no agent tool by design: LIA's context reads
+        # their counts and titles, never an act on them (owner rule 2026-11-18).
+        assert outside == {"interest", "focus", "theatre"}, (
             f"a consultation domain left the taxonomy without being argued: " f"{sorted(outside)}"
         )
 

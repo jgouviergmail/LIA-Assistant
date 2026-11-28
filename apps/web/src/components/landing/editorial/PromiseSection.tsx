@@ -21,7 +21,7 @@ export async function PromiseSection({ lng }: { lng: string }) {
         aria-hidden="true"
         className="landing-promise-glow pointer-events-none absolute -right-36 -top-56 size-[30rem] rounded-full bg-primary/5 blur-3xl"
       />
-      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="relative mx-auto max-w-6xl gutter-page">
         <FadeInOnScroll>
           <div>
             <p className="text-sm font-medium text-primary">{t('landing.promise.eyebrow')}</p>

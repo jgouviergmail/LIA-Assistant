@@ -99,7 +99,7 @@ export function BriefingGridSettings({ lng }: BaseSettingsProps) {
                 onClick={() => void handleMove(name, 'up')}
                 disabled={index === 0}
                 aria-label={t('settings.briefing_grid.move_up', { card: cardTitle(name) })}
-                className="p-1.5 rounded-md border border-border bg-card hover:bg-card/80 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="p-1.5 rounded-lg border border-border bg-card hover:bg-card/80 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ArrowUp className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -108,7 +108,7 @@ export function BriefingGridSettings({ lng }: BaseSettingsProps) {
                 onClick={() => void handleMove(name, 'down')}
                 disabled={index === preferences.order.length - 1}
                 aria-label={t('settings.briefing_grid.move_down', { card: cardTitle(name) })}
-                className="p-1.5 rounded-md border border-border bg-card hover:bg-card/80 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="p-1.5 rounded-lg border border-border bg-card hover:bg-card/80 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ArrowDown className="h-3.5 w-3.5" aria-hidden />
               </button>

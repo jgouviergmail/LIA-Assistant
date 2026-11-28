@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.core.constants import HTML_EMAIL_VISIBLE_MESSAGES
+from src.core.constants import HTML_EMAIL_SNIPPET_MAX_CHARS
 from src.core.i18n_cards import CardLabel, card_label
+from src.core.i18n_classification import classification_label
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.core.i18n_v3 import V3Messages
 from src.core.mail_reply_state import REPLY_STATE_KEY
@@ -35,7 +36,10 @@ from src.domains.agents.display.components.card_content import (
     render_linked_title,
     render_text_content,
 )
-from src.domains.agents.display.components.classification_badges import classification_badges
+from src.domains.agents.display.components.classification_badges import (
+    classification_badges,
+    is_urgent,
+)
 from src.domains.agents.display.components.email_body import render_email_body
 from src.domains.agents.display.components.email_parties import render_email_parties
 from src.domains.agents.display.components.reply_state_chips import (
@@ -43,18 +47,117 @@ from src.domains.agents.display.components.reply_state_chips import (
     is_answered,
     reply_state_chips,
 )
-from src.domains.agents.display.icons import Icons, icon
+from src.domains.agents.display.icons import Icons
 from src.domains.agents.display.mailbox_draft import is_mailbox_draft
 from src.domains.agents.display.values import list_values, nonnegative_integer, scalar_text
 from src.infrastructure.email.recipients import read_recipients
+
+
+def _envelope_tone(is_unread: bool, is_important: bool) -> str:
+    """The envelope's colour, from the mail's states: unread, important, both.
+
+    Args:
+        is_unread: The mailbox says the mail was not read.
+        is_important: The mailbox marks the mail important.
+
+    Returns:
+        The illustration tone: red, green, amber or gray.
+    """
+    if is_unread and is_important:
+        return "red"
+    if is_unread:
+        return "green"
+    return "amber" if is_important else "gray"
+
+
+def _signal(symbol: str, title: str) -> str:
+    """One signal: the conversation chip's shape, its glyph, named by its title."""
+    return (
+        f'<span class="lia-chip lia-chip--thread lia-email__signal" title="{escape_html(title)}">'
+        f'<span class="material-symbols-outlined">{escape_html(symbol)}</span></span>'
+    )
+
+
+def _star_names(data: dict[str, Any], is_important: bool, language: str) -> list[str]:
+    """What the one star says: starred by the person, marked important, or both."""
+    names = []
+    if "STARRED" in list_values(data.get("labelIds")):
+        names.append(card_label("email_starred", language))
+    if is_important:
+        names.append(V3Messages.get_important(language))
+    return names
+
+
+def _render_signals(
+    data: dict[str, Any],
+    is_unread: bool,
+    is_important: bool,
+    thread_count: int,
+    language: str,
+) -> str:
+    """The mail's signals, at the top right of its head (owner requests 2026-11-24).
+
+    Unread, the star, urgency and the size of its conversation read in ONE
+    shape, the conversation chip's: a tinted chip and its glyph. Starred and
+    important are ONE star, named by its title; urgency is a red « ! ».
+
+    Args:
+        data: The received message (its labels, its classification).
+        is_unread: The mailbox says the mail was not read.
+        is_important: The mailbox marks it important.
+        thread_count: How many messages its conversation holds.
+        language: The reader's language, for the signals' names.
+
+    Returns:
+        The signals' HTML, or "" when the mail carries none.
+    """
+    signals = []
+    if is_unread:
+        signals.append(
+            _signal(Icons.MARK_EMAIL_UNREAD, V3Messages.get_unread(language).capitalize())
+        )
+    star = _star_names(data, is_important, language)
+    if star:
+        signals.append(_signal(Icons.STAR, " · ".join(star)))
+    if is_urgent(data.get("classification")):
+        signals.append(
+            '<span class="lia-chip lia-chip--red lia-email__signal" '
+            f'title="{escape_html(classification_label("urgent", language))}">'
+            '<span class="lia-email__signal-mark" aria-hidden="true">!</span></span>'
+        )
+    if thread_count > 1:
+        signals.append(render_chip(f"{thread_count}", "thread", Icons.FORUM))
+    return f'<span class="lia-email__signals">{"".join(signals)}</span>' if signals else ""
+
+
+def _render_from(sender_name: str, sender_email: str) -> str:
+    """Who wrote, under the envelope on the card's own edge (owner request 2026-11-24).
+
+    The name links to the address it wrote from; the address is said on its own
+    line only when it says more than the name.
+
+    Args:
+        sender_name: The sender's name, or the address when none was given.
+        sender_email: The address it wrote from ("" when unknown).
+
+    Returns:
+        The sender block's HTML.
+    """
+    name = escape_html(sender_name)
+    sender = (
+        f'<a class="lia-email__sender" href="mailto:{escape_html(sender_email)}">{name}</a>'
+        if sender_email
+        else f'<span class="lia-email__sender">{name}</span>'
+    )
+    if sender_email and sender_email.lower() != sender_name.lower():
+        sender += f'<span class="lia-email__address">{escape_html(sender_email)}</span>'
+    return f'<div class="lia-email__from">{sender}</div>'
 
 
 class EmailCard(BaseComponent):
     """
     Compact envelope with visible source identity and complete local disclosures.
     """
-
-    collection_initial_limit = HTML_EMAIL_VISIBLE_MESSAGES
 
     def render(
         self,
@@ -178,78 +281,49 @@ class EmailCard(BaseComponent):
         important_class = "lia-email--important" if is_important else ""
         nested_class = self._nested_class(ctx)
 
-        # --- Card top: initials illus + [date+icons ABOVE sender name] ---
+        # --- Card top: the envelope, and beside it the subject then the date ---
         initials = self._get_initials(sender_name)
-        status_icons_html = self._render_status_icons(is_unread, is_important, ctx.language)
 
-        # Choose illus color based on email status
-        if is_unread and is_important:
-            illus_color = "red"
-        elif is_unread:
-            illus_color = "green"
-        elif is_important:
-            illus_color = "amber"
-        else:
-            illus_color = "gray"
+        illus_color = _envelope_tone(is_unread, is_important)
 
-        # Line 1: date + status icons (above sender)
+        # When the mail came, under the subject.
         date_line = escape_html(date_formatted)
-        if status_icons_html:
-            date_line += f" {status_icons_html}"
 
-        # Line 2: sender name
-        sender_style = "font-size:var(--lia-text-base);font-weight:400"
-        if sender_email:
-            sender_html = (
-                f'<a class="lia-card-top__title" style="{sender_style}" '
-                f'href="mailto:{escape_html(sender_email)}">'
-                f"{escape_html(sender_name)}</a>"
-            )
-        else:
-            sender_html = (
-                f'<span class="lia-card-top__title" style="{sender_style}">'
-                f"{escape_html(sender_name)}</span>"
-            )
-
-        # Line 3: sender email (if different from name)
-        email_line = ""
-        if sender_email and sender_email.lower() != sender_name.lower():
-            email_line = (
-                f'<div style="font-size:var(--lia-text-xs);color:var(--lia-text-muted)">'
-                f"{escape_html(sender_email)}</div>"
-            )
-
-        # Build card-top: date+icons above, then sender, then email
+        # The subject is the card's title: beside the envelope, with room for two
+        # lines, then the date below it (owner request 2026-11-24).
+        subject_html = render_linked_title(
+            subject, url, class_name="lia-card-top__title lia-email__subject"
+        )
+        date_html = f'<div class="lia-card-top__subtitle">{date_line}</div>' if date_line else ""
+        # Above it, as an event's: what the mail is and where it stands, its
+        # signals pinned to the top right corner, the marks wrapping beside them.
+        marks_html = self._render_marks(data, ctx)
+        signals_html = _render_signals(data, is_unread, is_important, thread_count, ctx.language)
+        overline_html = (
+            # The signals lead: a float stands where it starts, so first is top right.
+            f'<div class="lia-card-top__overline">{signals_html}'
+            + (f'<span class="lia-email__marks">{marks_html}</span>' if marks_html else "")
+            + "</div>"
+            if marks_html or signals_html
+            else ""
+        )
         card_top_html = compact_html(f"""
-            <div class="lia-card-top">
+            <div class="lia-card-top lia-email__head">
                 <div class="lia-illus lia-illus--{illus_color}">
-                    <span style="font-size:var(--lia-text-sm);font-weight:600;letter-spacing:-0.02em">{escape_html(initials)}</span>
+                    <span>{escape_html(initials)}</span>
                 </div>
                 <div class="lia-card-top__info">
-                    <div class="lia-card-top__subtitle" style="margin-bottom:var(--lia-space-2xs)">{date_line}</div>
-                    {sender_html}
-                    {email_line}
+                    {overline_html}
+                    {subject_html}
+                    {date_html}
                 </div>
             </div>
         """)
 
-        # --- Subject line ---
-        subject_html = render_linked_title(subject, url, class_name="lia-email__subject")
+        from_html = _render_from(sender_name, sender_email)
 
-        # --- Chips row: draft + labels + attachments + thread (all on same line) ---
-        # A draft says so in words, never by colour alone.
-        chips = (
-            [render_chip(card_label("mailbox_draft", ctx.language), "amber", Icons.EDIT)]
-            if is_mailbox_draft(data)
-            else []
-        )
-        chips.extend(self._source_state_chips(data, ctx))
-        chips.extend(reply_state_chips(data.get(REPLY_STATE_KEY), ctx.language))
-        # Labels first
-        user_labels = self._get_user_label_names(data.get("labelIds"))
-        for label in user_labels:
-            chips.append(render_chip(label, "indigo"))
-        # Then attachments
+        # --- Chips row, under the sender: what the mail holds ---
+        chips = []
         if has_attachments:
             attachment_label = (
                 str(len(attachments))
@@ -257,19 +331,12 @@ class EmailCard(BaseComponent):
                 else card_label("attachments_unlisted", ctx.language)
             )
             chips.append(render_chip(attachment_label, "attach", Icons.ATTACHMENT))
-        # Then thread count
-        if thread_count > 1:
-            chips.append(render_chip(f"{thread_count}", "thread", Icons.FORUM))
         chip_row_html = render_chip_row(" ".join(chips)) if chips else ""
-        chip_row_html += classification_badges(
-            data.get("classification"),
-            ctx.language,
-            answered=is_answered(data.get(REPLY_STATE_KEY)),
-        )
 
         # --- Snippet ---
         snippet_html = (
-            f'<p class="lia-email__snippet">{escape_html(truncate(snippet, 200))}</p>'
+            f'<p class="lia-email__snippet">'
+            f"{escape_html(truncate(snippet, HTML_EMAIL_SNIPPET_MAX_CHARS))}</p>"
             if snippet
             else ""
         )
@@ -300,7 +367,7 @@ class EmailCard(BaseComponent):
             <div class="lia-card lia-email {unread_class} {important_class} {nested_class}">
                 <div class="lia-email__overview">
                     {card_top_html}
-                    {subject_html}
+                    {from_html}
                     {chip_row_html}
                     {snippet_html}
                 </div>
@@ -308,12 +375,56 @@ class EmailCard(BaseComponent):
             </div>
         """)
 
+    def _render_marks(self, data: dict[str, Any], ctx: RenderContext) -> str:
+        """What the mail is and where it stands, read above its subject.
+
+        As an event's (owner request 2026-11-24): its category and the labels it
+        carries, then its states (a draft says so in words, never by colour
+        alone; a mailbox state; the answer its conversation received).
+
+        Args:
+            data: The received message.
+            ctx: Render context (language).
+
+        A mail that carries none reads « Normal » (owner request 2026-11-25), so
+        every head holds its line of marks; an urgent one says so by its signal
+        and is never called normal beside it.
+
+        Returns:
+            The marks' HTML, or "" for an urgent mail that carries no other mark.
+        """
+        reply_state = data.get(REPLY_STATE_KEY)
+        marks = [
+            classification_badges(
+                data.get("classification"),
+                ctx.language,
+                answered=is_answered(reply_state),
+                without=frozenset({"urgent"}),
+            ),
+            *(
+                render_chip(label, "indigo")
+                for label in self._get_user_label_names(data.get("labelIds"))
+            ),
+        ]
+        if is_mailbox_draft(data):
+            marks.append(
+                render_chip(card_label("mailbox_draft", ctx.language), "amber", Icons.EDIT)
+            )
+        marks.extend(self._source_state_chips(data, ctx))
+        marks.extend(reply_state_chips(reply_state, ctx.language))
+        drawn = " ".join(mark for mark in marks if mark)
+        if drawn or is_urgent(data.get("classification")):
+            return drawn
+        return render_chip(card_label("email_normal", ctx.language))
+
     def _source_state_chips(self, data: dict[str, Any], ctx: RenderContext) -> list[str]:
-        """Keep received mailbox states distinct from the importance advisory."""
+        """Keep received mailbox states distinct from the importance advisory.
+
+        A sent mail is said by its sender line, the person's own: the « Sent »
+        mark said it twice and was withdrawn (owner decision 2026-11-24).
+        """
         labels = list_values(data.get("labelIds"))
         states: tuple[tuple[str, CardLabel, str, str], ...] = (
-            ("STARRED", "email_starred", "amber", Icons.STAR),
-            ("SENT", "email_sent", "", "send"),
             ("TRASH", "email_trash", "gray", Icons.DELETE),
             ("SPAM", "email_spam", "amber", "report"),
         )
@@ -336,7 +447,7 @@ class EmailCard(BaseComponent):
                 render_section_header(
                     V3Messages.get_digest(ctx.language), Icons.NOTE, "indigo", first=True
                 ),
-                render_desc_block(escape_html(gist), with_border=False),
+                render_desc_block(escape_html(gist)),
             ]
             if gist
             else []
@@ -361,8 +472,9 @@ class EmailCard(BaseComponent):
     ) -> str:
         """Render complete parties and body for the message disclosure.
 
-        Includes received To/Cc/Bcc/Reply-To with name+email per line,
-        then body content without blue left border.
+        Includes received To/Cc/Bcc/Reply-To with name+email per line, then
+        the whole excerpt when the card had to cut it, then body content
+        without blue left border.
         """
         content_parts: list[str] = []
 
@@ -379,25 +491,29 @@ class EmailCard(BaseComponent):
                     render_section_header(label, symbol, "indigo", first=not content_parts) + rows
                 )
 
-        # Body content
         body = scalar_text(data.get("body") or data.get("bodyPreview"))
-        if body:
-            email_content_label = V3Messages.get_email_content(ctx.language)
-            content_parts.append(
-                render_section_header(email_content_label, Icons.DESCRIPTION, "indigo")
-            )
-            content_parts.append(self._original_layout(data, render_email_body(body, ctx)))
-        # The compact excerpt can be visually clamped at any length. Only omit its
-        # full disclosure when the complete formatted body already contains it.
+        # The card shows the excerpt whole up to its length cap, its line never
+        # clamped: below the cap, the fold repeating it said it twice (owner
+        # request 2026-11-24). A longer excerpt is cut on the card, so its whole
+        # text stays reachable here, unless the complete body already holds it;
+        # it reads before the content it previews (owner request, same day).
         snippet = scalar_text(data.get("snippet"))
-        complete_body, _ = format_email_body(body, max_length=None, preserve_links=True)
-        if snippet and snippet not in complete_body:
+        if len(snippet) > HTML_EMAIL_SNIPPET_MAX_CHARS and (
+            snippet not in format_email_body(body, max_length=None, preserve_links=True)[0]
+        ):
             content_parts.append(
                 render_section_header(
                     card_label("excerpt", ctx.language), Icons.DESCRIPTION, "indigo"
                 )
+                + render_text_content(snippet)
             )
-            content_parts.append(render_text_content(snippet))
+
+        if body:
+            email_content_label = V3Messages.get_email_content(ctx.language)
+            content_parts.append(
+                render_section_header(email_content_label, Icons.DESCRIPTION, "indigo")
+                + self._original_layout(data, render_email_body(body, ctx))
+            )
 
         return "".join(content_parts)
 
@@ -418,39 +534,6 @@ class EmailCard(BaseComponent):
     # =========================================================================
     # Rendering Helpers
     # =========================================================================
-
-    def _render_status_icons(self, is_unread: bool, is_important: bool, language: str) -> str:
-        """Render status icons for unread and important emails, titled in the reader's language.
-
-        Colors:
-        - Unread only: green icon
-        - Important only: orange icon
-        - Unread + Important: both icons in red
-        """
-        if not is_unread and not is_important:
-            return ""
-
-        icons = []
-        # Determine color class based on combined status
-        if is_unread and is_important:
-            color_class = "lia-email__status-icon--urgent"
-        elif is_unread:
-            color_class = "lia-email__status-icon--unread"
-        else:  # important only
-            color_class = "lia-email__status-icon--important"
-
-        if is_important:
-            important_title = escape_html(V3Messages.get_important(language))
-            icons.append(
-                f'<span class="lia-email__status-icon {color_class}" title="{important_title}">{icon(Icons.STAR, size="sm")}</span>'
-            )
-        if is_unread:
-            unread_title = escape_html(V3Messages.get_unread(language).capitalize())
-            icons.append(
-                f'<span class="lia-email__status-icon {color_class}" title="{unread_title}">{icon(Icons.MARK_EMAIL_UNREAD, size="sm")}</span>'
-            )
-
-        return f'<div class="lia-email__status-icons">{" ".join(icons)}</div>'
 
     def _get_initials(self, name: str) -> str:
         """Extract initials from name (max 2 chars)."""

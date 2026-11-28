@@ -26,6 +26,7 @@ from src.domains.connectors.active_client import ActiveClient, ClientUnavailable
 from src.domains.radio.facts import FactKind, Sensitivity, local_time_text
 from src.domains.radio.personal import MAX_PER_SOURCE, JournalPart, PersonalDraft, PersonalSource
 from src.domains.shared.commercial_content import is_commercial_content
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 #: How many sent messages are listed for the day (the bound is applied after the filter).
 _SCAN_MESSAGES: Final[int] = 20
@@ -137,8 +138,12 @@ async def read_sent_mail(user_id: UUID, *, now: datetime, tz: tzinfo) -> list[Pe
         result = await opened.client.search_emails(
             f"in:sent after:{since:%Y/%m/%d}", max_results=_SCAN_MESSAGES, headers_only=True
         )
-    hits = result.get("messages") or []
-    lines = [line for hit in hits if isinstance(hit, dict) and (line := sent_mail_line(hit))]
+    # LIA's own SMS command e-mails are SMS handed to the iPhone, never mail the listener
+    # sent today (spec 2026-11-18): their subject is the sending code.
+    hits, _commands = without_sms_commands(
+        hit for hit in result.get("messages") or [] if isinstance(hit, dict)
+    )
+    lines = [line for hit in hits if (line := sent_mail_line(hit))]
     return sent_mail_drafts(lines, now=now, tz=tz)[: MAX_PER_SOURCE[PersonalSource.SENT_MAILS]]
 
 

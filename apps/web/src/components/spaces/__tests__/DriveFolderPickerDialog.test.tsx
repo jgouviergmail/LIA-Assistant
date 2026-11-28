@@ -237,6 +237,9 @@ describe('DriveFolderPickerDialog — the retry re-reads the same folder', () =>
     await third.answer([REPORTS]);
     expect(screen.queryByText(FAILURE)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reports' })).toBeInTheDocument();
+    // The keyboard the Retry held stays in the dialog, never on the page.
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
   });
 
   it('sends one retry at a time while its answer is awaited', async () => {

@@ -30,8 +30,9 @@ from src.domains.attachments.document_formats import (
     assert_document_formats_extractable,
     detect_document_type,
     extension_of,
+    listed_as_document,
 )
-from src.domains.rag_spaces.processing import extract_text
+from src.domains.rag_spaces.extraction import extract_text
 
 pytestmark = pytest.mark.unit
 
@@ -277,6 +278,38 @@ class TestTheFormatsAreOneTable:
             assert expected in extract_text(stored, mime_type, max_inflated_mb=100), name
 
 
+class TestAListedFileWorthFetching:
+    """A message LISTS its files before any byte moves: a name and the sender's type, nothing
+    vouched for. Either naming a declared format makes a file worth fetching; its bytes decide
+    once fetched (``detect_document_type``)."""
+
+    @pytest.mark.parametrize(
+        ("name", "declared"),
+        [
+            ("facture.pdf", "application/pdf"),
+            ("Facture.PDF", "application/octet-stream"),  # a mailer that declares nothing useful
+            ("releve", "application/pdf; name=releve"),  # no extension, a document's type
+            ("notes.docx", ""),
+            ("export.csv", "text/csv"),
+        ],
+    )
+    def test_a_document_by_its_type_or_its_name(self, name: str, declared: str) -> None:
+        assert listed_as_document(name, declared)
+
+    @pytest.mark.parametrize(
+        ("name", "declared"),
+        [
+            ("image001.png", "image/png"),  # a picture the body shows
+            ("invite.ics", "text/calendar"),
+            ("archive.zip", "application/zip"),
+            ("winmail.dat", "application/ms-tnef"),
+            ("", ""),
+        ],
+    )
+    def test_anything_else_is_only_named(self, name: str, declared: str) -> None:
+        assert not listed_as_document(name, declared)
+
+
 class TestAnArchiveThatInflatesTooFar:
     """A zipped document declares what it inflates to. Its readers inflate whole
     parts in memory, inside the upload request: past the ceiling they are never
@@ -296,13 +329,13 @@ class TestAnArchiveThatInflatesTooFar:
     ) -> None:
         from src.core.config import settings
         from src.domains.attachments import document_formats
-        from src.domains.rag_spaces import processing
+        from src.domains.rag_spaces import extraction
 
         monkeypatch.setattr(settings, "attachments_max_inflated_mb", 1)
         started: list[Path] = []
         # The format's own reader is the spy: the door that refuses it is the real one.
         monkeypatch.setattr(
-            processing, "extract_text_docx", lambda path: started.append(path) or "text"
+            extraction, "extract_text_docx", lambda path: started.append(path) or "text"
         )
         stored = self._padded_docx(tmp_path, megabytes=2)
         assert stored.stat().st_size < 100 * 1024  # what was sent is small

@@ -2,9 +2,9 @@
 
 The space is found by ROLE (``rag_spaces.kind = 'meetings'``), never by name:
 the user may rename it freely and it is created in their language the first
-time minutes exist. Each meeting owns ONE RAG document, rewritten in place when
-the minutes are edited (the durable reindex requeues it to ``PENDING`` and the
-processing pipeline swaps the chunks atomically — nothing is deleted first).
+time minutes exist. Each meeting owns ONE RAG document. A revision is built
+beside its serving original and published with its passages in one transaction;
+a refused or interrupted replacement leaves the last complete version serving.
 
 This module never raises into the job: an indexing failure is recorded on the
 meeting (``index_state = error``) and the minutes stay READY — the knowledge
@@ -14,9 +14,7 @@ space is a projection of the minutes, not their storage.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
-from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import structlog
 from sqlalchemy.exc import IntegrityError
@@ -26,14 +24,15 @@ from src.core.config import settings
 from src.core.constants import MEETINGS_SPACE_KIND
 from src.core.i18n import normalize_language
 from src.core.i18n_meetings import get_space_description, get_space_name
+from src.domains.meetings.index_repository import MeetingIndexRepository
 from src.domains.meetings.models import Meeting, MeetingIndexState
 from src.domains.meetings.render import minutes_filename_stem, render_all
 from src.domains.meetings.repository import MeetingRepository
 from src.domains.meetings.schemas import MeetingReport
+from src.domains.rag_spaces.drive_ingest import DocumentProcessingArgs, create_pending_document
+from src.domains.rag_spaces.file_lifecycle import FileWriteReceipt, close_failed_file
 from src.domains.rag_spaces.models import (
-    RAGDocument,
     RAGDocumentSourceType,
-    RAGDocumentStatus,
     RAGSpace,
 )
 from src.domains.rag_spaces.repository import RAGDocumentRepository, RAGSpaceRepository
@@ -89,75 +88,36 @@ async def ensure_meetings_space(db: AsyncSession, user_id: UUID, language: str) 
     raise RuntimeError("could not create the meetings knowledge space")
 
 
-def _document_path(user_id: UUID, space_id: UUID, filename: str) -> Path:
-    root = Path(settings.rag_spaces_storage_path).resolve()
-    path = (root / str(user_id) / str(space_id) / filename).resolve()
-    # The ids are typed UUIDs and the filename is ours (uuid hex + .md), so this
-    # is defense in depth — and it covers the whole path, not only the directory.
-    if not path.is_relative_to(root / str(user_id) / str(space_id)):
-        raise RuntimeError("RAG storage path integrity violation")
-    return path
-
-
-async def _write_markdown(path: Path, markdown: str) -> int:
-    def _write() -> int:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        data = markdown.encode("utf-8")
-        path.write_bytes(data)
-        return len(data)
-
-    return await finish_owned_task(asyncio.create_task(asyncio.to_thread(_write)))
-
-
-async def _upsert_document(
-    db: AsyncSession,
-    *,
-    meeting: Meeting,
-    space: RAGSpace,
-    markdown: str,
-    original_filename: str,
-    commit: bool = True,
-) -> RAGDocument:
-    """Create the meeting's RAG document or rewrite it and requeue it."""
-    doc_repo = RAGDocumentRepository(db)
-    document = (
-        await doc_repo.get_by_id(meeting.rag_document_id) if meeting.rag_document_id else None
+async def _stage_document(
+    db: AsyncSession, meeting: Meeting, space: RAGSpace, language: str, receipt: FileWriteReceipt
+) -> DocumentProcessingArgs:
+    """Use the source pipeline's durable candidate and atomic revision publication."""
+    report = MeetingReport.model_validate(meeting.report_current)
+    _header, markdown = render_all(meeting, report, language=language)
+    previous = (
+        await RAGDocumentRepository(db).get_by_id(meeting.rag_document_id)
+        if meeting.rag_document_id
+        else None
     )
-    if document is not None and document.space_id != space.id:
-        document = None  # the space was deleted and re-created: start over
-    if document is None:
-        stored_filename = f"{uuid4().hex}.md"
-        size = await _write_markdown(
-            _document_path(meeting.user_id, space.id, stored_filename), markdown
-        )
-        document = await doc_repo.create(
-            {
-                "space_id": space.id,
-                "user_id": meeting.user_id,
-                "filename": stored_filename,
-                "original_filename": original_filename,
-                "file_size": size,
-                "content_type": _MARKDOWN_MIME,
-                "status": RAGDocumentStatus.PENDING,
-                "source_type": RAGDocumentSourceType.MEETING,
-            }
-        )
-    else:
-        size = await _write_markdown(
-            _document_path(meeting.user_id, space.id, document.filename), markdown
-        )
-        document = await doc_repo.update(
-            document,
-            {
-                "original_filename": original_filename,
-                "file_size": size,
-                "status": RAGDocumentStatus.PENDING,
-                "error_message": None,
-            },
-        )
-    if commit:
-        await db.commit()
-    return document
+    if previous is not None and (
+        previous.user_id != meeting.user_id
+        or previous.space_id != space.id
+        or previous.source_type != RAGDocumentSourceType.MEETING
+    ):
+        raise ValueError("Meeting projection does not belong to its source")
+    return await create_pending_document(
+        db,
+        space_id=space.id,
+        user_id=meeting.user_id,
+        content=markdown.encode("utf-8"),
+        extension=".md",
+        original_name=f"{minutes_filename_stem(meeting, report)}.md",
+        content_type=_MARKDOWN_MIME,
+        source_fields={"source_type": RAGDocumentSourceType.MEETING},
+        replaces=previous,
+        commit=False,
+        file_receipt=receipt,
+    )
 
 
 async def _owned_index_source(
@@ -182,83 +142,80 @@ async def _owned_index_source(
     return current, space
 
 
-async def index_minutes(meeting_id: UUID) -> bool:
-    """Write the CURRENT minutes into the knowledge space and embed them.
-
-    Owns its session. Returns True when the document reached ``READY``; every
-    failure is recorded on the meeting and returns False.
-    """
-    from src.domains.rag_spaces.processing import process_document
-
+async def _prepare_minutes(meeting_id: UUID) -> DocumentProcessingArgs | None:
+    """Stage the current report and its durable projection link, with no provider wait."""
     async with get_db_context() as db:
         repo = MeetingRepository(db)
+        indexes = MeetingIndexRepository(db)
         meeting = await repo.get_by_id(meeting_id)
         if meeting is None or not meeting.report_current:
-            return False
+            return None
         if not settings.rag_spaces_enabled:
-            await repo.set_index_state(
+            await indexes.set_state(
                 meeting_id,
                 state=MeetingIndexState.DISABLED,
                 rag_document_id=meeting.rag_document_id,
                 indexed_at=None,
             )
-            return False
+            return None
         user = await UserRepository(db).get_by_id(meeting.user_id)
         language = normalize_language(getattr(user, "language", None))
         async with account_file_write(db, meeting.user_id):
+            receipt = FileWriteReceipt()
+            expected_updated_at, previous_document_id = meeting.updated_at, meeting.rag_document_id
             try:
                 owned = await _owned_index_source(db, meeting, language)
                 if owned is None:
-                    return False
+                    return None
                 meeting, space = owned
-                report = MeetingReport.model_validate(meeting.report_current)
-                _header, markdown = render_all(meeting, report, language=language)
-                document = await _upsert_document(
-                    db,
-                    meeting=meeting,
-                    space=space,
-                    markdown=markdown,
-                    original_filename=f"{minutes_filename_stem(meeting, report)}.md",
-                    commit=False,
-                )
-                await repo.set_index_state(
+                expected_updated_at = meeting.updated_at
+                previous_document_id = meeting.rag_document_id
+                kwargs = await _stage_document(db, meeting, space, language, receipt)
+                await indexes.set_state(
                     meeting_id,
                     state=MeetingIndexState.PENDING,
-                    rag_document_id=document.id,
+                    rag_document_id=kwargs["document_id"],
                     indexed_at=None,
+                    commit=False,
                 )
-            except (OSError, RuntimeError, IntegrityError, ValueError) as exc:
+                await db.commit()
+            except (Exception, asyncio.CancelledError) as exc:
+                if receipt.ticket is not None:
+                    await finish_owned_task(
+                        asyncio.create_task(close_failed_file(db, receipt.ticket))
+                    )
+                else:
+                    await db.rollback()
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
                 logger.warning(
                     "meeting_index_prepare_failed",
                     meeting_id=str(meeting_id),
                     error_type=type(exc).__name__,
                 )
-                await repo.set_index_state(
+                await indexes.set_state(
                     meeting_id,
                     state=MeetingIndexState.ERROR,
-                    rag_document_id=meeting.rag_document_id,
+                    rag_document_id=previous_document_id,
                     indexed_at=None,
+                    expected_updated_at=expected_updated_at,
                 )
-                return False
-            document_id, space_id, user_id = document.id, space.id, meeting.user_id
-            filename, original_filename = document.filename, document.original_filename
+                return None
 
-    # process_document owns its own session and never raises.
-    ready = await process_document(
-        document_id=document_id,
-        space_id=space_id,
-        user_id=user_id,
-        filename=filename,
-        original_filename=original_filename,
-        content_type=_MARKDOWN_MIME,
-    )
-    async with get_db_context() as db:
-        await MeetingRepository(db).set_index_state(
-            meeting_id,
-            state=MeetingIndexState.INDEXED if ready else MeetingIndexState.ERROR,
-            rag_document_id=document_id,
-            indexed_at=datetime.now(UTC) if ready else None,
-        )
+    return kwargs
+
+
+async def index_minutes(meeting_id: UUID) -> bool:
+    """Index a complete candidate while keeping the last validated report serving."""
+    from src.domains.rag_spaces.processing import process_document
+
+    kwargs = await _prepare_minutes(meeting_id)
+    if kwargs is None:
+        return False
+    # The same processing door owns embeddings, spend, leases and atomic publication.
+    ready = await process_document(**kwargs)
+    # The source validator settles its exact rendering inside the document
+    # transaction. A late launcher must never overwrite a newer source verdict.
     logger.info("meeting_indexed", meeting_id=str(meeting_id), ready=ready)
     return ready
 

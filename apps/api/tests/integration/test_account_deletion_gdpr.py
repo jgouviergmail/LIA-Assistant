@@ -21,6 +21,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.storage_roots import per_account_roots
 from src.domains.conversations import cleanup_port
 from src.domains.health_metrics.models import HealthMetricToken, HealthSample
 from src.domains.health_metrics.service import HealthMetricsService
@@ -39,14 +40,10 @@ def native_cleanup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Install production cleanup ports on the disposable database and file roots."""
     monkeypatch.setattr(account_cleanup_port, "_cleanup", NativeAccountCleanup())
     monkeypatch.setattr(cleanup_port, "_runtime_cleanup", NativeRuntimeCleanup())
-    for name in (
-        "attachments_storage_path",
-        "rag_spaces_storage_path",
-        "skills_users_path",
-        "plugins_users_path",
-        "meetings_storage_path",
-    ):
-        monkeypatch.setattr(settings, name, str(tmp_path / name))
+    # Every root the deletion purges, from the registry it purges from: a list
+    # kept here would leave a new root pointing at the developer's own tree.
+    for root in per_account_roots():
+        monkeypatch.setattr(settings, root.setting, str(tmp_path / root.setting))
 
 
 async def _seed_health_data(db: AsyncSession, user: User) -> str:

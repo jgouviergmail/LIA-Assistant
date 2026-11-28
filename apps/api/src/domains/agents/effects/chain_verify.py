@@ -33,6 +33,10 @@ from src.domains.agents.effects.chain_repository import ChainRepository
 from src.domains.agents.effects.chain_spec import CHAIN_SUBJECTS, ChainSubject, digest_of
 from src.domains.agents.effects.models import AgentEffect, AgentTreatment
 from src.infrastructure.observability.metrics_effects import ledger_chain_breaks_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
+# LedgerChainBroken reads the very first break of each kind (ADR-119).
+export_at_zero(ledger_chain_breaks_total, reason=(reason.value for reason in ChainBreak))
 
 _BY_KIND: dict[str, ChainSubject] = {subject.kind: subject for subject in CHAIN_SUBJECTS}
 _MODELS: dict[str, Any] = {"AgentEffect": AgentEffect, "AgentTreatment": AgentTreatment}

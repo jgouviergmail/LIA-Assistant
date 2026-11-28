@@ -1,5 +1,6 @@
 import { AlertTriangle } from '@/lib/icons';
 
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { Button } from '@/components/ui/button';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { ConnectorGroupTrigger } from './ConnectorGroupTrigger';
@@ -14,9 +15,14 @@ import type { Connector } from './types';
 interface Props {
   provider: BulkProvider;
   connectors: Connector[];
+  /** A grouped reconnection is on its way, this provider's or another's. */
   busy: boolean;
   reconnectingConnector: string | null;
-  onBulkReconnect: (candidates: BulkReconnectCandidate[]) => void;
+  /**
+   * What the press started (`usePressedButton`): its promise, `false` when it only opened a
+   * dialog, anything else when `busy` says the act is over.
+   */
+  onBulkReconnect: (candidates: BulkReconnectCandidate[]) => unknown;
   onReconnect: (connectorType: string) => void;
   t: (key: string) => string;
 }
@@ -31,6 +37,8 @@ export function OAuthErrorGroup({
   onReconnect,
   t,
 }: Props) {
+  // Each provider's group shares one `busy` with the other's: only the button pressed spins.
+  const press = usePressedButton<'bulk'>(busy);
   if (connectors.length === 0) return null;
   // The server says which rows the grouped consent accepts (the legacy
   // `gmail` row is not one of them): the button never offers a refusal.
@@ -56,8 +64,7 @@ export function OAuthErrorGroup({
           {eligible.length > 0 && (
             <Button
               className="w-full sm:w-auto"
-              disabled={busy}
-              onClick={() => onBulkReconnect(eligible)}
+              {...press('bulk', () => onBulkReconnect(eligible))}
             >
               {t(`settings.connectors.bulk_reconnect.${provider}_action`)}
             </Button>

@@ -43,6 +43,7 @@ from src.domains.world.home_router import router as home_router
 from src.domains.world.lifecycle import purge_world_account_best_effort
 from src.domains.world.message_router import router as message_router
 from src.domains.world.policy import read_policy
+from src.domains.world.remarks_router import router as remarks_router
 from src.domains.world.schemas import (
     AuthFrame,
     ReadyFrame,
@@ -75,6 +76,7 @@ router.include_router(avatar_router)
 router.include_router(message_router)
 router.include_router(environment_router)
 router.include_router(experience_router)
+router.include_router(remarks_router)
 _ticket_limit = create_user_rate_limiter(
     "world_ticket", max_calls=6, authenticate=get_current_active_session_for_stream
 )

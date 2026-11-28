@@ -7,6 +7,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import raise_not_found_or_unauthorized
+from src.domains.rag_spaces.document_access import originals_present
 from src.domains.rag_spaces.models import (
     RAGDocument,
     RAGDocumentStatus,
@@ -94,6 +95,18 @@ async def count_owned_observations(db: AsyncSession, user_id: UUID, identities: 
     )
 
 
+async def _page_rows[Row](
+    db: AsyncSession, statement: Select[tuple[Row]], limit: int, offset: int
+) -> tuple[list[Row], int]:
+    total = int(
+        await db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
+    )
+    rows = await db.scalars(
+        statement.limit(limit).offset(offset).execution_options(populate_existing=True)
+    )
+    return list(rows), total
+
+
 async def _page[Row, Projection: BaseModel](
     db: AsyncSession,
     statement: Select[tuple[Row]],
@@ -101,12 +114,7 @@ async def _page[Row, Projection: BaseModel](
     limit: int,
     offset: int,
 ) -> tuple[list[Projection], int]:
-    total = int(
-        await db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
-    )
-    rows = await db.scalars(
-        statement.limit(limit).offset(offset).execution_options(populate_existing=True)
-    )
+    rows, total = await _page_rows(db, statement, limit, offset)
     return [model.model_validate(row) for row in rows], total
 
 
@@ -118,7 +126,14 @@ async def documents_page(
         .where(RAGDocument.space_id == space_id)
         .order_by(RAGDocument.created_at.desc(), RAGDocument.id.desc())
     )
-    return await _page(db, statement, RAGDocumentResponse, limit, offset)
+    rows, total = await _page_rows(db, statement, limit, offset)
+    presence = await originals_present(rows)
+    return [
+        RAGDocumentResponse.model_validate(row).model_copy(
+            update={"original_available": presence[row.id]}
+        )
+        for row in rows
+    ], total
 
 
 async def drive_sources_page(

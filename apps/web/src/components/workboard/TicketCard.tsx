@@ -50,8 +50,11 @@
  *   to somebody is exact or it does not exist (ADR-185).
  * - **A skipped run says nothing.** Quota refused it or the conversation was
  *   busy: reporting « échoué » would accuse LIA of something it never tried.
+ * - **A ticket held back says by how many.** LIA takes a ticket only once the
+ *   tickets it comes after are closed (lot 29a): a card in « À faire » nothing
+ *   is moving would read as forgotten, so it states the page's exact figure.
  */
-import { AlertTriangle, Bell, BellOff, Pencil, Trash2 } from '@/lib/icons';
+import { AlertTriangle, Bell, BellOff, Hourglass, Pencil, Trash2 } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
@@ -59,10 +62,12 @@ import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { CategorySelect } from '@/components/workboard/CategorySelect';
 import { HolderSelect } from '@/components/workboard/HolderSelect';
 import { StatusSelect } from '@/components/workboard/StatusSelect';
+import { focusKey, focusKeyProps } from '@/hooks/useFocusKeeper';
 import type { Language } from '@/i18n/settings';
 import { getIntlLocale } from '@/i18n/settings';
 import { priorityAccent, priorityGround } from '@/lib/status-tone';
 import { cn } from '@/lib/utils';
+import { waitsOn } from '@/lib/workboard/contract';
 import { runFailure } from '@/lib/workboard/errors';
 import {
   assignPatch,
@@ -87,6 +92,11 @@ export interface TicketCardProps {
   loaded: readonly TicketRow[];
   /** The EXACT number of rows the filter matches. */
   total: number;
+  /**
+   * How many OPEN tickets each card of the page comes after, by ticket id —
+   * the server's exact aggregate; absent on a surface that does not read it.
+   */
+  waitingOn?: Readonly<Record<string, number>>;
   meId: string | undefined;
   peers: readonly PeerName[];
   lng: Language;
@@ -220,6 +230,7 @@ function CardMeta({
   ticket,
   following,
   steps,
+  waits,
   run,
   late,
   locale,
@@ -227,6 +238,8 @@ function CardMeta({
   ticket: TicketRow;
   following: boolean;
   steps: { done: number; total: number } | null;
+  /** Open tickets it comes after; 0 when it waits on nothing. */
+  waits: number;
   run: ReturnType<typeof runState>;
   late: boolean;
   locale: string;
@@ -253,6 +266,12 @@ function CardMeta({
           <Badge variant={RUN_TONE[run]}>{t(`workboard.card.run_${run}`)}</Badge>
         )}
         {steps && <span className="text-muted-foreground">{t('workboard.card.steps', steps)}</span>}
+        {waits > 0 && (
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
+            <Hourglass className="h-3 w-3 shrink-0" aria-hidden="true" />
+            {t('workboard.card.waits_on', { count: waits })}
+          </span>
+        )}
       </div>
       {late && (
         // The date stays where it is; lateness is a SECOND line under it, never
@@ -330,6 +349,9 @@ function CardLists({
     <div className="relative z-10 mt-2 space-y-2">
       <StatusSelect
         id={`wb-card-status-${ticket.id}`}
+        // A change of column takes the card out of the column a phone shows:
+        // the board's keeper hands the focus to the card now at its place.
+        focusKey={focusKey('status', ticket.id)}
         label={t('workboard.card.column_of', { title: ticket.title })}
         value={ticket.status}
         onChange={status => onStatusChange(ticket.id, status)}
@@ -337,6 +359,7 @@ function CardLists({
       {iAmOwner && (
         <HolderSelect
           id={`wb-card-holder-${ticket.id}`}
+          focusKey={focusKey('holder', ticket.id)}
           label={t('workboard.card.holder_of', { title: ticket.title })}
           value={heldBy(ticket)}
           peers={peers}
@@ -347,6 +370,7 @@ function CardLists({
         // The same write the drop makes on a wide screen.
         <CategorySelect
           id={`wb-card-category-${ticket.id}`}
+          focusKey={focusKey('category', ticket.id)}
           label={t('workboard.card.category_of', { title: ticket.title })}
           value={ticket.category_id}
           categories={categories}
@@ -371,6 +395,7 @@ export function TicketCard({
   onAssigneeChange,
   categories,
   onCategoryChange,
+  waitingOn,
   ground = 'background',
   dragHandle,
   className,
@@ -417,6 +442,9 @@ export function TicketCard({
     <article
       data-testid="ticket-card"
       data-ticket-id={ticket.id}
+      // The keyboard's mark on the card: a re-read that moves it into another
+      // column or lane remounts it, and the board's keeper follows it there.
+      {...focusKeyProps('card', ticket.id)}
       className={cn(
         'relative rounded-lg border border-l-4 border-border p-3 shadow-sm',
         // One of the two grounds, whole — never `bg-card/80`, the half tint
@@ -463,6 +491,7 @@ export function TicketCard({
 
       <button
         type="button"
+        {...focusKeyProps('door', ticket.id)}
         // The title stays the door. It stops the pointer and the keys from
         // reaching the card's drag listeners, so opening a ticket can never
         // be read as the start of a drag. Where nothing drags (below `lg`)
@@ -501,6 +530,7 @@ export function TicketCard({
         ticket={ticket}
         following={following}
         steps={steps}
+        waits={waitsOn(ticket, waitingOn)}
         run={run}
         late={late}
         locale={locale}

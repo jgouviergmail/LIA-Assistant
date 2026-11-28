@@ -53,12 +53,12 @@ export function useRadioSettings(enabled = true): UseRadioSettingsReturn {
   const options = useApiQuery<RadioOptions>(RADIO_ENDPOINTS.options, {
     componentName: COMPONENT,
     enabled,
-    deps: [revision],
+    refreshOn: [revision],
   });
   const stored = useApiQuery<RadioPreferences>(RADIO_ENDPOINTS.preferences, {
     componentName: COMPONENT,
     enabled,
-    deps: [revision],
+    refreshOn: [revision],
   });
   // Derived-with-override (no state-sync effect): the server's copy is the
   // base; an optimistic save overrides it and rolls back on error — unless

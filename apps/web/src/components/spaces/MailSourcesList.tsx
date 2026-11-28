@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Mail, TagsIcon } from '@/lib/icons';
 
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { MailLabelPickerDialog } from '@/components/spaces/MailLabelPickerDialog';
 import { MailSourceCard } from '@/components/spaces/MailSourceCard';
 import { UnlinkSourceConfirm } from '@/components/spaces/UnlinkSourceConfirm';
@@ -60,9 +61,7 @@ export function MailSourcesList({
       </div>
 
       {sources.length === 0 ? (
-        <div className="rounded-lg border border-dashed bg-card p-6 text-center">
-          <p className="text-sm text-muted-foreground">{t('spaces.mail.empty')}</p>
-        </div>
+        <EmptyState icon={Mail} description={t('spaces.mail.empty')} />
       ) : (
         <div className="space-y-2">
           {sources.map(source => (

@@ -14,27 +14,31 @@ from uuid import UUID
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import ValidationError
 from src.core.security import decrypt_data, encrypt_data
-from src.domains.connectors import oauth_refresh, oauth_refresh_targets
+from src.domains.connectors import oauth_refresh, oauth_refresh_exchange, oauth_refresh_targets
 from src.domains.connectors.models import Connector, ConnectorStatus, ConnectorType, OAuthGrant
 from src.domains.connectors.oauth_refresh import Refreshed, RefreshTarget, StoredToken
 from src.domains.connectors.oauth_refresh_exchange import (
     RefreshedToken,
     RefreshRefusal,
     RefreshRefused,
+    TokenEndpoint,
 )
 from src.domains.connectors.oauth_refresh_targets import (
     GrantTokenTarget,
     legacy_connector_target,
 )
 from src.domains.connectors.schemas import ConnectorCredentials
+from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.utils.shared_flight import CLAIM_PREFIX
 from tests.helpers.committed_users import commit_owner
 from tests.helpers.oauth_refresh_io import commit_expired_connector, expired_ciphertext
+from tests.helpers.oauth_token_server import TokenReply, token_server
 
 pytestmark = pytest.mark.integration
 
@@ -252,6 +256,109 @@ class TestTheGrantStore:
 
 
 class TestTheDoorAcrossWorkers:
+    @pytest.mark.parametrize("shared_grant", [False, True], ids=["connector", "shared-grant"])
+    @pytest.mark.parametrize("attempts", [1, oauth_refresh_exchange.OAUTH_REFRESH_ATTEMPTS])
+    async def test_a_drip_timeout_reaches_waiters_and_keeps_credentials_recoverable(
+        self,
+        async_engine: AsyncEngine,
+        owner: UUID,
+        monkeypatch: pytest.MonkeyPatch,
+        shared_grant: bool,
+        attempts: int,
+    ) -> None:
+        """Real HTTP, Redis and PostgreSQL: no expired lease, revocation or held transaction."""
+        monkeypatch.setattr(settings, "http_timeout_oauth", 1.0)
+        monkeypatch.setattr(oauth_refresh_exchange, "OAUTH_REFRESH_ATTEMPTS", attempts)
+        target: RefreshTarget[ConnectorCredentials]
+        if shared_grant:
+            connector, sibling, _grant = await _linked(async_engine, owner)
+            target = GrantTokenTarget(connector)
+        else:
+            connector = await _legacy(async_engine, owner, ConnectorStatus.ACTIVE)
+            target = legacy_connector_target(connector)
+        async with AsyncSession(async_engine) as db:
+            start = await target.read(db)
+        assert start is not None
+        waiter_target = (
+            GrantTokenTarget(connector) if shared_grant else legacy_connector_target(connector)
+        )
+        redis = await get_redis_cache()
+        claim_key = (
+            f"{CLAIM_PREFIX}:" f"{oauth_refresh.OAUTH_REFRESH_MARKER_PREFIX}:{target.flight_key}"
+        )
+        interval = settings.http_timeout_oauth / 4
+        fragments = int((oauth_refresh.claim_ttl_seconds() + 1) / interval)
+        reply = TokenReply(parts=(b" ",) * fragments + TokenReply().parts, interval=interval)
+        async with token_server(reply, TokenReply()) as server:
+
+            def endpoint(_provider: str) -> TokenEndpoint:
+                return TokenEndpoint(
+                    server.url, settings.google_client_id, "test-secret", False, False
+                )
+
+            monkeypatch.setattr(oauth_refresh_targets, "oauth_endpoint", endpoint)
+            workers = [
+                asyncio.create_task(
+                    oauth_refresh._coalesced(target, start, force=False, refresh_before=None)
+                )
+            ]
+            started = asyncio.get_running_loop().time()
+            try:
+                assert await asyncio.wait_for(server.arrivals.get(), 2) == 1
+                assert await redis.ttl(claim_key) > 0
+                # Each actor enters the distributed door directly, as separate
+                # processes do, without sharing the process-local single flight.
+                workers.append(
+                    asyncio.create_task(
+                        oauth_refresh._coalesced(
+                            waiter_target, start, force=False, refresh_before=None
+                        )
+                    )
+                )
+                async with AsyncSession(async_engine) as db:
+                    held = await db.scalar(
+                        text(
+                            "SELECT count(*) FROM pg_stat_activity "
+                            "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                            "AND xact_start IS NOT NULL"
+                        )
+                    )
+                assert held == 0
+                verdicts = await asyncio.wait_for(
+                    asyncio.gather(*workers), oauth_refresh.claim_ttl_seconds()
+                )
+                assert (
+                    asyncio.get_running_loop().time() - started < oauth_refresh.claim_ttl_seconds()
+                )
+                assert server.requests == 1
+                assert await asyncio.wait_for(server.disconnected.get(), 2) == 1
+                assert await redis.get(claim_key) is None
+                for verdict in verdicts:
+                    assert isinstance(verdict, oauth_refresh._Refused)
+                    assert verdict.verdict == "failed"
+                async with AsyncSession(async_engine) as db:
+                    unchanged = await target.read(db)
+                assert unchanged is not None and unchanged.active
+                assert unchanged.ciphertext == start.ciphertext
+                assert (await _row(async_engine, connector.id)).status == ConnectorStatus.ACTIVE
+                if shared_grant:
+                    assert (await _row(async_engine, sibling.id)).status == ConnectorStatus.ACTIVE
+
+                # A later request can claim again, receive and persist a rotated
+                # token. A transient timeout has not revoked the consent.
+                recovered = await oauth_refresh.ensure_fresh_credentials(target)
+                assert (recovered.access_token, recovered.refresh_token) == ("fresh", "rotated")
+                assert server.requests == 2
+                async with AsyncSession(async_engine) as db:
+                    stored = await target.read(db)
+                assert stored is not None and stored.credentials == recovered
+            finally:
+                for worker in workers:
+                    worker.cancel()
+                for result in await asyncio.gather(*workers, return_exceptions=True):
+                    if isinstance(result, Exception):
+                        raise result
+
     async def test_two_workers_exchange_once_on_real_redis(
         self, async_engine: AsyncEngine, owner: UUID, monkeypatch: pytest.MonkeyPatch
     ) -> None:

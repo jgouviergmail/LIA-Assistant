@@ -5,7 +5,7 @@ Requeues document-processing jobs a crash stranded: documents stuck in
 but never claimed — a crash right after upload). Under the scheduler leader
 election + ``max_instances=1`` exactly one instance sweeps. Each recoverable job
 is reset via the same bounded-retry decision as an in-band failure
-(``fail_or_retry_document``: ``ERROR`` once attempts reach the bound, else
+(``recover_document``: ``ERROR`` once attempts reach the bound, else
 ``PENDING``), then re-driven through ``process_document`` (which re-claims the
 now-PENDING row). Bounded per tick (batch size) with bounded concurrency so a
 large backlog cannot saturate the process; the remainder drains next tick.
@@ -31,6 +31,8 @@ from src.domains.rag_spaces.native_job_abandonment import (
     stop_abandoned_native_document,
     stop_abandoned_native_source,
 )
+from src.domains.rag_spaces.source_worker_lease import background_source_lease
+from src.domains.rag_spaces.source_worker_runtime import run_source_worker
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.metrics_rag_spaces import rag_jobs_recovered_total
 
@@ -117,17 +119,23 @@ async def _recover_one(doc_id: UUID, semaphore: asyncio.Semaphore) -> str:
             native = await stop_abandoned_native_document(db, doc)
             if native is not None:
                 return native
+            new_status = await RAGJobsRepository(db).recover_document(
+                doc_id,
+                settings.rag_job_max_attempts,
+                settings.rag_job_reaper_grace_seconds,
+            )
+            if new_status is None:
+                return "skipped"
+            # The conditional UPDATE holds this row until its fresh arguments
+            # have been read. Never launch with a pre-scan metadata snapshot.
+            await db.refresh(doc)
             # Snapshot the processing args (typed) before the session closes.
             space_id = doc.space_id
             user_id = doc.user_id
             filename = doc.filename
             original_filename = doc.original_filename
             content_type = doc.content_type
-            new_status = await RAGJobsRepository(db).fail_or_retry_document(
-                doc_id,
-                "recovered from stuck lease (worker crash)",
-                settings.rag_job_max_attempts,
-            )
+            await db.commit()
 
         if new_status == RAGDocumentStatus.ERROR:
             logger.warning("rag_job_dead_lettered", document_id=str(doc_id))
@@ -144,7 +152,6 @@ async def _recover_one(doc_id: UUID, semaphore: asyncio.Semaphore) -> str:
             filename=filename,
             original_filename=original_filename,
             content_type=content_type,
-            durable_upload=True,
         )
         return "requeued"
 
@@ -166,10 +173,13 @@ async def _recover_source(source_id: UUID, semaphore: asyncio.Semaphore) -> str:
                 return native
             space_id = source.space_id
             user_id = source.user_id
+            lease = background_source_lease("drive", source_id, space_id, user_id)
             new_status = await RAGJobsRepository(db).reclaim_or_fail_source(
                 source_id,
                 settings.rag_job_lease_ttl_seconds,
                 settings.rag_job_max_attempts,
+                expected_worker_id=source.worker_id,
+                worker_id=lease.worker_id,
             )
 
         if new_status == "skipped":
@@ -183,7 +193,10 @@ async def _recover_source(source_id: UUID, semaphore: asyncio.Semaphore) -> str:
         # skipping already-synced files, and sets COMPLETED (clearing the lease).
         from src.domains.rag_spaces.drive_sync import sync_folder_background
 
-        await sync_folder_background(space_id=space_id, source_id=source_id, user_id=user_id)
+        await run_source_worker(
+            lease,
+            lambda: sync_folder_background(space_id=space_id, source_id=source_id, user_id=user_id),
+        )
         return "requeued"
 
 
@@ -225,11 +238,14 @@ async def _recover_mail_source(source_id: UUID, semaphore: asyncio.Semaphore) ->
             if native is not None:
                 return native
             user_id = source.user_id
+            lease = background_source_lease("mail", source_id, source.space_id, user_id)
             new_status = await RAGJobsRepository(db).reclaim_or_fail_source(
                 source_id,
                 settings.rag_job_lease_ttl_seconds,
                 settings.rag_job_max_attempts,
                 table=MAIL_SOURCE_TABLE,
+                expected_worker_id=source.worker_id,
+                worker_id=lease.worker_id,
             )
 
         if new_status == "skipped":
@@ -240,5 +256,7 @@ async def _recover_mail_source(source_id: UUID, semaphore: asyncio.Semaphore) ->
 
         from src.domains.rag_spaces.mail_sync import sync_label_background
 
-        await sync_label_background(source_id=source_id, user_id=user_id)
+        await run_source_worker(
+            lease, lambda: sync_label_background(source_id=source_id, user_id=user_id)
+        )
         return "requeued"

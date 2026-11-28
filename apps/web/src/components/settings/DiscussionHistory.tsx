@@ -6,6 +6,7 @@ import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useTranslation } from '@/i18n/client';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { DiscussionActions } from '@/components/chat/DiscussionActions';
 import { DiscussionDetails } from './DiscussionDetails';
 import { historyDateFormatter } from './NotificationHistoryList';
@@ -33,8 +34,8 @@ export function DiscussionHistory({ lng, open }: { lng: Language; open: boolean 
   const data = decoded.success ? decoded.data : undefined;
   const formatDate = historyDateFormatter(getIntlLocale(lng));
   return (
-    <div className="min-w-0 space-y-3" aria-busy={query.loading}>
-      {query.loading && <p role="status">{t('common.loading')}</p>}
+    <div className="min-w-0 space-y-3" aria-busy={query.loading || query.refreshing}>
+      {query.loading && !query.data && <ListSkeleton rows={3} label={t('common.loading')} />}
       {(query.error || (query.data && !data)) && (
         <p role="alert" className="text-sm text-destructive">
           {t('discussions.load_error')}

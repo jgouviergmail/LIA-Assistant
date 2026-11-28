@@ -48,6 +48,7 @@ def instance_provides_everything(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "google_api_key", "platform-key")
     monkeypatch.setattr(settings, "browser_enabled", True)
     monkeypatch.setattr(settings, "searxng_url", "http://searxng:8080")
+    monkeypatch.setattr(settings, "tmdb_api_key", "tmdb-key")
 
 
 @pytest.mark.usefixtures("instance_provides_everything")
@@ -84,7 +85,7 @@ class TestKeylessUnavailableReason:
 
     async def test_a_connector_the_person_configures_has_no_instance_answer(self) -> None:
         with pytest.raises(ValueError, match="not a keyless"):
-            await keyless_unavailable_reason(_repository(), ConnectorType.OPENWEATHERMAP)
+            await keyless_unavailable_reason(_repository(), ConnectorType.BRAVE_SEARCH)
 
 
 @pytest.mark.usefixtures("instance_provides_everything")
@@ -119,6 +120,19 @@ class TestKeylessCeilingReason:
         monkeypatch.setattr(settings, "searxng_url", "http://searxng:8080")
         assert keyless_ceiling_reason(ConnectorType.SEARXNG) is None  # no platform key needed
 
+    def test_the_cinema_serves_only_on_the_instances_own_tmdb_key(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Media (2026-11-26): TMDB's key is the instance's own, never the Google one."""
+        assert ConnectorType.TMDB.is_keyless and not ConnectorType.TMDB.uses_global_api_key
+        monkeypatch.setattr(settings, "google_api_key", "platform-key")
+        for blank in ("", "   "):
+            monkeypatch.setattr(settings, "tmdb_api_key", blank)
+            assert keyless_ceiling_reason(ConnectorType.TMDB) == REASON_PLATFORM_KEY_MISSING
+        monkeypatch.setattr(settings, "google_api_key", "")
+        monkeypatch.setattr(settings, "tmdb_api_key", "tmdb-key")
+        assert keyless_ceiling_reason(ConnectorType.TMDB) is None
+
     @pytest.mark.parametrize("connector_type", KEYLESS)
     async def test_the_full_answer_is_the_switch_then_the_ceiling(
         self, connector_type: ConnectorType, monkeypatch: pytest.MonkeyPatch
@@ -126,6 +140,7 @@ class TestKeylessCeilingReason:
         monkeypatch.setattr(settings, "google_api_key", "")
         monkeypatch.setattr(settings, "browser_enabled", False)
         monkeypatch.setattr(settings, "searxng_url", "")
+        monkeypatch.setattr(settings, "tmdb_api_key", "")
         ceiling = keyless_ceiling_reason(connector_type)
         assert await keyless_unavailable_reason(_repository(), connector_type) == ceiling
         # The administrator's switch still speaks first.
@@ -134,7 +149,7 @@ class TestKeylessCeilingReason:
 
     def test_a_connector_the_person_configures_has_no_ceiling(self) -> None:
         with pytest.raises(ValueError, match="not a keyless"):
-            keyless_ceiling_reason(ConnectorType.OPENWEATHERMAP)
+            keyless_ceiling_reason(ConnectorType.BRAVE_SEARCH)
 
 
 @pytest.mark.usefixtures("instance_provides_everything")
@@ -160,7 +175,7 @@ class TestIsConnectorActive:
         service.repository = _repository()
         service.repository.get_by_user_and_type.return_value = None
 
-        assert not await service.is_connector_active(uuid4(), ConnectorType.OPENWEATHERMAP)
+        assert not await service.is_connector_active(uuid4(), ConnectorType.BRAVE_SEARCH)
         service.repository.get_by_user_and_type.assert_awaited_once()
 
 
@@ -172,6 +187,6 @@ class TestActivationRefusesKeylessTypes:
 
     def test_a_key_the_person_owns_is_still_accepted(self) -> None:
         request = APIKeyActivationRequest(
-            api_key="k" * 32, connector_type=ConnectorType.OPENWEATHERMAP
+            api_key="k" * 32, connector_type=ConnectorType.BRAVE_SEARCH
         )
-        assert request.connector_type is ConnectorType.OPENWEATHERMAP
+        assert request.connector_type is ConnectorType.BRAVE_SEARCH

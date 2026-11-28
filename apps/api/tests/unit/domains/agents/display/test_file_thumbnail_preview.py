@@ -17,7 +17,8 @@ def test_a_supplied_document_thumbnail_is_a_linked_bounded_preview(mime: str) ->
         "name": "Report",
         "mimeType": mime,
         "webViewLink": "https://drive.google.com/file/d/report/view",
-        "thumbnailLink": "/api/v1/connectors/google-drive/thumbnail/report",
+        # The thumbnailLink Drive itself returns (files.list / files.get).
+        "thumbnailLink": "https://lh3.googleusercontent.com/drive-storage/report=s220",
     }
     soup = BeautifulSoup(FileItem().render(data, RenderContext(language="fr")), "html.parser")
     image = soup.select_one(".lia-file__preview img")

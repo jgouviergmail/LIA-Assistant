@@ -19,6 +19,7 @@ from typing import Any
 
 from scripts.install.i18n import msg
 from scripts.install.maps import validate_maps_settings
+from scripts.install.media import validate_media_settings
 from scripts.install.turnstile import validate_turnstile_settings
 from scripts.install.model import (
     PASSWORD_RULES,
@@ -223,6 +224,7 @@ def collect_secret_answers(
         provider_keys=_provider_keys(collected),
         maps_settings=_maps_settings(collected),
         turnstile_settings=_turnstile_settings(collected),
+        media_settings=_media_settings(collected),
     )
 
 
@@ -255,6 +257,13 @@ def _turnstile_settings(collected: Mapping[str, Any]) -> dict[str, str]:
                 "TURNSTILE_SECRET_KEY": str(collected.get("turnstile_secret_key", "")),
             }
         )
+    except ValueError as exc:
+        raise InstallInputError(str(exc)) from None
+
+
+def _media_settings(collected: Mapping[str, Any]) -> dict[str, str]:
+    try:
+        return validate_media_settings({"TMDB_API_KEY": str(collected.get("tmdb_api_key", ""))})
     except ValueError as exc:
         raise InstallInputError(str(exc)) from None
 
@@ -304,6 +313,9 @@ def collect_reconfiguration(
         personal_radio=bool(collected["personal_radio"]),
         speaking_avatar=bool(collected["speaking_avatar"]),
         world=bool(collected["world"]),
+        writing=bool(collected["writing"]),
+        personal_growth=bool(collected["personal_growth"]),
+        media=bool(collected["media"]),
         web_search=bool(collected["web_search"]),
         ntfy_server=bool(collected["ntfy_server"]),
         ntfy_domain=_text("ntfy_domain"),
@@ -383,6 +395,9 @@ def collect_answers(
         personal_radio=bool(collected.get("personal_radio", False)),
         speaking_avatar=bool(collected.get("speaking_avatar", False)),
         world=bool(collected.get("world", False)),
+        writing=bool(collected.get("writing", False)),
+        personal_growth=bool(collected.get("personal_growth", False)),
+        media=bool(collected.get("media", False)),
         # Always asked, so an answers file without it holds the default (on).
         web_search=bool(collected["web_search"]),
         # Always asked too, its default off; the follow-ups only when it runs.
@@ -401,5 +416,6 @@ def collect_answers(
         provider_keys=provider_keys,
         maps_settings=_maps_settings(collected),
         turnstile_settings=_turnstile_settings(collected),
+        media_settings=_media_settings(collected),
     )
     return public, secrets

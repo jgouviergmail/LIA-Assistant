@@ -234,7 +234,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                 type="button"
                 onClick={onPrev}
                 aria-label={t('common.previous')}
-                className="pointer-events-auto absolute left-4 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border/50 lia-overlay-surface lia-overlay-surface--compact p-3 motion-safe:transition-all hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="pointer-events-auto absolute left-4 top-1/2 z-10 -translate-y-1/2 rounded-lg border border-border lia-overlay-surface lia-overlay-surface--compact p-3 motion-safe:transition-all hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronLeft className="h-6 w-6 text-foreground" aria-hidden="true" />
               </button>
@@ -244,7 +244,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                 type="button"
                 onClick={onNext}
                 aria-label={t('common.next')}
-                className="pointer-events-auto absolute right-4 top-1/2 z-10 -translate-y-1/2 rounded-full border border-border/50 lia-overlay-surface lia-overlay-surface--compact p-3 motion-safe:transition-all hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="pointer-events-auto absolute right-4 top-1/2 z-10 -translate-y-1/2 rounded-lg border border-border lia-overlay-surface lia-overlay-surface--compact p-3 motion-safe:transition-all hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronRight className="h-6 w-6 text-foreground" aria-hidden="true" />
               </button>
@@ -274,9 +274,9 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
             onClick={handleDownload}
             aria-disabled={isDownloading || imageFailed}
             className={cn(
-              'inline-flex items-center justify-center p-2 min-h-11 min-w-11 rounded-full',
+              'inline-flex items-center justify-center p-2 min-h-11 min-w-11 rounded-lg',
               'lia-overlay-surface lia-overlay-surface--compact hover:bg-background',
-              'border border-border/50',
+              'border border-border',
               'motion-safe:transition-all motion-safe:duration-200',
               'motion-safe:hover:scale-110',
               'aria-disabled:opacity-60 aria-disabled:cursor-not-allowed'
@@ -294,9 +294,9 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
           <button
             onClick={onClose}
             className={cn(
-              'inline-flex items-center justify-center p-2 min-h-11 min-w-11 rounded-full',
+              'inline-flex items-center justify-center p-2 min-h-11 min-w-11 rounded-lg',
               'lia-overlay-surface lia-overlay-surface--compact hover:bg-background',
-              'border border-border/50',
+              'border border-border',
               'motion-safe:transition-all motion-safe:duration-200',
               'motion-safe:hover:scale-110'
             )}
@@ -335,7 +335,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
 function ImageCaption({ children }: { children?: React.ReactNode }) {
   if (!children) return null;
   return (
-    <div className="lia-lightbox-caption pointer-events-auto max-h-[15dvh] overflow-y-auto mx-auto max-w-xl rounded-md bg-background/95 px-3 py-2 text-center text-sm text-foreground">
+    <div className="lia-lightbox-caption pointer-events-auto max-h-[15dvh] overflow-y-auto mx-auto max-w-xl rounded-lg bg-background/95 px-3 py-2 text-center text-sm text-foreground">
       {children}
     </div>
   );

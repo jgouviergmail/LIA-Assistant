@@ -11,8 +11,8 @@ truncates, and exact duplicates score identically, so the top five carried two
 distinct answers instead of five.
 
 The claim (``FOR UPDATE SKIP LOCKED`` on the space row) is what closes this. The
-last test in this module removes it and shows the duplication coming straight
-back, so the guard is known to bite rather than merely known to pass.
+last test removes that admission lock; the committed owner and publication
+fence must still prevent duplicate corpora (ADR-162 amendment 2026-11-21).
 
 These tests use their own sessions rather than the savepoint-isolated ``db``
 fixture: two transactions on one connection cannot contend for a row lock, which
@@ -27,9 +27,10 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, distinct, func, select, text
+from sqlalchemy import delete, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from src.core.config import settings
 from src.core.constants import RAG_SPACES_SYSTEM_FAQ_NAME_DEFAULT
 from src.domains.rag_spaces import system_indexer as system_indexer_module
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGSpace
@@ -64,25 +65,8 @@ def knowledge_dir(tmp_path: Path) -> Path:
 
 
 async def _embedding_dimensions(engine: AsyncEngine) -> int:
-    """Read the vector width the live schema declares.
-
-    Hard-coding 1536 would turn a future dimension change into a puzzling
-    insert error rather than a passing test.
-
-    Args:
-        engine: Engine bound to the test database.
-
-    Returns:
-        Declared dimensionality of ``rag_chunks.embedding``.
-    """
-    async with engine.connect() as conn:
-        result = await conn.execute(
-            text(
-                "SELECT atttypmod FROM pg_attribute "
-                "WHERE attrelid = 'rag_chunks'::regclass AND attname = 'embedding'"
-            )
-        )
-        return int(result.scalar_one())
+    """Use the configured provider width; storage admits several complete generations."""
+    return settings.rag_spaces_embedding_dimensions
 
 
 def _session(engine: AsyncEngine) -> AsyncSession:
@@ -164,7 +148,7 @@ async def indexing_environment(
         """Deterministic embeddings of the right width."""
 
         async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
-            """Return one zero vector per text.
+            """Return one non-zero unit vector per text, searchable by cosine distance.
 
             Args:
                 texts: Batch to embed.
@@ -172,9 +156,11 @@ async def indexing_environment(
             Returns:
                 One vector per text.
             """
-            return [[0.0] * dimensions for _ in texts]
+            return [[1.0] + [0.0] * (dimensions - 1) for _ in texts]
 
-    monkeypatch.setattr(system_indexer_module, "get_rag_embeddings", lambda: _StubEmbeddings())
+    monkeypatch.setattr(
+        system_indexer_module, "get_rag_embeddings", lambda generation: _StubEmbeddings()
+    )
     monkeypatch.setattr(
         SystemSpaceIndexer, "_resolve_knowledge_dir", staticmethod(lambda: knowledge_dir)
     )
@@ -477,28 +463,20 @@ class TestRepairOfADivergedCorpus:
         )
 
 
-class TestFalsification:
-    """Remove the claim and the production duplication must return."""
+class TestPublicationFence:
+    """Publication remains fenced even when admission itself is faulty."""
 
-    async def test_without_the_claim_the_corpus_is_duplicated(
+    async def test_without_the_admission_lock_publication_still_prevents_duplicates(
         self,
         async_engine: AsyncEngine,
         stale_system_space: Any,
         indexing_environment: None,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """This is the pre-fix code path, and it must fail the invariant.
+        """The old admission race no longer suffices to corrupt the corpus.
 
-        Replacing the claim with the plain read it used to be lets both workers
-        through. Neither has old rows to contend over, so both insert their own
-        corpus and both documents survive — exactly the shape production ended up
-        in, at a smaller scale.
-
-        Args:
-            async_engine: Engine bound to the test database.
-            stale_system_space: Space under test.
-            indexing_environment: Stubbed provider and pinned knowledge dir.
-            monkeypatch: pytest monkeypatch fixture.
+        Both producers may start, but each publication must still acquire the
+        space row and compare the durable owner it obtained before embedding.
         """
 
         async def _claim_without_locking(
@@ -515,9 +493,9 @@ class TestFalsification:
             _index_once(async_engine), _index_once(async_engine), return_exceptions=True
         )
         successes = [r for r in results if isinstance(r, dict) and r["status"] == "success"]
-        assert len(successes) == 2, f"expected both workers to index, got {results}"
+        assert successes, f"expected at least one completed publication, got {results}"
 
         chunks, contents, documents = await _corpus_state(async_engine, stale_system_space)
-        assert documents == 2
-        assert chunks == 2 * CHUNK_COUNT
+        assert documents == 1
+        assert chunks == CHUNK_COUNT
         assert contents == CHUNK_COUNT

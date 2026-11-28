@@ -217,7 +217,7 @@ def _detail_lines(
             # block, so the outcome does too — otherwise the same mail reads
             # one way before confirmation and another after (measured on a
             # two-paragraph body, which is most of them).
-            blocks.append(Block(f"{field.emoji} {label}", text))
+            blocks.append(Block(label, text, key=field.label_key, emoji=field.emoji))
         else:
             rows.append(Row(label, text, key=field.label_key, emoji=field.emoji))
     html_link = data.get("html_link")

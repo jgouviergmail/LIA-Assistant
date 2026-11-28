@@ -1,5 +1,6 @@
 'use client';
 
+import { LanguageDraftProvider } from '@/components/language-quarter/LanguageDraftProvider';
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,6 +25,7 @@ import { OnboardingTutorial } from '@/components/onboarding';
 import { AvatarProvider } from '@/components/avatars/AvatarProvider';
 import { AvatarPreferenceSaveProvider } from '@/components/avatars/AvatarPreferenceSaveProvider';
 import { ApplicationEyes } from '@/components/eyes/ApplicationEyes';
+import { LAUNCHER_CLEARANCE_CLASS, isChatRoute } from '@/components/companion/CompanionPresence';
 import { usePsycheStore } from '@/stores/psycheStore';
 import { ShortcutsDock } from '@/components/shortcuts/ShortcutsDock';
 import { BroadcastProvider } from '@/lib/broadcast';
@@ -46,11 +48,12 @@ import {
   HEADER_ICON_SLOT,
   PAGE_FRAME_RAIL,
   PAGE_FRAME_WINDOW,
+  type DashboardDestination,
 } from '@/lib/dashboard-nav';
-import { offeredDestinations } from '@/components/dashboard/offered-destinations';
+import { offeredNavEntries } from '@/components/dashboard/offered-destinations';
+import { DashboardHeaderNav } from '@/components/dashboard/DashboardHeaderNav';
 import { meetingsAvailable } from '@/lib/meetings/availability';
 import { smsAvailable } from '@/lib/sms/availability';
-import { DESTINATION_ICONS } from '@/lib/dashboard-nav-icons';
 import { useTranslation } from '@/i18n/client';
 import { LogOut } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
@@ -77,7 +80,15 @@ function dashboardPresentation(pathname: string | null, toolsOpen: boolean) {
     };
   }
   const frame = toolsOpen ? PAGE_FRAME_WINDOW : PAGE_FRAME_RAIL;
-  return { background: <AppCosmos />, frame, mainClass: `${frame} pt-4 pb-0`, hideEyes: false };
+  // A page on the rail keeps room under its last row for the floating launcher; the chat
+  // shows none, and a tool runs the whole window.
+  const bottom = toolsOpen || isChatRoute(pathname) ? 'pb-0' : LAUNCHER_CLEARANCE_CLASS;
+  return {
+    background: <AppCosmos />,
+    frame,
+    mainClass: `${frame} pt-4 ${bottom}`,
+    hideEyes: false,
+  };
 }
 
 export default function DashboardLayout({ children, params }: DashboardLayoutProps) {
@@ -96,16 +107,17 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
   // and handed to every page under the layout as its starting point.
   const { config: appConfig } = useAppConfig();
   // ADR-258: the meetings destination exists only where the instance offers
-  // the feature — the same list feeds the desktop nav, the mobile menu and
-  // the world's « Application » links (`offeredDestinations`).
-  const destinations = offeredDestinations(appConfig);
+  // the feature — the same row feeds the desktop nav and the mobile menu, its
+  // destinations the world's « Application » links (`offeredDestinations`);
+  // a group holds its members the instance offers (owner, 2026-11-20).
+  const entries = offeredNavEntries(appConfig, !!user?.is_superuser);
   // ADR-324: the radio is offered — header control, logo-menu entry, bar —
   // only where the instance offers it NOW (the operator's switch included).
   const radioEnabled = radioAvailable(appConfig);
   // The screen the reader is leaving, so a destination that draws a back
   // button knows where it leads (`lib/back-origin.ts`).
   const origin = originFromPathname(pathname);
-  const linkTo = (destination: (typeof destinations)[number]) =>
+  const linkTo = (destination: DashboardDestination) =>
     destination.carriesOrigin
       ? withOrigin(destinationPath(destination.segment), origin)
       : destinationPath(destination.segment);
@@ -140,17 +152,7 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
   };
 
   const presentation = dashboardPresentation(pathname, isActiveRoute('tools'));
-
-  // Nav link classes based on active state (route = 'chat', 'settings', 'faq', or '' for home):
-  // an icon alone, in the slot every icon of the row takes.
-  const navLinkClass = (route: string) =>
-    `inline-flex shrink-0 items-center justify-center rounded-lg ${HEADER_ICON_SLOT} transition-all hover:bg-primary/10 hover:text-primary hover:shadow-sm ${
-      isActiveRoute(route)
-        ? 'bg-primary/15 text-primary shadow-sm border border-primary/20'
-        : // muted-foreground is the AA-proven de-emphasis token; an alpha of
-          // foreground (/60) composites below 4.5:1 on the page background.
-          'text-muted-foreground'
-    }`;
+  const buildHref = (route: string) => buildLocalizedPath(route, pathLng);
 
   useEffect(() => {
     if (!isLoading && pathLng) {
@@ -230,86 +232,73 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                 yields when the row is tight, so the trailing controls — the
                 logout button in particular — are never pushed off-screen. */}
                     <div className="flex min-w-0 items-center gap-4 xl:gap-8">
-                      {/* A2: below `lg` the nav below is hidden, so the logo becomes
+                      {/* A2: below `dock` the nav below is hidden, so the logo becomes
                   the way to every page instead of a dead "go home" link.
                   Two exclusive elements, never one changing role — a link at
                   one width and a button at another cannot announce itself.
                   R01 moved the boundary from `md` to `lg`: with five
                   destinations the fr/de/es/it labels clip between 768 and
-                  1024 px (measured by dashboard-header-reachability). */}
-                      <div className="lg:hidden">
+                  1024 px (measured by dashboard-header-reachability). The
+                  owner moved it to `dock` (1064 px) on 2026-11-26: the
+                  widest row ran 24 px under the controls at 1024 px. */}
+                      <div className="dock:hidden">
                         <DashboardMobileNavMenu
                           lng={lng}
                           radioEnabled={radioEnabled}
-                          buildHref={route => buildLocalizedPath(route, pathLng)}
+                          buildHref={buildHref}
                           linkTo={linkTo}
                           translate={t}
                           isActiveRoute={isActiveRoute}
                           triggerLabel={t('common.menu')}
-                          destinations={destinations}
+                          entries={entries}
                         />
                       </div>
                       <Link
                         href={buildLocalizedPath('/dashboard', pathLng)}
-                        className="hidden shrink-0 items-center gap-2 group lg:flex"
+                        className="hidden shrink-0 items-center gap-2 group dock:flex"
                       >
                         <div className="flex h-10 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/80 shadow-md group-hover:shadow-lg transition-all">
                           <span className="text-sm font-bold text-primary-foreground">LIA</span>
                         </div>
                       </Link>
-                      {/* R01: rendered from DASHBOARD_DESTINATIONS — the same table the
-                  mobile menu maps, as dashboard-nav.ts always claimed. The
-                  hand-maintained copy here was the drift this kills. */}
-                      <nav className={`hidden min-w-0 lg:flex items-center ${HEADER_ICON_GAP}`}>
-                        {destinations.map(destination => {
-                          const { segment, labelKey } = destination;
-                          const Icon = DESTINATION_ICONS[segment];
-                          return (
-                            <Link
-                              key={segment || 'home'}
-                              href={buildLocalizedPath(linkTo(destination), pathLng)}
-                              className={navLinkClass(segment)}
-                              aria-current={isActiveRoute(segment) ? 'page' : undefined}
-                              aria-label={t(labelKey)}
-                              title={t(labelKey)}
-                            >
-                              {/* The ICON alone, at every width (owner, 2026-10-31):
-                          the labels used to appear at `2xl`, and ten of them no
-                          longer fit even there. The label is the accessible name
-                          and the tooltip, and the logo's menu writes it out
-                          below `lg` (dashboard-nav.ts keeps the history). */}
-                              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            </Link>
-                          );
-                        })}
-                      </nav>
+                      {/* R01: rendered from the same entries the mobile menu maps,
+                  as dashboard-nav.ts always claimed. The hand-maintained copy
+                  here was the drift this kills. */}
+                      <DashboardHeaderNav
+                        entries={entries}
+                        buildHref={buildHref}
+                        linkTo={linkTo}
+                        translate={t}
+                        isActiveRoute={isActiveRoute}
+                      />
                     </div>
 
                     {/* User Actions. `shrink-0` on the whole group: when the nav and
                 the control labels show together the row used to overflow —
-                silently, because the root is `overflow-x: hidden`. Since R01
-                the nav needs `lg`, so the tight band moved to 1024–1280 px.
+                silently, because the root is `overflow-x: hidden`. The nav
+                needs `dock` (1064 px; `lg` from R01 to 2026-11-26), so the
+                tight band is 1064–1280 px.
                 Pinned by the header-reachability spec. */}
-                    <div className="flex shrink-0 items-center flex-1 lg:flex-none">
+                    <div className="flex shrink-0 items-center flex-1 dock:flex-none">
                       {/* Icons container - evenly spaced while the logo-menu layout is
-                  active (below `lg` since R01); from `lg` every control takes
+                  active (below `dock`); from `dock` every control takes
                   the destinations' slot and gap, so both sides of the row stand
                   at one pitch (owner, 2026-10-31). The wrappers are flex boxes:
                   a block holding an inline button adds a line's descent under
                   it and lifts the icon off the row's centre. */}
                       <div
-                        className={`flex items-center flex-1 justify-evenly lg:justify-end ${HEADER_ICON_GAP}`}
+                        className={`flex items-center flex-1 justify-evenly dock:justify-end ${HEADER_ICON_GAP}`}
                       >
                         <ExecutionModeMenu lng={lng} className={HEADER_ICON_SLOT} />
-                        {/* ADR-259: record / stop a meeting from any page. Below `lg`
+                        {/* ADR-259: record / stop a meeting from any page. Below `dock`
                     the logo menu carries the same command (no width for a
                     seventh control on a phone — measured). */}
-                        <div className="hidden lg:flex">
+                        <div className="hidden dock:flex">
                           <MeetingRecorderControl lng={lng} className={HEADER_ICON_SLOT} />
                         </div>
-                        {/* ADR-324: the radio on and off from any page; below `lg`
+                        {/* ADR-324: the radio on and off from any page; below `dock`
                     the logo menu carries it, like the recorder. */}
-                        <div className="hidden lg:flex">
+                        <div className="hidden dock:flex">
                           <RadioControl
                             lng={lng}
                             enabled={radioEnabled}
@@ -332,14 +321,14 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                       </div>
 
                       {/* Logout button — never compressible: signing out must stay
-                  possible at every width. From `lg` it takes the row's slot;
+                  possible at every width. From `dock` it takes the row's slot;
                   its margin is wider than the icons' gap because the eye
                   measures a FILLED box from its edge, not from its glyph — 12 px
                   sets that edge as far from the flag as one glyph stands from
                   the next. */}
                       <button
                         onClick={logout}
-                        className={`flex shrink-0 items-center justify-center h-11 w-11 max-[380px]:h-9 max-[380px]:w-9 ${HEADER_ICON_SLOT} rounded-lg bg-destructive text-destructive-foreground cursor-pointer transition-colors hover:bg-destructive/90 ml-2 lg:ml-3 shadow-sm`}
+                        className={`flex shrink-0 items-center justify-center h-11 w-11 max-[380px]:h-9 max-[380px]:w-9 ${HEADER_ICON_SLOT} rounded-lg bg-destructive text-destructive-foreground cursor-pointer transition-colors hover:bg-destructive/90 ml-2 dock:ml-3 shadow-sm`}
                         title={t('navigation.logout')}
                         aria-label={t('navigation.logout')}
                       >
@@ -364,7 +353,7 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                   {/* The radio's bar, under the recorder's when both show (ADR-324):
               a station that cannot be seen cannot be stopped. */}
                   <RadioBannerSlot lng={lng} />
-                  {children}
+                  <LanguageDraftProvider key={user?.id ?? ''}>{children}</LanguageDraftProvider>
                 </main>
 
                 {/* Onboarding Tutorial */}

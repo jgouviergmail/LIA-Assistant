@@ -5,6 +5,7 @@ import { WorldEnvironmentPreview } from './WorldEnvironmentPreview';
 import { Button } from '@/components/ui/button';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { useTranslation } from '@/i18n/client';
 import { languages, languageNames, type Language } from '@/i18n/settings';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
@@ -28,6 +29,21 @@ export function WorldProof({
     { index: number },
     { owner_id: string; language: string }
   >({ method: 'POST', componentName: 'WorldProof', retainResponse: false });
+  // Only the account pressed says its session is starting; the others refuse meanwhile.
+  const proof = usePressedButton<string>(loading);
+  const start = async (offset: number) => {
+    try {
+      const response = await mutate('/world-proof/session', { index: offset + 1 });
+      const language = languages.find(value => value === response?.language);
+      if (response && language) {
+        window.location.assign(
+          buildLocalizedPath('/world-preview', language) + '?shared=1&resume=1'
+        );
+      }
+    } catch {
+      /* The mutation hook owns the localized error state. */
+    }
+  };
   const resumedLanguage = languages.find(value => value === identity.data?.language);
   const current =
     identity.data && resumedLanguage
@@ -70,20 +86,7 @@ export function WorldProof({
           <Button
             key={offset}
             className="h-auto min-h-11 whitespace-normal px-3 py-2"
-            disabled={loading}
-            onClick={async () => {
-              try {
-                const response = await mutate('/world-proof/session', { index: offset + 1 });
-                const language = languages.find(value => value === response?.language);
-                if (response && language) {
-                  window.location.assign(
-                    buildLocalizedPath('/world-preview', language) + '?shared=1&resume=1'
-                  );
-                }
-              } catch {
-                /* The mutation hook owns the localized error state. */
-              }
-            }}
+            {...proof(String(offset), () => void start(offset))}
           >
             {t('world.session.proof_account', { index: offset + 1 })}
             {' · ' + languageNames[language].native}

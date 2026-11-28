@@ -141,10 +141,10 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             <button
               type="button"
               onClick={handleCopy}
-              className="p-1 rounded hover:bg-muted transition-colors [&>.app-icon]:size-4 [&>.app-icon]:-m-0.5"
+              className="p-1 rounded-lg hover:bg-muted transition-colors [&>.app-icon]:size-4 [&>.app-icon]:-m-0.5"
               aria-label={t('chat.code.copy')}
             >
-              {copied ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
             </button>
           </TooltipTrigger>
           <TooltipContent>{t('chat.code.copy')}</TooltipContent>

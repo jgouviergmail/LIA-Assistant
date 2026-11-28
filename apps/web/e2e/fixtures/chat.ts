@@ -18,13 +18,22 @@ export interface ChatBody {
 }
 
 /**
+ * The same answer as data, for the public captures that serialize their routes
+ * into a script, where a handler cannot cross. They fulfil every data route with
+ * an explicit JSON type: Playwright types `json` only when it is truthy.
+ */
+export const NOTHING_WAITING_DATA = { url: '**/api/v1/agents/chat/waiting*', json: null };
+
+/**
  * Nothing waits behind the answer (ADR-384): the chat page asks at load and
- * after every turn. The JSON `null`, typed as the API types it — `json: null`
- * would leave the type out and the client would read the TEXT « null ». A
- * journey about waiting words registers its own door after these routes.
+ * after every turn. The JSON `null`, typed as the API types it. `json: null`
+ * would not do: Playwright's `fulfill` sets no type for a falsy value, so the
+ * client reads the TEXT « null », and `api-mock` serves `json ?? {}` — either
+ * way an empty waiting message. A journey about waiting words registers its
+ * own door after these routes.
  */
 const NOTHING_WAITING: MockRoute = {
-  url: '**/api/v1/agents/chat/waiting*',
+  url: NOTHING_WAITING_DATA.url,
   method: 'GET',
   handler: async route => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
@@ -122,8 +131,20 @@ export function loadedChatRoutes(): MockRoute[] {
       url: '**/api/v1/rag-spaces*',
       json: {
         spaces: [
-          { id: 's1', name: 'Documentation', is_active: true, document_count: 12 },
-          { id: 's2', name: 'Contrats', is_active: true, document_count: 4 },
+          {
+            id: 's1',
+            name: 'Documentation',
+            is_active: true,
+            document_count: 12,
+            ready_document_count: 12,
+          },
+          {
+            id: 's2',
+            name: 'Contrats',
+            is_active: true,
+            document_count: 4,
+            ready_document_count: 4,
+          },
         ],
         total: 2,
       },

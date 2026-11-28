@@ -1,10 +1,27 @@
 /** Static shelter union shared by the personal atmosphere and weather particles. */
-import type { Point, Rect, WorldDefinition } from './types';
+import type { Actor, Point, PropKind, Rect, WorldDefinition } from './types';
 const cache = new WeakMap<WorldDefinition['zones'], readonly Rect[]>();
 export function isSheltered(world: WorldDefinition, p: Point): boolean {
   return world.zones.some(
     z => z.covered && p.x >= z.x && p.x < z.x + z.width && p.y >= z.y && p.y < z.y + z.height
   );
+}
+/** What has seats under a roof of its own: whoever sits there keeps dry, out in the open. */
+const ROOFED: ReadonlySet<PropKind> = new Set(['bandstand']);
+const roofed = new WeakMap<WorldDefinition['props'], ReadonlySet<string>>();
+function roofedProps(world: WorldDefinition): ReadonlySet<string> {
+  let found = roofed.get(world.props);
+  if (!found) {
+    found = new Set(world.props.filter(prop => ROOFED.has(prop.kind)).map(prop => prop.id));
+    roofed.set(world.props, found);
+  }
+  return found;
+}
+/** Whether an actor keeps dry in the rain: in a covered place, or seated under a roof. */
+export function keepsDry(world: WorldDefinition, actor: Pick<Actor, 'position' | 'pose'>): boolean {
+  if (isSheltered(world, actor.position)) return true;
+  const prop = actor.pose?.prop;
+  return prop !== undefined && roofedProps(world).has(prop);
 }
 export function coveredRectangles(world: WorldDefinition): readonly Rect[] {
   const previous = cache.get(world.zones);

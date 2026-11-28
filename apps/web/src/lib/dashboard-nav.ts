@@ -1,8 +1,9 @@
 /**
  * The dashboard's destinations, in one place (A2, extended by R01).
  *
- * Below `lg` (raised from `md` by R01 — five destinations clip in fr/de/es/it
- * between 768 and 1024 px) the header's `<nav>` is hidden, and nothing once
+ * Below `dock` (1064 px since 2026-11-26, when fifteen icons ran under the
+ * controls at 1024 px; `lg` since R01 — five destinations clipped in
+ * fr/de/es/it between 768 and 1024 px) the header's `<nav>` is hidden, and nothing once
  * replaced it: a phone user could reach the dashboard (through the logo) and
  * no other page at all. The way back existed only by typing a URL.
  *
@@ -12,7 +13,14 @@
  *
  * Knowledge spaces also have their own destination after the workboard; the
  * chat indicator and settings section remain direct doors to the same screen.
+ *
+ * A GROUP gathers several doors behind one entry of the row (owner, 2026-11-20):
+ * the destinations that name it, then the settings sections it declares. Both
+ * renderers read the row through `navEntries`, never the table and the groups
+ * apart.
  */
+
+import type { SettingsSectionToken } from '@/lib/settings-sections';
 
 /**
  * The flags a destination may depend on, named after the deployment flags of
@@ -22,12 +30,16 @@
  * deployment ceiling alone.
  */
 export interface DestinationFeatures {
+  language_quarter_enabled?: boolean;
+  theatre_enabled?: boolean;
   world_enabled?: boolean;
+  media_enabled?: boolean;
   meetings_enabled?: boolean;
   workbench_enabled?: boolean;
   sms_enabled?: boolean;
   rag_spaces_enabled?: boolean;
   workboard_enabled?: boolean;
+  writing_enabled?: boolean;
 }
 
 /** A destination of the dashboard shell. */
@@ -36,13 +48,20 @@ export interface DashboardDestination {
   segment:
     | ''
     | 'chat'
+    | 'weather'
     | 'tools'
     | 'world'
+    | 'media'
     | 'relations'
     | 'sms'
     | 'meetings'
     | 'workboard'
+    | 'focus'
+    | 'language'
+    | 'theatre'
+    | 'health'
     | 'spaces'
+    | 'writing'
     | 'notifications'
     | 'settings'
     | 'faq';
@@ -65,7 +84,40 @@ export interface DashboardDestination {
    * 2026-09-10).
    */
   carriesOrigin?: boolean;
+  /**
+   * The group of the row the destination is reached through (`DASHBOARD_NAV_GROUPS`).
+   * Absent = the destination is an entry of the row itself.
+   */
+  group?: DashboardNavGroupId;
 }
+
+/** The groups of the header row. */
+export type DashboardNavGroupId = 'personal_growth';
+
+/** A group of the header row: ONE entry opening the doors it gathers. */
+export interface DashboardNavGroup {
+  id: DashboardNavGroupId;
+  /** i18n key of the group's name: the trigger's accessible name, the row's title, the menu's heading. */
+  labelKey: string;
+  /**
+   * Settings sections the group opens after its destinations, in menu order.
+   * Each is named by the title its section wears (`SETTINGS_SEARCH_META`).
+   */
+  settingsSections: readonly SettingsSectionToken[];
+}
+
+/**
+ * 2026-11-20 (owner): « Dévelop. personnel » gathers what a person practises for
+ * themselves — Focus, Theatre, the Language Quarter and the Health data page.
+ * Habits remain in Settings, outside this menu.
+ */
+export const DASHBOARD_NAV_GROUPS: Readonly<Record<DashboardNavGroupId, DashboardNavGroup>> = {
+  personal_growth: {
+    id: 'personal_growth',
+    labelKey: 'navigation.personal_growth',
+    settingsSections: [],
+  },
+};
 
 /**
  * Display order, shared by the desktop nav and the mobile menu.
@@ -92,8 +144,9 @@ export interface DashboardDestination {
  * fitting). The row is capped at 1536 px, so a wider breakpoint buys NO room:
  * a tenth destination must be paid for elsewhere.
  *
- * 2026-10-31 (owner): `tools` sits right after `world`, whose label is « 3D »
- * in every language.
+ * 2026-10-31 (owner): `tools` sits right after `world`, whose label was « 3D »
+ * in every language. 2026-11-20 (owner): it is the world's own title,
+ * « Le monde de LIA » (`world.title`, in each language).
  *
  * 2026-10-31 (owner): `sms` joins right after `relations` — the SMS themselves
  * (consult, block a sender, erase), moved out of Settings › SMS, which keeps
@@ -101,11 +154,13 @@ export interface DashboardDestination {
  * NOW (`smsAvailable`, the operator's switch included).
  *
  * 2026-10-31 (owner): the desktop row draws the destinations as ICONS ALONE at
- * every width — the label is the accessible name and the tooltip, and the menu
- * the logo opens below `lg` still writes it out. Ten labels no longer fit the
- * `2xl` row (measured: the last destination ran under the controls in
- * fr/de/es/it at 1536 px), and the row's width stopped depending on how long a
- * label is in one language.
+ * every width — the label is the accessible name, and the menu the logo opens
+ * below `dock` still writes it out. Ten labels no longer fit the `2xl` row
+ * (measured: the last destination ran under the controls in fr/de/es/it at
+ * 1536 px), and the row's width stopped depending on how long a label is in one
+ * language. The label was the browser's tooltip too until 2026-11-26 (owner):
+ * under a mouse the row now draws it itself, as the title of the pointed icon
+ * (`DashboardHeaderNav`, `lib/dock/`).
  *
  * 2026-11-04 (owner): the row stands on the pages' rail, so a wider window gives
  * it room up to the rail's ceiling, where it was capped at 1536 px.
@@ -117,14 +172,32 @@ export interface DashboardDestination {
  * its figures stand above the board's own filters. Gated like the tools and
  * the SMS: offered where the instance offers the board NOW
  * (`workboardAvailable`, the operator's switch included).
+ *
+ * 2026-11-20 (owner): Focus, Theatre and the Language Quarter leave the row for
+ * the « Dévelop. personnel » group (`DASHBOARD_NAV_GROUPS`), right before the
+ * alerts, in that order. The group stands where its first member stands here.
+ *
+ * 2026-11-20 (owner): `weather` joins right after `chat` — the person's place
+ * read in full (the conditions, the hours, the days, the official alerts),
+ * where the dashboard's card is a glance.
+ *
+ * 2026-11-21 (owner): the row is reordered — `tools` and `sms` right after
+ * `chat`; `weather` and `world` right after `spaces`, before the
+ * « Dévelop. personnel » group. The relative orders above that this replaces
+ * (`tools` after `world`, `sms` after `relations`, `weather` after `chat`) no
+ * longer hold; `meetings` → `workboard` → `spaces` still follow each other.
+ *
+ * 2026-11-26 (owner): `media` joins right after `world` — the TV guides and the
+ * cinema. Gated like the world: offered where the instance offers it NOW
+ * (`mediaAvailable`, the operator's switch included). A « Loisirs » group gathers
+ * the two only if the row ever overflows at `dock` (1064 px).
  */
 export const DASHBOARD_DESTINATIONS: readonly DashboardDestination[] = [
   { segment: '', labelKey: 'navigation.dashboard' },
   { segment: 'chat', labelKey: 'navigation.chat' },
-  { segment: 'world', labelKey: 'navigation.world', feature: 'world_enabled' },
   { segment: 'tools', labelKey: 'navigation.tools', feature: 'workbench_enabled' },
-  { segment: 'relations', labelKey: 'navigation.relations' },
   { segment: 'sms', labelKey: 'navigation.sms', feature: 'sms_enabled' },
+  { segment: 'relations', labelKey: 'navigation.relations' },
   {
     segment: 'meetings',
     labelKey: 'navigation.meetings',
@@ -133,21 +206,40 @@ export const DASHBOARD_DESTINATIONS: readonly DashboardDestination[] = [
   },
   { segment: 'workboard', labelKey: 'navigation.workboard', feature: 'workboard_enabled' },
   { segment: 'spaces', labelKey: 'navigation.spaces', feature: 'rag_spaces_enabled' },
+  { segment: 'writing', labelKey: 'navigation.writing', feature: 'writing_enabled' },
+  { segment: 'weather', labelKey: 'navigation.weather' },
+  { segment: 'world', labelKey: 'navigation.world', feature: 'world_enabled' },
+  { segment: 'media', labelKey: 'navigation.media', feature: 'media_enabled' },
+  { segment: 'focus', labelKey: 'navigation.focus', group: 'personal_growth' },
+  {
+    segment: 'theatre',
+    labelKey: 'navigation.theatre',
+    feature: 'theatre_enabled',
+    group: 'personal_growth',
+  },
+  {
+    segment: 'language',
+    labelKey: 'navigation.language',
+    feature: 'language_quarter_enabled',
+    group: 'personal_growth',
+  },
+  { segment: 'health', labelKey: 'navigation.health', group: 'personal_growth' },
   { segment: 'notifications', labelKey: 'navigation.notifications' },
   { segment: 'settings', labelKey: 'navigation.settings' },
   { segment: 'faq', labelKey: 'navigation.faq' },
 ];
 
 /**
- * The header row's icon geometry from `lg` (owner, 2026-10-31): every icon —
+ * The header row's icon geometry from `dock` (owner, 2026-10-31; the row's
+ * breakpoint since 2026-11-26, `lg` before): every icon —
  * a destination or a control — takes this 36 px slot, and both groups space
  * their icons by this gap, so the row stands at ONE pitch on both sides. Below
- * `lg` the destinations live in the logo's menu and the controls keep their
+ * `dock` the destinations live in the logo's menu and the controls keep their
  * 44 px touch target (both pinned by the header-reachability spec). Whole
  * literal classes: Tailwind only generates what it reads written out.
  */
-export const HEADER_ICON_SLOT = 'lg:h-9 lg:w-9 lg:min-w-9 lg:px-0';
-export const HEADER_ICON_GAP = 'lg:gap-1';
+export const HEADER_ICON_SLOT = 'dock:h-9 dock:w-9 dock:min-w-9 dock:px-0';
+export const HEADER_ICON_GAP = 'dock:gap-1';
 
 /**
  * The horizontal frame of a dashboard page, which the notice above it takes too.
@@ -156,10 +248,12 @@ export const HEADER_ICON_GAP = 'lg:gap-1';
  * so that the interface breathes when the screen allows it). The window is the
  * « Tools » section's (owner, 2026-11-04: on any screen a tool had the rail's
  * 1216 px): from `lg` the whole window behind a 16 px gutter, and below `lg` the
- * same frame as the rail. Whole literal classes, as above.
+ * same frame as the rail. The rail's gutter grows with the window instead of
+ * stepping (`gutter-page`, styles/globals.css; owner, 2026-11-26), so a wider
+ * window never narrows a page. Whole literal classes, as above.
  */
-export const PAGE_FRAME_RAIL = 'w-full max-w-page mx-auto px-4 sm:px-6 lg:px-8';
-export const PAGE_FRAME_WINDOW = 'w-full px-4 sm:px-6 lg:px-4';
+export const PAGE_FRAME_RAIL = 'w-full max-w-page mx-auto gutter-page';
+export const PAGE_FRAME_WINDOW = 'w-full gutter-page lg:px-4';
 
 /**
  * The table, filtered by what each flag is worth.
@@ -182,6 +276,61 @@ export function visibleDestinations(
   return DASHBOARD_DESTINATIONS.filter(
     destination => destination.feature === undefined || features?.[destination.feature] === true
   );
+}
+
+/** One entry of the header row: a destination, or a group and the members it offers. */
+export type DashboardNavEntry =
+  | { kind: 'destination'; destination: DashboardDestination }
+  | {
+      kind: 'group';
+      group: DashboardNavGroup;
+      /** Its offered destinations, in table order. */
+      destinations: readonly DashboardDestination[];
+      /** Its offered settings sections, in the group's order. */
+      settingsSections: readonly SettingsSectionToken[];
+    };
+
+/**
+ * The header row, composed from the destinations and the settings sections offered.
+ *
+ * A group stands where its first member stands in the table, whether or not
+ * that member is offered, so it never moves along the row from one instance to
+ * another; a group with no member offered does not exist.
+ *
+ * Args:
+ *   offered: The destinations offered (`offeredDestinations`), in table order.
+ *   sectionOffered: Whether a settings section exists for this account here.
+ *
+ * Returns:
+ *   The row's entries, in display order.
+ */
+export function navEntries(
+  offered: readonly DashboardDestination[],
+  sectionOffered: (token: SettingsSectionToken) => boolean
+): readonly DashboardNavEntry[] {
+  const offeredSegments = new Set(offered.map(destination => destination.segment));
+  const entries: DashboardNavEntry[] = [];
+  const placed = new Set<DashboardNavGroupId>();
+  for (const destination of DASHBOARD_DESTINATIONS) {
+    const id = destination.group;
+    if (id === undefined) {
+      if (offeredSegments.has(destination.segment)) {
+        entries.push({ kind: 'destination', destination });
+      }
+      continue;
+    }
+    if (placed.has(id)) continue;
+    placed.add(id);
+    const group = DASHBOARD_NAV_GROUPS[id];
+    const destinations = DASHBOARD_DESTINATIONS.filter(
+      member => member.group === id && offeredSegments.has(member.segment)
+    );
+    const settingsSections = group.settingsSections.filter(sectionOffered);
+    if (destinations.length + settingsSections.length > 0) {
+      entries.push({ kind: 'group', group, destinations, settingsSections });
+    }
+  }
+  return entries;
 }
 
 /**

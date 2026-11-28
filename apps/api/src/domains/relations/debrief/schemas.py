@@ -33,6 +33,7 @@ from src.core.constants import (
 )
 from src.core.llm_usage import LLMUsage
 from src.core.text_clip import clip_on_word
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class DebriefStatus(str, Enum):
@@ -93,7 +94,7 @@ def _clip(value: str | None, limit: int) -> str | None:
 #
 # The bounds are still PUBLISHED to the writer in its own prompt (ADR-184):
 # what ``to_body`` will trim is what the model could read.
-class DebriefDraft(BaseModel):
+class DebriefDraft(OutputSchema):
     """A written relationship debrief."""
 
     model_config = ConfigDict(frozen=True)

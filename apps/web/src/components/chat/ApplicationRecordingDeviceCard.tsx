@@ -40,7 +40,7 @@ export function ApplicationRecordingDeviceCard({
   return (
     <section
       data-application-action-priority="true"
-      className="mt-2 min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.device_recording_title`)}
       aria-busy={action.mode === 'busy'}
     >

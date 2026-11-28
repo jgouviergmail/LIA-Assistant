@@ -13,9 +13,9 @@ from src.domains.image_generation.providers.base import (
     ImageGenerationError,
     ImageProviderNotConfiguredError,
 )
+from src.domains.image_generation.providers.keys import require_provider_key
 from src.domains.image_generation.providers.openai_sdk import (
     openai_sdk_client,
-    require_provider_key,
     vendor_errors,
 )
 
@@ -95,14 +95,14 @@ class TestRequireProviderKey:
 
     def test_returns_the_configured_key(self) -> None:
         with patch(
-            "src.domains.image_generation.providers.openai_sdk._require_api_key",
+            "src.domains.image_generation.providers.keys._require_api_key",
             return_value="sk-live",
         ):
             assert require_provider_key("qwen") == "sk-live"
 
     def test_a_missing_key_is_not_configured(self) -> None:
         with patch(
-            "src.domains.image_generation.providers.openai_sdk._require_api_key",
+            "src.domains.image_generation.providers.keys._require_api_key",
             return_value="NOT_CONFIGURED",
         ):
             with pytest.raises(ImageProviderNotConfiguredError, match="qwen API key"):

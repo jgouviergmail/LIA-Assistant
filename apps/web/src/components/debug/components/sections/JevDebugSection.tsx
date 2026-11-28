@@ -144,17 +144,19 @@ function JevCall({ call, lng }: { call: JevCallTrace; lng: Language }) {
 
 function JevFeed({ lng }: { lng: Language }) {
   const { t } = useTranslation(lng);
-  const { data, loading, error, refetch } = useJevDebug();
+  const { data, loading, refreshing, error, refetch } = useJevDebug();
+  // Any read in flight, the 5 s poll's re-reads included.
+  const reading = loading || refreshing;
   return (
-    <div className="max-h-[45dvh] space-y-3 overflow-y-auto pr-1" aria-busy={loading}>
+    <div className="max-h-[45dvh] space-y-3 overflow-y-auto pr-1" aria-busy={reading}>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
           variant="outline"
-          aria-disabled={loading}
+          aria-disabled={reading}
           onClick={() => {
-            if (!loading) void refetch();
+            if (!reading) void refetch();
           }}
         >
           <RefreshCw aria-hidden="true" />

@@ -1,4 +1,10 @@
-"""Authenticated explicit map activation; no server credential is public."""
+"""Authenticated interactive-map admission and load report; no server credential is public.
+
+The browser asks for an admission when a map card is looked at, or when the person
+asks for the map after a refusal (ADR-352, amendment of 2026-11-23). The admission
+does not tell the two apart: the account's and the instance's ceilings and the
+per-user rate limit bound both alike, and a map is accounted where it is built.
+"""
 
 from typing import Literal
 

@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from src.domains.agents.web_fetch import url_validator
 from src.domains.skills.url_import import fetch_skill_from_url
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 pytestmark = pytest.mark.unit
 
@@ -25,7 +26,7 @@ SKILL_MD = b"---\nname: net-skill\ndescription: d\n---\nBody."
 
 
 def _client(handler: object) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
+    return PinnedAsyncClient(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
 
 
 def _detail(exc_info: pytest.ExceptionInfo[HTTPException]) -> str:

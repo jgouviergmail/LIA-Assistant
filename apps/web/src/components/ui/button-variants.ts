@@ -11,7 +11,7 @@ export const ACTIVE_ICON_BUTTON_CLASS =
   DARK_ICON_BUTTON_HOVER_CLASS;
 
 export const buttonVariants = cva(
-  'relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 aria-busy:cursor-wait [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 btn-scale',
+  'relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 aria-disabled:not-aria-busy:opacity-60 aria-disabled:not-aria-busy:cursor-not-allowed aria-busy:cursor-wait [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 btn-scale',
   {
     variants: {
       variant: {
@@ -58,10 +58,13 @@ export const buttonVariants = cva(
           'bg-warning/15 text-warning border-2 border-warning/25 hover:bg-warning/15 hover:border-warning/40 shadow-sm hover:shadow-md active:scale-[0.98]',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 rounded-md px-3 text-xs',
-        lg: 'h-11 rounded-md px-8 text-base',
-        icon: 'h-9 w-9',
+        default: 'h-10 px-4 py-2',
+        sm: 'h-8 px-3 text-xs',
+        lg: 'h-11 px-8 text-base',
+        icon: 'h-10 w-10',
+        // The square of a compact row, beside `sm` buttons and 32 px fields (owner rule:
+        // neighbouring controls share one height).
+        'icon-sm': 'h-8 w-8',
       },
     },
     defaultVariants: {

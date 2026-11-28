@@ -77,6 +77,8 @@ WebSocket provider's host exactly (`LIVE_PROVIDER_CONNECT_SRC`,
 | Resumption | handle + `goAway`, a fresh token per reconnection | none (a fork is a new session): a drop ends the session `provider_closed` | none: a drop ends the session `provider_closed` |
 | Extension of the cap | re-mints a token to the new cap, the client reconnects at once (the provider closes at expiry) | moves the cap only — the WebRTC session outlives it | re-mints a signed URL (a `token` wire), the client reconnects: a NEW conversation |
 | Voice sample | the Gemini TTS model (`LIVE_VOICE_SAMPLE_MODEL`, a 3.8 model by default) on the person's key, spoken by the one Gemini TTS client (`domains/voice/gemini_tts_client.py`, the Interactions API) and decoded to the protocol's 16-bit mono PCM at `GEMINI_TTS_SAMPLE_RATE` | a short live WebSocket session on the person's key (`providers/openai_live_socket.py`): the speech endpoint serves none of the twelve live voices | none: the voice is the agent's, on the portal — the form offers no voice and no sample, stores the sentinel `agent` |
+| Voice of a practised language (`voice_language`) | `free`: no voice has a language of its own, the mandate asks for the variant's native pronunciation | `bound`: each voice has a language and a regional influence (the vendored table); a language session speaks with the vendor's voice of the variant, the person's own when it is one | `bound`: « the accent comes from the voice »; a language session speaks with a voice of the person's library the vendor declares for the language (native first, then the vendor's own verified ones) |
+| Gender of a played character (ADR-300, amendment 2026-11-25 (b)) | Google's own voice table for these names (`voice/voices_catalog`): the person's voice, or the first of the list of the character's gender | « feminine » or « masculine », a column of the vendored table: the vendor's voice of the variant AND of the gender | `labels.gender` of each voice of the library (`male`, `female`, `neutral`): a voice of the character's gender first, then native, the vendor's own, verified |
 | Activation probe | a session opened and closed on the SDK | the same WebSocket session: the provider refuses a wrong voice itself | a conversation opened on the REAL initiation frame and closed; LIA refuses in words an agent whose input format is not `pcm_16000` or whose output is not PCM |
 | Provider usage | `usageMetadata` per model turn (the WHOLE context re-billed, by modality, plus `thoughtsTokenCount`) → the banner's indicative meter | `session.usage.updated` (`usage.seconds`, `context_window.usage_ratio`) → the same meter, priced per minute; the clock ticks between two events | none, and the platform prices NOTHING of it (`billing = "vendor"`, owner rule 2026-09-20: the agents API runs on the person's own key under the vendor's own grid): `rates` is null at the start, the meter shows the clock alone, no spend ceiling, and the vendor's own bill (`GET conversations/{id}`: `cost_fiat`, the LLM and call charges, the models charged for, the duration) is shown ONCE at the end, recorded nowhere. **The vendor settles the bill AFTER the close handshake** (measured 2026-09-20: `in-progress` and no cost while the close frame lands, the bill 0.3 s after the handshake, `done` at 1.4 s): the transport's `close()` waits for the socket's close event (`ELEVENLABS_CLOSE_WAIT_MS`) before `/end` is posted, and `fetch_vendor_bill` asks again `LIVE_VENDOR_BILL_SETTLE_ATTEMPTS` times, `LIVE_VENDOR_BILL_SETTLE_INTERVAL_SECONDS` apart — two sessions in a row had shown nothing |
 
@@ -106,7 +108,7 @@ from the wrong grid. The agent's `voice_model` and `llm` are still read
 from its configuration at the listing, for information), **`VendorBilling`**
 (the provider states what it billed once the conversation ended:
 `conversation_bill` reads `cost_fiat`, the LLM and call charges in credits,
-the models charged for and the duration under the conversation id the wire
+the models charged for, the LLM's tokens and the duration under the conversation id the wire
 named; the end response carries it as `vendor_bill`, the banner tells it
 ONCE and it is recorded nowhere) and **`AgentSyncing`** (a provider whose sessions run
 on an AGENT of the person's prepares it before the mint — at the start, at
@@ -184,6 +186,77 @@ address mints its ephemeral token, then Google refuses the BROWSER's socket
 (1008, « API key has an IP address restriction »): `liveErrorKey` names that
 configuration (`live.error.key_ip_restricted`) instead of the generic start
 failure — the Live connector needs a key without an IP restriction.
+
+### Fish Audio Agents: a fourth provider, on a PUBLISHED agent (ADR-393)
+
+The second provider whose « model » is an agent of the person's
+(`providers/fishaudio_live.py`: `token`, `tool`, `billing = "vendor"`, WebRTC
+only). Like ElevenLabs, everything but the prompt, LIA's tools and the opening
+stays on the vendor's portal. What differs is the vendor's, each line measured
+on the real API (2026-11-18):
+
+| | Fish Audio Agents |
+|---|---|
+| Browser transport | `transports/fishaudio-webrtc.ts`: the vendor's own SDK (`@fishaudio/agent-client`, pinned) on LiveKit tracks; its audio is `managed`: where LIA's player takes the voice, the SDK's element is muted and the agent's voice track is handed over — ONE audible sink; a player that takes no stream (a Theatre rehearsal's) leaves the SDK's element audible, as the other managed transports do (muted with no taker, the voice had no sink at all: measured in production 2026-11-18) |
+| Credential | the vendor's session token WHOLE (a LiveKit room, its join token, the session id): the API creates the session on the person's key with the prompt override, the browser replays no setup frame, one connection within the vendor's join deadline |
+| Delegation | `client_tool.call send_to_lia(request)` — a CLIENT tool attached to the agent, blocking; the wire names no wait and the SDK then allows 15 s, so the setup carries the wait the workspace tool was created with (`client_tool_timeout_seconds`) |
+| Result | `client_tool.result`; a late answer is a typed turn asked to be SPOKEN (`audio: true`) — a typed turn is otherwise answered in text. The vendor echoes a typed turn back as a FINAL user transcript: the transport drops that echo once, so a text LIA sent (a late answer, a rehearsal's opening signal) is never read as the person's words |
+| Speech signals | segments of transcript; no interruption event: an interrupted segment closes on the words spoken |
+| Silence | the agent re-engages then hangs up on its own clock, which keeps counting while LIA works: the transport signals `user.activity` every `FISHAUDIO_ACTIVITY_INTERVAL_MS` while the session is awake — the silence is LIA's clock's to judge (ADR-329) |
+| Resumption, VAD, scheduling | none |
+| Voice sample | none (`portal_voice`): the voice is the agent's |
+| Voice of a practised language (`voice_language`) | `bound`: « voices bias pronunciation toward their own language », and the language tag never reaches the speech model; a language session speaks with the vendor's OWN voice of the variant (its official author, tagged by region), the person's when the vendor declares it for the language |
+| Gender of a played character (ADR-300, amendment 2026-11-25 (b)) | a `male` or `female` tag on each of the vendor's own voices: the listing is asked for the variant AND the gender, the person's voice kept unless tagged with the other one |
+| Activation probe | a session created and ended — a session nobody joined is not billed |
+| Provider usage | none priced; at the end the vendor's record states a duration and, message by message, the model that answered, its tokens and what was billed for them (`providers/vendor_llm_usage.py`), and NO total — the voice's share is not in it: the bill shown names the duration, the LLM's tokens and its share as a share, never a total the vendor did not give |
+
+**An agent runs its last PUBLISHED version**, and that one fact shapes the sync
+(`voice_sessions/fishaudio_workspace.py`, the one door for the live session's
+client tools and the phone's webhook tools):
+
+- the version sessions run is read first; when it already holds LIA's tools and
+  the silent opening (ADR-373), nothing is written;
+- otherwise the draft is patched AND published in ONE vendor call, pinned to
+  the draft that was read (`expected_config_hash`);
+- a publication ships the WHOLE draft, so LIA never publishes over the person's
+  own pending edits, nor an agent they never published: the start is refused by
+  name — `agent_draft_pending`, `agent_unpublished` (`LiveAgentNotReady`, six
+  languages, what to do on the portal) — and nothing was created;
+- the workspace is read by id (a listing row carries no parameters, two tools
+  may share a name).
+
+The agent waits `FISHAUDIO_AGENT_TOOL_WAIT_MARGIN_SECONDS` past LIA's own
+deadline for a tool, within the vendor's bound: LIA's answer, given at its
+deadline in its words, is never crossed by a vendor timeout.
+
+**The media host is pinned exactly.** The room lives on the vendor's LiveKit
+Cloud project; `LIVE_PROVIDER_CONNECT_SRC` names that ONE host (`wss:` and
+`https:`), `FISHAUDIO_AGENTS_LIVEKIT_HOST` is its twin on the API and a guard
+holds the two equal. A token naming another host, or another transport, is
+refused at the mint in words (`media_host_unknown`) and the session just
+created is ended — rather than a socket the page's policy blocks in silence.
+
+The bookkeeping both agent-bound providers share — which set a connector holds
+per kind, its fingerprint, what a drift retires — lives in
+`providers/agent_tool_sets.py`; the vendor-neutral « create whole, verify,
+repair in place » algorithm in `voice_sessions/tool_sets.py`, with one binding
+per vendor. The [Theatre](THEATRE.md) rehearses on this provider like on every
+other: a rehearsal never runs on the person's agent, so the provider builds and
+publishes an empty one of LIA's (`IsolatedAgents`,
+`providers/fishaudio_isolated.py`) carrying the person's voice, hearing,
+turn-taking and platform model alone, proven empty before each session.
+
+Not covered by a hermetic browser journey, like the other SDK-on-LiveKit
+transport: `lib/live/__tests__/fishaudio-webrtc.test.ts` plays the vendor SDK.
+Measured instead in a real Chromium on the dev stack (2026-11-18, a recorded
+question as the microphone, a throwaway account): a delegated session
+(`send_to_lia` → the chat's stream → the result spoken, `delegations: 1`) and a
+direct one (a read tool through `POST /live/sessions/{id}/tools`, `relay:
+scheduled`), the socket on the pinned host, no policy violation, one audible
+track on LIA's player, the vendor's record read at the end. Two things the
+recording taught about such a proof: a greeting before the question is taken
+for a whole turn (the agent answers it while the question plays), and the
+microphone file must start with the silence the connection takes.
 
 ## A DIRECT session: the phone's line, in the browser (wave 4)
 
@@ -355,6 +428,23 @@ instance's) — is released WITHOUT force once detached (`_sweep` →
 kept; `live_agent_tools_swept_total{outcome}` counts freed, in_use and refused.
 Scoped to what the agent carried, never a workspace scan by name, which would
 free the set a sibling instance on the same key holds detached.
+
+**A set the agent already carries is adopted, never copied** (2026-11-18). Two
+connectors on one workspace — two accounts sharing one agent — each recorded
+their own copy of the same set: every opening of one replaced the agent's tools
+with its copy and released the other's, which re-created it at its next opening
+(measured in production: twenty-seven versions of one Fish Audio agent, sixty-
+three tools re-created at each alternation). When the tools the agent carries
+are complete, in the set's order, each one holding what LIA would send
+(`voice_sessions/tool_sets.carries`), the connector records THOSE ids: nothing
+is created, attached, published or released, and the copy it held before is
+released like a retired set's (`tool_sets.superseded`). Both agent-bound
+providers share the rule (`fishaudio_workspace.adopted_set`,
+`elevenlabs_live._hold_set`); Gemini and OpenAI declare their tools per session
+and hold nothing on an agent. Adoption is an economy, so it is best effort: a
+workspace that cannot be read adopts nothing and the opening goes on as before,
+while a connector's own recorded set is still verified, and a pending draft of
+the person's no longer refuses a start that publishes nothing.
 
 **Every opening finds the tools exact** (ADR-373 amendment 2026-11-11, owner
 decision: never an agent with tools out of date or incomplete). A recorded
@@ -581,7 +671,7 @@ remains unfinished.
 
 ## What the live mode does NOT do
 
-- It never RECORDS the provider's tokens or seconds — no ledger row, no `user_statistics`, no closing-card figure: the person's key pays them. Showing them while the session runs, priced by the declared tariff, is a display the person reads on their own screen (owner rule amended 2026-09-19); on a `vendor`-billed provider the platform prices nothing at all, and what is shown is the vendor's own bill, read once at the end (owner rule 2026-09-20).
+- Ordinary Live keeps the provider's tokens and seconds on the current screen: no platform ledger row, `user_statistics` or closing-card figure, because the person's key pays them (owner rule amended 2026-09-19). On a `vendor`-billed provider, the amount comes from the vendor's own bill. By explicit owner decision on 2026-11-17, [Theatre](THEATRE.md) retains those indicative personal figures per repetition for its history, still outside platform billing, quotas and statistics.
 - It never runs a tool, holds a credential or writes a register row of its own: the delegated turn does, in the graph.
 - It does not bridle the tool set of a DELEGATED session: unlike the phone (ADR-290), the person is at their own screen. A DIRECT session is read-only by construction (wave 4): a mutation asked there is refused in one sentence and pointed at the chat.
 - It does not replace the voice mode's push-to-talk (`VOICE_MODE.md`): a third door beside it.

@@ -149,6 +149,38 @@ describe('small source document previews', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a failed preview said while its retry reads, reads once, then hands the keyboard on', async () => {
+    const answer = Promise.withResolvers<Response>();
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockReturnValueOnce(answer.promise);
+    // As in a document card, the excerpt stands before the card's other controls.
+    renderWithProviders(
+      <main>
+        <GeneratedDocumentPreview url={url} docType="txt" filename="notes.txt" />
+        <button type="button">Download</button>
+      </main>
+    );
+    act(() => show());
+    const retry = await screen.findByRole('button', { name: 'common.retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    act(() => show());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    // Busy, never disabled: the pressed Retry keeps the keyboard and refuses a second read.
+    expect(screen.getByRole('button', { name: 'common.retry' })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(retry);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => answer.resolve(new Response('Recovered source')));
+    expect(await screen.findByText('Recovered source')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'common.retry' })).toBeNull();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it('abort cleans up an in-flight preview', () => {
     fetchMock.mockReturnValue(new Promise(() => {}));
     const view = renderWithProviders(

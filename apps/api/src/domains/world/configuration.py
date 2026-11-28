@@ -22,6 +22,11 @@ def configured_authority() -> Authority:
     )
 
 
+def configured_remarks_enabled() -> bool:
+    """Whether the companion's remarks may be written by their model slot on this instance."""
+    return settings.world_enabled and settings.world_remarks_enabled
+
+
 def configured_arcade_enabled() -> bool:
     """Expose only the subordinate deployment ceiling; native fresh World policy still gates commands."""
     return settings.world_enabled and settings.world_arcade_enabled

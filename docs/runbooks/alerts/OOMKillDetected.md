@@ -75,6 +75,22 @@ grep -E "^(anon|file|active_file|inactive_file|shmem) " $CG/memory.stat
 `docker inspect` describes the CURRENT container only: after a restart it reads
 `OOMKilled=false`.
 
+**A systemd notice right after a deployment is an echo, not a kill.**
+`system.slice: A process of this unit has been killed by the OOM killer.` logged within
+milliseconds of a `systemctl daemon-reload` (the deployment runs one, step 4/7) reports
+kills that already happened: systemd 257 does not watch a slice's `memory.events`, and
+the first reload after a kill makes it re-read that HIERARCHICAL counter — every kill in
+the tree since the boot — and announce what it finds. Measured on 2026-11-25: the notice
+followed the reload to the millisecond, `/proc/vmstat` and `system.slice/memory.events`
+both read `oom_kill 2` (the two kills of the day before), `memory.events.local` read 0,
+and the kernel logged no new victim. A real kill raises the kernel's count, which is
+what this alert reads, and leaves a « Killed process » line:
+
+```bash
+grep oom_kill /proc/vmstat
+cat /sys/fs/cgroup/system.slice/memory.events /sys/fs/cgroup/system.slice/memory.events.local
+```
+
 ---
 
 ## 🛠️ Resolution

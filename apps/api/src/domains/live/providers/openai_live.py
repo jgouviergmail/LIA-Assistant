@@ -13,10 +13,12 @@ and a different wire on every count, which is what the protocol is for:
   which carries an id and no text — the request is composed from the input
   transcript (documented, 2026-09-19). No function declaration is sent, and
   the mandate says « delegate to LIA » where Gemini's says « call send_to_lia »;
-- **the voices are the live model's own** — none of the twelve is served by
-  the speech endpoint (measured) — so the sample is a short live session on
+- **the voices are the live model's own** — none of the twelve first measured
+  is served by the speech endpoint — so the sample is a short live session on
   the person's key, and the provider REFUSES an unknown voice itself
-  (``forbidden``, measured), which the probe therefore checks too;
+  (``forbidden``, measured), which the probe therefore checks too. Each voice
+  has a LANGUAGE of its own (``openai_voices``): a session in a practised
+  language speaks with one the vendor declares for it;
 - **no VAD configuration, no resumption**: the provider decides the turns,
   and a dropped connection is a new session (a fork is a new id).
 """
@@ -35,6 +37,7 @@ from src.core.constants import (
     OPENAI_LIVE_SAMPLE_RATE,
 )
 from src.core.reasoning_profiles import resolve_reasoning_profile
+from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.mandate import live_lines, sample_greeting
 from src.domains.live.preferences import LivePreferences
@@ -43,13 +46,22 @@ from src.domains.live.providers.openai_live_socket import (
     OpenAiLiveSocket,
     sample_utterance,
 )
+from src.domains.live.providers.openai_voices import (
+    OPENAI_LIVE_VOICES_PUBLISHED_AT,
+    OPENAI_LIVE_VOICES_SOURCE,
+    OPENAI_VOICE_TABLE,
+    voice_for_variant,
+)
 from src.domains.live.providers.protocol import (
+    AudioTransport,
+    LanguageVoice,
     LiveBilling,
     LiveConnection,
     LiveCredential,
     LiveDelegationWire,
     LiveModelCapabilities,
     LiveSetupInputs,
+    VoiceLanguageBinding,
 )
 from src.domains.live.schemas import (
     LiveModel,
@@ -67,26 +79,12 @@ from src.infrastructure.media.pcm import trim_silence
 
 #: The reasoning-profile provider id (no rule today: GPT-Live has no thinking level).
 _REASONING_PROVIDER: Final = "openai_live"
-#: The twelve voices the documentation lists for GPT-Live, with the character
-#: it gives each (language, regional influence, presentation). Vendored: no
-#: listing endpoint exists, and the speech endpoint does not serve them.
-OPENAI_LIVE_VOICES: Final[tuple[tuple[str, str], ...]] = (
-    ("quartz", "Australian English, feminine"),
-    ("ripple", "Australian English, masculine"),
-    ("vesper", "British English, masculine"),
-    ("willow", "Irish English, feminine"),
-    ("stone", "Irish English, masculine"),
-    ("gleam", "North American English, feminine"),
-    ("meridian", "North American English, masculine"),
-    ("bossa", "Brazilian Portuguese, feminine"),
-    ("tempo", "Brazilian Portuguese, masculine"),
-    ("beacon", "Filipino English, masculine"),
-    ("delta", "Southern U.S. English, feminine"),
-    ("cinder", "Southern U.S. English, masculine"),
-)
-OPENAI_LIVE_VOICES_PUBLISHED_AT: Final = "2026-09-19"
-OPENAI_LIVE_VOICES_SOURCE: Final = (
-    "https://developers.openai.com/api/docs/guides/live-conversations"
+#: The voices the documentation lists for GPT-Live, with the character it gives
+#: each (language, regional influence, presentation). Vendored: no listing
+#: endpoint exists, and the speech endpoint does not serve them. The table and
+#: its date live in ``openai_voices``, with the language each voice is bound to.
+OPENAI_LIVE_VOICES: Final[tuple[tuple[str, str], ...]] = tuple(
+    (voice.name, voice.characteristic) for voice in OPENAI_VOICE_TABLE
 )
 _VOICE_NAMES: Final[frozenset[str]] = frozenset(name for name, _ in OPENAI_LIVE_VOICES)
 #: One row for the whole family (documented 2026-09-19: full duplex with
@@ -114,6 +112,18 @@ class OpenAiLiveProvider:
     default_model = OPENAI_LIVE_DEFAULT_MODEL
     #: The models are what the tariff table names.
     billing: LiveBilling = "tariff"
+    audio_transports: tuple[AudioTransport, ...] = ("webrtc",)
+    #: Each voice has a language and a regional influence of its own (the vendor's table).
+    voice_language: VoiceLanguageBinding = "bound"
+
+    async def language_voice(
+        self, api_key: str, inputs: LiveSetupInputs, variant: str, gender: VoiceGender | None
+    ) -> LanguageVoice:
+        """The voice the vendor declares for ``variant`` and ``gender``, the session's own when it is one.
+
+        Read from the vendored table alone: the key is not used, no request is made.
+        """
+        return voice_for_variant(inputs.voice, variant, gender)
 
     async def list_models(self, api_key: str) -> list[LiveModel]:
         """Live-capable models the key lists, each with its (empty) ladder and capabilities."""

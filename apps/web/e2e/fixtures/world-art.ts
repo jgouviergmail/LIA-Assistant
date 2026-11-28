@@ -22,9 +22,20 @@ import type { createCamera } from '../../src/features/world/geometry';
 import type { paintProp, paintActor } from '../../src/features/world/art/props';
 import type { paintFloor } from '../../src/features/world/art/floors';
 import type { propTextureKey } from '../../src/features/world/art/prop-style';
+import type { bakeRatio } from '../../src/features/world/art/prop-frame';
+import type { SEASONAL_KINDS } from '../../src/features/world/art/seasonal-palette';
+import type { trimSprite } from '../../src/features/world/art/sprite-trim';
+import type { SpriteLayoutCache } from '../../src/features/world/art/sprite-layout-cache';
 import type { HOME_PALETTES } from '../../src/features/world/home-catalogue';
 import type { DEFAULT_AVATAR } from '../../src/features/world/avatar-catalogue';
 import type { WORLD } from '../../src/features/world/definition';
+
+export const WORLD_ART_TEXTURE_BUDGET_MIB = 128;
+
+export async function retainedWorldTextureMiB(page: Page): Promise<number> {
+  const value = await page.locator('.world-metrics dd').nth(3).innerText();
+  return Number(value.split(' ')[0].replace(',', '.'));
+}
 
 declare global {
   interface Window {
@@ -47,6 +58,10 @@ declare global {
       paintActor: typeof paintActor;
       paintFloor: typeof paintFloor;
       propTextureKey: typeof propTextureKey;
+      bakeRatio: typeof bakeRatio;
+      SEASONAL_KINDS: typeof SEASONAL_KINDS;
+      trimSprite: typeof trimSprite;
+      SpriteLayoutCache: typeof SpriteLayoutCache;
       SpeechPainter: typeof SpeechPainter;
       speechBox: typeof speechBox;
       createSimulation: typeof createSimulation;
@@ -92,6 +107,10 @@ export async function installArtOracle(page: Page): Promise<void> {
     'art/props.ts',
     'art/floors.ts',
     'art/prop-style.ts',
+    'art/prop-frame.ts',
+    'art/seasonal-palette.ts',
+    'art/sprite-trim.ts',
+    'art/sprite-layout-cache.ts',
     'definition.ts',
     'avatar-catalogue.ts',
     'art/speech.ts',
@@ -102,7 +121,7 @@ export async function installArtOracle(page: Page): Promise<void> {
   const factories = [...modules]
     .map(([name, code]) => `${JSON.stringify(name)}:(module,exports,require)=>{${code}\n}`)
     .join(',');
-  const script = `(()=>{const factories={${factories}},cache=Object.create(null);function require(name){if(cache[name])return cache[name].exports;const m={exports:{}};cache[name]=m;factories[name](m,m.exports,require);return m.exports}window.worldArtOracle={...require('prop-index.ts'),...require('prop-sort.ts'),...require('occlusion.ts'),...require('art/hover.ts'),...require('art/crystal-aura.ts'),...require('art/stars.ts'),...require('art/speech.ts'),...require('simulation.ts'),avatar:require('avatar-catalogue.ts').DEFAULT_AVATAR,...require('art/lighting.ts'),...require('art/atmosphere.ts'),...require('geometry.ts'),...require('art/props.ts'),...require('art/floors.ts'),...require('art/prop-style.ts'),world:require('definition.ts').WORLD,palettes:require('home-catalogue.ts').HOME_PALETTES}})();`;
+  const script = `(()=>{const factories={${factories}},cache=Object.create(null);function require(name){if(cache[name])return cache[name].exports;const m={exports:{}};cache[name]=m;factories[name](m,m.exports,require);return m.exports}window.worldArtOracle={...require('prop-index.ts'),...require('prop-sort.ts'),...require('occlusion.ts'),...require('art/hover.ts'),...require('art/crystal-aura.ts'),...require('art/stars.ts'),...require('art/speech.ts'),...require('simulation.ts'),avatar:require('avatar-catalogue.ts').DEFAULT_AVATAR,...require('art/lighting.ts'),...require('art/atmosphere.ts'),...require('geometry.ts'),...require('art/props.ts'),...require('art/floors.ts'),...require('art/prop-style.ts'),...require('art/prop-frame.ts'),...require('art/seasonal-palette.ts'),...require('art/sprite-trim.ts'),...require('art/sprite-layout-cache.ts'),world:require('definition.ts').WORLD,palettes:require('home-catalogue.ts').HOME_PALETTES}})();`;
   await page.route('**/world-art-oracle', route =>
     route.fulfill({
       contentType: 'text/html',

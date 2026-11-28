@@ -3,7 +3,7 @@ import { installApiCatchAll, registerRoutes } from '../fixtures/api-mock';
 import { dashboardShellMocks } from '../fixtures/dashboard-shell';
 import { makeTestUser } from '../fixtures/test-user';
 import { installInertWorldAdmission } from '../fixtures/world-session';
-import { enterWorld } from '../fixtures/world-admission';
+import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
 import { WORLD, onSite } from '../../src/features/world/definition';
 
 for (const phase of ['day', 'night'] as const)
@@ -37,6 +37,7 @@ for (const phase of ['day', 'night'] as const)
       'data-world-phase',
       phase === 'day' ? 'noon' : 'night'
     );
+    await revealWorldControls(page);
     const map = page.getByRole('button', { name: /^Carte du monde/ });
     const targets = [
       ...WORLD.zones.map(z => ({ id: z.id, x: z.x + z.width / 2, y: z.y + z.height / 2 })),

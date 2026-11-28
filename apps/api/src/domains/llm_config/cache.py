@@ -30,6 +30,8 @@ OVERRIDE_FIELDS = (
     "frequency_penalty",
     "presence_penalty",
     "max_tokens",
+    "writing_input_tokens",
+    "writing_framing_tokens",
     "timeout_seconds",
     "context_window",
     "reasoning_effort",

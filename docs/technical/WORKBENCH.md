@@ -260,7 +260,7 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | Calendar | `POST /calendar/events` (`recurrence`) · `PATCH` `DELETE /calendar/events` (`scope=series`) | A repeating event; a whole series, its first day kept |
 | Contacts | `GET /contacts/export` · `POST /contacts/import` | A contact or the book as a vCard file (cut said in the name); a file, card by card, once per submission |
 | | `GET` `PUT` `DELETE /contacts/photo` | A contact's photo: read as an image nothing can run, redrawn before it leaves |
-| | `GET /contacts/member-of` · `POST /contacts/groups/join` · `/leave` · `PATCH` `DELETE /contacts/groups` | A contact's groups; a name nobody holds makes the group |
+| | `GET /contacts/member-of` · `PATCH` `DELETE /contacts/groups` | A contact's groups; they are chosen in its form: `POST` and `PATCH /contacts` carry `groups`, the whole set (a name nobody holds makes the group; one the provider refused comes back in `groups_not_applied`, 2026-11-26) |
 | | `POST /contacts/other/save` | Keeps a contact met in mail (`other_contacts`, Google) |
 | Tasks | `GET` `POST` `PATCH` `DELETE /tasks/lists` | Lists, the settings' default named |
 | | `GET /tasks/view` | What every list holds: for today, overdue or the days ahead, the three together (`timeline`), or every open task, dated or not (`all`) (`failed`, `truncated`) |
@@ -273,7 +273,7 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | | `GET /tasks/due` | The open tasks due over the days a calendar shows, every list read a few at a time (`failed`, `truncated`) |
 | Contacts | `GET` `POST` `PATCH` `DELETE /contacts` · `GET /contacts/contact` | Contacts (a list sent replaces that list) |
 | | `GET /contacts/groups` · `GET /contacts/other` | The account's groups, on the three providers · Google's « other contacts » (listed and searched; an act on one is refused unsent, the screen shows its row) |
-| | `GET /contacts/history` | The latest mail each way (each row saying what happened next in its conversation, `reply`) and meetings each organised, by `address`; the calls LIA placed and the texts received, by `phone` (one of the two at least); each source says why it has nothing (`not_requested` when nothing was given to look under); `no-store` |
+| | `GET /contacts/history` | Supply an `address` for mail and meetings, a `phone` for calls, or a `name` or `phone` for SMS. SMS matches the same identity as Relations, combines it with number matches and bounds the newest unique previews. Each source reports its status. Responses use `no-store`. |
 | Files | `GET /files` · `GET /files/file` | A folder, a view (`file_views`) or a drive-wide search, by cursor, in the `order` asked (refused beside a search or a view) · one item and its breadcrumb |
 | | `GET /files/download` · `GET /files/preview` | A file, a Google document exported · the best it can be read as (`previews`, under the read window) |
 | | `GET` `PUT /files/text` | A plain text read whole with its version, written back on it (`editable`) |
@@ -284,7 +284,28 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | | `POST /files/trash` · `POST /files/restore` | The trash and the way back, each answered |
 | | `POST /files/delete` · `POST /files/trash/empty` | Deleting for good (`file_views`), by hand alone |
 | | `GET` `POST /files/sharing` · `POST /files/sharing/link` · `POST /files/sharing/remove` | Who reaches an item, a person told by the drive · a link anyone can follow · an access taken back |
-| Lights | `GET /lights` · `POST /lights/light` · `/lights/room` · `/lights/scene` | The bridge (rooms and zones, each lamp's reach), a lamp, a room or zone with its tone, a scene as it stands, in motion or held still |
+| Lights | `GET /lights` · `POST /lights/light` · `/lights/room` · `/lights/scene` | The bridge (rooms and zones, each lamp's reach), a lamp, a room or zone with its tone, a scene as it stands (its motion is asked of the assistant, `activate_hue_scene_tool`) |
+
+« See the relationship » on a contact uses `GET /relations/lookup/name`. Relations matches the
+contact's name after folding and applying the person's declared merges. The lookup reaches
+relationships with only SMS activity, even when their activity is too old for the overview page.
+
+## The inbox analysis and the « Source » badge
+
+Above the mailbox, a collapsible bar opens the panel of the inbox analysis: every mail of the
+inbox qualified once — urgent, action, important, information, billing, noise —, summarised,
+with the gestures worth making (reply, create what it brings, change the record it moves,
+unsubscribe, trash, remove, correct). The analysis runs on the instance's models for the person
+who turned it on; its gestures go through this section's own doors and file no register row.
+Where it covers the inbox, the list's sort chip reads its categories (`GET /mail-analysis/marks`)
+instead of asking a model. See [MAIL_ANALYSIS.md](MAIL_ANALYSIS.md) and
+[ADR-399](../architecture/ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md).
+
+An event, a task or a reminder created or changed from a mail keeps the mail it came from
+(`record_sources`, recorded at the save): a « Source » badge on the record finds the mail where
+it is now — by its id, else by its `Message-ID` after a move, in the trash said as such — and
+opens it here; a mail gone is said in plain words (`POST`/`GET /workbench/record-sources`,
+`GET /workbench/record-sources/{id}/mail`; ADR-369 amendment 2026-11-25).
 
 ## Original mail layout
 
@@ -343,4 +364,46 @@ paging. Searches and groups returned as one result use the same key in the servi
 Counts and codes only (`workbench_requests_total`, `workbench_provider_latency_seconds`,
 `workbench_idempotency_replays_total`, `workbench_idempotency_unguarded_total`). Nothing reaches a
 register, the token ledger, memory, habits, journals or open loops: an act the person does by hand
-is not LIA's.
+is not LIA's. The calendar's weather is the one reading on these screens that LIA makes, through
+the weather's own door, and it is accounted there (below).
+
+## The calendar's weather (2026-11-26)
+
+The Day and Week views draw, above each day's name from today on, one compact line: the
+condition's glyph, the low and the high, and the chance of rain when there is one
+(`components/weather/DayWeather.tsx`, owner requests of 2026-11-26). While the reading has days, a
+day it has none for keeps the line's room, so every day's name and number stand at the same height;
+in a narrow column (a phone's week, about 92 px) the line tightens to stay one line, since a wrapped
+line would make the whole band taller. A phone's Day view has no day band, so the line stands above
+the day's name in the toolbar, ending where the name ends, outside the heading's live region.
+The place and the provider's words are in the tooltip; nothing is drawn, said or hinted when there
+is no weather (no place, no weather on the instance, a past day, a day beyond the provider's).
+
+The weather is the instance's, not one of the person's services, so no Tools route opens its client
+(D5 holds): the calendar reads `GET /briefing/weather/days`, the weather page's door, billed,
+recorded and filed as the page's reading is (route `weather_days`, the owner's choice). It asks as
+little as it can: `hooks/useWeatherDays.ts` reads once a Day or Week view shows today or a later
+day, then never again that day whatever the views (the request is latched), again on **Refresh**,
+never on an unasked return; the route reads one `days:lookup` from the cache every account at the
+place shares, and the place's name from the geocoding cache alone. A provider day, dated on the
+place's calendar, is drawn on the agenda day of the same date: no hour is converted. Oracles:
+`calendar/__tests__/CalendarTool.test.tsx` (« the weather beside the days ») and
+`e2e/smoke/workbench-calendar.spec.ts` (the band grows by one line at most, every day's name at
+one height, the line above the day and inside its column, the phone's toolbar one line taller at
+most, one read per visit).
+
+## Screen notes of 2026-11-25 (owner requests)
+
+- **Mail, a phone's folder list**: closed, it names the open folder across its whole width, on
+  one line, and a nested folder by its whole name (the tree reads its last part at its place);
+  `FolderPane.tsx` carries both names, the closed list's sheet draws one.
+- **Mail, the inbox analysis**: its switches are the application settings' alone (the panel's
+  settings dialog is gone); on a phone its bills and unneeded mails fold as the table's sections
+  do (`SectionHead`, one head for both layouts); its foot is never squeezed by the panel's
+  ceiling, so the stop button stands whole.
+- **Contacts**: a contact's groups stand on the portrait's row, at the right of « Remove the
+  photo » (`ContactPortrait` takes them as `aside`), and fall under where the row is narrow.
+  They are chosen in the contact's own form, at its creation or its change, with the suggestion
+  list every chooser of the application uses (`ContactGroupsPicker`): an existing group, or a new
+  one typed (2026-11-26).
+- **Lights**: on a room's card the scenes stand above the tone set by hand.

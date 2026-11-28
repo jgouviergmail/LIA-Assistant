@@ -375,13 +375,17 @@ function inlineOf(node: ChildNode, walk: Walk): string {
   return isBlock(node) ? ` ${inner} ` : inner;
 }
 
-/** Two spans side by side draw apart on screen (a value and its label): keep them apart. */
+/**
+ * Two spans side by side draw apart on screen (a value and its label): keep
+ * them apart. So does a time and what follows it: a time is a token of its own
+ * (a row's « 06:43 » before its title).
+ */
 function drawnApart(previous: ChildNode | null, node: ChildNode): boolean {
   return (
     previous !== null &&
     isElement(previous) &&
     isElement(node) &&
-    (previous.tagName === 'SPAN' || node.tagName === 'SPAN')
+    (previous.tagName === 'SPAN' || node.tagName === 'SPAN' || previous.tagName === 'TIME')
   );
 }
 

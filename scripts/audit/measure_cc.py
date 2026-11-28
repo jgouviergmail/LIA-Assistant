@@ -53,9 +53,7 @@ class StrictComplexityVisitor(ast.NodeVisitor):
         self.cc += 1
         # +1 for a plain `else:` block; an elif is a nested If in orelse and
         # is counted by its own visit.
-        if node.orelse and not (
-            len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If)
-        ):
+        if node.orelse and not (len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If)):
             self.cc += 1
         self.generic_visit(node)
 
@@ -98,9 +96,7 @@ def function_cc(fn_node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     return visitor.cc
 
 
-def main(
-    src_dir: str | Path = DEFAULT_SRC_DIR, threshold: int = DEFAULT_THRESHOLD
-) -> int:
+def main(src_dir: str | Path = DEFAULT_SRC_DIR, threshold: int = DEFAULT_THRESHOLD) -> int:
     """Measure and print per-function CC for every Python file in ``src_dir``."""
     root = Path(src_dir)
     if not root.is_dir():
@@ -114,7 +110,7 @@ def main(
         source = path.read_text(encoding="utf-8", errors="replace")
         try:
             tree = ast.parse(source)
-        except (SyntaxError, ValueError):
+        except SyntaxError, ValueError:
             unparsable.append(str(path))
             continue
         for node in ast.walk(tree):
@@ -147,16 +143,14 @@ def main(
     return 1 if over else 0
 
 
-def cc_stats(
-    src_dir: str | Path = DEFAULT_SRC_DIR, threshold: int = DEFAULT_THRESHOLD
-) -> dict:
+def cc_stats(src_dir: str | Path = DEFAULT_SRC_DIR, threshold: int = DEFAULT_THRESHOLD) -> dict:
     """Aggregate CC stats: ``{over, max, threshold}`` (over = count >= threshold)."""
     root = Path(src_dir)
     functions: list[int] = []
     for path in sorted(root.rglob("*.py")):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except (SyntaxError, ValueError):
+        except SyntaxError, ValueError:
             continue
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -171,9 +165,7 @@ def cc_stats(
 
 # Backend complexity ratchet (audit F011/F015): monotone-decreasing caps on the
 # number of functions at/over the threshold AND on the single worst function.
-CC_BASELINE: Path = (
-    Path(__file__).resolve().parents[2] / "apps" / "api" / ".cc-baseline.json"
-)
+CC_BASELINE: Path = Path(__file__).resolve().parents[2] / "apps" / "api" / ".cc-baseline.json"
 
 
 _RATCHET_KEYS = ("over", "max", "threshold")
@@ -214,15 +206,27 @@ def ratchet_verdict(cur: dict, base: dict) -> dict:
     if cur["max"] > base["max"]:
         problems.append(f"max CC: {cur['max']} > baseline {base['max']}")
     if problems:
-        return {"status": "regressed", "blocking": True, "problems": problems, "advisories": []}
+        return {
+            "status": "regressed",
+            "blocking": True,
+            "problems": problems,
+            "advisories": [],
+        }
 
     advisories: list[str] = []
     if cur["over"] < base["over"]:
-        advisories.append(f"functions >= CC {base['threshold']}: {cur['over']} < baseline {base['over']}")
+        advisories.append(
+            f"functions >= CC {base['threshold']}: {cur['over']} < baseline {base['over']}"
+        )
     if cur["max"] < base["max"]:
         advisories.append(f"max CC: {cur['max']} < baseline {base['max']}")
     if advisories:
-        return {"status": "improved", "blocking": False, "problems": [], "advisories": advisories}
+        return {
+            "status": "improved",
+            "blocking": False,
+            "problems": [],
+            "advisories": advisories,
+        }
     return {"status": "within", "blocking": False, "problems": [], "advisories": []}
 
 
@@ -261,7 +265,23 @@ def _check_ratchet() -> int:
 def _update_ratchet() -> int:
     import json
 
-    stats = cc_stats()
+    if not CC_BASELINE.exists():
+        print(
+            "ERROR: cannot tighten a missing baseline; restore the reviewed limits",
+            file=sys.stderr,
+        )
+        return 2
+    base = json.loads(CC_BASELINE.read_text(encoding="utf-8"))
+    stats = cc_stats(threshold=base["threshold"])
+    verdict = ratchet_verdict(stats, base)
+    if verdict["blocking"]:
+        print(
+            "ERROR: refusing to raise the cyclomatic-complexity baseline",
+            file=sys.stderr,
+        )
+        for problem in verdict["problems"]:
+            print(f"  - {problem}", file=sys.stderr)
+        return 1
     stats["_comment"] = (
         "Backend cyclomatic-complexity ratchet (audit F011/F015). Shrink-only: "
         "measure_cc.py --check-ratchet fails if `over` or `max` grows. Regenerate "

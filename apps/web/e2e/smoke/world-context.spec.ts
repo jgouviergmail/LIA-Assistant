@@ -2,6 +2,7 @@
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { installInertWorldAdmission } from '../fixtures/world-session';
+import { revealWorldControls } from '../fixtures/world-admission';
 import { baseRoutes, sseDone } from '../fixtures/chat-approval';
 import { WORLD } from '../../src/features/world/definition';
 import { compileNavigation, isWalkable } from '../../src/features/world/navigation';
@@ -110,7 +111,8 @@ test('world: the engineering telescope approaches then prepares the localized we
     if (request.method() === 'POST' && request.url().includes('/agents/chat/stream'))
       sends.push(request.url());
   });
-  // Focus the scene and use the nearby action: no menu or page navigation.
+  // The place's action, from the world's commands menu: no page navigation.
+  await revealWorldControls(page);
   const contextual = page.locator('.world-context-action');
   await expect(contextual).toHaveText(new RegExp(en.chat.slash.weather_label));
   await contextual.click();

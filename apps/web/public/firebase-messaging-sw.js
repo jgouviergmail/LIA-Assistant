@@ -14,7 +14,7 @@
  * `src/__tests__/service-worker.test.ts`; bump it with every release.
  */
 
-const CACHE_VERSION = '5.1.0';
+const CACHE_VERSION = '6.0.0';
 const SHELL_CACHE = `lia-shell-v${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline.html';
 
@@ -159,8 +159,9 @@ self.addEventListener('push', event => {
       ...data,
       url: data.url || '/dashboard/chat',
     },
-    // A reminder that rang offers two « later » (ADR-268 amendment 2026-11-16).
-    actions: reminderActions(data),
+    // A reminder that rang offers two « later » (ADR-268 amendment 2026-11-16); a received
+    // SMS offers Reply and Delete, its click opening it (Task 12, ADR-394).
+    actions: [...reminderActions(data), ...smsActions(data)],
     // Vibration pattern for mobile
     vibrate: [200, 100, 200],
   };
@@ -232,6 +233,86 @@ async function snoozeFromNotification(data, choice) {
   return focusOrOpen(data?.url);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * The SMS commands route a « Delete » posts to: on https (or a loopback host in development),
+ * the route itself and nothing else — no credentials, no query, no fragment.
+ */
+function smsCommandsAddress(value) {
+  if (typeof value !== 'string') return null;
+  try {
+    const target = new URL(value);
+    const loopback = target.hostname === 'localhost' || target.hostname === '127.0.0.1';
+    if (target.protocol !== 'https:' && !(target.protocol === 'http:' && loopback)) return null;
+    if (target.username || target.password || target.search || target.hash) return null;
+    if (!target.pathname.endsWith('/sms/commands')) return null;
+    return target.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A received SMS's two buttons, in the words its push carries — this worker has no translation.
+ * Its click is « Open »; a push that names no words (an older server) draws no button.
+ */
+function smsActions(data) {
+  if (data.type !== 'sms_received') return [];
+  const actions = [];
+  if (data.reply_label) actions.push({ action: 'sms_reply', title: data.reply_label });
+  if (data.delete_label && smsCommandsAddress(data.sms_commands_url) && UUID.test(data.message_id))
+    actions.push({ action: 'sms_delete', title: data.delete_label });
+  return actions;
+}
+
+/** POST one JSON body with the person's own session; the parsed answer, or null. */
+async function postWithSession(address, body) {
+  const response = await fetch(address, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return response.ok ? response.json() : null;
+}
+
+/**
+ * Erase the one message a push names, through the page's own two steps: the command proposed,
+ * its scope checked (that message alone, not expired), then confirmed. Anything but an erasure
+ * that landed opens the message, where the page says what happened and its trash still works.
+ */
+async function deleteSmsFromNotification(data) {
+  const address = smsCommandsAddress(data?.sms_commands_url);
+  const messageId = data?.message_id;
+  if (address && typeof messageId === 'string' && UUID.test(messageId)) {
+    try {
+      const proposal = await postWithSession(address, {
+        operation_id: 'sms_messages.delete',
+        payload: { message_ids: [messageId] },
+      });
+      const ids = proposal?.before?.sms_messages_to_delete?.message_ids;
+      const scoped =
+        Array.isArray(ids) &&
+        ids.length === 1 &&
+        ids[0] === messageId &&
+        Date.parse(proposal.expires_at) > Date.now() &&
+        typeof proposal.command_id === 'string' &&
+        UUID.test(proposal.command_id) &&
+        typeof proposal.content_digest === 'string';
+      if (scoped) {
+        const done = await postWithSession(`${address}/${proposal.command_id}/confirm`, {
+          content_digest: proposal.content_digest,
+        });
+        if (done?.outcome?.success === true) return;
+      }
+    } catch {
+      /* The message page says what happened. */
+    }
+  }
+  return focusOrOpen(data?.url);
+}
+
 /**
  * Handle notification click.
  *
@@ -269,10 +350,15 @@ self.addEventListener('notificationclick', event => {
   const choice = Object.hasOwn(SNOOZE_ACTIONS, event.action)
     ? SNOOZE_ACTIONS[event.action]
     : undefined;
+  const data = event.notification.data;
   event.waitUntil(
     choice
-      ? snoozeFromNotification(event.notification.data, choice)
-      : focusOrOpen(event.notification.data?.url)
+      ? snoozeFromNotification(data, choice)
+      : event.action === 'sms_delete' && data?.type === 'sms_received'
+        ? deleteSmsFromNotification(data)
+        : event.action === 'sms_reply' && data?.type === 'sms_received'
+          ? focusOrOpen(data.reply_url)
+          : focusOrOpen(data?.url)
   );
 });
 

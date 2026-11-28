@@ -24,6 +24,7 @@ from src.core.context import current_tracker
 from src.infrastructure.observability.metrics_usage_limits import (
     google_api_calls_unaccounted_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
@@ -54,6 +55,11 @@ def track_google_api_call(
         >>> # For cached results:
         >>> track_google_api_call("places", "/places:searchText", cached=True)
     """
+    # No list names every API a client calls: the first call of an API exports its
+    # unaccounted series at zero, so GoogleApiCallsUnaccounted reads a later
+    # unaccounted call as a rise (ADR-119). Only an API whose very first call
+    # goes unaccounted stays unseen.
+    export_at_zero(google_api_calls_unaccounted_total, api_name=(api_name,))
     tracker = current_tracker.get()
     if tracker is not None:
         tracker.record_google_api_call(

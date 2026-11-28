@@ -1188,7 +1188,7 @@ Le modèle d'un nœud n'est pas un réglage : chaque nœud lit son poste LLM (`L
 | `router_confidence_high` | 0.85 | Seuil haute confiance |
 | `router_confidence_medium` | 0.65 | Seuil moyenne confiance |
 | `router_confidence_low` | 0.45 | Seuil basse confiance |
-| `llm_cache_enabled` | True | Cache réponses router |
+| `llm_cache_enabled` | True | Cache des réponses LLM (le pivot sémantique ; le routeur n'est pas mis en cache) |
 
 ### Planner
 

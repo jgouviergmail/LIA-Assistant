@@ -136,7 +136,7 @@ function EmotionOrbits({ state, lng }: { state: PsycheState; lng: Language }) {
     <section
       aria-label={t('psyche.activeEmotion')}
       aria-describedby={hintId}
-      className="min-w-0 rounded-lg border border-border bg-card p-3"
+      className="min-w-0 rounded-surface border border-border bg-card p-3"
     >
       <div
         className="relative mx-auto aspect-square w-full max-w-[280px]"
@@ -242,7 +242,7 @@ function PadPlane({ state, lng }: { state: PsycheState; lng: Language }) {
     [t('psyche.education.mood.dominance'), state.mood_dominance],
   ] as const;
   return (
-    <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+    <section className="min-w-0 rounded-surface border border-border bg-card p-3">
       <InstrumentHeading icon={ChartScatter} title={t('psyche.presentation.padTitle')} />
       <svg
         viewBox="0 0 330 258"

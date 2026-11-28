@@ -16,7 +16,8 @@ for the editions that tell them, what was DONE today and what lies AHEAD this we
   the horizon (the desk's time to live) — a journal produced two minutes before
   noon airs at noon, and it must hold what was done this morning.
 - A source the listener switched off is never READ, not merely left unsaid: no
-  row is opened and nothing is recorded as consulted.
+  row is opened and nothing is recorded as consulted. Neither is one whose own
+  reader finds its capability switched off by the operator (``SourceNotOpened``).
 - In company (public mode) only the neutral sources are read — the weather —
   and no personal reader runs at all.
 - A source that fails is silent; the others still speak.
@@ -48,6 +49,7 @@ from src.domains.radio.personal import (
     personal_facts,
 )
 from src.domains.radio.readers import ConsultationRecorder, SourceReader
+from src.domains.shared.consultation_surfaces import SourceNotOpened
 
 logger = structlog.get_logger(__name__)
 
@@ -238,13 +240,22 @@ class ListenerDay:
         async def recorded_read(
             source: PersonalSource, reader: SourceReader
         ) -> list[PersonalDraft] | None:
-            opened.add(source.value)
+            was_opened = True
             succeeded = False
             try:
                 drafts = await self._read(source, reader, now)
                 succeeded = drafts is not None
                 return drafts
+            except SourceNotOpened:
+                # The reader found its own gate closed (a capability the operator
+                # switched off): this read opened nothing and failed nothing. Another
+                # read of the same source in this gathering still files for itself.
+                was_opened, succeeded = False, True
+                return []
             finally:
+                # Also on a cancellation: an attempted read is filed, as failed.
+                if was_opened:
+                    opened.add(source.value)
                 if not succeeded:
                     failed.add(source.value)
 
@@ -259,9 +270,15 @@ class ListenerDay:
     async def _read(
         self, source: PersonalSource, reader: SourceReader, now: datetime
     ) -> list[PersonalDraft] | None:
-        """One read's drafts, or ``None`` when it could not be read."""
+        """One read's drafts, or ``None`` when it could not be read.
+
+        Raises:
+            SourceNotOpened: The reader's own gate was closed; it is no failed read.
+        """
         try:
             return await reader(self._user_id, now=now, tz=self._tz)
+        except SourceNotOpened:
+            raise
         except Exception as exc:  # noqa: BLE001 — a blind source is silent, never the whole day
             logger.warning(
                 "radio_source_unavailable",

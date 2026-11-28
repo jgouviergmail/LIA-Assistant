@@ -1,19 +1,20 @@
 'use client';
 
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react';
 import {
   Bot,
-  PanelTopClose,
-  PanelTopOpen,
+  Menu,
   ChartNoAxesCombined,
-  CircleHelp,
   Focus,
   FlaskConical,
   Map as MapIcon,
   Minus,
   MousePointerClick,
   Plus,
+  Settings2,
   X,
+  Zap,
+  type LucideIcon,
 } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -28,15 +29,18 @@ import type { WorldSnapshot } from './types';
 import { NEUTRAL_ATMOSPHERE, type Atmosphere } from './atmosphere';
 import { WorldSkyBadge } from './WorldSkyBadge';
 import { WorldActingStatus } from './WorldActingStatus';
+import { WorldWidgetButton } from './WorldWidgetButton';
 import type { Season } from './season';
+
+export type WorldMenu = 'menu' | 'actions' | 'gestures' | null;
 
 interface Props {
   season?: Season;
   conversationOpen?: boolean;
   widgets?: ReactNode;
-  gestures?: ReactNode;
-  expanded: boolean;
-  onExpand(): void;
+  gestures: ReactNode;
+  menu: WorldMenu;
+  onMenuChange(menu: WorldMenu): void;
   joystick: boolean;
   lng: Language;
   snapshot: WorldSnapshot;
@@ -55,91 +59,112 @@ export function WorldHud(props: Props) {
   const compact = useMediaQuery(
     '(max-width: 767px), (max-height: 520px) and (orientation: landscape)'
   );
-  const ToggleIcon = props.expanded ? PanelTopClose : PanelTopOpen;
   return (
     <>
-      <Button
-        className="world-hud-toggle world-touch-button"
-        variant="outline"
-        size="icon"
-        aria-label={t('world.controls')}
-        aria-expanded={props.expanded}
-        onClick={props.onExpand}
-      >
-        <ToggleIcon aria-hidden="true" className="size-5" />
-      </Button>
-      <div
-        className="world-top"
-        role="region"
-        aria-label={t('world.controls')}
-        tabIndex={compact ? 0 : undefined}
-      >
-        <div className="world-hud-left">
-          <div className="world-heading border border-border bg-background/95 shadow-lg">
-            <div className="flex items-center gap-2">
-              <MapIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
-              <p className="min-w-0 text-sm font-semibold">{t('world.title')}</p>
-              {props.prototype !== false && (
-                <Badge variant="default" className="ml-auto shrink-0">
-                  <FlaskConical className="mr-1 size-3" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">{t('world.prototype')}</span>
-                </Badge>
-              )}
+      <div className="world-hud-menus">
+        <WorldHudDisclosure
+          label={t('world.controls')}
+          icon={Menu}
+          triggerClass="world-hud-toggle"
+          panelClass="world-top"
+          open={props.menu === 'menu'}
+          onOpenChange={open => props.onMenuChange(open ? 'menu' : null)}
+        >
+          <div className="world-hud-left">
+            <div className="world-heading border border-border bg-background/95 shadow-lg">
+              <div className="flex items-center gap-2">
+                <MapIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                <p className="min-w-0 text-sm font-semibold">{t('world.title')}</p>
+                {props.prototype !== false && (
+                  <Badge variant="default" className="ml-auto shrink-0">
+                    <FlaskConical className="mr-1 size-3" aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">{t('world.prototype')}</span>
+                  </Badge>
+                )}
+              </div>
+              <WorldSkyBadge
+                lng={lng}
+                atmosphere={props.atmosphere ?? NEUTRAL_ATMOSPHERE}
+                season={props.season}
+              />
+              <WorldActingStatus
+                lng={lng}
+                state={snapshot.acting}
+                hidden={props.conversationOpen}
+              />
+              <div className="world-place-controls flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="world-context-action min-h-11 min-w-11 flex-1 justify-start overflow-hidden px-1 text-xs"
+                  aria-label={t('world.interaction_action', {
+                    activity: props.nearbyLabel ?? t('world.zones.' + snapshot.zone),
+                  })}
+                  onClick={() => command(runtime => runtime.interact())}
+                >
+                  <MousePointerClick className="world-context-icon" aria-hidden="true" />
+                  <span className="world-context-label truncate">
+                    {props.nearbyLabel ?? t('world.zones.' + snapshot.zone)}
+                  </span>
+                  <kbd className="world-shortcut">E</kbd>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="world-touch-button"
+                  aria-label={t('world.metrics')}
+                  aria-expanded={metrics}
+                  onClick={onMetrics}
+                >
+                  <ChartNoAxesCombined className="size-5" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
-            <WorldSkyBadge
-              lng={lng}
-              atmosphere={props.atmosphere ?? NEUTRAL_ATMOSPHERE}
-              season={props.season}
-            />
-            <WorldActingStatus lng={lng} state={snapshot.acting} hidden={props.conversationOpen} />
-            <div className="world-place-controls flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="world-context-action min-h-11 min-w-11 flex-1 justify-start overflow-hidden px-1 text-xs"
-                aria-label={t('world.interaction_action', {
-                  activity: props.nearbyLabel ?? t('world.zones.' + snapshot.zone),
-                })}
-                onClick={() => command(runtime => runtime.interact())}
-              >
-                <MousePointerClick className="world-context-icon" aria-hidden="true" />
-                <span className="world-context-label truncate">
-                  {props.nearbyLabel ?? t('world.zones.' + snapshot.zone)}
-                </span>
-                <kbd className="world-shortcut">E</kbd>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="world-touch-button"
-                aria-label={t('world.metrics')}
-                aria-expanded={metrics}
-                onClick={onMetrics}
-              >
-                <ChartNoAxesCombined className="size-5" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="world-touch-button"
-                aria-label={t('world.help')}
-                onClick={onHelp}
-              >
-                <CircleHelp className="size-5" aria-hidden="true" />
-              </Button>
-            </div>
+            <WorldZoom {...props} />
           </div>
-          {props.widgets}
-          {compact && <WorldTools {...props} />}
-        </div>
-        <WorldMinimap
-          snapshot={snapshot}
-          label={t('world.minimap')}
-          directoryLabel={t('world.explore_places')}
-          placeLabel={id => t('world.zones.' + id)}
-          onExplore={point => command(runtime => runtime.explore(point))}
-          onRecenter={() => command(runtime => runtime.recenter())}
-        />
+          <WorldMinimap
+            snapshot={snapshot}
+            label={t('world.minimap')}
+            directoryLabel={t('world.explore_places')}
+            placeLabel={id => t('world.zones.' + id)}
+            onExplore={point => command(runtime => runtime.explore(point))}
+            onRecenter={() => command(runtime => runtime.recenter())}
+          />
+        </WorldHudDisclosure>
+        <WorldHudDisclosure
+          label={t('world.device.tools')}
+          icon={Zap}
+          triggerClass="world-device-toggle"
+          panelClass="world-action-list border bg-background shadow-lg"
+          open={props.menu === 'actions'}
+          onOpenChange={open => props.onMenuChange(open ? 'actions' : null)}
+        >
+          <div className="world-action-controls">
+            {props.widgets}
+            <WorldWidgetButton
+              icon={Settings2}
+              label={t('world.settings.short')}
+              aria-haspopup="dialog"
+              onClick={onHelp}
+            />
+            <WorldWidgetButton
+              icon={Bot}
+              label={t(snapshot.bipFollowing ? 'world.following_you' : 'world.follow_me')}
+              aria-label={t('world.call_bip')}
+              aria-pressed={snapshot.bipFollowing}
+              onClick={() => command(runtime => runtime.callBip())}
+            />
+            <WorldWidgetButton
+              icon={Focus}
+              label={t('world.follow')}
+              aria-label={t('world.recenter')}
+              aria-pressed={snapshot.following}
+              title={t(snapshot.following ? 'world.follow' : 'world.free')}
+              onClick={() => command(runtime => runtime.recenter())}
+            />
+          </div>
+        </WorldHudDisclosure>
+        {props.gestures}
       </div>
       {metrics && <WorldMetrics lng={lng} snapshot={snapshot} onClose={onMetrics} />}
       <WorldBottomControls {...props} compact={compact} />
@@ -147,8 +172,71 @@ export function WorldHud(props: Props) {
   );
 }
 
+function WorldHudDisclosure({
+  label,
+  icon: Icon,
+  triggerClass,
+  panelClass,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string;
+  icon: LucideIcon;
+  triggerClass: string;
+  panelClass: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useEffectEvent(() => onOpenChange(false));
+  useEffect(() => {
+    if (!open) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !(event.target instanceof Node)) return;
+      if (trigger.current !== event.target && !panel.current?.contains(event.target)) return;
+      event.stopPropagation();
+      close();
+      trigger.current?.focus();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [open]);
+  return (
+    <>
+      <Button
+        ref={trigger}
+        type="button"
+        className={`world-hud-button world-touch-button ${triggerClass}`}
+        variant="outline"
+        size="icon"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => onOpenChange(!open)}
+      >
+        <Icon aria-hidden="true" className="size-5" />
+      </Button>
+      <div
+        ref={panel}
+        id={id}
+        className={panelClass}
+        hidden={!open}
+        role="region"
+        aria-label={label}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
 function WorldBottomControls(props: Props & { compact: boolean }) {
-  const { lng, command, snapshot, compact } = props;
+  const { lng, command, snapshot, compact, menu } = props;
   const { t } = useTranslation(lng);
   const hold = useCallback(
     (source: string, point: Point) => command(runtime => runtime.input.hold(source, point)),
@@ -160,11 +248,10 @@ function WorldBottomControls(props: Props & { compact: boolean }) {
   );
   return (
     <div className="world-bottom">
-      {props.joystick && (!compact || !props.expanded) && (
+      {props.joystick && (!compact || menu === null) && (
         <WorldJoystick label={t('world.joystick.move')} onHold={hold} onRelease={release} />
       )}
-      {props.gestures}
-      {compact && !props.expanded && snapshot.nearby && (
+      {compact && menu === null && snapshot.nearby && (
         <Button
           className="world-nearby-action"
           variant="outline"
@@ -177,7 +264,6 @@ function WorldBottomControls(props: Props & { compact: boolean }) {
           <MousePointerClick className="size-4" aria-hidden="true" />
         </Button>
       )}
-      {!compact && <WorldTools {...props} />}
     </div>
   );
 }
@@ -225,63 +311,38 @@ function WorldMetrics({
   );
 }
 
-function WorldTools({ lng, snapshot, command }: Props) {
+function WorldZoom({ lng, snapshot, command }: Pick<Props, 'lng' | 'snapshot' | 'command'>) {
   const { t } = useTranslation(lng);
   return (
-    <div className="world-tools">
+    <div
+      className="flex overflow-hidden rounded-xl border border-border bg-background/95 shadow-md"
+      role="group"
+      aria-label={t('world.zoom')}
+    >
       <Button
-        variant={snapshot.bipFollowing ? 'default' : 'outline'}
-        className="world-tool-button shadow-md"
-        aria-label={t('world.call_bip')}
-        aria-pressed={snapshot.bipFollowing}
-        onClick={() => command(runtime => runtime.callBip())}
-      >
-        <Bot className="size-5" aria-hidden="true" />
-        <span className="hidden sm:inline">
-          {t(snapshot.bipFollowing ? 'world.following_you' : 'world.follow_me')}
-        </span>
-      </Button>
-      <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
-        className="world-touch-button bg-background/95 shadow-md"
-        aria-label={t('world.recenter')}
-        aria-pressed={snapshot.following}
-        title={snapshot.following ? t('world.follow') : t('world.free')}
-        onClick={() => command(runtime => runtime.recenter())}
+        className="world-touch-button"
+        aria-label={t('world.zoom_out')}
+        onClick={() => command(runtime => runtime.zoom(1 / 1.2))}
       >
-        <Focus className="size-5" aria-hidden="true" />
+        <Minus className="size-5" aria-hidden="true" />
       </Button>
-      <div
-        className="flex overflow-hidden rounded-xl border border-border bg-background/95 shadow-md"
-        role="group"
-        aria-label={t('world.zoom')}
+      <span
+        className="flex min-w-[44px] items-center justify-center text-xs tabular-nums"
+        data-world-zoom
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          className="world-touch-button"
-          aria-label={t('world.zoom_out')}
-          onClick={() => command(runtime => runtime.zoom(1 / 1.2))}
-        >
-          <Minus className="size-5" aria-hidden="true" />
-        </Button>
-        <span
-          className="flex min-w-11 items-center justify-center text-xs tabular-nums"
-          data-world-zoom
-        >
-          {Math.round(snapshot.zoom * 100)}%
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="world-touch-button"
-          aria-label={t('world.zoom_in')}
-          onClick={() => command(runtime => runtime.zoom(1.2))}
-        >
-          <Plus className="size-5" aria-hidden="true" />
-        </Button>
-      </div>
+        {Math.round(snapshot.zoom * 100)}%
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="world-touch-button"
+        aria-label={t('world.zoom_in')}
+        onClick={() => command(runtime => runtime.zoom(1.2))}
+      >
+        <Plus className="size-5" aria-hidden="true" />
+      </Button>
     </div>
   );
 }

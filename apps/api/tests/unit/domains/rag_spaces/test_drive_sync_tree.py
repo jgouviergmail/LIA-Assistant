@@ -14,9 +14,17 @@ from uuid import uuid4
 import pytest
 
 from src.core.constants import GOOGLE_DRIVE_FOLDER_MIME
-from src.domains.rag_spaces import drive_ingest, drive_sync, storage_paths
-from src.domains.rag_spaces.models import RAGDriveSyncStatus
-from tests.helpers.account_file_writes import account_writer_sql_stub as account_writer_sql_stub
+from src.domains.rag_spaces import document_access, drive_ingest, drive_sync
+from src.domains.rag_spaces.models import RAGDriveSource, RAGDriveSyncStatus
+from tests.helpers.account_file_writes import (
+    account_writer_sql_stub as account_writer_sql_stub,
+)
+from tests.helpers.source_ingestion_double import (
+    queued_ingestion_double as queued_ingestion_double,
+)
+from tests.helpers.source_worker_sql import (
+    source_batch_sql_stub as source_batch_sql_stub,
+)
 from tests.unit.domains.rag_spaces.drive_fakes import (
     FakeDetachedConnectors,
     FakeDriveClient,
@@ -25,11 +33,17 @@ from tests.unit.domains.rag_spaces.drive_fakes import (
 
 
 @pytest.fixture(autouse=True)
-def _writer_sql(account_writer_sql_stub: None) -> None:
+def _writer_sql(account_writer_sql_stub: None, queued_ingestion_double: None) -> None:
     """Only SQL is substituted; disk and task ownership stay real."""
 
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _batch_sql(source_batch_sql_stub: None) -> None:
+    """The listing/counter oracle runs with its SQL boundary substituted."""
+
 
 FOLDER = GOOGLE_DRIVE_FOLDER_MIME
 
@@ -67,7 +81,7 @@ async def _run_sync(
     async def fake_update(_source, payload):
         updates.append(payload)
 
-    source = MagicMock(provider="google_drive")
+    source = MagicMock(spec=RAGDriveSource, provider="google_drive")
     source.folder_id = "root"
     source.folder_ids = ["root", "previously-known"]
     source_repo = AsyncMock()
@@ -95,10 +109,13 @@ async def _run_sync(
     with (
         patch.object(drive_sync, "get_db_context", _fake_db_context),
         patch.object(drive_sync, "RAGDriveSourceRepository", return_value=source_repo),
+        patch(
+            "src.domains.rag_spaces.native_job_abandonment.RAGDriveSourceRepository",
+            return_value=source_repo,
+        ),
         patch.object(drive_sync, "RAGDocumentRepository", return_value=doc_repo),
         patch.object(drive_sync, "RAGJobsRepository", return_value=AsyncMock()),
-        patch.object(drive_ingest, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGChunkRepository", return_value=AsyncMock()),
+        patch("tests.helpers.source_ingestion_double.RAGDocumentRepository", return_value=doc_repo),
         patch.object(
             drive_sync,
             "DetachedConnectorService",
@@ -109,8 +126,8 @@ async def _run_sync(
         patch.object(drive_sync, "remove_drive_document", remove or AsyncMock()),
         patch.object(drive_sync, "settings", settings_mock),
         patch.object(drive_ingest, "settings", settings_mock),
-        # The stored path is built by storage_paths (ADR-326): patch where it is read.
-        patch.object(storage_paths, "settings", settings_mock),
+        # The stored path is built by document_access (ADR-326): patch where it is read.
+        patch.object(document_access, "settings", settings_mock),
     ):
         await drive_sync.sync_folder_background(space_id, source_id, user_id)
     return updates, created
@@ -127,7 +144,9 @@ async def test_incomplete_tree_never_deletes_unseen_indexed_files(tmp_path, inco
     )
     remove = AsyncMock()
     with patch.object(
-        drive_sync, "RAG_DRIVE_MAX_FILES_PER_SYNC", 1 if incomplete == "truncated" else 100
+        drive_sync,
+        "RAG_DRIVE_MAX_FILES_PER_SYNC",
+        1 if incomplete == "truncated" else 100,
     ):
         updates, _ = await _run_sync(tmp_path, client, indexed={"visible", "hidden"}, remove=remove)
     remove.assert_not_awaited()
@@ -140,7 +159,11 @@ async def test_incomplete_tree_never_deletes_unseen_indexed_files(tmp_path, inco
 async def test_sync_indexes_the_files_of_every_sub_folder(tmp_path) -> None:
     client = FakeDriveClient(
         {
-            "root": [drive_file("a"), drive_file("sub", FOLDER), drive_file("v", "video/mp4")],
+            "root": [
+                drive_file("a"),
+                drive_file("sub", FOLDER),
+                drive_file("v", "video/mp4"),
+            ],
             "sub": [drive_file("b"), drive_file("deep", FOLDER)],
             "deep": [drive_file("c")],
         }
@@ -166,7 +189,7 @@ async def test_sync_prunes_a_document_whose_file_left_the_tree(tmp_path) -> None
         removed.append(kwargs["file_id"])
         return True
 
-    source = MagicMock(provider="google_drive")
+    source = MagicMock(spec=RAGDriveSource, provider="google_drive")
     source.folder_id = "root"
     source_repo = AsyncMock()
     source_repo.get_by_id = AsyncMock(return_value=source)
@@ -189,10 +212,13 @@ async def test_sync_prunes_a_document_whose_file_left_the_tree(tmp_path) -> None
     with (
         patch.object(drive_sync, "get_db_context", _fake_db_context),
         patch.object(drive_sync, "RAGDriveSourceRepository", return_value=source_repo),
+        patch(
+            "src.domains.rag_spaces.native_job_abandonment.RAGDriveSourceRepository",
+            return_value=source_repo,
+        ),
         patch.object(drive_sync, "RAGDocumentRepository", return_value=doc_repo),
         patch.object(drive_sync, "RAGJobsRepository", return_value=AsyncMock()),
-        patch.object(drive_ingest, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGChunkRepository", return_value=AsyncMock()),
+        patch("tests.helpers.source_ingestion_double.RAGDocumentRepository", return_value=doc_repo),
         patch.object(drive_sync, "remove_drive_document", side_effect=fake_remove),
         patch.object(
             drive_sync,
@@ -203,8 +229,8 @@ async def test_sync_prunes_a_document_whose_file_left_the_tree(tmp_path) -> None
         patch.object(drive_sync, "process_document", side_effect=fake_process),
         patch.object(drive_sync, "settings", settings_mock),
         patch.object(drive_ingest, "settings", settings_mock),
-        # The stored path is built by storage_paths (ADR-326): patch where it is read.
-        patch.object(storage_paths, "settings", settings_mock),
+        # The stored path is built by document_access (ADR-326): patch where it is read.
+        patch.object(document_access, "settings", settings_mock),
     ):
         await drive_sync.sync_folder_background(space_id, source_id, user_id)
     assert removed == ["gone"]

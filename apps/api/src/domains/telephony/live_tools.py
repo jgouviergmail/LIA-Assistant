@@ -10,10 +10,12 @@ This module holds everything that side needs and that ``agents`` must not own
   secret and never equal to it — the secret authenticates the post-call
   webhook by HMAC and must not travel as a bearer to a third party's config;
 - the public **URL** a tool calls back on;
-- the vendor **tool body**, built from ONE declaration of the parameters a
-  tool exposes (the agents half declares them, this half serialises them);
-- a **fingerprint** of the whole set, so a drift (a wording, a rotated secret,
-  a new host) re-provisions the tools before the next owner call;
+- the vendor **tool body** and the **fingerprint** of a whole set are the
+  vendor's own (``vendor.TelephonyVendor.tool_body``, ``tools_fingerprint``),
+  built from ONE declaration of the parameters a tool exposes
+  (``tool_wire.LiveToolParameter``: the agents half declares them, the vendor
+  serialises them) — a drift (a wording, a rotated secret, a new host)
+  re-provisions the tools before the next owner call;
 - the **authorization** of a call-back: an active OWNER call — a stranger's
   call, a finished call, an unknown or malformed id all read the same way, and
   the secret is compared only once the call qualifies;
@@ -36,40 +38,44 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
 import structlog
 
 from src.core.config import settings
 from src.core.constants import REDIS_KEY_TELEPHONY_LIVE_TOOL_PREFIX
-from src.domains.connectors.models import ConnectorType
+from src.core.vendor_refusal import VOICE_VENDOR_FAILURES, VoiceVendorRefusal
 from src.domains.connectors.service import ConnectorService
 from src.domains.telephony.callback import callback_base_url
-from src.domains.telephony.client import ElevenLabsAgentsClient, ElevenLabsAgentsError
 from src.domains.telephony.connector import TelephonyConnectorService
 from src.domains.telephony.models import CallKind, PhoneCall, PhoneCallStatus
 from src.domains.telephony.repository import TelephonyRepository
-from src.domains.telephony.workspace_tools import VENDOR_FAILURES
+from src.domains.telephony.vendor import (
+    AgentNotReady,
+    PhoneLine,
+    TelephonyVendor,
+    phone_line_of,
+)
+from src.domains.telephony.vendors import (
+    VendorResolver,
+    active_telephony_connector,
+    telephony_vendor,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Sequence
 
     import redis.asyncio as aioredis
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from src.domains.connectors.models import Connector
+    from src.domains.connectors.models import Connector, ConnectorType
 
 logger = structlog.get_logger(__name__)
 
-#: The header a vendor tool presents the derived token in.
-LIVE_TOOL_HEADER: Final = "X-LIA-Tool-Secret"
-#: The dynamic variable the dial path injects and the tool body binds.
-CALL_ID_VARIABLE: Final = "call_id"
 #: Statuses under which a call is on the line.
 _LIVE_STATUSES: Final = frozenset({PhoneCallStatus.DIALING, PhoneCallStatus.IN_PROGRESS})
 #: The label the token is derived under — a different purpose derives a
@@ -81,33 +87,6 @@ _AGE_GRACE: Final = timedelta(seconds=60)
 #: The connector metadata key remembering whether the agent currently carries
 #: the owner's live tools.
 LIVE_TOOLS_ATTACHED_KEY: Final = "live_tools_attached"
-#: What the vendor schema says of one item of an array parameter (technical
-#: English, read by the vendor's model — ADR-256).
-ARRAY_ITEM_DESCRIPTION: Final = "One value."
-
-
-@dataclass(frozen=True)
-class LiveToolParameter:
-    """One parameter a live tool exposes to the voice agent.
-
-    Attributes:
-        name: The parameter as the tool's own signature names it.
-        type: A JSON schema type (``string``, ``integer``, ``number``,
-            ``boolean`` or ``array``).
-        description: What the model reads.
-        required: Whether the vendor must send it.
-        enum: A closed set of values, or None.
-        items_type: The scalar type of an ``array``'s items, else None.
-            Measured 2026-09-16: the vendor refuses an array whose items
-            carry no description, so the body always writes one.
-    """
-
-    name: str
-    type: str
-    description: str
-    required: bool
-    enum: tuple[str, ...] | None = None
-    items_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -142,10 +121,13 @@ class LiveToolAuth:
     Attributes:
         outcome: The verdict.
         call: The owner call the lookup belongs to; None unless ``OK``.
+        connector_type: The connector the call's vendor is stored under — whose
+            wire the call-back's arguments are read off; None unless ``OK``.
     """
 
     outcome: LiveToolAuthOutcome
     call: PhoneCall | None = None
+    connector_type: ConnectorType | None = None
 
 
 def live_tool_token(api_secret: str) -> str:
@@ -173,98 +155,6 @@ def live_tool_url(tool_name: str) -> str:
         (``callback.callback_base_url``, ONE reader for the two tool kinds).
     """
     return f"{callback_base_url()}{settings.api_prefix}/telephony/tools/{tool_name}"
-
-
-def webhook_tool_body(
-    *,
-    name: str,
-    description: str,
-    url: str,
-    token: str,
-    parameters: Sequence[LiveToolParameter],
-    timeout_seconds: int,
-    asynchronous: bool = False,
-) -> dict[str, Any]:
-    """The vendor's ``POST /convai/tools`` body for one live tool.
-
-    Shape measured 2026-09-16 on the production workspace: ``tool_config`` of
-    type ``webhook`` with an ``api_schema`` whose ``request_body_schema``
-    binds ``call_id`` to the dial path's dynamic variable. An ASYNCHRONOUS
-    tool (measured 2026-09-20, ADR-301 lot 0: ``execution_mode: async`` and
-    ``pre_tool_speech: force``) lets the voice announce the call in one
-    sentence and keep talking while the result is on its way — the shape of
-    the Live mode's delegation.
-
-    Args:
-        name: The tool's name (the vendor shows it to its model).
-        description: What the model reads to decide when to call it.
-        url: Where the vendor posts.
-        token: The derived call-back token, sent as a header.
-        parameters: The exposed parameters, in order.
-        timeout_seconds: The vendor's own timeout on the call-back.
-        asynchronous: Whether the voice keeps talking while the tool runs.
-
-    Returns:
-        The request body.
-    """
-    properties: dict[str, Any] = {
-        CALL_ID_VARIABLE: {"type": "string", "dynamic_variable": CALL_ID_VARIABLE}
-    }
-    required = [CALL_ID_VARIABLE]
-    for parameter in parameters:
-        prop: dict[str, Any] = {"type": parameter.type, "description": parameter.description}
-        if parameter.enum:
-            prop["enum"] = list(parameter.enum)
-        if parameter.type == "array":
-            prop["items"] = {
-                "type": parameter.items_type or "string",
-                "description": ARRAY_ITEM_DESCRIPTION,
-            }
-        properties[parameter.name] = prop
-        if parameter.required:
-            required.append(parameter.name)
-    config: dict[str, Any] = {
-        "type": "webhook",
-        "name": name,
-        "description": description,
-        "response_timeout_secs": timeout_seconds,
-    }
-    if asynchronous:
-        config["execution_mode"] = "async"
-        config["pre_tool_speech"] = "force"
-    return {
-        "tool_config": {
-            **config,
-            "api_schema": {
-                "url": url,
-                "method": "POST",
-                "request_headers": {LIVE_TOOL_HEADER: token},
-                "request_body_schema": {
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                },
-            },
-        }
-    }
-
-
-def live_tools_fingerprint(bodies: Iterable[dict[str, Any]]) -> str:
-    """A stable digest of a set of tool bodies, order-independent.
-
-    Args:
-        bodies: The vendor bodies of every live tool.
-
-    Returns:
-        A short hex digest stored beside the vendor ids; any drift of a body
-        (wording, URL, token, timeout) changes it.
-    """
-    canonical = json.dumps(
-        sorted(bodies, key=lambda body: str(body["tool_config"]["name"])),
-        sort_keys=True,
-        ensure_ascii=False,
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 def _is_live_owner_call(call: PhoneCall, *, now: datetime) -> bool:
@@ -308,16 +198,20 @@ async def authorize_live_tool_call(
     call = await TelephonyRepository(db).get_by_call_id(call_id)
     if call is None or not _is_live_owner_call(call, now=datetime.now(UTC)):
         return LiveToolAuth(LiveToolAuthOutcome.UNKNOWN_CALL)
-    creds = await ConnectorService(db).get_api_key_credentials(
-        call.user_id, ConnectorType.ELEVENLABS_TELEPHONY
+    connectors = ConnectorService(db)
+    connector = await active_telephony_connector(connectors, call.user_id)
+    creds = (
+        await connectors.get_api_key_credentials(call.user_id, connector.connector_type)
+        if connector is not None
+        else None
     )
-    if creds is None or not creds.api_secret:
+    if connector is None or creds is None or not creds.api_secret:
         return LiveToolAuth(LiveToolAuthOutcome.NOT_CONFIGURED)
     expected = live_tool_token(creds.api_secret)
     if not hmac.compare_digest(expected.encode("utf-8"), presented_token.encode("utf-8")):
         logger.warning("telephony_live_tool_bad_secret", call_id=str(call.id))
         return LiveToolAuth(LiveToolAuthOutcome.BAD_SECRET)
-    return LiveToolAuth(LiveToolAuthOutcome.OK, call=call)
+    return LiveToolAuth(LiveToolAuthOutcome.OK, call=call, connector_type=connector.connector_type)
 
 
 async def consume_live_tool_budget(
@@ -342,37 +236,41 @@ async def consume_live_tool_budget(
 
 
 async def attach_live_tools(
-    client: ElevenLabsAgentsClient, connector: Connector, tool_ids: Sequence[str]
+    vendor: TelephonyVendor, line: PhoneLine, tool_ids: Sequence[str]
 ) -> bool:
     """Make the agent carry exactly ``tool_ids`` (an empty sequence detaches).
 
-    One PATCH of the agent's ``tool_ids``, then the connector notes the state
-    as a NEW metadata dict (the JSONB rule); the caller commits. On a vendor
-    refusal — or a request that got no answer — nothing is noted and False is
-    answered: the dial then refuses its call, and the after-call detach leaves
-    the note as it was for the next dial, which reads the agent anyway.
+    One write of the agent's tools, the vendor's way, then the connector notes
+    the state as a NEW metadata dict (the JSONB rule); the caller commits. On
+    a vendor refusal — or a request that got no answer — nothing is noted and
+    False is answered: the dial then refuses its call, and the after-call
+    detach leaves the note as it was for the next dial, which reads the agent
+    anyway.
 
     Args:
-        client: The vendor client on the connector's key.
-        connector: The active telephony connector (its ``agent_id`` in
-            metadata).
+        vendor: The vendor whose agent phones.
+        line: The provisioned line (its agent, the person's key).
         tool_ids: The vendor tool ids, or nothing.
 
     Returns:
         True when the agent is in the requested state.
+
+    Raises:
+        AgentNotReady: When only the person can make the agent ready, on the
+            vendor's portal — nothing was written.
     """
+    connector = line.connector
     metadata = connector.connector_metadata or {}
-    agent_id = str(metadata.get("agent_id") or "")
     ids = list(tool_ids)
     try:
-        await client.set_agent_tool_ids(agent_id, ids)
-    except VENDOR_FAILURES as exc:
+        await vendor.set_agent_tools(line, ids)
+    except VOICE_VENDOR_FAILURES as exc:
         logger.warning(
             "telephony_live_tools_attach_failed",
-            agent_id=agent_id,
+            agent_id=line.agent_id,
             tool_count=len(ids),
             error_type=type(exc).__name__,
-            status_code=exc.status_code if isinstance(exc, ElevenLabsAgentsError) else None,
+            status_code=exc.status_code if isinstance(exc, VoiceVendorRefusal) else None,
         )
         return False
     connector.connector_metadata = {**metadata, LIVE_TOOLS_ATTACHED_KEY: bool(ids)}
@@ -388,7 +286,7 @@ async def detach_live_tools(
     db: AsyncSession,
     *,
     user_id: UUID,
-    client_factory: Callable[[str], ElevenLabsAgentsClient] | None = None,
+    vendor_of: VendorResolver | None = None,
 ) -> bool:
     """Take the owner's live tools off the agent once the owner call is over.
 
@@ -398,7 +296,7 @@ async def detach_live_tools(
     Args:
         db: Session the connector is read and committed on.
         user_id: The account whose agent carried the tools.
-        client_factory: Builds the vendor client from the key (tests).
+        vendor_of: Finds the vendor of a connector type (tests).
 
     Returns:
         True when the agent carries no live tools afterwards.
@@ -408,15 +306,24 @@ async def detach_live_tools(
         return False
     if not live_tools_attached(connector):
         return True
-    creds = await ConnectorService(db).get_api_key_credentials(
-        user_id, ConnectorType.ELEVENLABS_TELEPHONY
-    )
+    creds = await ConnectorService(db).get_api_key_credentials(user_id, connector.connector_type)
     if creds is None or not creds.api_key:
+        return False
+    line = phone_line_of(connector, api_key=creds.api_key, webhook_secret=creds.api_secret)
+    if line is None:
         return False
     # The reads end before the vendor is asked (ADR-304).
     await db.commit()
-    client = (client_factory or ElevenLabsAgentsClient)(creds.api_key)
-    if not await attach_live_tools(client, connector, ()):
+    vendor = (vendor_of or telephony_vendor)(connector.connector_type)
+    try:
+        detached = await attach_live_tools(vendor, line, ())
+    except AgentNotReady as exc:
+        # The agent keeps the owner's tools until the person publishes or
+        # discards their own edits; the next dial READS the agent, and never
+        # phones a stranger through it in that state.
+        logger.warning("telephony_live_tools_detach_deferred", reason=exc.reason)
+        return False
+    if not detached:
         return False
     await db.commit()
     logger.info("telephony_live_tools_detached", user_id=str(user_id))
@@ -424,13 +331,10 @@ async def detach_live_tools(
 
 
 __all__ = [
-    "CALL_ID_VARIABLE",
-    "LIVE_TOOL_HEADER",
     "LIVE_TOOLS_ATTACHED_KEY",
     "LiveToolAuth",
     "LiveToolAuthOutcome",
     "LiveToolBinding",
-    "LiveToolParameter",
     "attach_live_tools",
     "authorize_live_tool_call",
     "consume_live_tool_budget",
@@ -438,6 +342,4 @@ __all__ = [
     "live_tool_token",
     "live_tool_url",
     "live_tools_attached",
-    "live_tools_fingerprint",
-    "webhook_tool_body",
 ]

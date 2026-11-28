@@ -5,7 +5,8 @@
   chunks deleted — a half file can never be processed), returns processing
   jobs whose lease expired to ``stopped`` (the worker died) — or dead-letters
   them when the retry budget is already spent — and re-drives ``stopped``
-  meetings nobody claimed (the fire-and-forget died before the claim). Every
+  meetings nobody claimed (the fire-and-forget died before the claim). Pending
+  minutes projections without a live document worker are re-driven too. Every
   transition is a conditional UPDATE in the repository; this module only
   decides WHEN.
 - ``meetings_audio_retention_reaper``: purges the audio of terminal meetings
@@ -24,6 +25,7 @@ import structlog
 
 from src.core.config import settings
 from src.domains.meetings.audio_store import MeetingAudioStore
+from src.domains.meetings.index_recovery import recover_pending_indexes
 from src.domains.meetings.models import MeetingAudioFormat
 from src.domains.meetings.repository import MeetingRepository
 from src.infrastructure.database.session import get_db_context
@@ -86,6 +88,9 @@ async def meetings_job_reaper() -> None:
             regeneration_cleared=cleared,
             redriven=len(orphans),
         )
+    await recover_pending_indexes(
+        limit=_REDRIVE_BATCH, grace_seconds=settings.meetings_reaper_interval_seconds
+    )
 
 
 def _count_transitions(**counts: int) -> None:

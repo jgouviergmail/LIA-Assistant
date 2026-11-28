@@ -14,7 +14,7 @@
  * journal counters on the FIRST verdict only. Never triggers a regeneration.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ThumbsDown, ThumbsUp } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -47,6 +47,12 @@ export function ResponseFeedbackButtons({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [comment, setComment] = useState('');
+  // The comment belongs to the 👎: the row closing (sent, or Escape) hands it the keyboard.
+  const down = useRef<HTMLButtonElement>(null);
+  const closeComment = useCallback(() => {
+    setCommentOpen(false);
+    down.current?.focus();
+  }, []);
 
   const { mutate } = useApiMutation<FeedbackBody, { message: string }>({
     method: 'POST',
@@ -74,9 +80,11 @@ export function ResponseFeedbackButtons({
   );
 
   const submitComment = useCallback(async () => {
+    // The verdict still saves: the comment waits in its open row, never closed unsent.
+    if (isSubmitting) return;
     const trimmed = comment.trim();
-    setCommentOpen(false);
-    if (!trimmed || isSubmitting) return;
+    closeComment();
+    if (!trimmed) return;
     setIsSubmitting(true);
     try {
       await mutate(`/conversations/me/messages/${messageDbId}/feedback`, {
@@ -90,35 +98,35 @@ export function ResponseFeedbackButtons({
     } finally {
       setIsSubmitting(false);
     }
-  }, [comment, isSubmitting, mutate, messageDbId, t]);
+  }, [comment, isSubmitting, closeComment, mutate, messageDbId, t]);
 
   return (
     <>
       {/* Thumb chips — in-flow siblings of the Copy chip inside the bubble's
           action row (the row owns spacing and the top separator). Tooltips
           match the proactive notifications': the same gesture must behave the
-          same way on every kind of message. */}
+          same way on every kind of message. While a verdict is saved they are
+          `aria-disabled` (submitVerdict refuses), never `disabled`: the thumb
+          the click landed on keeps the keyboard focus. */}
       <ActionChipButton
         onClick={() => submitVerdict('thumbs_up')}
-        disabled={isSubmitting}
+        aria-disabled={isSubmitting || undefined}
+        // The verdict on its way is the one shown (optimistic): only its thumb says so.
+        aria-busy={(isSubmitting && verdict === 'thumbs_up') || undefined}
         label={t('chat.feedback.up')}
         aria-pressed={verdict === 'thumbs_up'}
-        className={
-          verdict === 'thumbs_up' ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'
-        }
+        className={verdict === 'thumbs_up' ? 'text-success' : 'text-muted-foreground'}
       >
         <ThumbsUp className="h-3.5 w-3.5" aria-hidden />
       </ActionChipButton>
       <ActionChipButton
+        ref={down}
         onClick={() => submitVerdict('thumbs_down')}
-        disabled={isSubmitting}
+        aria-disabled={isSubmitting || undefined}
+        aria-busy={(isSubmitting && verdict === 'thumbs_down') || undefined}
         label={t('chat.feedback.down')}
         aria-pressed={verdict === 'thumbs_down'}
-        className={
-          verdict === 'thumbs_down'
-            ? 'text-orange-600 dark:text-orange-400'
-            : 'text-muted-foreground'
-        }
+        className={verdict === 'thumbs_down' ? 'text-warning' : 'text-muted-foreground'}
       >
         <ThumbsDown className="h-3.5 w-3.5" aria-hidden />
       </ActionChipButton>
@@ -133,12 +141,12 @@ export function ResponseFeedbackButtons({
             onChange={e => setComment(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter') void submitComment();
-              if (e.key === 'Escape') setCommentOpen(false);
+              if (e.key === 'Escape') closeComment();
             }}
             maxLength={RESPONSE_FEEDBACK_COMMENT_MAX_LENGTH}
             placeholder={t('chat.feedback.comment_placeholder')}
             aria-label={t('chat.feedback.comment_placeholder')}
-            className="flex-1 h-8 px-2 text-xs rounded-md bg-background border border-border focus:outline-none focus:ring-1 focus:ring-ring"
+            className="flex-1 h-8 px-2 text-xs rounded-lg bg-background border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <button
             type="button"

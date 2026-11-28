@@ -4,10 +4,21 @@ import asyncio
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.domains.rag_spaces.document_access import owned_document_path
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
+from src.domains.rag_spaces.file_lifecycle import (
+    abandon_file,
+    cleanup_retired_files,
+    observe_file,
+    reserve_file,
+)
+from src.domains.rag_spaces.file_repository import RAGFileRepository, RAGFileTicket
+from src.infrastructure.async_utils import finish_owned_task
+from src.infrastructure.database.session import get_db_context
 from src.infrastructure.file_transfer import LocalFileRead
 
 
@@ -19,6 +30,7 @@ class StagedDocumentFile:
     filename: str
     source_digest: str
     target_digest: str
+    file_ticket: RAGFileTicket
 
 
 def _path(actor_id: UUID, space_id: UUID, filename: str) -> Path:
@@ -52,28 +64,62 @@ def _staging_paths(
 
 async def rollback_staged_file(staged: StagedDocumentFile) -> bool:
     """Before known rollback only, remove the exact copy created by this operation."""
-    return await cleanup_deleted_document_file(
-        staged.actor_id, staged.target_space_id, staged.filename, staged.target_digest
+    await abandon_file(staged.file_ticket)
+    return await cleanup_retired_files(only_ids=(staged.file_ticket.id,))
+
+
+async def publish_staged_file(db: AsyncSession, staged: StagedDocumentFile) -> UUID:
+    """Publish the copy and retire its source in the same transaction as the row move."""
+    repository = RAGFileRepository(db)
+    await repository.publish(staged.file_ticket)
+    return await repository.retire(
+        staged.actor_id, staged.source_space_id, staged.filename, staged.source_digest
     )
 
 
-async def _rollback_created_file(
-    actor_id: UUID, target_space_id: UUID, filename: str, identity: tuple[int, int]
-) -> bool:
+async def _rollback_created_file(ticket: RAGFileTicket, identity: tuple[int, int] | None) -> None:
     """Even a failed flush owns only the newly opened inode, never a replacement."""
+    async with get_db_context() as db:
+        repository = RAGFileRepository(db)
+        if identity is None:
+            await repository.publish(ticket)
+            return
+        await repository.require_observed_removal(ticket)
+    path = await asyncio.to_thread(_path, ticket.user_id, ticket.space_id, ticket.filename)
     try:
-        reader = LocalFileRead.open(_path(actor_id, target_space_id, filename))
+        reader = await LocalFileRead.async_open(path)
     except FileNotFoundError:
-        return True
+        reader = None
     except OSError, ValueError:
-        return False
+        reader = None
+    if reader is not None:
+        try:
+            if reader.creation_identity == identity:
+                await observe_file(ticket, reader.identity_digest)
+        finally:
+            await reader.close()
+    await abandon_file(ticket)
+    await cleanup_retired_files(only_ids=(ticket.id,))
+
+
+def _open_destination(path: Path, ticket: RAGFileTicket) -> tuple[IO[bytes], tuple[int, int]]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _path(ticket.user_id, ticket.space_id, ticket.filename)
+    output = path.open("xb")
     try:
-        if reader.creation_identity != identity:
-            return False
-        digest = reader.identity_digest
+        created = os.fstat(output.fileno())
+        return output, (created.st_dev, created.st_ino)
+    except BaseException:
+        output.close()
+        raise
+
+
+def _close_destination(output: IO[bytes]) -> int:
+    try:
+        output.flush()
+        return os.fstat(output.fileno()).st_size
     finally:
-        await reader.close()
-    return await cleanup_deleted_document_file(actor_id, target_space_id, filename, digest)
+        output.close()
 
 
 async def stage_document_file(
@@ -90,56 +136,70 @@ async def stage_document_file(
         _staging_paths, actor_id, source_space_id, target_space_id, filename
     )
     try:
-        reader = LocalFileRead.open(source)
+        reader = await LocalFileRead.async_open(source)
     except FileNotFoundError:
         if expected_digest is None:
             return None
         raise ValueError("Observed document file disappeared") from None
-    created_identity: tuple[int, int] | None = None
     try:
         if reader.identity_digest != expected_digest or reader.file_size_bytes != file_size:
             raise ValueError("Document file changed since consent")
         await reader.freeze(max_bytes=file_size)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        _path(actor_id, target_space_id, filename)
-        output = destination.open("xb")
-        copied_size = 0
+        ticket = await reserve_file(actor_id, target_space_id, filename)
         try:
-            created = os.fstat(output.fileno())
-            created_identity = (created.st_dev, created.st_ino)
+            return await finish_owned_task(
+                asyncio.create_task(
+                    _copy_file(reader, destination, ticket, source_space_id, file_size)
+                )
+            )
+        except BaseException:
+
+            async def close_failed_copy() -> None:
+                await abandon_file(ticket)
+                await cleanup_retired_files(only_ids=(ticket.id,))
+
+            await finish_owned_task(asyncio.create_task(close_failed_copy()))
+            raise
+    finally:
+        await reader.close()
+
+
+async def _copy_file(
+    reader: LocalFileRead,
+    destination: Path,
+    ticket: RAGFileTicket,
+    source_space_id: UUID,
+    file_size: int,
+) -> StagedDocumentFile:
+    """One owned task holds all descriptors and publishes only a closed copy's identity."""
+    created_identity: tuple[int, int] | None = None
+    try:
+        output, created_identity = await asyncio.to_thread(_open_destination, destination, ticket)
+        try:
             await reader.copy_to(output)
         finally:
-            # Copy runs in a worker. Wait for it before closing its destination,
-            # including when the requesting task is cancelled mid-write.
             try:
                 await reader.close()
             finally:
-                try:
-                    output.flush()
-                    copied_size = os.fstat(output.fileno()).st_size
-                finally:
-                    output.close()
+                copied_size = await asyncio.to_thread(_close_destination, output)
         if copied_size != file_size:
             raise ValueError("Destination copy differs from the approved file size")
-        # Windows may finalize a file's write timestamps when the writer
-        # closes. Bind the stable post-close metadata to the created inode.
-        observed = LocalFileRead.open(_path(actor_id, target_space_id, filename))
+        observed = await LocalFileRead.async_open(destination)
         try:
             if observed.creation_identity != created_identity:
                 raise ValueError("Created destination was replaced")
+            await observe_file(ticket, observed.identity_digest)
             return StagedDocumentFile(
-                actor_id,
+                ticket.user_id,
                 source_space_id,
-                target_space_id,
-                filename,
-                expected_digest,
+                ticket.space_id,
+                ticket.filename,
+                reader.identity_digest,
                 observed.identity_digest,
+                ticket,
             )
         finally:
             await observed.close()
     except BaseException:
-        if created_identity is not None:
-            await _rollback_created_file(actor_id, target_space_id, filename, created_identity)
+        await _rollback_created_file(ticket, created_identity)
         raise
-    finally:
-        await reader.close()

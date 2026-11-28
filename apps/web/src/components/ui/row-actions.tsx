@@ -15,11 +15,16 @@
  *   destructive one carrying its red at rest (the passkeys pattern).
  * - Below `sm`: a single "⋮" trigger opening a lightweight DropdownMenu —
  *   one tap fewer than the old Dialog, and the same component everywhere.
+ * - A `pinned` action stays an icon beside the "⋮" where the others fold, and
+ *   is never repeated in its menu: ONE node at every width, so the focus it
+ *   holds survives a resize (a mail's delete, owner request 2026-11-27).
  *
  * Strings come translated from the caller (ADR-206: a primitive never invents
  * a user-facing string); `menuLabel` must NAME THE ROW ("Actions — Standup"),
  * because on a list every anonymous "⋮" reads the same to a screen reader.
  */
+
+import Link from 'next/link';
 
 import type { LucideIcon } from '@/lib/icons';
 import { MoreVertical } from '@/lib/icons';
@@ -64,6 +69,13 @@ export interface RowAction {
    * become real links the browser handles, `onSelect` is then unused.
    */
   href?: string;
+  /**
+   * A page of the application the act opens (the mail behind a row): both
+   * renderings become Next links that keep the scroll, `onSelect` is then unused.
+   */
+  to?: string;
+  /** Stays an icon beside the « ⋮ » when the others fold, and never enters its menu. */
+  pinned?: boolean;
 }
 
 export interface RowActionsProps {
@@ -86,109 +98,163 @@ export interface RowActionsProps {
   className?: string;
 }
 
-export function RowActions({ actions, menuLabel, compact, className }: RowActionsProps) {
+/** One action as an icon button: a handler, a download or a page of the application. */
+function ActionIcon({ action, className: place }: { action: RowAction; className?: string }) {
+  const Icon = action.icon;
+  const glyph = action.loading ? (
+    <LoadingSpinner size="default" aria-hidden="true" />
+  ) : (
+    <Icon className="h-4 w-4" aria-hidden="true" />
+  );
+  const className = cn(
+    action.tone === 'destructive' && 'text-destructive hover:text-destructive',
+    action.iconClassName,
+    place
+  );
+  if (action.href || action.to) {
+    return (
+      <Button variant="ghost" size="icon" asChild className={className}>
+        {action.to ? (
+          <Link href={action.to} scroll={false} aria-label={action.label} title={action.label}>
+            {glyph}
+          </Link>
+        ) : (
+          <a href={action.href} download aria-label={action.label} title={action.label}>
+            {glyph}
+          </a>
+        )}
+      </Button>
+    );
+  }
   return (
-    <div className={cn('flex shrink-0 items-center', className)}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={action.label}
+      title={action.label}
+      disabled={action.disabled}
+      aria-busy={action.loading || undefined}
+      aria-disabled={action.loading || action.blocked || undefined}
+      onClick={() => {
+        if (!action.loading) action.onSelect();
+      }}
+      className={className}
+    >
+      {glyph}
+    </Button>
+  );
+}
+
+/**
+ * Compact rides a line of badges rather than a row of its own: a 36 px control beside 20 px
+ * pills reads as misaligned whatever the flex alignment says.
+ */
+const COMPACT_SQUARE = 'h-7 w-7';
+
+export function RowActions({ actions, menuLabel, compact, className }: RowActionsProps) {
+  const pinned = actions.filter(action => action.pinned);
+  const folded = actions.filter(action => !action.pinned);
+  return (
+    <div className={cn('flex shrink-0 items-center gap-1', className)}>
       {/* sm+: every action one tap away, none hidden behind a hover. */}
       <div className={cn('hidden gap-1', !compact && 'sm:flex')}>
-        {actions.map(action => {
-          const Icon = action.icon;
-          const glyph = action.loading ? (
+        {folded.map(action => (
+          <ActionIcon key={action.key} action={action} />
+        ))}
+      </div>
+      {/* Drawn once, at every width: last of the row from sm, beside the ⋮ below. */}
+      {pinned.map(action => (
+        <ActionIcon key={action.key} action={action} className={cn(compact && COMPACT_SQUARE)} />
+      ))}
+
+      {/* Phone: one ⋮ → a menu, not a full-screen dialog. */}
+      {folded.length > 0 && (
+        <FoldedActions actions={folded} menuLabel={menuLabel} compact={compact} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The « ⋮ » and its menu: below `sm`, or at every width where the row is compact. While one of
+ * its acts is on its way, the « ⋮ » says so, as the icon of the act does where they are laid out:
+ * the menu closed on the press, and nothing else would.
+ */
+function FoldedActions({
+  actions,
+  menuLabel,
+  compact,
+}: Pick<RowActionsProps, 'actions' | 'menuLabel' | 'compact'>) {
+  const busy = actions.some(action => action.loading);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn(compact ? COMPACT_SQUARE : 'sm:hidden')}
+          aria-label={menuLabel}
+          aria-busy={busy || undefined}
+        >
+          {busy ? (
             <LoadingSpinner size="default" aria-hidden="true" />
           ) : (
-            <Icon className="h-4 w-4" aria-hidden="true" />
+            <MoreVertical className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {actions.map(action => {
+          const Icon = action.icon;
+          const content = (
+            <>
+              {action.loading ? (
+                // Decorative: the item is named by its visible label.
+                <LoadingSpinner size="default" aria-hidden="true" />
+              ) : (
+                <Icon aria-hidden="true" />
+              )}
+              {action.menuText ?? action.label}
+            </>
           );
           const className = cn(
-            action.tone === 'destructive' && 'text-destructive hover:text-destructive',
-            action.iconClassName
+            action.tone === 'destructive' && 'text-destructive focus:text-destructive'
           );
+          if (action.to) {
+            return (
+              <DropdownMenuItem key={action.key} asChild className={className}>
+                <Link href={action.to} scroll={false}>
+                  {content}
+                </Link>
+              </DropdownMenuItem>
+            );
+          }
           if (action.href) {
             return (
-              <Button key={action.key} variant="ghost" size="icon" asChild className={className}>
-                <a href={action.href} download aria-label={action.label} title={action.label}>
-                  {glyph}
+              <DropdownMenuItem key={action.key} asChild className={className}>
+                <a href={action.href} download>
+                  {content}
                 </a>
-              </Button>
+              </DropdownMenuItem>
             );
           }
           return (
-            <Button
+            <DropdownMenuItem
               key={action.key}
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={action.label}
-              title={action.label}
-              disabled={action.disabled}
-              aria-busy={action.loading || undefined}
-              aria-disabled={action.loading || action.blocked || undefined}
-              onClick={() => {
-                if (!action.loading) action.onSelect();
-              }}
+              disabled={action.disabled || action.loading}
+              // Radix writes `aria-disabled` for a disabled item, then spreads our props over
+              // it: saying only `blocked` here erased it for an item disabled or on its way.
+              aria-disabled={action.blocked || action.disabled || action.loading || undefined}
+              onSelect={action.onSelect}
               className={className}
             >
-              {glyph}
-            </Button>
+              {content}
+            </DropdownMenuItem>
           );
         })}
-      </div>
-
-      {/* Phone: one ⋮ → a menu, not a full-screen dialog. */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            // Compact rides a line of badges rather than a row of its own:
-            // a 36 px control beside 20 px pills reads as misaligned whatever
-            // the flex alignment says.
-            className={cn(compact ? 'h-7 w-7' : 'sm:hidden')}
-            aria-label={menuLabel}
-          >
-            <MoreVertical className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {actions.map(action => {
-            const Icon = action.icon;
-            const content = (
-              <>
-                {action.loading ? (
-                  // Decorative: the item is named by its visible label.
-                  <LoadingSpinner size="default" aria-hidden="true" />
-                ) : (
-                  <Icon aria-hidden="true" />
-                )}
-                {action.menuText ?? action.label}
-              </>
-            );
-            const className = cn(
-              action.tone === 'destructive' && 'text-destructive focus:text-destructive'
-            );
-            if (action.href) {
-              return (
-                <DropdownMenuItem key={action.key} asChild className={className}>
-                  <a href={action.href} download>
-                    {content}
-                  </a>
-                </DropdownMenuItem>
-              );
-            }
-            return (
-              <DropdownMenuItem
-                key={action.key}
-                disabled={action.disabled || action.loading}
-                aria-disabled={action.blocked || undefined}
-                onSelect={action.onSelect}
-                className={className}
-              >
-                {content}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

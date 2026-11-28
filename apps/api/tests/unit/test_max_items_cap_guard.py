@@ -59,6 +59,11 @@ ALLOWED: set[tuple[str, str]] = {
     # Daily summaries (W1b, 2026-10-29): bounded by GOOGLE_WEATHER_MAX_FORECAST_DAYS
     # (10, the provider's own horizon, one page) — a forecast's days, not user items.
     ("google_weather_client.py", "get_daily_summaries"),
+    # Official alerts at a point (2026-11-20): what national authorities issued
+    # there, a handful in practice, read in ONE page of its own published size
+    # (GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE) with the cut stated (`truncated`).
+    # Capped at the agent ceiling, a warning past it would read as « none ».
+    ("google_weather_client.py", "get_public_alerts"),
     ("google_calendar_client.py", "list_calendars"),
     # The « Tools » calendar's window (ADR-369): every event of the window on
     # screen, occurrences expanded, drained page by page up to the workbench's
@@ -106,6 +111,15 @@ ALLOWED: set[tuple[str, str]] = {
     # its first page held 25 records, and the anchor the heartbeat kept from it
     # skipped every page after (ADR-185 amendment 2026-11-15).
     ("google_gmail_client.py", "get_history"),
+    # The inbox analysis' listing of IDS alone (`list_message_refs`, 2026-11-24): an internal
+    # read drained page by page by `mail_analysis/inbox.read_inbox_ids`, never handed to an
+    # agent, in a provider's own page (MAIL_REFS_PAGE_MAX) and bounded by its reader's
+    # published total (MAIL_ANALYSIS_TRACKED_MAX), the cut stated (`complete`). At the agent
+    # ceiling a thousand ids would take forty requests at every read of the mailbox. Graph's
+    # listing is shared with `search_emails`, which caps its `top` at the agent ceiling before
+    # it calls (as `_calendar_view` is shared with `list_events`).
+    ("gmail_search_mixin.py", "list_message_refs"),
+    ("microsoft_outlook_client.py", "_listing"),
 }
 
 

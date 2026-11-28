@@ -89,6 +89,7 @@ function editor({
     <TaskEditor
       lng="en"
       task={task}
+      listId={null}
       subtasks={subtasks}
       tool={{
         tool: 'tasks',

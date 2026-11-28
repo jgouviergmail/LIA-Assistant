@@ -18,9 +18,11 @@
  * - **Creation and deletion do not live here.** They change rows this page
  *   cannot see (a child in another column, a row past the page), so they are
  *   followed by a refetch — a count nobody can compute exactly is a count that
- *   must be re-read.
+ *   must be re-read. So is what each card WAITS ON (lot 29a): closing a ticket
+ *   frees cards this action does not name, so no action adjusts those figures
+ *   — the hook re-reads the board.
  */
-import type { BoardPage, LaneRow, TicketRow } from '@/types/workboard';
+import type { BoardPage, ContractLimits, LaneRow, TicketRow } from '@/types/workboard';
 
 export interface WorkboardState {
   tickets: TicketRow[];
@@ -33,6 +35,18 @@ export interface WorkboardState {
    * reader has no category in sight, and the board is then the flat one.
    */
   lanes: LaneRow[];
+  /**
+   * How many OPEN tickets each card comes after, by ticket id — the server's
+   * exact aggregate; a card absent from it waits on nothing.
+   */
+  waitingOn: Record<string, number>;
+  /**
+   * The bounds a contract « Terminé quand… » is held to, as the page published
+   * them (ADR-184); null while no page said them.
+   */
+  contractLimits: ContractLimits | null;
+  /** How many tickets one ticket may come after, as the page published it. */
+  maxAfter: number | null;
 }
 
 export type WorkboardAction =
@@ -57,7 +71,27 @@ export const initialWorkboardState: WorkboardState = {
   countsByStatus: {},
   total: 0,
   lanes: [],
+  waitingOn: {},
+  contractLimits: null,
+  maxAfter: null,
 };
+
+/** The contract's bounds a page carries, or null when it carries none. */
+function limitsOf(page: BoardPage): ContractLimits | null {
+  const { done_when_max_chars, contract_max_criteria, contract_max_passes } = page;
+  if (
+    done_when_max_chars === undefined ||
+    contract_max_criteria === undefined ||
+    contract_max_passes === undefined
+  ) {
+    return null;
+  }
+  return {
+    maxChars: done_when_max_chars,
+    maxCriteria: contract_max_criteria,
+    maxPasses: contract_max_passes,
+  };
+}
 
 /**
  * The cards of one column, in board order.
@@ -191,6 +225,10 @@ export function workboardReducer(state: WorkboardState, action: WorkboardAction)
         // progress, a page cached before it — answers without the field, and
         // the board must then be the flat one it always was, not a crash.
         lanes: action.page.lanes ?? [],
+        // Tolerant the same way: an API that predates the order says nothing.
+        waitingOn: action.page.waiting_on ?? {},
+        contractLimits: limitsOf(action.page),
+        maxAfter: action.page.max_after ?? null,
       };
 
     case 'moved':

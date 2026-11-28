@@ -103,7 +103,7 @@ export function BookmarkCard({ lng, bookmark, onDeleted }: BookmarkCardProps) {
   return (
     <li
       data-testid="bookmark-card"
-      className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4 shadow-sm"
+      className="flex flex-col gap-3 rounded-surface border border-border bg-background p-4 shadow-sm"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span>{t('settings.bookmarks.answered_at', { when: answeredOn })}</span>

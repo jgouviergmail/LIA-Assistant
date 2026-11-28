@@ -19,9 +19,9 @@ import {
 import Link from 'next/link';
 import { useId, type RefObject } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { WorkbenchItemState } from '@/hooks/useWorkbenchItem';
 import { useTranslation } from '@/i18n/client';
@@ -116,7 +116,11 @@ function ViewBody({ whole, ...props }: TaskViewPaneProps & { whole: boolean }) {
     return (
       <EmptyState
         description={t('workbench.tasks.failed')}
-        action={{ label: t('workbench.states.retry'), onClick: () => void read.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void read.refresh(),
+          busy: read.refreshing,
+        }}
       />
     );
   }
@@ -138,14 +142,16 @@ function ViewBody({ whole, ...props }: TaskViewPaneProps & { whole: boolean }) {
       {(answer.truncated || answer.failed.length > 0) && (
         <p role="status" className="px-4 pt-3 text-sm text-muted-foreground">
           {t('workbench.tasks.view_partial')}
-          <Button
+          {/* Room on the right for the spinner its read shows. */}
+          <RetryButton
             variant="link"
             size="sm"
-            className="ml-2 h-auto p-0"
-            onClick={() => void read.refresh()}
+            className="ml-2 h-auto p-0 pr-3"
+            busy={read.refreshing}
+            onRetry={() => void read.refresh()}
           >
             {t('workbench.states.retry')}
-          </Button>
+          </RetryButton>
         </p>
       )}
     </div>

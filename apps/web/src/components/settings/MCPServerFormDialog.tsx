@@ -137,10 +137,9 @@ function FormFooter({
         onClick={() => {
           if (valid && !busy) onSave();
         }}
-        disabled={!valid && !busy}
-        aria-disabled={busy}
+        disabled={!valid}
+        isLoading={busy}
       >
-        {busy && <LoadingSpinner className="mr-2 h-4 w-4" />}
         {t('common.save')}
       </Button>
     </DialogFooter>
@@ -162,8 +161,8 @@ function ConnectionTest({
   return (
     <div className="border-t pt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={onTest} disabled={testing}>
-          {testing ? <LoadingSpinner className="h-3 w-3 mr-1" /> : <Zap className="h-3 w-3 mr-1" />}
+        <Button type="button" size="sm" variant="outline" onClick={onTest} isLoading={testing}>
+          <Zap className="h-3 w-3 mr-1" />
           {t('settings.mcp.test_connection')}
         </Button>
         {result && !testing && (

@@ -2,7 +2,7 @@
 import { test, expect } from '../fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { installInertWorldAdmission } from '../fixtures/world-session';
-import { enterWorld } from '../fixtures/world-admission';
+import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
 import { WORLD } from '../../src/features/world/definition';
 import type { PublicActor } from '../../src/features/world/protocol';
 import type { WorldMailbox } from '../../src/features/world/message-protocol';
@@ -14,6 +14,7 @@ const viewports = [
   { width: 390, height: 844 },
   { width: 320, height: 568 },
   { width: 568, height: 320 },
+  { width: 768, height: 1024 },
   { width: 1280, height: 900 },
 ];
 
@@ -65,7 +66,7 @@ async function verifyControlGeometry(page: Page, compact: boolean): Promise<void
   const steady = [
     '.world-compact-chat',
     '[data-world-conversations]',
-    ...(compact ? ['.world-joystick', '.world-emote-buttons > button'] : []),
+    ...(compact ? ['.world-joystick', '.world-hud-button'] : []),
   ];
   // LIA roams, so the nearby action comes and goes: it is measured in the same
   // DOM snapshot as the others, never addressed by its rank in a live list
@@ -107,6 +108,10 @@ async function verifyControlGeometry(page: Page, compact: boolean): Promise<void
     expect(box.top, box.name).toBeGreaterThanOrEqual(geometry.bounds.top - 1);
     expect(box.right, box.name).toBeLessThanOrEqual(geometry.bounds.right + 1);
     expect(box.bottom, box.name).toBeLessThanOrEqual(geometry.bounds.bottom + 1);
+    if (box.name === en.world.compact.title) {
+      expect(geometry.bounds.bottom - box.bottom).toBeCloseTo(8, 0);
+      expect(geometry.bounds.right - box.right).toBeCloseTo(compact ? 8 : 12, 0);
+    }
     for (const other of geometry.boxes.slice(index + 1)) {
       const overlap =
         Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 &&
@@ -145,7 +150,9 @@ for (const viewport of viewports) {
     const launcher = page.getByRole('button', { name: en.world.messages.action, exact: true });
     if (compact) {
       await expect(quick).toBeHidden();
-      await expect(page.locator('.world-emote-buttons > button')).toHaveCount(6);
+      await expect(
+        page.getByRole('button', { name: en.world.emotes.title, exact: true })
+      ).toBeVisible();
       await verifyControlGeometry(page, true);
       await page.screenshot({
         path: info.outputPath(`compact-social-${viewport.width}-hidden.png`),
@@ -161,7 +168,9 @@ for (const viewport of viewports) {
     await expect.poll(() => selectedLabel(recipient)).toBe('Auto · Private · Camille');
     await expect(quick.getByRole('log')).toContainText('A private hello');
     if (compact) {
-      await expect(page.locator('.world-emote-buttons > button')).toHaveCount(6);
+      await expect(
+        page.getByRole('button', { name: en.world.emotes.title, exact: true })
+      ).toBeVisible();
       await expect(page.locator('.world-joystick')).toBeVisible();
     }
     await verifyControlGeometry(page, compact);
@@ -204,6 +213,7 @@ for (const viewport of viewports) {
     await verifyControlGeometry(page, compact);
     await page.screenshot({ path: info.outputPath(`compact-social-${viewport.width}-public.png`) });
     if (!compact) {
+      await revealWorldControls(page);
       const spacing = await page.locator('.world-sky-badge').evaluate(element => {
         const next = element.nextElementSibling;
         return next ? next.getBoundingClientRect().top - element.getBoundingClientRect().bottom : 0;

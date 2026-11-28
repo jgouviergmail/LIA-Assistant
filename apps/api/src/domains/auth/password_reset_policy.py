@@ -37,6 +37,7 @@ from src.infrastructure.observability.metrics_auth import (
     password_reset_confirmations_total,
     password_reset_requests_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 from src.infrastructure.rate_limiting.redis_limiter import get_rate_limiter
 
 logger = structlog.get_logger(__name__)
@@ -110,10 +111,8 @@ def record_reset_use(outcome: ResetUseOutcome) -> None:
 # Every outcome exposes its series from the start, at zero: a counter's first
 # event is otherwise invisible to ``increase()``, the alert would miss the
 # opening request of a burst, and a panel would read "No data" for a healthy 0.
-for _request_outcome in ResetRequestOutcome:
-    password_reset_requests_total.labels(outcome=_request_outcome.value)
-for _use_outcome in ResetUseOutcome:
-    password_reset_confirmations_total.labels(outcome=_use_outcome.value)
+export_at_zero(password_reset_requests_total, outcome=(o.value for o in ResetRequestOutcome))
+export_at_zero(password_reset_confirmations_total, outcome=(o.value for o in ResetUseOutcome))
 
 
 #: How each sign-in provider the code writes into ``users.oauth_provider`` is

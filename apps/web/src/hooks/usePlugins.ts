@@ -88,6 +88,7 @@ export function usePlugins() {
   const {
     data: listData,
     loading,
+    refreshing,
     error,
     refetch,
     ownerId,
@@ -165,7 +166,8 @@ export function usePlugins() {
     hasLoaded: listData !== undefined,
     plugins,
     total,
-    loading,
+    // Any read in flight, a re-read of the shown list included (`hasLoaded` is the first load).
+    loading: loading || refreshing,
     error,
     refetch,
     importPlugin,

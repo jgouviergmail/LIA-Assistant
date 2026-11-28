@@ -1,5 +1,8 @@
+'use client';
+
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { silencedWhileHeld, useHeldDisabled } from './held-disabled';
 
 /**
  * The native checkbox, themed on the palette tokens.
@@ -30,22 +33,46 @@ import { cn } from '@/lib/utils';
 export type CheckboxProps = Omit<React.ComponentPropsWithoutRef<'input'>, 'type'>;
 
 const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className, ...props }, ref) => (
-    <input
-      ref={ref}
-      className={cn(
-        'h-4 w-4 shrink-0 cursor-pointer rounded border-input accent-primary',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        className
-      )}
-      {...props}
-      // AFTER the spread, and excluded from the props type: a stray
-      // `type="text"` would otherwise produce a text field wearing a
-      // checkbox's styling, and its `role` would change with it.
-      type="checkbox"
-    />
-  )
+  ({ className, disabled, onFocus, onBlur, onClick, onChange, ...props }, ref) => {
+    // Disabled while it holds the keyboard, it keeps it, refusing its toggle, until the focus
+    // moves on.
+    const held = useHeldDisabled<HTMLInputElement>(disabled, onFocus, onBlur);
+    return (
+      <input
+        ref={ref}
+        className={cn(
+          'h-4 w-4 shrink-0 cursor-pointer rounded border-input accent-primary',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          // A box refusing while its change saves (`aria-disabled`, focus kept) looks like one
+          // that cannot change.
+          'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+          className
+        )}
+        {...props}
+        {...silencedWhileHeld(held.holding)}
+        disabled={held.holding ? false : disabled}
+        aria-disabled={held.holding || props['aria-disabled']}
+        onFocus={held.onFocus}
+        onBlur={held.onBlur}
+        onClick={event => {
+          // A box's toggle is the default of its click: a held one refuses it.
+          if (held.holding) {
+            event.preventDefault();
+            return;
+          }
+          onClick?.(event);
+        }}
+        onChange={event => {
+          // React says the change while dispatching the click, before its default is undone.
+          if (!held.holding) onChange?.(event);
+        }}
+        // AFTER the spread, and excluded from the props type: a stray
+        // `type="text"` would otherwise produce a text field wearing a
+        // checkbox's styling, and its `role` would change with it.
+        type="checkbox"
+      />
+    );
+  }
 );
 Checkbox.displayName = 'Checkbox';
 

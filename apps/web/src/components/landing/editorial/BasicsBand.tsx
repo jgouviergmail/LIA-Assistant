@@ -19,7 +19,7 @@ export async function BasicsBand({ lng }: { lng: string }) {
       aria-labelledby="basics-title"
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card py-16"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page">
         <FadeInOnScroll>
           <h2 id="basics-title" className="text-2xl font-bold tracking-tight">
             {t('landing.basics.title')}

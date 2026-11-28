@@ -13,9 +13,7 @@ removes it (``bookmarks/indexing.py``).
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -32,7 +30,7 @@ from src.domains.bookmarks.errors import (
     raise_bookmark_not_found,
     raise_bookmark_nothing_to_keep,
 )
-from src.domains.bookmarks.indexing import discard_index, index_bookmark, unlink_quietly
+from src.domains.bookmarks.indexing import cleanup_index, discard_index, index_bookmark
 from src.domains.bookmarks.models import MessageBookmark
 from src.domains.bookmarks.queries import BookmarkFilters
 from src.domains.bookmarks.repository import BookmarkRepository
@@ -239,7 +237,7 @@ class BookmarkService:
         """
         return await self.repository.attached_message_ids(user_id)
 
-    async def remove(self, user_id: UUID, bookmark_id: UUID, *, commit: bool = True) -> Path | None:
+    async def remove(self, user_id: UUID, bookmark_id: UUID, *, commit: bool = True) -> UUID | None:
         """Delete one bookmark the account owns.
 
         Args:
@@ -249,13 +247,14 @@ class BookmarkService:
         Raises:
             ResourceNotFoundError: Unknown, or somebody else's.
         """
+        await self.repository.lock_keep_owner(user_id)
         bookmark = await self.repository.get_for_user(user_id, bookmark_id)
         if bookmark is None:
             raise_bookmark_not_found(bookmark_id)
-        path = await self._delete_with_projection(bookmark, commit=commit)
+        retirement = await self._delete_with_projection(bookmark, commit=commit)
         if commit:
             logger.info("bookmark_removed", user_id=str(user_id), bookmark_id=str(bookmark_id))
-        return path
+        return retirement
 
     async def remove_by_message(self, user_id: UUID, message_id: UUID) -> bool:
         """The bubble's second click: drop the bookmark taken from one message.
@@ -268,6 +267,7 @@ class BookmarkService:
             True when a bookmark went, False when none was attached — the
             caller reports what happened rather than assuming.
         """
+        await self.repository.lock_keep_owner(user_id)
         bookmark = await self.repository.get_by_message(user_id, message_id)
         if bookmark is None:
             return False
@@ -277,21 +277,21 @@ class BookmarkService:
 
     async def _delete_with_projection(
         self, bookmark: MessageBookmark, *, commit: bool = True
-    ) -> Path | None:
+    ) -> UUID | None:
         """Delete the projection and the row in ONE commit, then the stored file.
 
         The chunks and the document row go in the same transaction as the
-        bookmark; the file goes after the commit, best effort — a stale file is
-        harmless and the storage tree goes with the account.
+        bookmark. Its exact file retirement survives an interrupted caller
+        and the maintenance worker resumes any incomplete physical cleanup.
 
         Args:
             bookmark: The row to remove.
         """
-        path = await discard_index(self.db, bookmark)
+        retirement = await discard_index(self.db, bookmark)
         await self.repository.delete(bookmark)
         if not commit:
             await self.db.flush()
-            return path
+            return retirement
         await self.db.commit()
-        await asyncio.to_thread(unlink_quietly, path)
+        await cleanup_index(retirement)
         return None

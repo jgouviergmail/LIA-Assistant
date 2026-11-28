@@ -1656,7 +1656,7 @@ class TestWeatherFeedsTheCompanion:
         user_id = uuid4()
         with (
             patch(
-                "src.domains.connectors.weather_provider.resolve_weather_client",
+                "src.domains.connectors.weather_provider.open_weather_client",
                 AsyncMock(return_value=client),
             ),
             patch(
@@ -1664,7 +1664,8 @@ class TestWeatherFeedsTheCompanion:
                 MagicMock(return_value=locator),
             ),
             patch(
-                "src.domains.heartbeat.geocoding.resolve_city_name", AsyncMock(return_value="Paris")
+                "src.domains.connectors.geocoding.resolve_city_name",
+                AsyncMock(return_value="Paris"),
             ),
             patch(
                 "src.domains.heartbeat.context_aggregator.publish_companion_weather",

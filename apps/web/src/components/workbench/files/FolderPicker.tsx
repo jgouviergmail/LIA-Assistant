@@ -193,7 +193,7 @@ function Folders({
   const { t } = useTranslation(lng);
   if (list.loading) {
     return (
-      <div className="h-56 space-y-2 rounded-md border p-2" aria-busy="true">
+      <div className="h-56 space-y-2 rounded-lg border p-2" aria-busy="true">
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
       </div>
@@ -201,10 +201,14 @@ function Folders({
   }
   if (list.error && list.items.length === 0) {
     return (
-      <div className="h-56 rounded-md border">
+      <div className="h-56 rounded-lg border">
         <EmptyState
           description={t('workbench.files.read_failed')}
-          action={{ label: t('workbench.states.retry'), onClick: () => void list.refresh() }}
+          action={{
+            label: t('workbench.states.retry'),
+            onClick: () => void list.refresh(),
+            busy: list.refreshing,
+          }}
         />
       </div>
     );
@@ -216,7 +220,7 @@ function Folders({
       : [];
   });
   return (
-    <div className="h-56 overflow-y-auto rounded-md border">
+    <div className="h-56 overflow-y-auto rounded-lg border">
       <ul>
         {offered.map(folder => (
           <li key={folder.id}>

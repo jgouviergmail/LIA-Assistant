@@ -106,7 +106,7 @@ function render(props: Partial<Parameters<typeof FAQContent>[0]> = {}) {
   return renderWithProviders(<FAQContent lng="fr" {...props} />);
 }
 
-const searchBox = () => screen.getByRole('textbox', { name: 'Rechercher' });
+const searchBox = () => screen.getByRole('searchbox', { name: 'Rechercher' });
 
 /**
  * A question, addressed through its accordion trigger. While searching the

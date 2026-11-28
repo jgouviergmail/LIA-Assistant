@@ -87,7 +87,9 @@ class TestTheOrder:
         text = await _collect(interaction, _context())
 
         assert text.count("paul@example.org") == 1
-        assert text.count("Réunion de lundi") == 2  # the title, then the subject row
+        # The title names the mail; no subject row repeats it (owner request
+        # 2026-11-24).
+        assert text.count("Réunion de lundi") == 1
         assert text.count("On se voit lundi ?") == 1
 
     async def test_the_rule_is_a_real_rule(self) -> None:

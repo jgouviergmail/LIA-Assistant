@@ -21,9 +21,7 @@ import { ClassificationBadges } from '@/components/chat/ClassificationBadges';
  *   book stays invisible for half a day.
  */
 
-import { useState } from 'react';
-import { CalendarDays, Contact, Mail, Sparkles } from '@/lib/icons';
-import { MonochromeIcons } from '@/lib/icon-style-context';
+import { CalendarDays, Contact, Mail } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
@@ -39,8 +37,6 @@ import {
 } from '@/components/relations/CollapsibleSection';
 import { ContactCardBody } from '@/components/relations/ContactCardBody';
 import { RelationWhen } from '@/components/relations/RelationWhen';
-import { chatIntentHref } from '@/lib/chat-href';
-import { openChatDeepLink } from '@/lib/chat-deep-link';
 import type {
   ContactCard,
   ContextSection,
@@ -78,23 +74,6 @@ export function contactCardOf(context: RelationContext | null | undefined): Cont
   return shownContactCard(context?.contact);
 }
 
-/**
- * The subjects the summary request carries — ONLY the ticked ones.
- *
- * Pure and exported so the selection semantics can be asserted without going
- * through i18n: the component test would otherwise read an untranslated key
- * and prove nothing about which messages were actually handed over.
- *
- * Order follows the LIST, not the click order: the reader asked about a
- * conversation, and a chronological request reads like one.
- */
-export function selectedSubjects(emails: ExchangedEmail[], selected: string[]): string {
-  return emails
-    .filter(email => selected.includes(email.id))
-    .map(email => `« ${email.subject} »`)
-    .join(', ');
-}
-
 export function ProviderContactSection({
   section,
   busy,
@@ -122,50 +101,25 @@ export function ProviderContactSection({
 }
 
 /**
- * Mail exchanged, with a selection that can be handed to the chat.
- *
- * The summary link uses `?intent=` (auto-sent, ADR-173) and not `?draft=`:
- * ticking messages and pressing a named button IS the deliberate act, exactly
- * like "prepare a 360° point". `?draft=` stays reserved for anything that
- * writes to a HUMAN — a summary is asked of LIA, about the user's own mailbox.
+ * Mail exchanged: each row reads as it is, nothing to tick (owner request
+ * 2026-11-24 — the selection that handed a summary to the chat is withdrawn;
+ * the chat itself reads a person's mail when asked).
  */
 export function ProviderEmailsSection({
   section,
-  personName,
   windowDays,
-  lng,
   busy,
   onRefresh,
 }: {
   section: ContextSection | undefined;
-  personName: string;
   windowDays: number;
-  lng: string;
   busy: boolean;
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState<string[]>([]);
 
   if (!hasPayload(section)) return null;
   const emails: ExchangedEmail[] = section?.emails ?? [];
-
-  const toggle = (id: string) =>
-    setSelected(previous =>
-      previous.includes(id) ? previous.filter(other => other !== id) : [...previous, id]
-    );
-
-  // Counted against what is STILL on the page: a refresh can retire a message
-  // whose id is still ticked, and a button offering to summarize three while
-  // handing over two would be a claim the request contradicts.
-  const selectedHere = emails.filter(email => selected.includes(email.id));
-
-  const askForSummary = () => {
-    const subjects = selectedSubjects(emails, selected);
-    openChatDeepLink(
-      chatIntentHref(lng, t('relations.emails_summary_intent', { name: personName, subjects }))
-    );
-  };
 
   return (
     <CollapsibleSection
@@ -183,28 +137,9 @@ export function ProviderEmailsSection({
       <SectionRows>
         {emails.map(email => {
           const received = email.direction === 'received';
-          const inputId = `relation-email-${email.id}`;
-          // Every child sits DIRECTLY under the label. Nesting the text two
-          // levels down leaves the checkbox unnamed for a screen reader (the
-          // a11y ratchet refuses it, rightly) — and a wrapping flex row keeps
-          // the whole line clickable, which is what the depth was buying.
           return (
             <SectionRow key={email.id} className="py-1.5">
-              <label
-                htmlFor={inputId}
-                className="-mx-2 flex min-h-11 min-w-0 cursor-pointer flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 [overflow-wrap:anywhere] hover:bg-muted/40"
-              >
-                <input
-                  id={inputId}
-                  type="checkbox"
-                  checked={selected.includes(email.id)}
-                  onChange={() => toggle(email.id)}
-                  // Named by its SUBJECT, not by the whole row: a screen reader
-                  // then announces "select « Devis chantier »" instead of reading
-                  // the direction and the date back before the useful part.
-                  aria-label={t('relations.emails_select', { subject: email.subject })}
-                  className="h-4 w-4 shrink-0 accent-primary"
-                />
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 [overflow-wrap:anywhere]">
                 {/* One tone per direction — sent and received were both primary
                   blue, so nothing but the wording separated them while
                   scanning. */}
@@ -238,26 +173,11 @@ export function ProviderEmailsSection({
                     {email.excerpt}
                   </span>
                 )}
-              </label>
+              </div>
             </SectionRow>
           );
         })}
       </SectionRows>
-
-      {selectedHere.length > 0 && (
-        <button
-          type="button"
-          onClick={askForSummary}
-          // Full width on a phone, its label on the left, like every action
-          // of the sheet (owner request 2026-10-22).
-          className="inline-flex w-full items-center justify-start gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-left text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:justify-center"
-        >
-          <MonochromeIcons>
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          </MonochromeIcons>
-          {t('relations.emails_summarize', { count: selectedHere.length })}
-        </button>
-      )}
 
       {/* The scope, never a total: a window is not the whole mailbox. */}
       <p className="text-px-11 text-muted-foreground">

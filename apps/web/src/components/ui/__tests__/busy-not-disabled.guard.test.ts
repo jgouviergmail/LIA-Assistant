@@ -38,6 +38,7 @@ const BUSY_AWARE: Readonly<Record<string, readonly string[]>> = {
   'components/workboard/CategorySelect': ['CategorySelect'],
   'components/workboard/StatusSelect': ['StatusSelect'],
   'components/settings/llm-config/ReasoningWidget': ['ReasoningWidget'],
+  'components/settings/FrequencyControls': ['HourWindow'],
 };
 
 /** The module under `src/` an import names, whether by the `@/` alias or by a relative path. */
@@ -119,6 +120,10 @@ const FORM_SENDING =
  * that saves its own choice — give it `busy`.
  */
 const DECLARED: Readonly<Record<string, { readonly times: number; readonly reason: string }>> = {
+  'components/media/settings/MediaAiringAlertField.tsx | <Switch> | !open': {
+    times: 1,
+    reason: 'the operator switched Media off: the airing alert cannot be changed (ADR-280)',
+  },
   'components/meetings/MeetingImportDialog.tsx | <Select> | sending': {
     times: 1,
     reason: FORM_SENDING,
@@ -139,6 +144,10 @@ const DECLARED: Readonly<Record<string, { readonly times: number; readonly reaso
   'components/settings/CallModeField.tsx | <GlyphSelect> | unavailable': {
     times: 1,
     reason: 'Live cannot run on this instance: the call mode is not a choice',
+  },
+  'components/settings/FrequencyControls.tsx | <Select> | disabled': {
+    times: 2,
+    reason: FORWARDED,
   },
   'components/settings/LiveModeSettings.tsx | <Select> | saving': {
     times: 1,
@@ -174,9 +183,18 @@ const DECLARED: Readonly<Record<string, { readonly times: number; readonly reaso
       times: 1,
       reason: 'notifications are unsupported, not configured or refused by the browser',
     },
-  'components/workbench/lights/LightControls.tsx | <Switch> | !reachable': {
+  'components/settings/WeatherAlertsSettings.tsx | <Switch> | !actsOpen': {
     times: 1,
-    reason: 'the lamp is unreachable: the bridge would refuse the order',
+    reason: 'the operator switched weather alerts off: they cannot be turned on (ADR-280)',
+  },
+  'components/settings/WeatherAlertsSettings.tsx | <HourWindow> | !actsOpen': {
+    times: 1,
+    reason: 'the operator switched weather alerts off: the hours cannot be changed (ADR-280)',
+  },
+  'components/settings/WeatherAlertsSettings.tsx | <Select> | disabled': {
+    times: 1,
+    reason:
+      'inside the file, the operator switched weather alerts off: the official level cannot be changed',
   },
   'components/workboard/CategorySelect.tsx | <GlyphSelect> | disabled': {
     times: 1,

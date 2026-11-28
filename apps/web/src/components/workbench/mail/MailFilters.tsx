@@ -192,7 +192,7 @@ export function MailFilters({
       ) : filters.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('workbench.mail.filters.none')}</p>
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y rounded-lg border">
           {filters.map(filter => (
             <li key={filter.id} className="flex items-start gap-2 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1 space-y-0.5 break-words">
@@ -222,7 +222,7 @@ export function MailFilters({
           ))}
         </ul>
       )}
-      <form onSubmit={create} className="space-y-3 rounded-md border p-3">
+      <form onSubmit={create} className="space-y-3 rounded-lg border p-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{t('workbench.mail.filters.new')}</h3>
           {bounds && (

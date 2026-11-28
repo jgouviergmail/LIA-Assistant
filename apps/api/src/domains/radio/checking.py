@@ -30,6 +30,7 @@ from collections.abc import Sequence
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.domains.radio.verification import VerifiedLine
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class LineVerdict(BaseModel):
@@ -48,7 +49,7 @@ class LineVerdict(BaseModel):
     supported: bool = Field(description="Whether the cited facts support every claim of the line.")
 
 
-class CheckDraft(BaseModel):
+class CheckDraft(OutputSchema):
     """What the verifier returns: one verdict per line, in order."""
 
     model_config = ConfigDict(frozen=True)

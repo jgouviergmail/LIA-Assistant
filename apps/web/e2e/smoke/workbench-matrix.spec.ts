@@ -566,9 +566,11 @@ test('a tool leaves the frame of the other pages where a computer starts, not be
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheWorkbench(mockApi);
 
+  // Below it, the frame of the other pages, whose gutter grows with the window instead of
+  // stepping (`gutter-page`, 2026-11-26): 16 px + (1023 − 640) / 24 ≈ 32 px.
   await page.setViewportSize({ width: 1023, height: 800 });
   await openScreen(page, 'contacts', 'Ana Lima');
-  await expect.poll(() => span(toolArea(page))).toEqual({ left: 24, right: 999 });
+  await expect.poll(() => span(toolArea(page))).toEqual({ left: 32, right: 991 });
 
   await page.setViewportSize({ width: 1024, height: 800 });
   await expect.poll(() => span(toolArea(page))).toEqual({ left: 16, right: 1008 });

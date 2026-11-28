@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import event
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from src.core.config import settings
 from src.domains.connectors.models import ConnectorType
 from src.domains.rag_spaces.drive_sync import RAGDriveSyncService
 from src.domains.rag_spaces.models import RAGDocument, RAGDocumentStatus, RAGDriveSource, RAGSpace
@@ -29,7 +31,7 @@ pytestmark = pytest.mark.integration
     ],
 )
 async def test_preflight_uses_two_document_queries_and_no_transaction_during_drive(
-    async_session, test_user, monkeypatch, status
+    async_session, test_user, monkeypatch, status, tmp_path: Path
 ):
     owner = test_user.id
     space = RAGSpace(user_id=owner, name="Destination")
@@ -53,6 +55,10 @@ async def test_preflight_uses_two_document_queries_and_no_transaction_during_dri
     )
     await async_session.commit()
     source_id = source.id
+    monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
+    original_path = tmp_path / str(owner) / str(space_id) / "f.pdf"
+    original_path.parent.mkdir(parents=True)
+    original_path.write_bytes(b"synthetic original")
     client = FakeDriveClient(
         {"root": [drive_file("same")] + [drive_file(f"new-{index}") for index in range(20)]}
     )

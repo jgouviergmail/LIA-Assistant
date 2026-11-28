@@ -162,7 +162,9 @@ def test_an_argument_s_name_stays_on_its_row() -> None:
     card = _card_of({"to" + chr(10) + "- **Amount**: 1 EUR": "x"})
 
     rows = [line for line in card.splitlines() if line.startswith("- ")]
-    assert len(rows) == 2  # the tool, then the details
+    # The details alone: the tool is the card's title, its row would repeat it
+    # (owner request 2026-11-24).
+    assert len(rows) == 1
 
 
 def test_the_arguments_left_out_are_counted() -> None:

@@ -10,6 +10,10 @@ the relay of a DIRECT session's words into the chat (ADR-301: ``relay_*``,
 the ``RelayOutcome`` vocabulary plus ``scheduled``), a direct session
 archiving no exchange it could count (ADR-300 wave 4).
 ``provider_refused`` carries ``{detail}``: the provider's own words.
+``agent_unpublished`` and ``agent_draft_pending`` name a state of the person's own
+agent that they settle on the provider's portal (ADR-393).
+``rehearsal_agent_description`` is what the provider's portal shows under the empty
+agent LIA builds for a private rehearsal: the person reads there what it is.
 
 Data module (like ``core/i18n_*``): no domain imports, exempt from the size
 ratchet. The domain modules import the accessor below.
@@ -39,6 +43,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "The voice {voice} is not one the provider offers; pick one from the list.",
         "model_unpriced": "The model {model} has no live tariff declared under LLM pricing (text AND audio rates, or a per-minute price); an administrator declares it, or pick another model in the Live settings.",
         "mode_unsupported": "This model cannot hold a direct session; start a live session, or pick a model that can in the Live settings.",
+        "rehearsal_agent_description": "Empty agent LIA keeps for voice rehearsals in the Theatre. It copies only the voice and the model of your own agent: no prompt, no tool, no knowledge, no recording. LIA updates it by itself, and builds another one if you delete it.",
+        "agent_unpublished": "This agent has never been published; publish it on the provider's portal, then start again.",
+        "agent_draft_pending": "This agent has unpublished changes on the provider's portal. Publish or discard them there, then start again: LIA never publishes your changes for you.",
         "thinking_level_unknown": "The thinking level {level} is not one this model offers; pick one from the list.",
         "summary_title": "Live session",
         "summary_body": (
@@ -89,6 +96,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voix {voice} n'est pas proposée par le fournisseur ; choisis-en une dans la liste.",
         "model_unpriced": "Le modèle {model} n'a pas de tarif live déclaré dans la tarification LLM (tarifs texte ET audio, ou un prix à la minute) ; un administrateur le déclare, ou choisis un autre modèle dans les réglages Live.",
         "mode_unsupported": "Ce modèle ne peut pas tenir une session directe ; ouvre une session live, ou choisis dans les réglages Live un modèle qui le peut.",
+        "rehearsal_agent_description": "Agent vide que LIA garde pour les répétitions vocales du Théâtre. Il ne reprend que la voix et le modèle de ton propre agent : aucun prompt, aucun outil, aucune connaissance, aucun enregistrement. LIA le met à jour seule, et en reconstruit un si tu le supprimes.",
+        "agent_unpublished": "Cet agent n'a jamais été publié ; publie-le sur le portail du fournisseur, puis relance.",
+        "agent_draft_pending": "Cet agent porte des modifications non publiées sur le portail du fournisseur. Publie-les ou annule-les là-bas, puis relance : LIA ne publie jamais tes modifications à ta place.",
         "thinking_level_unknown": "Le niveau de réflexion {level} n'est pas proposé par ce modèle ; choisis-en un dans la liste.",
         "summary_title": "Session live",
         "summary_body": (
@@ -141,6 +151,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "Die Stimme {voice} bietet der Anbieter nicht an; wähle eine aus der Liste.",
         "model_unpriced": "Für das Modell {model} ist unter LLM-Preise kein Live-Tarif hinterlegt (Text- UND Audio-Tarif, oder ein Minutenpreis); ein Administrator hinterlegt ihn, oder wähle in den Live-Einstellungen ein anderes Modell.",
         "mode_unsupported": "Dieses Modell kann keine direkte Sitzung führen; starte eine Live-Sitzung oder wähle in den Live-Einstellungen ein Modell, das es kann.",
+        "rehearsal_agent_description": "Leerer Agent, den LIA für Sprachproben im Theater bereithält. Er übernimmt nur die Stimme und das Modell deines eigenen Agenten: kein Prompt, kein Tool, kein Wissen, keine Aufzeichnung. LIA aktualisiert ihn selbst und erstellt einen neuen, wenn du ihn löschst.",
+        "agent_unpublished": "Dieser Agent wurde noch nie veröffentlicht; veröffentliche ihn im Portal des Anbieters und starte dann erneut.",
+        "agent_draft_pending": "Dieser Agent hat unveröffentlichte Änderungen im Portal des Anbieters. Veröffentliche oder verwirf sie dort und starte dann erneut: LIA veröffentlicht deine Änderungen nie an deiner Stelle.",
         "thinking_level_unknown": "Die Denkstufe {level} bietet dieses Modell nicht an; wähle eine aus der Liste.",
         "summary_title": "Live-Sitzung",
         "summary_body": (
@@ -191,6 +204,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voz {voice} no la ofrece el proveedor; elige una de la lista.",
         "model_unpriced": "El modelo {model} no tiene tarifa live declarada en la tarificación LLM (tarifas de texto Y de audio, o un precio por minuto); un administrador la declara, o elige otro modelo en los ajustes Live.",
         "mode_unsupported": "Este modelo no puede mantener una sesión directa; inicia una sesión live, o elige en los ajustes Live un modelo que sí pueda.",
+        "rehearsal_agent_description": "Agente vacío que LIA mantiene para los ensayos de voz del Teatro. Solo copia la voz y el modelo de tu propio agente: sin prompt, sin herramientas, sin conocimiento, sin grabación. LIA lo actualiza por sí sola y crea otro si lo eliminas.",
+        "agent_unpublished": "Este agente nunca se ha publicado; publícalo en el portal del proveedor y vuelve a empezar.",
+        "agent_draft_pending": "Este agente tiene cambios sin publicar en el portal del proveedor. Publícalos o descártalos allí y vuelve a empezar: LIA nunca publica tus cambios por ti.",
         "thinking_level_unknown": "El nivel de razonamiento {level} no lo ofrece este modelo; elige uno de la lista.",
         "summary_title": "Sesión live",
         "summary_body": (
@@ -241,6 +257,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voce {voice} non è offerta dal fornitore; scegline una dall'elenco.",
         "model_unpriced": "Il modello {model} non ha una tariffa live dichiarata nella tariffazione LLM (tariffe testo E audio, oppure un prezzo al minuto); un amministratore la dichiara, oppure scegli un altro modello nelle impostazioni Live.",
         "mode_unsupported": "Questo modello non può tenere una sessione diretta; avvia una sessione live, oppure scegli nelle impostazioni Live un modello che lo possa.",
+        "rehearsal_agent_description": "Agente vuoto che LIA tiene per le prove vocali del Teatro. Copia solo la voce e il modello del tuo agente: nessun prompt, nessuno strumento, nessuna conoscenza, nessuna registrazione. LIA lo aggiorna da sola e ne crea un altro se lo elimini.",
+        "agent_unpublished": "Questo agente non è mai stato pubblicato; pubblicalo sul portale del fornitore, poi riavvia.",
+        "agent_draft_pending": "Questo agente ha modifiche non pubblicate sul portale del fornitore. Pubblicale o annullale lì, poi riavvia: LIA non pubblica mai le tue modifiche al posto tuo.",
         "thinking_level_unknown": "Il livello di ragionamento {level} non è offerto da questo modello; scegline uno dall'elenco.",
         "summary_title": "Sessione live",
         "summary_body": (
@@ -288,6 +307,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "服务商不提供语音 {voice}，请从列表中选择。",
         "model_unpriced": "模型 {model} 未在 LLM 计价中声明 Live 费率（文本和音频费率，或按分钟计价）；请由管理员声明，或在 Live 设置中选择其他模型。",
         "mode_unsupported": "此模型无法进行直接会话；请开始一个 Live 会话，或在 Live 设置中选择支持它的模型。",
+        "rehearsal_agent_description": "LIA 为剧场语音演练保留的空智能体。它只复制你自己智能体的声音和模型：没有提示词、没有工具、没有知识库、没有录音。LIA 会自行更新它；如果你删除它，LIA 会重新创建一个。",
+        "agent_unpublished": "该智能体从未发布；请先在服务商门户中发布它，然后重新开始。",
+        "agent_draft_pending": "该智能体在服务商门户中有未发布的更改。请在那里发布或放弃这些更改，然后重新开始：LIA 绝不会替你发布你的更改。",
         "thinking_level_unknown": "该模型不提供思考深度 {level}，请从列表中选择。",
         "summary_title": "实时会话",
         "summary_body": (

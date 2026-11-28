@@ -90,8 +90,13 @@ def test_zero_temperature_is_a_value_not_a_missing_measurement(temperature_key: 
 )
 def test_zero_extended_measurements_remain_available(key: str, label: str) -> None:
     markup = WeatherCard().render({"temperature": 5, key: 0}, RenderContext(language="en"))
-    text = TextReader(markup).text
-    assert f"{label}: 0" in text
+    # A detail is a tile: its name (dt) and its value (dd).
+    soup = BeautifulSoup(markup, "html.parser")
+    values = {
+        name.get_text(strip=True): name.find_parent("dt").find_next_sibling("dd").get_text(" ")
+        for name in soup.select("dl.lia-weather-details .lia-weather-detail__name")
+    }
+    assert values[label].startswith("0")
 
 
 @pytest.mark.parametrize("language", ["en", "fr", "de", "es", "it", "zh-CN"])
@@ -215,7 +220,7 @@ def test_zero_visibility_and_gust_survive_provider_normalization() -> None:
     )
     weather = output["data"]["weather"]
     assert weather["visibility"] == "0.0 km"
-    assert weather["wind"]["gust"] == "0 m/s"
+    assert weather["wind"]["gust"] == "0 km/h"
 
 
 def test_missing_visibility_is_not_fabricated_as_zero() -> None:

@@ -16,11 +16,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from src.core.config import settings
 from src.domains.heartbeat import wake_context
 from src.domains.heartbeat.wake_context import (
     fetch_mail_metadata,
     fresh_section,
     gmail_delta_preview,
+    mail_verdict,
     merge_wake_events,
     wake_or_delta_messages,
 )
@@ -184,3 +186,28 @@ def test_the_fresh_sentence_comes_from_the_versioned_prompt_file() -> None:
     assert rendered == template.strip().format(trigger="new mail arrived minutes ago")
     # The file, not the module, carries the behavioural clause.
     assert "earn itself" in rendered
+
+
+async def test_a_push_of_lia_s_own_sms_command_emails_wakes_nothing() -> None:
+    """Spec 2026-11-18, § 5.5: each SMS handed over lands in the inbox; a wake would be a
+    paid decision about it, and its subject is the sending code."""
+    from src.domains.push_channels.wake_filter import mail_rules_from_settings
+    from src.domains.shared.sms_command_mail import mint_code
+
+    client = AsyncMock()
+
+    async def _get(message_id: str, **_: object) -> dict:
+        return {
+            "id": message_id,
+            "labelIds": ["INBOX", "UNREAD"],
+            "subject": mint_code(),
+            "from": "Me <me@example.org>",
+            "to": "me@example.org",
+        }
+
+    client.get_message = AsyncMock(side_effect=_get)
+
+    messages = await fetch_mail_metadata(client, ["c1", "c2"])
+
+    assert messages == []
+    assert not mail_verdict(messages, mail_rules_from_settings(settings)).passes

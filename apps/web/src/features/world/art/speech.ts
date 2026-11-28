@@ -2,8 +2,10 @@
 import { project } from '../geometry';
 import type { Camera, Actor, Point, Rect, Size } from '../types';
 import type { Simulation } from '../simulation';
-import type { SpeechBubble } from '../speech';
+import { FOLK_SPEAKER, type SpeechBubble } from '../speech';
 import { avatarLabelOffset } from './person-accessories';
+import { liaHeadroom } from './lia-stance';
+import { LIA_UMBRELLA_RISE, plateOver } from './umbrella';
 import { fitActorLabel } from './labels';
 
 export function speechLines(
@@ -66,6 +68,8 @@ export function speechBox(
 }
 function speaker(sim: Simulation, id: string): Actor | undefined {
   if (id === 'lia') return sim.bip;
+  if (id.startsWith(FOLK_SPEAKER))
+    return sim.folk.find(person => person.id === id.slice(FOLK_SPEAKER.length));
   if (id === sim.player.publicId) return sim.player;
   return sim.visitors.find(person => person.id === id);
 }
@@ -100,8 +104,15 @@ function speechShape(box: Rect, anchor: Point): Path2D {
   path.closePath();
   return path;
 }
+/** A bubble's colour says who speaks: LIA, everyone, the person privately, the quarter. */
+const COLOURS: Readonly<Record<SpeechBubble['kind'], string>> = {
+  lia: '#256e69',
+  public: '#246e45',
+  private: '#2e628e',
+  folk: '#7a4b2a',
+};
 function colour(line: SpeechBubble): string {
-  return line.kind === 'lia' ? '#256e69' : line.kind === 'public' ? '#246e45' : '#2e628e';
+  return COLOURS[line.kind];
 }
 export class SpeechPainter {
   private layouts = new Map<string, { text: string; width: number; lines: string[] }>();
@@ -112,7 +123,9 @@ export class SpeechPainter {
     c: CanvasRenderingContext2D,
     camera: Camera,
     sim: Simulation,
-    bubbles: readonly SpeechBubble[]
+    bubbles: readonly SpeechBubble[],
+    /** Whether a speaker holds an umbrella up: its bubble rises over it. */
+    umbrella: (actor: Actor, lia: boolean) => boolean = () => false
   ): void {
     c.save();
     c.globalAlpha = 1;
@@ -129,7 +142,14 @@ export class SpeechPainter {
     for (const line of [...bubbles].sort((a, b) => b.until - a.until)) {
       const actor = speaker(sim, line.speaker);
       if (!actor) continue;
-      const card = this.plan(c, camera, actor, line, occupied);
+      const card = this.plan(
+        c,
+        camera,
+        actor,
+        line,
+        occupied,
+        umbrella(actor, line.speaker === 'lia')
+      );
       if (card) cards.push(card);
     }
     // All connectors precede all cards, so a raised connector never crosses another message.
@@ -150,19 +170,29 @@ export class SpeechPainter {
     camera: Camera,
     actor: Actor,
     line: SpeechBubble,
-    occupied: Rect[]
+    occupied: Rect[],
+    umbrella: boolean
   ): Card | null {
     const p = project(actor.position),
       width = Math.min(260, camera.width - 24);
     const x = (p.x - camera.center.x) * camera.zoom + camera.width / 2;
-    const y =
-      (p.y - camera.center.y - avatarLabelOffset(actor.appearance) - 16) * camera.zoom +
-      camera.height / 2;
+    // LIA's bubble rises from its name plate, seated and lying included.
+    const top =
+      line.speaker === 'lia'
+        ? liaHeadroom(actor.pose) + 13 + (umbrella ? LIA_UMBRELLA_RISE : 0)
+        : plateOver(avatarLabelOffset(actor.appearance), umbrella);
+    const y = (p.y - camera.center.y - top - 16) * camera.zoom + camera.height / 2;
     if (width < 120 || x < -20 || x > camera.width + 20 || y < 0 || y > camera.height + 16)
       return null;
     const lines = this.layout(c, line, width - 24),
       height = lines.length * 18 + 43;
-    const box = speechBox({ x, y }, width, height, camera, occupied);
+    // A short line gets a card of its own size, never the widest one half empty.
+    const widest = Math.max(
+      c.measureText(line.label).width + (line.kind === 'private' ? 28 : 0),
+      ...lines.map(text => c.measureText(text).width)
+    );
+    const fitted = Math.min(width, Math.max(104, Math.ceil(widest) + 26));
+    const box = speechBox({ x, y }, fitted, height, camera, occupied);
     if (!box) return null;
     occupied.push(box);
     return {

@@ -11,7 +11,7 @@
 
 import { getApiErrorFields } from '@/lib/api-error';
 import type { Translate } from '@/lib/batch-report';
-import { formatFileSize } from '@/lib/utils/image-compress';
+import { formatFileSize } from '@/lib/format';
 
 const PREFIX = 'settings.admin.voiceLibrary.errors';
 
@@ -78,8 +78,8 @@ export function libraryRefusal(error: unknown, t: Translate, locale: string): st
     max: asNumber(
       fields?.max_samples ?? fields?.max_chars ?? fields?.max_seconds ?? fields?.max_pins
     ),
-    perFile: formatFileSize(asNumber(fields?.max_bytes)),
-    total: formatFileSize(asNumber(fields?.total_max_bytes)),
+    perFile: formatFileSize(asNumber(fields?.max_bytes), locale),
+    total: formatFileSize(asNumber(fields?.total_max_bytes), locale),
     formats: asList(fields?.formats).join(', '),
     slots: slotsSentence(asList(fields?.slots), t, locale),
   });

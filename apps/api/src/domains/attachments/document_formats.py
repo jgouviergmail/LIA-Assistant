@@ -36,8 +36,8 @@ from typing import Final
 import structlog
 
 from src.core.config import settings
+from src.domains.rag_spaces.extraction import EXTRACTABLE_CONTENT_TYPES, extract_text
 from src.domains.rag_spaces.inflation import ZIPPED_CONTENT_TYPES, InflatesTooFar
-from src.domains.rag_spaces.processing import EXTRACTABLE_CONTENT_TYPES, extract_text
 
 logger = structlog.get_logger(__name__)
 
@@ -92,6 +92,9 @@ DOCUMENT_FORMATS: Final[tuple[DocumentFormat, ...]] = (
 )
 
 _BY_MIME: Final[dict[str, DocumentFormat]] = {fmt.mime_type: fmt for fmt in DOCUMENT_FORMATS}
+_EXTENSIONS: Final[frozenset[str]] = frozenset(
+    extension for fmt in DOCUMENT_FORMATS for extension in fmt.extensions
+)
 _TEXT_BY_EXTENSION: Final[dict[str, str]] = {
     extension: fmt.mime_type
     for fmt in DOCUMENT_FORMATS
@@ -165,6 +168,25 @@ def detect_document_type(filename: str, content: bytes) -> str | None:
     if _NUL in content and not _is_utf16_text(content):
         return None
     return _TEXT_BY_EXTENSION.get(PurePath(filename).suffix.lower())
+
+
+def listed_as_document(filename: str, declared_type: str) -> bool:
+    """Whether a file a message LISTS may be a document — decided before any byte moves.
+
+    A listing says a name and the sender's type, nothing vouched for: either naming a declared
+    format makes the file worth fetching, and its bytes decide once fetched
+    (:func:`detect_document_type`). A mailer declaring ``application/octet-stream`` for a PDF is
+    common; a picture the body shows is never one.
+
+    Args:
+        filename: The name as sent.
+        declared_type: The type as sent, parameters included.
+
+    Returns:
+        True when the type or the name is a declared format's.
+    """
+    mime_type = declared_type.split(";", 1)[0].strip().lower()
+    return mime_type in _BY_MIME or PurePath(filename).suffix.lower() in _EXTENSIONS
 
 
 def _is_utf16_text(content: bytes) -> bool:

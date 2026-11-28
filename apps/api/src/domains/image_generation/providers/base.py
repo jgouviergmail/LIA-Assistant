@@ -1,8 +1,10 @@
 """The contract every image provider client honours (ADR-305).
 
-A client turns one request into ONE PNG image, whatever its vendor's transport:
-OpenAI answers with base64, Qwen with a URL the client downloads. The tools, the
-cost recorder and the attachment store never see the difference — and neither do
+A client turns one request into ONE encoded image and its media type, whatever
+its vendor's transport: OpenAI answers with base64 PNG, Qwen with a PNG URL the
+client downloads, Gemini with base64 JPEG — the only output its Interactions API
+offers. The tools, the cost recorder and the attachment store never see the
+difference (``encoding.py`` writes the person's format, once) — and neither do
 they see a vendor's exceptions: every failure leaves a client as an
 :class:`ImageGenerationError` carrying the facts a caller classifies it by (the
 HTTP status, the vendor's code, a timeout), never its wording (ADR-303).
@@ -21,6 +23,24 @@ logger = get_logger(__name__)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
+class ImageTokenUsage(NamedTuple):
+    """What a vendor bills in TOKENS beside the image itself.
+
+    Gemini bills an image call in two parts: the image at its per-image price,
+    and tokens at the model's token tariff — the prompt and any reference image
+    in, the model's thinking and any text it wrote out (their measured share:
+    docs/technical/IMAGE_GENERATION.md). A vendor that prices the whole call per
+    image reports none.
+
+    Attributes:
+        input_tokens: Everything the request carried, text and images.
+        output_tokens: Everything generated that is not the image: thinking and text.
+    """
+
+    input_tokens: int
+    output_tokens: int
+
+
 class ImageGenerationError(Exception):
     """A request that produced no image this application can use.
 
@@ -28,6 +48,8 @@ class ImageGenerationError(Exception):
         status_code: The vendor's HTTP status, when it answered with one.
         vendor_code: The vendor's own error code (e.g. ``moderation_blocked``).
         timed_out: Whether the vendor did not answer in time.
+        token_usage: The tokens the vendor reported billing for this request —
+            a model can think and still draw nothing.
     """
 
     def __init__(
@@ -37,11 +59,13 @@ class ImageGenerationError(Exception):
         status_code: int | None = None,
         vendor_code: str | None = None,
         timed_out: bool = False,
+        token_usage: ImageTokenUsage | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.vendor_code = vendor_code
         self.timed_out = timed_out
+        self.token_usage = token_usage
 
 
 class ImageProviderNotConfiguredError(ImageGenerationError):
@@ -60,16 +84,20 @@ class ImageResult(NamedTuple):
     """One generated image.
 
     Attributes:
-        png: The image, PNG-encoded.
+        data: The image, as the vendor encoded it.
+        mime_type: Its media type: ``image/png`` or ``image/jpeg``.
         model: The model that produced it (the configured one, which is priced).
         provider: The provider that served it.
         revised_prompt: The vendor's rewrite of the prompt, when it returns one.
+        token_usage: The tokens the vendor bills beside the image, when it does.
     """
 
-    png: bytes
+    data: bytes
+    mime_type: str
     model: str
     provider: str
     revised_prompt: str | None = None
+    token_usage: ImageTokenUsage | None = None
 
 
 class SourceImage(NamedTuple):

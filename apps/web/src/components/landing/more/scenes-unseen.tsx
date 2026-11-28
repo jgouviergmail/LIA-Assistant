@@ -4,8 +4,10 @@
  * pricing grid reviewed field by field before it is written, the acts LIA
  * files under her own initiative, a habit paused once and paused everywhere, and
  * the accessibility care (focus ring travelling on Tab), the reflow that keeps
- * a narrow screen readable, the one neutral line every panel shares, and the
- * value LIA proposes for a contact, checked against the message that says it.
+ * a narrow screen readable, a list read again without vanishing or losing the
+ * keyboard, the words that fill a chat bubble, the one neutral line every panel
+ * shares, and the value LIA proposes for a contact, checked against the message
+ * that says it.
  * Timer-driven micro-demos; last phase = resting frame.
  */
 
@@ -33,6 +35,7 @@ import {
   Mic,
   Pause,
   Phone,
+  RefreshCw,
   Repeat,
   Send,
   Server,
@@ -1549,6 +1552,53 @@ function ButtonStaysItselfScene({ active, labels }: SceneProps) {
   );
 }
 
+type RefreshPhase = 'focused' | 'reading' | 'moved';
+const REFRESH_STEPS: readonly TimelineStep<RefreshPhase>[] = [
+  { at: 0, state: 'focused' },
+  { at: 900, state: 'reading' },
+  { at: 2100, state: 'moved' },
+];
+const REFRESH_ORDER: Record<RefreshPhase, readonly ('above' | 'kept' | 'below')[]> = {
+  focused: ['above', 'kept', 'below'],
+  reading: ['above', 'kept', 'below'],
+  moved: ['kept', 'above', 'below'],
+};
+
+/**
+ * A list read again after a change: what is shown stays while the read runs, and the focus
+ * ring follows the row it was on when the answer moves it (ADR-206 amendment 2026-11-26).
+ */
+function RefreshInPlaceScene({ active }: SceneProps) {
+  const phase = useLoopedTimeline(REFRESH_STEPS, { active });
+  const reading = phase === 'reading';
+  return (
+    <div className={STAGE}>
+      <div className="relative flex w-full max-w-[220px] flex-col gap-1 rounded-lg border border-border bg-background p-2 shadow-sm">
+        <RefreshCw
+          className={cn(
+            'absolute -right-1.5 -top-1.5 h-3 w-3 rounded-full bg-background text-primary transition-opacity',
+            reading ? 'opacity-100' : 'opacity-0',
+            reading && active && 'animate-spin'
+          )}
+          aria-hidden="true"
+        />
+        {REFRESH_ORDER[phase].map(row => (
+          <span
+            key={row}
+            className={cn(
+              'flex items-center gap-1.5 rounded-md px-1.5 py-1',
+              row === 'kept' && 'ring-2 ring-primary/50'
+            )}
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-primary/30" />
+            <SkeletonLine w={row === 'kept' ? 'w-28' : 'w-20'} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 type LinePhase = 'mixed' | 'one';
 const LINE_STEPS: readonly TimelineStep<LinePhase>[] = [
   { at: 0, state: 'mixed' },
@@ -1656,7 +1706,10 @@ const READING_WIDTH_STEPS: readonly TimelineStep<ReadingWidthPhase>[] = [
   { at: 1200, state: 'wide' },
 ];
 
-/** The page opens on a large screen; the words keep their line, the table takes the room. */
+/**
+ * The window widens and the bubble follows it: the words fill the bubble as the table does,
+ * at the same height of line (ADR-177 amendment: no reading width inside a chat answer).
+ */
 function ReadingWidthScene({ active }: SceneProps) {
   const phase = useLoopedTimeline(READING_WIDTH_STEPS, { active });
   return (
@@ -1667,9 +1720,9 @@ function ReadingWidthScene({ active }: SceneProps) {
           phase === 'wide' ? 'w-full' : 'w-3/5'
         )}
       >
-        <SkeletonLine w="w-36" />
-        <SkeletonLine w="w-32" />
-        <SkeletonLine w="w-36" />
+        <SkeletonLine w="w-full" />
+        <SkeletonLine w="w-11/12" />
+        <SkeletonLine w="w-full" />
         <div className="grid h-6 grid-cols-4 gap-1">
           {[0, 1, 2, 3].map(cell => (
             <span key={cell} className="rounded-sm bg-primary/15" />
@@ -1800,6 +1853,7 @@ export const UNSEEN_SCENES: Readonly<Record<string, SceneComponent>> = {
   local_model_fit: LocalModelFitScene,
   slide_never_overflows: SlideNeverOverflowsScene,
   button_stays_itself: ButtonStaysItselfScene,
+  refresh_in_place: RefreshInPlaceScene,
   shared_with: SharedWithScene,
   reading_width: ReadingWidthScene,
   value_with_source: ValueWithSourceScene,

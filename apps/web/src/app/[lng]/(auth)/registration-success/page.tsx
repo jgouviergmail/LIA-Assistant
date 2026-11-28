@@ -17,8 +17,8 @@ export default function RegistrationSuccessPage() {
   return (
     <div className="text-center space-y-6">
       <div className="flex justify-center">
-        <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-          <MailCheck className="h-8 w-8 text-green-600 dark:text-green-400" />
+        <div className="w-16 h-16 rounded-full bg-success/15 flex items-center justify-center">
+          <MailCheck className="h-8 w-8 text-success" />
         </div>
       </div>
 
@@ -27,10 +27,10 @@ export default function RegistrationSuccessPage() {
       <p className="text-muted-foreground">{t('auth.registration_success.message')}</p>
 
       {/* Spam warning */}
-      <div className="bg-amber-50 dark:bg-amber-950/50 border-l-4 border-amber-500 p-4 rounded-r-lg text-left">
+      <div className="rounded-lg border border-warning/30 bg-warning/10 p-4 text-left">
         <div className="flex gap-3">
-          <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-foreground">
             <strong>{t('auth.registration_success.spam_warning_title')}</strong>{' '}
             {t('auth.registration_success.spam_warning_message')}
           </p>

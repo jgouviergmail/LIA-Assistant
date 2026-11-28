@@ -38,6 +38,7 @@ function hook(over: Partial<AdminMcpHook> = {}) {
   return {
     servers: [server()],
     loading: false,
+    refreshing: false,
     error: null,
     toggleServer: vi.fn().mockResolvedValue({ enabled_for_user: true }),
     toggling: false,

@@ -44,7 +44,10 @@ class SpendRoad(str, Enum):
 #: Keys are posix paths relative to ``src``. Adding a spend site without adding
 #: it here fails the build; leaving one here after deleting the call fails too.
 LLM_SPEND_ROADS: dict[str, SpendRoad] = {
+    "domains/training/invoke.py": SpendRoad.CALLER,
     "domains/world/translation.py": SpendRoad.ACCOUNTED,
+    "domains/focus/coach.py": SpendRoad.CALLER,
+    "domains/writing/assist_model.py": SpendRoad.CALLER,
     "infrastructure/proactive/discussion_llm.py": SpendRoad.CALLER,
     "infrastructure/llm/jev_runtime.py": SpendRoad.ACCOUNTED,
     # --- Inside the agent turn: the ambient TrackingContext records these ----
@@ -76,11 +79,17 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "domains/agents/emails/content_generation.py": SpendRoad.TURN,
     # The reply a mailbox draft holds, written in the turn (ADR-344).
     "domains/agents/emails/reply_drafting.py": SpendRoad.TURN,
+    # The SMS writer: a tool's call (the turn) or an assist's (its run), as the mail writer.
+    "domains/agents/sms/writing.py": SpendRoad.TURN,
     # How the person writes, learned at their request — the assistant's turn, or their
     # click through the assists' door — on the config it is handed (ADR-383).
     "domains/agents/emails/writing_style.py": SpendRoad.TURN,
     "domains/agents/emails/digest.py": SpendRoad.TURN,
     "domains/agents/emails/attachment_content.py": SpendRoad.TURN,
+    # OCR rides its caller's config: in a turn, the turn's tracker; out of turn, the capture
+    # ``rag_spaces/ocr_accounting.py`` opens and bills through the out-of-turn funnel (a space's
+    # indexing, an attachment's upload), as the turn's tracker would.
+    "domains/document_ocr/transcription.py": SpendRoad.TURN,
     # The optional image prompt rewrite, inside the image tool's turn (ADR-315).
     "domains/agents/image_generation/prompt_enhancement.py": SpendRoad.TURN,
     "domains/agents/tools/react_runner.py": SpendRoad.TURN,
@@ -125,6 +134,15 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "domains/relations/debrief/llm.py": SpendRoad.CALLER,
     # What a click on a tool asks (ADR-372): one door bills every assist.
     "domains/tool_assists/llm.py": SpendRoad.CALLER,
+    # The inbox analysis' sort and brief, their tokens recorded on the run's own accounting
+    # (``out_of_turn_spend``, a ``TokenTrackingCallback`` the executor hands each call).
+    "domains/mail_analysis/sort.py": SpendRoad.CALLER,
+    "domains/mail_analysis/brief.py": SpendRoad.CALLER,
+    # What a click of the Media section's AI asks (lot H): one door bills every click.
+    "domains/media/ai/llm.py": SpendRoad.CALLER,
+    # A ticket's contract check (lot 29b), its tokens recorded on the ticket's own run
+    # (``out_of_turn_spend`` under the run id, a ``TokenTrackingCallback`` handed to the call).
+    "domains/workboard/contract_judge.py": SpendRoad.CALLER,
     # --- The instance pays; no account may be charged for it ---------------
     "domains/diagnostics/diagnosis.py": SpendRoad.INSTANCE,
     "domains/notifications/broadcast_service.py": SpendRoad.INSTANCE,
@@ -187,6 +205,9 @@ INSTANCE_GATE_EXEMPT: dict[str, str] = {
 #: Named rather than implied, so the road graph terminates on a real road: a
 #: caller nobody names is indistinguishable from a spend nobody records.
 CALLER_ROAD_ACCOUNTANTS: dict[str, str] = {
+    "domains/training/invoke.py": "domains/training/runner.py",
+    "domains/focus/coach.py": "domains/focus/runner.py",
+    "domains/writing/assist_model.py": "domains/writing/assist_runner.py",
     "infrastructure/proactive/discussion_llm.py": "infrastructure/proactive/tracking.py",
     "domains/heartbeat/prompts.py": "domains/heartbeat/billing.py",
     "domains/psyche/service.py": "domains/psyche/billing.py",
@@ -204,6 +225,10 @@ CALLER_ROAD_ACCOUNTANTS: dict[str, str] = {
     "domains/meetings/transcript_rewrite.py": "infrastructure/proactive/tracking.py",
     "domains/relations/debrief/llm.py": "domains/relations/debrief/service.py",
     "domains/tool_assists/llm.py": "infrastructure/proactive/tracking.py",
+    "domains/media/ai/llm.py": "infrastructure/proactive/tracking.py",
+    "domains/mail_analysis/sort.py": "infrastructure/scheduler/mail_analysis_runs.py",
+    "domains/mail_analysis/brief.py": "infrastructure/scheduler/mail_analysis_runs.py",
+    "domains/workboard/contract_judge.py": "infrastructure/scheduler/workboard_contract.py",
     "domains/telephony/return_synthesis.py": "domains/telephony/synthesis_usage.py",
     "infrastructure/scheduler/voice_relay.py": "domains/telephony/synthesis_usage.py",
 }

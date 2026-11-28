@@ -11,6 +11,7 @@
  * React children only.
  */
 import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Download, FileCode, FolderGit2, ShieldAlert, ShieldCheck } from '@/lib/icons';
 
 import { Badge } from '@/components/ui/badge';
@@ -56,6 +57,7 @@ function Audits({ preview, t }: { preview: LibraryPreview; t: TFunction }) {
 }
 
 function Files({ preview, t }: { preview: LibraryPreview; t: TFunction }) {
+  const { i18n } = useTranslation();
   const total = preview.files.reduce((sum, file) => sum + file.size, 0);
   return (
     <Disclosure
@@ -64,7 +66,7 @@ function Files({ preview, t }: { preview: LibraryPreview; t: TFunction }) {
       badge={preview.files.length}
       description={t('settings.skills.library.preview.files_summary', {
         count: preview.files.length,
-        size: formatFileSize(total),
+        size: formatFileSize(total, i18n.language),
       })}
     >
       <ul className="space-y-1 text-xs">
@@ -72,7 +74,7 @@ function Files({ preview, t }: { preview: LibraryPreview; t: TFunction }) {
           <li key={file.path} className="flex justify-between gap-3">
             <span className="min-w-0 break-all font-mono">{file.path}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {formatFileSize(file.size)}
+              {formatFileSize(file.size, i18n.language)}
             </span>
           </li>
         ))}
@@ -159,7 +161,7 @@ export function LibraryPreviewPanel({
         </p>
       </div>
 
-      <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+      <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
         <p>{t('settings.skills.library.preview.third_party')}</p>
       </div>

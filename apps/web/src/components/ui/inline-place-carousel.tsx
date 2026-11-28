@@ -20,7 +20,11 @@ interface InlinePlaceCarouselProps {
   sourceUrls?: readonly (string | undefined)[];
 }
 
-/** Manual, instance-scoped gallery. Only the current image is mounted/fetched. */
+/**
+ * Manual, instance-scoped gallery. Only the current image is mounted/fetched.
+ * A photo's credit is drawn in the full-screen view, never under the image in
+ * the card (owner request 2026-11-25, ADR-332).
+ */
 export const InlinePlaceCarousel: FC<InlinePlaceCarouselProps> = ({
   images,
   alt,
@@ -123,7 +127,6 @@ export const InlinePlaceCarousel: FC<InlinePlaceCarouselProps> = ({
           <Maximize2 className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
-      <PhotoAttribution authors={authors} sourceUrl={sourceUrls?.[gallery.currentIndex]} />
       {/* The dialog is outside the keyboard group: arrows must not navigate twice. */}
       <GalleryLightbox
         open={lightboxOpen}

@@ -69,10 +69,8 @@ export interface HeartbeatSettingsUpdate {
  * Hook for managing heartbeat notification settings.
  */
 export function useHeartbeatSettings() {
-  const { data, loading, error, refetch, ownerId } = useApplicationAccountQuery<HeartbeatSettings>(
-    '/heartbeat/settings',
-    'useHeartbeatSettings'
-  );
+  const { data, loading, refreshing, error, refetch, ownerId } =
+    useApplicationAccountQuery<HeartbeatSettings>('/heartbeat/settings', 'useHeartbeatSettings');
   const { lifetime, isCurrent } = useApplicationAccountLifetime(ownerId);
   const [override, setOverride] = useState<{
     lifetime: typeof lifetime;
@@ -143,6 +141,13 @@ export function useHeartbeatSettings() {
   return {
     settings,
     loading,
+    /** A re-read of the shown settings (each write re-reads them). */
+    refreshing,
+    /**
+     * A write or a re-read of the shown settings is on its way: the master switch says so and
+     * refuses a toggle, focusable (`Switch busy`).
+     */
+    busy: updating || refreshing,
     error,
     updating,
     updateSettings,

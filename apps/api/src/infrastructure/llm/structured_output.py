@@ -59,7 +59,7 @@ from pydantic import BaseModel, ValidationError
 
 from src.core.claude_surface import claude_surface, requests_thinking
 from src.core.config import settings
-from src.core.constants import CAPABILITY_PROVENANCE_VERIFIED
+from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.infrastructure.llm.client_retries import caller_may_relaunch, may_send_in_another_form
 from src.infrastructure.llm.invoke_helpers import (
     enrich_config_preserving_callbacks,
@@ -67,8 +67,14 @@ from src.infrastructure.llm.invoke_helpers import (
     langgraph_node_from_config,
 )
 from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
-from src.infrastructure.llm.model_profiles import ModelProfile
+
+# Which native request a schema takes lives in its own module; re-exported here.
+from src.infrastructure.llm.native_form import (  # noqa: F401  (re-export)
+    native_form,
+    native_structured_method,
+    resolve_strict_mode,
+)
+from src.infrastructure.llm.output_schema import request_form, require_fixed_shape
 from src.infrastructure.llm.output_truncation import is_output_truncated, raise_truncated
 from src.infrastructure.llm.reasoning.profiles import is_deepseek_thinking_model
 
@@ -92,8 +98,17 @@ from src.infrastructure.llm.structured_output_errors import (  # noqa: F401  (re
     call_failure,
     raise_if_provider_refused,
 )
+from src.infrastructure.llm.structured_output_forms import DoorRequest, native_or_tolerant
+from src.infrastructure.llm.structured_output_results import (
+    count_outcome as _count_outcome,
+)
+from src.infrastructure.llm.structured_output_results import (
+    read_streamed,
+    refuse_if_cut_in_call,
+    rejected_output,
+    settle_native_result,
+)
 from src.infrastructure.llm.tool_call_rescue import (
-    invalid_call_arguments,
     log_absent_values_dropped,
     refusal_verdict,
     repair_refused_answer,
@@ -101,9 +116,6 @@ from src.infrastructure.llm.tool_call_rescue import (
 )
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_errors import (
-    llm_structured_output_outcomes_total,
-)
 from src.infrastructure.observability.metrics_langgraph import (
     llm_reasoning_stream_double_call_total,
 )
@@ -139,74 +151,6 @@ def _llm_model_id(llm: BaseChatModel) -> str:
     """Best-effort model identifier for cache keys and metrics labels."""
     model = getattr(llm, "model_name", None) or getattr(llm, "model", None)
     return str(model) if model else "unknown"
-
-
-def native_structured_method(provider: str, use_strict_mode: bool) -> dict[str, Any]:
-    """The ``with_structured_output`` kwargs a provider's native path uses.
-
-    - OpenAI with a strict-compatible schema: ``json_schema`` + ``strict=True``
-      (100 % conformance).
-    - Ollama: ``json_schema`` -- the native ``format`` field, grammar-constrained
-      on the server for every model (ADR-267); the forced-tool mechanism would
-      need ``tool_choice``, which Ollama does not implement.
-    - Everyone else: ``function_calling`` (universal, permissive).
-
-    Args:
-        provider: LIA provider id.
-        use_strict_mode: The verdict of :func:`resolve_strict_mode`.
-
-    Returns:
-        Keyword arguments for ``llm.with_structured_output``.
-    """
-    if use_strict_mode:
-        return {"method": "json_schema", "strict": True}
-    if provider == "ollama":
-        return {"method": "json_schema"}
-    return {"method": "function_calling"}
-
-
-def resolve_strict_mode(
-    is_strict_compatible: bool,
-    provider: str,
-    caps: ModelProfile | None,
-) -> bool:
-    """Decide whether to ask OpenAI for strict structured output.
-
-    Three conditions, in order of authority. The schema must be compatible and
-    the provider must be OpenAI -- strict mode is an OpenAI feature and no other
-    provider accepts the flag. Then, and only then, the catalogue may *narrow*
-    the answer.
-
-    It may narrow it only when a HUMAN filled the column -- provenance
-    ``verified`` and nothing else. This is narrower than the context-window
-    rule, and deliberately so: **``capability_provenance`` is row-level but the
-    evidence behind it is field-level.** ``imported`` means the vendored
-    registries corroborated the fields they publish
-    (``sync_diff.CORRECTABLE_FIELDS``); ``supports_strict_mode`` is not among
-    them and no public registry publishes it at all.
-
-    Measured 2026-08-24, and this is the trap: after the ADR-244 correction, 41
-    active OpenAI rows are ``imported`` while still carrying the unfilled
-    ``supports_strict_mode=false`` -- ``gpt-4.1``, ``gpt-5.2``, ``gpt-5.4-mini``
-    among them. Trusting ``imported`` here would switch all 41 off the strict
-    path on the strength of a column default the import never touched. Only a
-    human edit (``LLMModelService.update``, which stamps ``verified``) is
-    evidence about this field.
-
-    Args:
-        is_strict_compatible: Whether the schema itself can be strict.
-        provider: The resolved provider id.
-        caps: The model's catalogue profile, or ``None`` when it is outside the
-            catalogue -- in which case the heuristic is kept unchanged.
-
-    Returns:
-        Whether to pass ``strict=True``.
-    """
-    if not is_strict_compatible or provider != "openai":
-        return False
-    if caps is None or caps.capability_provenance != CAPABILITY_PROVENANCE_VERIFIED:
-        return True
-    return caps.supports_strict_mode
 
 
 def _reasoning_stream_disabled(provider: str, model: str, path: str) -> bool:
@@ -357,6 +301,8 @@ async def get_structured_output[T: BaseModel](
     # above used to be the only guarded entry, while nine modules called this
     # function directly. ``user_id`` when the caller knows it, ``config``
     # metadata otherwise.
+    # A schema no census saw is held here first, before anything is asked or spent (LS-2).
+    require_fixed_shape(schema)
     await enforce_usage_limit(user_id, layer="structured_output", config=config)
 
     schema_name = schema.__name__
@@ -429,14 +375,13 @@ async def get_structured_output[T: BaseModel](
 
     try:
         if supports_native:
-            # Path 1: Native structured output
-            return await _get_native_structured_output(
-                llm=llm,
-                messages=final_messages,
-                schema=schema,
-                provider=provider,
-                reasoning_emit=reasoning_emit,
-                **invoke_kwargs,  # Now includes enriched config
+            # Path 1: Native structured output (invoke_kwargs now carry the enriched config);
+            # a refused request SHAPE is sent once in the provider's tolerant form.
+            return await native_or_tolerant(
+                _get_native_structured_output,
+                _get_json_mode_fallback,
+                DoorRequest(llm, final_messages, schema, provider, reasoning_emit, invoke_kwargs),
+                model=_llm_model_id(llm),
             )
         else:
             # Path 2: JSON mode fallback
@@ -461,15 +406,13 @@ async def get_structured_output[T: BaseModel](
         raise
 
 
-def _anthropic_refuses_forced_tool(llm: BaseChatModel) -> bool:
-    """True when a forced ``tool_choice`` would be refused for this Claude client.
+def _anthropic_needs_auto_tool(llm: BaseChatModel) -> bool:
+    """Whether the tool path needs auto choice to retain the configured thinking.
 
-    ``with_structured_output`` forces the schema tool, and two conditions make
-    that a 400 (ADR-306): thinking switched on at construction (« Thinking may
-    not be enabled when tool_choice forces tool use » on the 4.x generations),
-    and a generation that refuses a forced tool outright, whatever its thinking
-    (Fable 5.1 and 5.2, Opus 5.5, Sonnet 5.5; an undeclared generation is treated the same way,
-    since the auto-tool door works on every one of them).
+    Manual thinking rejects a forced tool; adaptive thinking on accepting
+    generations skips thinking when forced (and LangChain drops the forced
+    choice). Other generations refuse forcing outright. When native JSON is
+    unavailable, auto choice preserves these constraints but guarantees no call.
     """
     if requests_thinking(getattr(llm, "thinking", None)):
         return True
@@ -495,12 +438,12 @@ async def _structured_via_auto_tool[T: BaseModel](
       summary, and the streaming ``json_schema`` path rejects non-strict schemas
       (400). With ``auto`` the reasoning model thinks out loud (streamed live when
       ``reasoning_emit`` is set) and then emits the schema as a tool call.
-    - **Anthropic**: a forced tool is *rejected* (400) whenever extended thinking
-      is enabled. ``auto`` is the only way to get structured output on a
-      thinking-enabled Claude (verified: no 400, valid tool call).
+    - **Anthropic**, outside native JSON: preserve thinking or avoid a forced
+      tool the generation rejects. Auto choice is accepted but may end without
+      a tool call; a final miss is raised with its observed validation reason.
 
-    A short directive is prepended so the model reliably calls the tool under
-    ``auto``. When ``reasoning_emit`` is set the call is streamed (live reasoning);
+    A short directive asks the model to call the tool under ``auto`` without a
+    protocol guarantee. When ``reasoning_emit`` is set the call is streamed (live reasoning);
     otherwise it is a plain ``ainvoke``. An answer that does not validate goes
     through the native door's mechanical repairs (``repair_refused_answer``);
     every settled call is counted on ``llm_structured_output_outcomes_total``.
@@ -513,9 +456,9 @@ async def _structured_via_auto_tool[T: BaseModel](
         schema: Target Pydantic schema.
         reasoning_emit: Coalesced-reasoning callback, or ``None`` to skip streaming.
         provider: Provider name, for the truncation refusal below.
-        last_door: True when no other request shape can follow (a Claude that
-            refuses the forced tool). A provider refusal is then final and a
-            failed call is raised as itself; otherwise the caller's buffered
+        last_door: True when no other request shape can preserve the contract
+            (Claude's thinking or forced-tool restriction). A provider refusal
+            is then final and a failed call is raised as itself; otherwise the caller's buffered
             request is a DIFFERENT request (no streaming, no reasoning summary)
             that a failure of this one does not condemn.
         **invoke_kwargs: Carries ``config`` for token tracking / tracing.
@@ -545,7 +488,7 @@ async def _structured_via_auto_tool[T: BaseModel](
             "structured analysis. Reason about the input first, then call it."
         )
     )
-    bound = llm.bind_tools([schema], tool_choice="auto")
+    bound = llm.bind_tools([request_form(schema, compiled=False)], tool_choice="auto")
     payload = [directive, *messages]
     try:
         if reasoning_emit is not None:
@@ -602,19 +545,17 @@ async def _structured_via_auto_tool[T: BaseModel](
         return repaired
     # A miss is settled by the caller (a fallback that counts its own outcome,
     # or a refusal counted once), so nothing is counted here.
+    reason = refusal_verdict(ai_msg, parsing_error)
     logger.warning(
         "structured_auto_tool_parse_failed",
+        provider=provider,
+        model=_llm_model_id(llm),
         schema=schema_name,
-        reason=refusal_verdict(ai_msg, parsing_error),
+        reason=reason,
     )
+    if last_door:
+        raise rejected_output(ai_msg, parsing_error, provider, schema_name)
     return None
-
-
-def _count_outcome(provider: str, schema_name: str, outcome: str) -> None:
-    """One series for how the native door settled a call — a rescue is not a success."""
-    llm_structured_output_outcomes_total.labels(
-        provider=provider, schema=schema_name, outcome=outcome
-    ).inc()
 
 
 async def _get_native_structured_output[T: BaseModel](
@@ -623,14 +564,19 @@ async def _get_native_structured_output[T: BaseModel](
     schema: type[T],
     provider: str,
     reasoning_emit: Callable[[str], None] | None = None,
+    allow_constrained: bool = True,
     **invoke_kwargs: Any,
 ) -> T:
     """
     Get structured output using provider's native Pydantic support.
 
+    ``allow_constrained=False`` keeps the request off the forms the provider compiles into a
+    grammar (Claude's native JSON, OpenAI's strict schema): the tolerant form a refused shape
+    is sent in once (``structured_output_forms``).
+
     Uses LangChain's .with_structured_output() which leverages:
     - OpenAI: json_schema with strict=True (100% conformance) OR function_calling (flexible)
-    - Anthropic: Native tool-based structured output
+    - Anthropic: Native JSON for admitted schemas, otherwise tool-based output
     - DeepSeek: Pydantic schema support (deepseek-chat only)
 
     **Strict Mode (OpenAI only)**:
@@ -653,16 +599,23 @@ async def _get_native_structured_output[T: BaseModel](
     """
     schema_name = schema.__name__
 
+    # JSON output enforces an answer without forcing a tool (which can skip
+    # adaptive thinking). Dynamic/unsupported schemas retain their tool path.
+    form = native_form(_llm_model_id(llm), schema, provider, allow_constrained=allow_constrained)
+    anthropic_json = form.anthropic_json
+    if anthropic_json:
+        messages = [SystemMessage(load_prompt("structured_output_json_directive")), *messages]
+
     # Auto-tool path (tool_choice="auto" instead of a forced tool):
     # - OpenAI + reasoning requested: a forced tool suppresses the streamed
     #   reasoning summary and the streaming json_schema path rejects non-strict
     #   schemas (400). Auto-tool preserves live reasoning; on miss we fall back to
     #   the buffered (non-streaming) path below.
-    # - Anthropic when a forced tool is REJECTED (400) -- thinking on, or a
-    #   generation that refuses forcing outright (ADR-306): auto-tool is then the
-    #   ONLY way to structured output, so it applies regardless of
-    #   reasoning_emit and there is no forced-tool fallback (it would 400).
-    anthropic_thinking = provider == "anthropic" and _anthropic_refuses_forced_tool(llm)
+    # - Anthropic schemas outside native JSON: keep thinking, or avoid a forced
+    #   tool the generation refuses. A miss is final, never a second generation.
+    anthropic_thinking = (
+        provider == "anthropic" and not anthropic_json and _anthropic_needs_auto_tool(llm)
+    )
     if (provider == "openai" and reasoning_emit is not None) or anthropic_thinking:
         auto_result = await _structured_via_auto_tool(
             llm=llm,
@@ -676,16 +629,6 @@ async def _get_native_structured_output[T: BaseModel](
         if auto_result is not None:
             logger.info("structured_auto_tool_success", provider=provider, schema=schema_name)
             return auto_result
-        if anthropic_thinking:
-            # The buffered with_structured_output path forces a tool: a certain
-            # 400 here. No safe fallback: fail with a clear error.
-            _count_outcome(provider, schema_name, "rejected")
-            raise StructuredOutputError(
-                f"Anthropic auto-tool structured output produced no valid tool call "
-                f"for {schema_name} (forced-tool fallback refused by this model)",
-                provider=provider,
-                schema_name=schema_name,
-            )
         logger.info(
             "openai_auto_tool_stream_fell_back",
             schema=schema_name,
@@ -693,21 +636,17 @@ async def _get_native_structured_output[T: BaseModel](
         )
         reasoning_emit = None  # buffered fallback must not re-enter streaming
 
-    # Analyze schema for strict mode compatibility (OpenAI only)
-    is_strict_compatible, strict_reason = _analyze_schema_strict_compatibility(schema)
-    strict_caps = ModelCapabilitiesCache.get(_llm_model_id(llm))
-    use_strict_mode = resolve_strict_mode(is_strict_compatible, provider, strict_caps)
+    # Strict mode compatibility (OpenAI only), decided with the form above.
+    use_strict_mode = form.use_strict_mode
 
     logger.debug(
         "using_native_structured_output",
         provider=provider,
         schema=schema_name,
-        strict_compatible=is_strict_compatible,
-        strict_reason=strict_reason,
+        strict_compatible=form.strict_compatible,
+        strict_reason=form.strict_reason,
         use_strict_mode=use_strict_mode,
-        capability_provenance=(
-            strict_caps.capability_provenance if strict_caps is not None else None
-        ),
+        capability_provenance=form.provenance,
     )
 
     try:
@@ -722,8 +661,8 @@ async def _get_native_structured_output[T: BaseModel](
         #   → More permissive, supports dict[str, Any]
         #   → Used for ExecutionStep.parameters and similar
         #
-        # - Other providers (Anthropic, DeepSeek): method="function_calling"
-        #   → Universal compatibility
+        # - Anthropic: method="json_schema" for admitted schemas; otherwise tools
+        # - DeepSeek: method="function_calling"
         #
         # See: https://platform.openai.com/docs/guides/structured-outputs#supported-schemas
         if use_strict_mode:
@@ -732,12 +671,12 @@ async def _get_native_structured_output[T: BaseModel](
                 provider=provider,
                 schema=schema_name,
             )
-        elif provider == "openai" and not is_strict_compatible:
+        elif provider == "openai" and not form.strict_compatible:
             logger.debug(
                 "strict_mode_fallback",
                 provider=provider,
                 schema=schema_name,
-                reason=strict_reason,
+                reason=form.strict_reason,
             )
 
         # Invoke LLM with messages (use async).
@@ -754,72 +693,37 @@ async def _get_native_structured_output[T: BaseModel](
         ):
             reasoning_emit = None
 
-        # Buffered invocations go through an include_raw wrapper so that when
+        # Buffered invocations and Claude native JSON retain the raw answer so that when
         # the model answers in text instead of calling the forced tool (prompt
         # conflict — audit D5), the raw AIMessage is available for the
         # text-JSON rescue below instead of an opaque ``None``.
-        method_kwargs = native_structured_method(provider, use_strict_mode)
+        method_kwargs = form.method_kwargs(provider)
+        # A json_schema request is compiled into a grammar; a function call is only declared.
+        request = form.request(schema, provider)
 
         async def _buffered_invoke() -> Any:
             raw_structured_llm = llm.with_structured_output(
-                schema, include_raw=True, **method_kwargs
+                request, include_raw=True, **method_kwargs
             )
-            bundle = await raw_structured_llm.ainvoke(messages, **invoke_kwargs)
-            parsed = bundle.get("parsed") if isinstance(bundle, dict) else bundle
-            # A payload the provider parsed WITHOUT any repair is syntactically
-            # complete: the budget stopped the stream after the object closed,
-            # and nothing was lost. Refusing it would cost a valid document and
-            # a second bill, so the verdict is consulted only once no complete
-            # answer exists.
-            if isinstance(parsed, schema):
-                _count_outcome(provider, schema_name, "parsed")
-                return parsed
-            raw_message = bundle.get("raw") if isinstance(bundle, dict) else None
-            # Now the verdict, BEFORE the rescues below: they close an open
-            # structure mechanically, which turns a cut answer into a shorter,
-            # valid-looking object announced as complete (ADR-275).
-            if is_output_truncated(raw_message):
-                _count_outcome(provider, schema_name, "truncated")
-                raise_truncated(raw_message, provider, schema_name)
-            parsing_error = bundle.get("parsing_error") if isinstance(bundle, dict) else None
-            # A COMPLETE answer the parser refused is repaired mechanically and
-            # generically before the door gives up (ADR-184, ADR-388): values that
-            # only spell « absent », a structure written as JSON text, bare words
-            # where strings belong, a bracket that closes nothing, an object
-            # answered as text — one chain, shared with the auto-tool door.
-            repaired, outcome = repair_refused_answer(raw_message, schema, provider, schema_name)
-            if repaired is not None:
-                _count_outcome(provider, schema_name, outcome)
-                return repaired
-            # What the model actually wrote travels on the exception for the
-            # diagnosis: the text when it answered in text, the refused
-            # arguments when it called the tool and the parser said no.
-            raw_text = coerce_content_to_text(
-                getattr(raw_message, "content", None) or ""
-            ) or invalid_call_arguments(raw_message)
-            reason = refusal_verdict(raw_message, parsing_error)
-            logger.warning(
-                "structured_output_tool_call_rejected",
-                provider=provider,
-                schema=schema_name,
-                reason=reason,
-            )
-            _count_outcome(provider, schema_name, "rejected")
-            raise StructuredOutputError(
-                f"Native structured output returned no parsable payload for {schema_name} "
-                f"({reason})",
-                provider=provider,
-                schema_name=schema_name,
-                raw_output=raw_text[:2000] or None,
-                original_error=parsing_error if isinstance(parsing_error, Exception) else None,
-            )
+            if anthropic_json and reasoning_emit is not None:
+                from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
+
+                bundle = await stream_reasoning_events(
+                    raw_structured_llm,
+                    messages,
+                    emit=reasoning_emit,
+                    config=invoke_kwargs.get("config"),
+                )
+            else:
+                bundle = await raw_structured_llm.ainvoke(messages, **invoke_kwargs)
+            return settle_native_result(bundle, schema, provider, json_output=anthropic_json)
 
         result: Any
-        if reasoning_emit is not None:
+        if reasoning_emit is not None and not anthropic_json:
             from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
 
             # Parsed-only wrapper for the streaming path (astream_events).
-            structured_llm = llm.with_structured_output(schema, **method_kwargs)
+            structured_llm = llm.with_structured_output(request, **method_kwargs)
             result = await stream_reasoning_events(
                 structured_llm,
                 messages,
@@ -830,6 +734,7 @@ async def _get_native_structured_output[T: BaseModel](
                 _mark_reasoning_stream_broken(provider, model_id, "native_structured", schema_name)
                 result = await _buffered_invoke()
             else:
+                result = read_streamed(result, schema)
                 _count_outcome(provider, schema_name, "parsed")
         else:
             result = await _buffered_invoke()
@@ -857,6 +762,8 @@ async def _get_native_structured_output[T: BaseModel](
         raise
 
     except ValidationError as e:
+        # The SDK's own parse inside the call (OpenAI strict) may have met a cut answer.
+        refuse_if_cut_in_call(e, provider, schema_name)
         # Pydantic validation failed (LLM output didn't match schema)
         raise StructuredOutputError(
             f"Pydantic validation failed for {schema_name}: {e}",
@@ -866,8 +773,15 @@ async def _get_native_structured_output[T: BaseModel](
         ) from e
 
     except Exception as e:
+        refuse_if_cut_in_call(e, provider, schema_name)
         # The model call itself failed: a provider or transport error, said as itself.
-        failure = call_failure(e, provider, schema_name, "Native structured output")
+        failure = call_failure(
+            e,
+            provider,
+            schema_name,
+            "Native structured output",
+            constrained=form.constrained,
+        )
         _count_outcome(provider, schema_name, "call_failed")
         raise failure from e
 

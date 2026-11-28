@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -44,6 +45,8 @@ export function FileTextEditor({ lng, file, onClose, onSaved }: FileTextEditorPr
   const { id } = file;
   const {
     data: held,
+    loading,
+    refreshing,
     error,
     refetchVerified,
   } = useApiQuery<WorkbenchFileText>(TEXT_PATH, {
@@ -120,17 +123,19 @@ export function FileTextEditor({ lng, file, onClose, onSaved }: FileTextEditorPr
             <Alert variant="error">
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
                 <span>{t(refusal)}</span>
+                {/* The refusal stays while the current version is read; once it is in, the
+                    button leaves with the refusal and hands the keyboard on. */}
                 {refusal === CONFLICT_KEY && (
-                  <Button variant="outline" size="sm" onClick={() => void reload()}>
+                  <RetryButton size="sm" busy={loading || refreshing} onRetry={() => void reload()}>
                     {t('workbench.files.text_reload')}
-                  </Button>
+                  </RetryButton>
                 )}
               </AlertDescription>
             </Alert>
           )}
           <ToolActions>
             <CancelButton lng={lng} onClick={() => void leave()} />
-            <Button disabled={!dirty || saving} onClick={() => void save()}>
+            <Button disabled={!dirty} isLoading={saving} onClick={() => void save()}>
               {t('workbench.files.text_save')}
             </Button>
           </ToolActions>

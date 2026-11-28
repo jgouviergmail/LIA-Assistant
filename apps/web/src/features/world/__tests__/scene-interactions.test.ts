@@ -370,3 +370,16 @@ it('keeps workout clicks as exercise intents and does not confuse a walking visi
     action: 'sit',
   });
 });
+it('never lets scenery that only answers a poke come before somebody to talk to', () => {
+  const value = setup();
+  const tree = WORLD.props.find(prop => prop.kind === 'tree' && prop.key === 'squirrel-oak')!;
+  const beside = { x: Math.floor(tree.x) + 0.5, y: Math.ceil(tree.y + tree.depth) + 0.5 };
+  value.sim.player.position = { ...beside };
+  // LIA stands two tiles off: farther than the trunk the person is leaning on.
+  value.sim.bip.position = { x: beside.x + 2, y: beside.y };
+  const found = value.scene.nearest();
+  expect(found).toEqual({ kind: 'lia' });
+  // With nobody about, the tree is what there is to do.
+  value.sim.bip.position = { x: beside.x + 30, y: beside.y };
+  expect(value.scene.nearest()).toEqual({ kind: 'object', id: tree.id });
+});

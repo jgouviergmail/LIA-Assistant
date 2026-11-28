@@ -322,6 +322,57 @@
     "live"
    ]
   },
+  "/mail-analysis": {
+   "GET": []
+  },
+  "/mail-analysis/items/dismiss": {
+   "POST": []
+  },
+  "/mail-analysis/items/left": {
+   "POST": []
+  },
+  "/mail-analysis/items/{row_id}/category": {
+   "PUT": []
+  },
+  "/mail-analysis/items/{row_id}/retry": {
+   "POST": [
+    "mail_analysis"
+   ]
+  },
+  "/mail-analysis/marks": {
+   "GET": []
+  },
+  "/mail-analysis/read": {
+   "POST": [
+    "mail_analysis"
+   ]
+  },
+  "/mail-analysis/resume": {
+   "POST": [
+    "mail_analysis"
+   ]
+  },
+  "/mail-analysis/rules": {
+   "GET": []
+  },
+  "/mail-analysis/rules/{rule_id}": {
+   "DELETE": []
+  },
+  "/mail-analysis/settings": {
+   "GET": [],
+   "PATCH": []
+  },
+  "/mail-analysis/stop": {
+   "POST": []
+  },
+  "/mail-analysis/whole-inbox": {
+   "GET": [
+    "mail_analysis"
+   ],
+   "POST": [
+    "mail_analysis"
+   ]
+  },
   "/mcp/admin-servers": {
    "GET": []
   },
@@ -413,6 +464,90 @@
   "/mcp/servers/{server_id}/tool-confirmations": {
    "PUT": [
     "mcp"
+   ]
+  },
+  "/media/ai/search": {
+   "POST": [
+    "media",
+    "media_ai"
+   ]
+  },
+  "/media/ai/tonight": {
+   "POST": [
+    "media",
+    "media_ai"
+   ]
+  },
+  "/media/ai/translate": {
+   "POST": [
+    "media",
+    "media_ai"
+   ]
+  },
+  "/media/ai/why": {
+   "POST": [
+    "media",
+    "media_ai"
+   ]
+  },
+  "/media/cinema": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/cinema/films/{tmdb_id}": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/cinema/films/{tmdb_id}/airings": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/cinema/genres": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/images/{reference}": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/preferences": {
+   "GET": [],
+   "PATCH": [
+    "media"
+   ]
+  },
+  "/media/tv/broadcast": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/tv/channels": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/tv/guide": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/watchlist": {
+   "GET": []
+  },
+  "/media/watchlist/ids": {
+   "GET": []
+  },
+  "/media/watchlist/{tmdb_id}": {
+   "DELETE": [
+    "media"
+   ],
+   "PUT": [
+    "media"
    ]
   },
   "/meetings": {
@@ -827,6 +962,16 @@
     "rag_spaces"
    ]
   },
+  "/rag-spaces/admin/originals": {
+   "GET": [
+    "rag_spaces"
+   ]
+  },
+  "/rag-spaces/admin/originals/restore": {
+   "POST": [
+    "rag_spaces"
+   ]
+  },
   "/rag-spaces/admin/reindex": {
    "POST": [
     "rag_spaces"
@@ -1160,14 +1305,87 @@
     "sms"
    ]
   },
+  "/sms/recipients": {
+   "GET": [
+    "sms",
+    "sms_sending"
+   ]
+  },
   "/sms/search": {
    "POST": [
     "sms"
    ]
   },
+  "/sms/send": {
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
   "/sms/senders": {
    "GET": [
     "sms"
+   ]
+  },
+  "/sms/sending": {
+   "GET": [
+    "sms"
+   ]
+  },
+  "/sms/sending/activate": {
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/code": {
+   "GET": [
+    "sms"
+   ]
+  },
+  "/sms/sending/code/regenerate": {
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/deactivate": {
+   "POST": [
+    "sms"
+   ]
+  },
+  "/sms/sending/destination": {
+   "DELETE": [
+    "sms",
+    "sms_sending"
+   ],
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/destination/confirm": {
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/destination/pending": {
+   "DELETE": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/destination/verify": {
+   "POST": [
+    "sms",
+    "sms_sending"
+   ]
+  },
+  "/sms/sending/test": {
+   "POST": [
+    "sms",
+    "sms_sending"
    ]
   },
   "/sms/settings": {
@@ -1183,6 +1401,12 @@
   "/sms/{message_id}": {
    "GET": [
     "sms"
+   ]
+  },
+  "/sms/{message_id}/retry": {
+   "POST": [
+    "sms",
+    "sms_sending"
    ]
   },
   "/telephony/calls": {
@@ -1237,6 +1461,9 @@
    ]
   },
   "/telephony/webhook": {
+   "POST": []
+  },
+  "/telephony/webhook/fishaudio": {
    "POST": []
   },
   "/tool-assists/calendar/from-words": {
@@ -1352,6 +1579,12 @@
     "tool_assists"
    ]
   },
+  "/tool-assists/sms/reply": {
+   "POST": [
+    "sms",
+    "tool_assists"
+   ]
+  },
   "/tool-assists/spaces/keep-attachment": {
    "POST": [
     "rag_spaces",
@@ -1425,6 +1658,33 @@
   "/voice/ws/audio": {
    "WS": [
     "stt"
+   ]
+  },
+  "/weather-alerts": {
+   "GET": []
+  },
+  "/weather-alerts/history": {
+   "GET": []
+  },
+  "/weather-alerts/preferences": {
+   "PATCH": [
+    "weather_alerts"
+   ]
+  },
+  "/weather-alerts/preview": {
+   "POST": [
+    "weather_alerts"
+   ]
+  },
+  "/weather-alerts/rules": {
+   "POST": [
+    "weather_alerts"
+   ]
+  },
+  "/weather-alerts/rules/{rule_id}": {
+   "DELETE": [],
+   "PATCH": [
+    "weather_alerts"
    ]
   },
   "/workbench": {
@@ -1517,16 +1777,6 @@
     "workbench"
    ],
    "PATCH": [
-    "workbench"
-   ]
-  },
-  "/workbench/contacts/groups/join": {
-   "POST": [
-    "workbench"
-   ]
-  },
-  "/workbench/contacts/groups/leave": {
-   "POST": [
     "workbench"
    ]
   },
@@ -1882,6 +2132,19 @@
     "workbench"
    ]
   },
+  "/workbench/record-sources": {
+   "GET": [
+    "workbench"
+   ],
+   "POST": [
+    "workbench"
+   ]
+  },
+  "/workbench/record-sources/{source_id}/mail": {
+   "GET": [
+    "workbench"
+   ]
+  },
   "/workbench/search": {
    "GET": [
     "workbench"
@@ -2031,6 +2294,11 @@
     "world"
    ],
    "PUT": [
+    "world"
+   ]
+  },
+  "/world/companion/remarks": {
+   "POST": [
     "world"
    ]
   },

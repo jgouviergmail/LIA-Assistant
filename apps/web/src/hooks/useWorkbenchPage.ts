@@ -11,7 +11,7 @@
  * the hits it could not read, `skipped`, summed over the pages); `loadMore`
  * appends it until the token is null.
  *
- * A refresh re-reads page one IN PLACE: what is on screen stays until its
+ * A refresh re-reads page one IN PLACE (`refreshing`): what is on screen stays until its
  * answer lands, and a failed refresh withdraws it (owner rule 2026-10-21). A
  * page asked for during a refresh is not appended to the listing that is about
  * to replace it. A re-read nobody asked for (`unasked`) takes nothing away: it
@@ -44,6 +44,8 @@ export interface WorkbenchPageState<T> {
   nextToken: string | null;
   /** The first page of the current key is not read yet. */
   loading: boolean;
+  /** Page one is read again while what is shown, the failure included, stays. */
+  refreshing: boolean;
   /** A next page is being read. */
   loadingMore: boolean;
   /** What the pages read could not show, summed (ADR-185: a cut is stated). */
@@ -109,6 +111,39 @@ function failed<T>(key: string, error: unknown): Listing<T> {
   };
 }
 
+/** What a listing shows of the current key. */
+interface Shown<T> {
+  /** The listing is the current key's: another key's pages are never shown. */
+  current: boolean;
+  items: T[];
+  nextToken: string | null;
+  skipped: number;
+  truncated: boolean;
+  error: unknown;
+  read: number;
+  /** One page shown, with no failure: a re-read nobody asked for may replace it. */
+  onePage: boolean;
+}
+
+/** @returns What `listing` shows of `key`: nothing at all while it holds another key's. */
+function shownOf<T>(listing: Listing<T> | null, key: string | null): Shown<T> {
+  if (listing === null || listing.key !== key) {
+    return {
+      current: false,
+      items: [],
+      nextToken: null,
+      skipped: 0,
+      truncated: false,
+      error: null,
+      read: 0,
+      onePage: false,
+    };
+  }
+  const { items, nextToken, skipped, truncated, error, read } = listing;
+  const onePage = listing.pages === 1 && error === null;
+  return { current: true, items, nextToken, skipped, truncated, error, read, onePage };
+}
+
 /**
  * @param path - The listing's endpoint; null reads nothing.
  * @param params - Its params (a folder, a filter); part of the key.
@@ -131,6 +166,8 @@ export function useWorkbenchPage<T extends { id: string }>(
   const key = owner && path ? JSON.stringify([owner, path, queryKey, sourceKey]) : null;
   const [listing, setListing] = useState<Listing<T> | null>(null);
   const [moreFor, setMoreFor] = useState<string | null>(null);
+  // The latest refresh while it is on its way, by its key and listing; its own end clears it.
+  const [rereading, setRereading] = useState<{ key: string; listing: number } | null>(null);
   // Every first read and refresh starts a new listing; an answer to an older
   // one is dropped. A refresh in flight refuses a next page.
   const generation = useRef(0);
@@ -157,9 +194,8 @@ export function useWorkbenchPage<T extends { id: string }>(
     return () => transport.abort();
   }, [key, path, queryKey]);
 
-  const current = listing !== null && listing.key === key;
-  const nextToken = current ? listing.nextToken : null;
-  const onePageShown = current && listing.pages === 1 && listing.error === null;
+  const shown = shownOf(listing, key);
+  const { current, nextToken, onePage: onePageShown } = shown;
 
   const refresh = useCallback(
     async ({ unasked = false }: RereadOptions = {}) => {
@@ -167,6 +203,7 @@ export function useWorkbenchPage<T extends { id: string }>(
       if (unasked && (!onePageShown || moreInFlight.current === key)) return;
       const listingId = ++generation.current;
       refreshing.current = true;
+      setRereading({ key, listing: listingId });
       try {
         const answer = await apiClient.get<WorkbenchPage<T>>(path, { params: paramsOf(queryKey) });
         if (listingId === generation.current) setListing(firstPage(key, listingId, answer));
@@ -174,6 +211,7 @@ export function useWorkbenchPage<T extends { id: string }>(
         if (listingId === generation.current && !unasked) setListing(failed(key, error));
       } finally {
         if (listingId === generation.current) refreshing.current = false;
+        setRereading(latest => (latest?.listing === listingId ? null : latest));
       }
     },
     [key, path, queryKey, onePageShown]
@@ -242,14 +280,15 @@ export function useWorkbenchPage<T extends { id: string }>(
   );
 
   return {
-    items: current ? listing.items : [],
+    items: shown.items,
     nextToken,
     loading: key !== null && !current,
+    refreshing: rereading !== null && rereading.key === key,
     loadingMore: moreFor !== null && moreFor === key,
-    skipped: current ? listing.skipped : 0,
-    truncated: current ? listing.truncated : false,
-    error: current ? listing.error : null,
-    read: current ? listing.read : 0,
+    skipped: shown.skipped,
+    truncated: shown.truncated,
+    error: shown.error,
+    read: shown.read,
     loadMore,
     refresh,
     replaceItem,

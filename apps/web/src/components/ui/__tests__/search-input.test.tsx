@@ -55,6 +55,31 @@ describe('SearchInput — clear affordances', () => {
     expect(onSearchChange).toHaveBeenLastCalledWith('');
   });
 
+  it('gives the keyboard back to the field once its clear button leaves with the text', async () => {
+    const { user } = renderWithProviders(<SearchInput onSearchChange={vi.fn()} />);
+    const box = screen.getByRole('searchbox');
+    await user.type(box, 'abc');
+
+    // From the keyboard: Tab to the clear button, then Enter.
+    await user.tab();
+    const clear = screen.getByRole('button', { name: 'settings.search.clear' });
+    expect(clear).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(clear).not.toBeInTheDocument();
+    expect(box).toHaveFocus();
+    await user.keyboard('x');
+    expect(box).toHaveValue('x');
+  });
+
+  it('draws no browser clear button beside its own (Chromium and WebKit draw one in a search field)', () => {
+    // Measured 2026-11-19: a typed search showed TWO crosses, the engine's and this one.
+    renderWithProviders(<SearchInput onSearchChange={vi.fn()} />);
+    expect(screen.getByRole('searchbox').className).toContain(
+      '[&::-webkit-search-cancel-button]:appearance-none'
+    );
+  });
+
   it('clears the box when Escape is pressed while it has content', async () => {
     const onSearchChange = vi.fn();
     const { user } = renderWithProviders(<SearchInput onSearchChange={onSearchChange} />);
@@ -93,10 +118,14 @@ describe('SearchInput — clear affordances', () => {
 });
 
 describe('SearchInput — loading', () => {
-  it('shows a loading indicator and suppresses the clear button while loading', () => {
-    renderWithProviders(<SearchInput onSearchChange={vi.fn()} value="abc" loading />);
+  it('shows a loading indicator beside a clear button that keeps its focus', () => {
+    const { rerender } = renderWithProviders(<SearchInput onSearchChange={vi.fn()} value="abc" />);
+    const clear = screen.getByRole('button', { name: 'settings.search.clear' });
+    clear.focus();
+    rerender(<SearchInput onSearchChange={vi.fn()} value="abc" loading />);
     expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'settings.search.clear' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'settings.search.clear' })).toBe(clear);
+    expect(clear).toHaveFocus();
   });
 });
 

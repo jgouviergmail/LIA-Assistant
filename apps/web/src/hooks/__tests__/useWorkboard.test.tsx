@@ -220,18 +220,21 @@ describe('seeing what someone else changed', () => {
 
 describe('moving a card', () => {
   it('shows the move immediately and keeps it when the server agrees', async () => {
-    api.move.mockResolvedValue(ticket({ id: 'a', status: 'done', position: 0 }));
+    // Into a column that closes nothing: closing a ticket is followed by a
+    // re-read (see « the order between tickets »), and this mocked server never
+    // changes what it answers.
+    api.move.mockResolvedValue(ticket({ id: 'a', status: 'waiting', position: 0 }));
     const { result } = renderHook(() => useWorkboard());
     await waitFor(() => expect(result.current.firstLoad).toBe(false));
 
     let outcome: { ok: boolean; errorCode: string | null } | undefined;
     await act(async () => {
-      outcome = await result.current.move('a', 'done', 0);
+      outcome = await result.current.move('a', 'waiting', 0);
     });
 
     expect(outcome).toEqual({ ok: true, errorCode: null });
-    expect(result.current.countsByStatus.done).toBe(1);
-    expect(result.current.tickets.find(row => row.id === 'a')?.status).toBe('done');
+    expect(result.current.countsByStatus.waiting).toBe(1);
+    expect(result.current.tickets.find(row => row.id === 'a')?.status).toBe('waiting');
   });
 
   it('puts the board back EXACTLY when the server refuses', async () => {
@@ -421,6 +424,125 @@ describe('every verb answers, and none of them throws', () => {
   });
 });
 
+describe('the order between tickets', () => {
+  // Lot 29a: what a card waits on is the SERVER's exact aggregate. A write that
+  // can change it for a card this write does not name is followed by a re-read.
+  it('publishes what each card waits on, as the page says it', async () => {
+    api.board.mockResolvedValue({ ...page(), waiting_on: { b: 1 } });
+    const { result } = renderHook(() => useWorkboard());
+
+    await waitFor(() => expect(result.current.waitingOn).toEqual({ b: 1 }));
+  });
+
+  it('writes the order with the ticket, then re-reads what the card waits on', async () => {
+    // The order has no door of its own: it is the ticket's own write. The row it
+    // answers says nothing of the wait, so the board is read again.
+    api.update.mockResolvedValue(ticket({ id: 'b', status: 'todo', position: 1 }));
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+
+    let outcome: { ok: boolean; errorCode: string | null } | undefined;
+    await act(async () => {
+      outcome = await result.current.patch('b', { after: ['a'] });
+    });
+
+    expect(api.update).toHaveBeenCalledWith('b', { after: ['a'] });
+    expect(outcome).toEqual({ ok: true, errorCode: null });
+    await waitFor(() => expect(api.board).toHaveBeenCalledTimes(2));
+  });
+
+  it('answers a refused order with its stable code, and reads nothing again', async () => {
+    api.update.mockRejectedValue(new ApiError('refused', 400, { detail: 'workboard_link_cycle' }));
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+
+    let outcome: { ok: boolean; errorCode: string | null } | undefined;
+    await act(async () => {
+      outcome = await result.current.patch('b', { after: ['a'] });
+    });
+
+    expect(outcome).toEqual({ ok: false, errorCode: 'workboard_link_cycle' });
+    expect(api.board).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes how many tickets one may come after, as the board says it', async () => {
+    api.board.mockResolvedValue({ ...page(), max_after: 10 });
+    const { result } = renderHook(() => useWorkboard());
+
+    await waitFor(() => expect(result.current.maxAfter).toBe(10));
+  });
+
+  it('re-reads once a ticket closes: the cards after it stop waiting', async () => {
+    api.board.mockResolvedValue({ ...page(), waiting_on: { b: 1 } });
+    api.update.mockResolvedValue(ticket({ id: 'a', status: 'done', position: 0 }));
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+    api.board.mockResolvedValue({ ...page(), waiting_on: {} });
+
+    await act(async () => {
+      await result.current.patch('a', { status: 'done' });
+    });
+
+    await waitFor(() => expect(result.current.waitingOn).toEqual({}));
+  });
+
+  it('re-reads once a closed ticket is reopened too', async () => {
+    api.board.mockResolvedValue({
+      ...page(),
+      tickets: [ticket({ id: 'a', status: 'done' }), ticket({ id: 'b', status: 'todo' })],
+    });
+    api.move.mockResolvedValue(ticket({ id: 'a', status: 'todo', position: 0 }));
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+
+    await act(async () => {
+      await result.current.move('a', 'todo', 0);
+    });
+
+    await waitFor(() => expect(api.board).toHaveBeenCalledTimes(2));
+  });
+
+  it('waits for the last write in flight before re-reading', async () => {
+    // A read answering under a card still in the air would paint the board the
+    // server knows, and the card would jump back before its own answer.
+    let releaseSecond: (row: TicketRow) => void = () => {};
+    api.move.mockImplementation((id: string) =>
+      id === 'a'
+        ? Promise.resolve(ticket({ id: 'a', status: 'done', position: 0 }))
+        : new Promise<TicketRow>(resolve => {
+            releaseSecond = resolve;
+          })
+    );
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+
+    let second: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      second = result.current.move('b', 'waiting', 0);
+      await result.current.move('a', 'done', 0);
+    });
+    expect(api.board).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      releaseSecond(ticket({ id: 'b', status: 'waiting', position: 0 }));
+      await second;
+    });
+    await waitFor(() => expect(api.board).toHaveBeenCalledTimes(2));
+  });
+
+  it('spends no request on a move that closes nothing', async () => {
+    api.move.mockResolvedValue(ticket({ id: 'a', status: 'waiting', position: 0 }));
+    const { result } = renderHook(() => useWorkboard());
+    await waitFor(() => expect(result.current.firstLoad).toBe(false));
+
+    await act(async () => {
+      await result.current.move('a', 'waiting', 0);
+    });
+
+    expect(api.board).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('two moves before the first answer', () => {
   it('rolling back the refused one leaves the accepted one alone', async () => {
     // A reader dragging two cards quickly. A `move` closing over the state it
@@ -428,22 +550,22 @@ describe('two moves before the first answer', () => {
     // the second's rollback would silently undo the first.
     api.move.mockImplementation(async (id: string) => {
       if (id === 'b') throw new ApiError('refused', 400, { detail: 'workboard_status_invalid' });
-      return ticket({ id: 'a', status: 'done', position: 0 });
+      return ticket({ id: 'a', status: 'waiting', position: 0 });
     });
     const { result } = renderHook(() => useWorkboard());
     await waitFor(() => expect(result.current.firstLoad).toBe(false));
 
     await act(async () => {
-      await result.current.move('a', 'done', 0);
+      await result.current.move('a', 'waiting', 0);
     });
     await act(async () => {
-      await result.current.move('b', 'done', 0);
+      await result.current.move('b', 'waiting', 0);
     });
 
     // 'a' stays where the server put it; 'b' is back in its column.
-    expect(result.current.tickets.find(row => row.id === 'a')?.status).toBe('done');
+    expect(result.current.tickets.find(row => row.id === 'a')?.status).toBe('waiting');
     expect(result.current.tickets.find(row => row.id === 'b')?.status).toBe('todo');
-    expect(result.current.countsByStatus.done).toBe(1);
+    expect(result.current.countsByStatus.waiting).toBe(1);
     expect(result.current.countsByStatus.todo).toBe(1);
   });
 });

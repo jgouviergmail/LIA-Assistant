@@ -1,4 +1,4 @@
-"""Builder for the LIA-controlled ElevenLabs agent configuration.
+"""Builder for the configuration of the agent LIA controls at the vendor.
 
 The agent's guardrails are fixed here; only per-call context varies (injected as
 dynamic variables at call time). The agent presents itself as the user's
@@ -12,7 +12,14 @@ the call connects — an empty one caused a silent standoff at pickup; the LLM
 then continues with objective + first question at the person's first response
 (the prompt's Opening mandate). Per-call context ({{objective}},
 {{callee_name}}, {{availability_summary}}, {{recording_disclosure}}) is
-injected as ElevenLabs dynamic variables.
+injected as the VENDOR's dynamic variables: the file is a ``str.format``
+template, so each one is written with four braces there and reaches the vendor
+with two.
+
+What the prompt says of the agent's SYSTEM tools — the one that hangs up, the
+one that hands a voicemail over where the vendor has one — is the vendor's
+vocabulary (``agent_toolbox``, ADR-393): a prompt names only a tool the call
+can run (ADR-284).
 
 The config is baked into the vendor agent at ACTIVATION, but
 ``TelephonyService._sync_agent_config`` re-PATCHes the agent lazily on the next
@@ -33,6 +40,7 @@ import json
 from dataclasses import dataclass
 
 from src.core.i18n_telephony import get_greeting_first_message
+from src.domains.telephony.agent_toolbox import AgentToolbox, toolbox_words
 from src.domains.telephony.client import agent_prompt_settings, override_permissions
 from src.domains.telephony.prompts.loader import load_telephony_prompt
 
@@ -116,7 +124,7 @@ class AgentConfig:
     data_collection: list[dict[str, str]]  # fields the agent extracts (contract w/ webhook)
 
 
-def build_agent_config(user_language: str, user_name: str) -> AgentConfig:
+def build_agent_config(user_language: str, user_name: str, toolbox: AgentToolbox) -> AgentConfig:
     """Build the create-agent config for a user's telephony connector.
 
     Args:
@@ -124,13 +132,21 @@ def build_agent_config(user_language: str, user_name: str) -> AgentConfig:
             it localizes the greeting; the agent's spoken language is the
             portal's.
         user_name: Display name used in the agent's name (never the raw phone).
+        toolbox: The system tools the vendor's agent holds — what the prompt
+            names when it tells the agent to hang up or to handle a voicemail.
 
     Returns:
         The immutable :class:`AgentConfig`.
     """
+    words = toolbox_words(toolbox)
     return AgentConfig(
         name=f"LIA telephony — {user_name}",
-        system_prompt=load_telephony_prompt("telephony_agent_system_prompt", "v1"),
+        system_prompt=load_telephony_prompt("telephony_agent_system_prompt", "v1").format(
+            hang_up_tool=words.hang_up_tool,
+            voicemail_handling=words.voicemail_handling,
+            voicemail_tool_line=words.voicemail_tool_line,
+            voicemail_example=words.voicemail_example,
+        ),
         # SHORT greeting spoken the instant the call connects. An EMPTY first
         # message caused a multi-second silent standoff at pickup (agent waited
         # for speech, callee waited for the caller); the old LONG disclosure

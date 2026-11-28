@@ -20,8 +20,10 @@ from src.domains.agents.tools.weather_tools import (
     _get_hourly_forecast_tool_impl,
     _get_weather_forecast_tool_impl,
 )
-from src.domains.connectors.clients.google_weather_client import _condition_entry
-from src.domains.connectors.clients.weather_normalization import aggregate_daily_forecast
+from src.domains.connectors.clients.google_weather_projection import (
+    condition_entry,
+    daily_summary,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -83,7 +85,7 @@ def test_google_localized_condition_survives_real_registry_round_trip(
         "dt": int(datetime(2026, 10, 4, 12, tzinfo=UTC).timestamp()),
         "main": {"temp": 10},
         "weather": [
-            _condition_entry(
+            condition_entry(
                 {"weatherCondition": {"type": condition, "description": {"text": description}}}
             )
         ],
@@ -109,33 +111,44 @@ def test_google_localized_condition_survives_real_registry_round_trip(
     assert description in soup.get_text()
 
 
-def test_daily_description_and_icon_stay_paired_through_aggregation_and_registry():
-    # An overnight minority must not supply the daily glyph. A secondary weather
-    # object is also not the primary condition for any slot (OWM's contract).
-    slots = []
-    for hour, code, description in [
-        (0, "01n", "klar"),
-        (9, "13d", "Schnee"),
-        (15, "13d", "Schnee"),
-    ]:
-        slots.append(
-            {
-                "dt": int(datetime(2026, 10, 4, hour, tzinfo=UTC).timestamp()),
-                "main": {"temp": 2},
-                "weather": [
-                    {"description": description, "icon": code, "main": "Snow" if hour else "Clear"},
-                    {"description": "Regen", "icon": "10d", "main": "Rain"},
-                ],
-            }
+def _summary(day_type: str | None, day_words: str, night_type: str, night_words: str) -> dict:
+    """One provider day as ``daily_summary`` projects it (the real projection)."""
+    raw: dict = {
+        "displayDate": {"year": 2026, "month": 10, "day": 5},
+        "minTemperature": {"degrees": 10.0},
+        "maxTemperature": {"degrees": 24.0},
+        "nighttimeForecast": {
+            "weatherCondition": {"type": night_type, "description": {"text": night_words}}
+        },
+    }
+    if day_type is not None:
+        raw["daytimeForecast"] = {
+            "weatherCondition": {"type": day_type, "description": {"text": day_words}}
+        }
+    summary = daily_summary(raw)
+    assert summary is not None
+    return summary
+
+
+def _forecast_context(summary: dict) -> WeatherForecastItem:
+    result = _format_forecast_response([summary], "Lyon", "FR", 1, "metric", "2026-10-05")
+    stored = next(
+        iter(
+            _get_weather_forecast_tool_impl.format_registry_response(
+                result
+            ).registry_updates.values()
         )
-    day = aggregate_daily_forecast({"list": slots}, 1, "Europe/Paris")["daily"][0]
-    result = _format_forecast_response([day], "Lyon", "FR", 1, "metric", "2026-10-04")
-    output = _get_weather_forecast_tool_impl.format_registry_response(result)
-    stored = next(iter(output.registry_updates.values()))
+    )
     restored = RegistryItem.model_validate_json(stored.model_dump_json())
-    context = WeatherForecastItem.model_validate(card_payload(restored))
+    return WeatherForecastItem.model_validate(card_payload(restored))
+
+
+def test_daily_description_and_icon_stay_paired_through_the_registry():
+    # A clear night must not supply the daily glyph of a snowy day.
+    context = _forecast_context(_summary("SNOW", "Schnee", "CLEAR", "klar"))
     assert context.icon == "13d"
     assert context.description == "Schnee"
+    assert context.night_description == "klar"
     soup = BeautifulSoup(
         WeatherCard().render(context.model_dump(), RenderContext(language="de")), "html.parser"
     )
@@ -165,16 +178,10 @@ def test_legacy_compound_description_never_hides_the_storm_snow_or_night(
     assert symbol is not None and symbol.get_text() == glyph
 
 
-def test_daily_summary_prefers_daytime_for_the_same_dominant_condition():
-    slots = [
-        {
-            "dt": int(datetime(2026, 10, 4, hour, tzinfo=UTC).timestamp()),
-            "weather": [{"description": "晴朗", "icon": code, "main": "Clear"}],
-        }
-        for hour, code in [(0, "01n"), (3, "01n"), (12, "01d")]
-    ]
-    summary = aggregate_daily_forecast({"list": slots}, 1, "UTC")["daily"][0]
-    assert summary["icon"] == "01d"
+def test_a_day_the_provider_describes_by_night_only_keeps_the_night_reading():
+    context = _forecast_context(_summary(None, "", "CLEAR", "Dégagé"))
+    assert (context.icon, context.description, context.weather_main) == ("01n", "Dégagé", "Clear")
+    assert context.night_description is None
 
 
 @pytest.mark.parametrize(
@@ -192,45 +199,17 @@ def test_daily_summary_prefers_daytime_for_the_same_dominant_condition():
         ("SNOW", "Neige", "13d", "Snow", "ac_unit", "snowy"),
     ],
 )
-def test_daily_card_uses_daytime_conditions_despite_a_localized_night_majority(
+def test_daily_card_uses_the_daytime_half_and_the_provider_range(
     day_type, day_description, code, main, glyph, color_class
 ):
-    slots = []
-    for hour in range(0, 24, 3):
-        daytime = hour in (9, 12, 15)
-        slots.append(
-            {
-                "dt": int(datetime(2026, 10, 5, hour, tzinfo=UTC).timestamp()),
-                "main": {"temp": 24 if daytime else 10},
-                "weather": [
-                    _condition_entry(
-                        {
-                            "isDaytime": daytime,
-                            "weatherCondition": {
-                                "type": day_type if daytime else "CLEAR",
-                                "description": {"text": day_description if daytime else "Dégagé"},
-                            },
-                        }
-                    )
-                ],
-            }
-        )
-    summary = aggregate_daily_forecast({"list": slots}, 1, "Europe/Paris")["daily"][0]
-    assert summary["condition"] == day_description
-    assert summary["icon"] == code
-    assert summary["weather_main"] == main
-    # Temperature statistics describe the whole calendar day, including night.
-    assert (summary["temp_min"], summary["temp_max"]) == (10, 24)
-    result = _format_forecast_response([summary], "Lyon", "FR", 1, "metric", "2026-10-05")
-    stored = next(
-        iter(
-            _get_weather_forecast_tool_impl.format_registry_response(
-                result
-            ).registry_updates.values()
-        )
+    context = _forecast_context(_summary(day_type, day_description, "CLEAR", "Dégagé"))
+    assert (context.icon, context.weather_main, context.description) == (
+        code,
+        main,
+        day_description,
     )
-    restored = RegistryItem.model_validate_json(stored.model_dump_json())
-    context = WeatherForecastItem.model_validate(card_payload(restored))
+    # The low and high are the provider's own, over its whole day.
+    assert (context.temp_min, context.temp_max) == ("10.0°C", "24.0°C")
     soup = BeautifulSoup(
         WeatherCard().render(context.model_dump(), RenderContext(language="fr")), "html.parser"
     )
@@ -238,30 +217,3 @@ def test_daily_card_uses_daytime_conditions_despite_a_localized_night_majority(
     assert symbol is not None and symbol.get_text() == glyph
     assert soup.select_one(f".lia-weather--{color_class}") is not None
     assert day_description in soup.get_text()
-    # Aggregation does not rewrite the source observations used by hourly cards.
-    assert slots[0]["weather"][0]["icon"] == "01n"
-    assert slots[0]["weather"][0]["description"] == "Dégagé"
-
-
-def test_daily_daytime_selection_respects_local_midnight_and_keeps_night_only_readings():
-    slots = [
-        {
-            "dt": int(datetime(2026, 10, day, hour, tzinfo=UTC).timestamp()),
-            "weather": [{"description": description, "icon": code, "main": main}],
-        }
-        for day, hour, code, description, main in [
-            (4, 21, "13d", "Neige", "Snow"),  # October 4, 23:00 in Europe/Paris.
-            (4, 22, "01n", "Dégagé", "Clear"),  # October 5, 00:00 locally.
-            (5, 1, "01n", "Dégagé", "Clear"),
-            (5, 12, "02d", "Partiellement Ensoleillé", "Clouds"),
-            (5, 22, "01n", "Dégagé", "Clear"),  # October 6, 00:00 locally.
-        ]
-    ]
-    summaries = aggregate_daily_forecast({"list": slots}, 3, "Europe/Paris")["daily"]
-    assert [
-        (day["date"], day["condition"], day["icon"], day["weather_main"]) for day in summaries
-    ] == [
-        ("2026-10-04", "Neige", "13d", "Snow"),
-        ("2026-10-05", "Partiellement Ensoleillé", "02d", "Clouds"),
-        ("2026-10-06", "Dégagé", "01n", "Clear"),
-    ]

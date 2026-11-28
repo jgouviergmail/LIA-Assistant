@@ -2,17 +2,14 @@
 import { test, expect, type Page } from './fixtures';
 import { stat } from 'node:fs/promises';
 import { player, type Player } from './world-arcade-helpers';
-import { revealWorldControls } from '../fixtures/world-admission';
+import { revealWorldActions, revealWorldControls } from '../fixtures/world-admission';
 import en from '../../locales/en/translation.json';
 import AxeBuilder from '@axe-core/playwright';
 import { WORLD } from '../../src/features/world/definition';
 import { compileNavigation, findRoute } from '../../src/features/world/navigation';
 
 async function openPhoto(person: Player) {
-  await revealWorldControls(person.page);
-  const tools = person.page.locator('.world-device-toggle');
-  if ((await tools.isVisible()) && (await tools.getAttribute('aria-expanded')) === 'false')
-    await tools.click();
+  await revealWorldActions(person.page);
   await person.page.getByRole('button', { name: en.world.photo.title, exact: true }).click();
   const dialog = person.page.getByRole('dialog', { name: en.world.photo.title, exact: true });
   await expect(dialog).toBeVisible();
@@ -91,10 +88,11 @@ test('photo excludes a visible peer while retaining the same scenery and exports
   try {
     // Keep the deliberately included companion beside the stationary owner;
     // a patrolling LIA must not cross the background region under comparison.
-    await revealWorldControls(host.page);
+    await revealWorldActions(host.page);
     const follow = host.page.getByRole('button', { name: en.world.call_bip, exact: true });
     await follow.click();
     await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await revealWorldControls(host.page);
     await host.page.getByRole('button', { name: en.world.zoom_in, exact: true }).click();
     const selectedZoom =
       Number((await host.page.locator('[data-world-zoom]').innerText()).replace('%', '')) / 100;
@@ -132,7 +130,7 @@ test('photo excludes a visible peer while retaining the same scenery and exports
       .map(offset => ({ x: origin.x + offset.x, y: origin.y + offset.y }))
       .find(candidate => findRoute(navigation, start, candidate).length > 0);
     if (!target) throw new Error('No reachable photo foreground');
-    await revealWorldControls(peer.page);
+    await revealWorldActions(peer.page);
     await peer.page.getByRole('button', { name: en.world.recenter, exact: true }).click();
     const recentered = Date.now();
     await expect.poll(() => Date.now() - recentered, { intervals: [100] }).toBeGreaterThan(700);

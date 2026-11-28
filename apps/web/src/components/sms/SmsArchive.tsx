@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useState, type ReactNode } from 'react';
 import { CalendarDays, MessageSquareText, Users } from '@/lib/icons';
+import { accountTimezone } from '@/lib/account-timezone';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import { useSmsArchive } from '@/hooks/useSmsArchive';
@@ -40,7 +41,8 @@ function archiveProjection(
     };
   return {
     current: senders.data,
-    loading: senders.loading,
+    // Any read in flight, as `useSmsArchive` reports it: the shown page is kept, never staged.
+    loading: senders.loading || senders.refreshing,
     error: senders.error,
     messages: null,
     senders: senders.data,
@@ -58,7 +60,15 @@ function useArchiveState(limit: number, enabled: boolean) {
   const filtered = !!(filters.query || filters.from_ts || filters.to_ts);
   const queryMessages = mode === 'day' || filtered;
   const resetCursor = useCallback(() => setTrail([]), []);
-  const list = useSmsArchive({ ...filters, cursor, limit }, enabled && queryMessages, resetCursor);
+  // The personal screen accepts partial words and sender names, through the same
+  // native display search as the alerts hub. The assistant keeps its lexical reader.
+  const list = useSmsArchive(
+    { ...filters, cursor, limit },
+    enabled && queryMessages,
+    resetCursor,
+    false,
+    { sort: 'recent' }
+  );
   const senders = useApplicationAccountQuery<SmsSenderPage>(
     '/sms/senders',
     'SmsArchive',
@@ -113,7 +123,7 @@ function AccountSmsArchive({
 }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const timezone = user?.timezone || 'Europe/Paris';
+  const timezone = accountTimezone(user);
   const archive = useArchiveState(limit, enabled);
   const { current, loading, ...content } = archive.projection;
   const results = (

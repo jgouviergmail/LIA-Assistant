@@ -104,9 +104,11 @@ describe('buildConnectSrc', () => {
   // constant would make a typo in that constant pass its own pinning test.
   const FIREBASE_HOSTS =
     'https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com';
-  // Provider signaling hosts, including ElevenLabs' WebRTC LiveKit signaling.
+  // Provider signaling hosts, including ElevenLabs' WebRTC LiveKit signaling
+  // and Fish Audio's LiveKit Cloud project (its socket, and the origin the
+  // LiveKit client reads the project's region settings from).
   const LIVE_HOSTS =
-    'wss://generativelanguage.googleapis.com wss://api.elevenlabs.io wss://livekit.rtc.elevenlabs.io wss://api.simli.ai';
+    'wss://generativelanguage.googleapis.com wss://api.elevenlabs.io wss://livekit.rtc.elevenlabs.io wss://fish-agent-dn1z7qaf.livekit.cloud https://fish-agent-dn1z7qaf.livekit.cloud wss://api.simli.ai';
   const MAPS_HOSTS = 'https://maps.googleapis.com https://maps.gstatic.com';
 
   it('includes the API origin and its websocket variant in prod', () => {
@@ -173,6 +175,13 @@ describe('buildConnectSrc', () => {
       'wss://api.elevenlabs.io',
       'wss://livekit.rtc.elevenlabs.io',
     ]);
+    // LiveKit Cloud is shared by every tenant: ONE project's host, twice (its
+    // socket and its settings origin), never the whole `livekit.cloud` domain.
+    expect(sources.filter(s => s.includes('livekit.cloud'))).toEqual([
+      'wss://fish-agent-dn1z7qaf.livekit.cloud',
+      'https://fish-agent-dn1z7qaf.livekit.cloud',
+    ]);
+    expect(sources.some(s => s.includes('*'))).toBe(false);
   });
 });
 

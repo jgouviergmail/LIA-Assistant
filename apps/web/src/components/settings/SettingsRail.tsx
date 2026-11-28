@@ -80,7 +80,7 @@ export function SettingsRail({ lng, model, activeToken, onSelect }: SettingsRail
                 <p
                   className={cn(
                     'text-px-11 font-semibold uppercase tracking-wide text-muted-foreground',
-                    'mt-2 rounded-md bg-muted px-3 py-1.5 text-center',
+                    'mt-2 rounded-lg bg-muted px-3 py-1.5 text-center',
                     'lg:mt-0 lg:rounded-none lg:bg-transparent lg:px-2 lg:py-0 lg:pb-0.5 lg:pt-2 lg:text-left'
                   )}
                 >
@@ -98,7 +98,7 @@ export function SettingsRail({ lng, model, activeToken, onSelect }: SettingsRail
                           aria-current={active ? 'true' : undefined}
                           onClick={() => onSelect(section.token)}
                           className={cn(
-                            'flex min-h-11 lg:min-h-0 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+                            'flex min-h-11 lg:min-h-0 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                             active
                               ? 'bg-primary/10 font-medium text-primary'

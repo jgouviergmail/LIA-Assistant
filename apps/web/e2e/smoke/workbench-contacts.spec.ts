@@ -18,8 +18,10 @@ import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { installDevHmr } from '../fixtures/dev-hmr';
+import { relationsData } from '../fixtures/relations';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { expectInside, expectOnOneLine, expectUnder } from './phone-lines';
+import { smsSendingOff } from '../fixtures/sms-sending';
 
 const RAIL = {
   tools: ['mail', 'calendar', 'tasks', 'contacts', 'files', 'lights'].map(tool =>
@@ -34,6 +36,7 @@ const RAIL = {
             notes_max_chars: 8192,
             value_max_chars: 320,
             values_max: 20,
+            groups_max: 20,
             photo_max_bytes: 10485760,
             history_addresses: 3,
             history_phones: 5,
@@ -75,6 +78,7 @@ const ANA = {
   website: 'https://ana.example.org',
   birthday: '1990-05-15',
 };
+const ANA_RELATION_NAME = 'Ana LIMA';
 const ROWS = [
   ANA,
   {
@@ -214,18 +218,24 @@ const CARD_PHOTO = Buffer.from(
 
 async function playTheApi(
   mockApi: (routes: MockRoute[]) => Promise<void>,
-  options: { assists?: boolean } = {}
+  options: { assists?: boolean; sms?: boolean } = {}
 ) {
   patched = [];
   created = [];
   described = [];
   const assists = options.assists ?? false;
   await mockApi([
+    smsSendingOff,
     {
       url: '**/api/v1/config',
       json: {
         ...appConfig,
-        features: { ...appConfig.features, workbench_enabled: true, tool_assists_enabled: assists },
+        features: {
+          ...appConfig.features,
+          workbench_enabled: true,
+          tool_assists_enabled: assists,
+          sms_enabled: options.sms ?? false,
+        },
         capabilities: {
           workbench: { enabled: true, family: 'work' },
           tool_assists: { enabled: assists, family: 'work' },
@@ -243,8 +253,13 @@ async function playTheApi(
       },
     },
     {
-      url: '**/api/v1/relations',
-      json: { relations: [{ display_name: 'Ana LIMA', name_key: 'ana lima' }], relations_total: 1 },
+      url: '**/api/v1/relations/lookup/name?*',
+      handler: async route => {
+        const { searchParams } = new URL(route.request().url());
+        await route.fulfill({
+          json: searchParams.get('name') === ANA.name ? ANA_RELATION_NAME : null,
+        });
+      },
     },
   ]);
 }
@@ -357,18 +372,95 @@ test('the list reads « Given Family », in the order the API sorted', async ({
   await expect(page.getByText('Moreau, Inès')).toHaveCount(0);
 });
 
-test('« See the relationship » opens the Relations page on that person', async ({
+test('Contacts and Relations show SMS received under a merged sender name', async ({
   page,
   authenticate,
   mockApi,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
-  await playTheApi(mockApi);
+  await playTheApi(mockApi, { sms: true });
+  const text = HISTORY.texts[0];
+  const message = {
+    id: text.id,
+    sender: 'A. Lima',
+    display_name: ANA_RELATION_NAME,
+    body: `${text.excerpt}. See you tomorrow at the library.`,
+    received_at: text.at,
+    date_kind: 'received',
+    identity_source: 'relation',
+    identity_state: 'resolved',
+  };
+  await mockApi([
+    smsSendingOff,
+    ...relationsData,
+    {
+      url: '**/api/v1/workbench/contacts/history?*',
+      handler: async route => {
+        const { searchParams } = new URL(route.request().url());
+        const texts = searchParams.get('name') === ANA.name ? [text] : [];
+        await route.fulfill({ json: { ...HISTORY, texts } });
+      },
+    },
+    {
+      url: '**/api/v1/relations',
+      json: {
+        relations: [
+          {
+            display_name: 'Recent sender',
+            identity_confidence: 'exact',
+            open_loops_count: 0,
+            calls_count: 0,
+            peer_messages_count: 0,
+            sms_count: 1,
+            last_interaction_at: '2026-11-15T08:00:00Z',
+            is_favorite: false,
+            is_peer: false,
+          },
+        ],
+        relations_total: 2,
+        debrief_enabled: false,
+        sms_available: true,
+      },
+    },
+    {
+      url: `**/api/v1/relations/${encodeURIComponent(ANA_RELATION_NAME)}`,
+      json: {
+        display_name: ANA_RELATION_NAME,
+        identity_confidence: 'exact',
+        open_loops: [],
+        open_loops_total: 0,
+        recent_calls: [],
+        recent_calls_total: 0,
+        memories: [],
+        memories_total: 0,
+        peer_messages: [],
+        peer_messages_total: 0,
+        peer_link: null,
+        is_favorite: false,
+        is_peer: false,
+        sms: [message],
+        sms_total: 1,
+        sms_available: true,
+      },
+    },
+  ]);
 
   await page.goto('/en/dashboard/tools/contacts?contact=people%2Fc1');
+  await expect(page.getByRole('link').filter({ hasText: text.excerpt })).toHaveAttribute(
+    'href',
+    `/en/dashboard/sms?message=${text.id}`
+  );
   const link = page.getByRole('link', { name: 'See the relationship' });
   await expect(link).toHaveAttribute('href', '/en/dashboard/relations?name=Ana+LIMA');
+  await link.focus();
+  await link.press('Enter');
+  await expect(page.getByRole('heading', { name: ANA_RELATION_NAME, exact: true })).toBeVisible();
+  await page
+    .getByRole('button', { name: /^SMS\b/ })
+    .filter({ hasText: '1' })
+    .click();
+  await expect(page.getByText(message.body, { exact: true })).toBeVisible();
 });
 
 test('a change sends only the list it changed', async ({ page, authenticate, mockApi }) => {
@@ -409,7 +501,15 @@ test('a contact shows all it holds, and its editor fits a phone', async ({
   await expect(contact.getByText('Engineer · Atlas')).toBeVisible();
   await expect(contact.getByRole('link', { name: 'https://ana.example.org' })).toBeVisible();
   await expect(contact.getByText('May 15, 1990')).toBeVisible();
-  await expect(contact.getByRole('listitem').filter({ hasText: 'Friends' })).toBeVisible();
+  // Its groups are said, to read only: they are chosen in its form (owner request 2026-11-26).
+  await expect(
+    contact
+      .getByRole('list', { name: 'Groups' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Friends' })
+  ).toBeVisible();
+  await expect(contact.getByRole('combobox', { name: 'Groups' })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('groups-detail-390.png') });
   await expect(contact.getByRole('link', { name: 'Export' })).toHaveAttribute(
     'href',
     /contacts\/export\?id=people%2Fc1/
@@ -422,11 +522,64 @@ test('a contact shows all it holds, and its editor fits a phone', async ({
   const editor = page.getByRole('dialog');
   await expect(editor.getByLabel('Given name')).toHaveValue('Ana');
   await expect(editor.getByLabel('Birthday')).toHaveValue('1990-05-15');
+  await expect(
+    editor.getByRole('list', { name: 'Groups of this contact' }).getByRole('listitem')
+  ).toHaveText(['Friends']);
   await editor.getByLabel('Job title').fill('CTO');
   await expectNoOverflow(page, 'the editor at 390px');
+  await editor.getByRole('combobox', { name: 'Groups' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('groups-editor-390.png') });
   await editor.getByRole('button', { name: 'Save' }).click();
 
   await expect.poll(() => patched).toEqual([{ id: 'people/c1', job_title: 'CTO' }]);
+});
+
+test('a contact’s groups are chosen in its form, as the other choosers choose', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await authenticate({ timezone: 'Europe/Paris' });
+  await playTheApi(mockApi);
+  await page.goto('/en/dashboard/tools/contacts');
+
+  // A new contact: the account's groups come on the application's own list, not the browser's.
+  await page.getByRole('button', { name: 'New contact' }).click();
+  const creating = page.getByRole('dialog');
+  await creating.getByLabel('Display name').fill('Bea Rossi');
+  const field = creating.getByRole('combobox', { name: 'Groups' });
+  await field.click();
+  const offered = creating.getByRole('listbox', { name: 'Your groups' });
+  await expect(offered.getByRole('option')).toHaveCount(1);
+  await expect(offered.getByRole('option')).toContainText('Friends');
+  await expect(offered.getByRole('option')).toContainText('7 contacts');
+  await creating.screenshot({ path: test.info().outputPath('groups-offered-1280.png') });
+  await offered.getByRole('option').click();
+  // A name nobody holds is offered first, as a new group; Enter adds it and submits nothing.
+  await field.fill('Neighbours');
+  await expect(offered.getByRole('option').first()).toContainText('New group');
+  await field.press('Enter');
+  expect(created).toEqual([]);
+  await expect(
+    creating.getByRole('list', { name: 'Groups of this contact' }).getByRole('listitem')
+  ).toHaveText(['Friends', 'Neighbours']);
+  await creating.screenshot({ path: test.info().outputPath('groups-chosen-1280.png') });
+  await creating.getByRole('button', { name: 'Create' }).click();
+  await expect
+    .poll(() => created)
+    .toEqual([expect.objectContaining({ name: 'Bea Rossi', groups: ['Friends', 'Neighbours'] })]);
+  await expect(creating).toBeHidden();
+
+  // A change: the set it ends in, and only when it changed.
+  await page.goto('/en/dashboard/tools/contacts?contact=people%2Fc1');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const editing = page.getByRole('dialog');
+  await editing.getByRole('button', { name: 'Remove from the group Friends' }).click();
+  await expect(editing.getByRole('combobox', { name: 'Groups' })).toBeFocused();
+  await editing.getByRole('combobox', { name: 'Groups' }).fill('Neighbours');
+  await editing.getByRole('combobox', { name: 'Groups' }).press('Enter');
+  await editing.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => patched).toEqual([{ id: 'people/c1', groups: ['Neighbours'] }]);
 });
 
 for (const width of [390, 1280]) {
@@ -449,6 +602,7 @@ for (const width of [390, 1280]) {
       await authenticate({ timezone: 'Europe/Paris', language: 'fr' });
       await playTheApi(mockApi, { assists: true });
       await mockApi([
+        smsSendingOff,
         {
           url: '**/api/v1/tool-assists/contacts/from-card',
           method: 'POST',

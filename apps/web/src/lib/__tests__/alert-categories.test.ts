@@ -31,12 +31,19 @@ describe('alertCategoryAvailability', () => {
     expect(alertCategoryAvailability(off).peer_messages).toBe(false);
   });
 
-  it('keeps the proactive history: what was sent is a record, readable under the flag', () => {
+  it('keeps the proactive filter when the operator pauses heartbeat', () => {
     const mounted = appConfigFixture({ features: { heartbeat_enabled: true } });
     const off = { ...mounted, capabilities: { heartbeat: { enabled: false, family: 'work' } } };
 
     expect(alertCategoryAvailability(off).proactive).toBe(true);
-    expect(alertCategoryAvailability(appConfigFixture()).proactive).toBe(false);
+  });
+
+  it('offers official warnings in the proactive filter even without heartbeat or weather rules', () => {
+    const config = appConfigFixture({
+      features: { heartbeat_enabled: false, weather_alerts_enabled: false },
+    });
+
+    expect(alertCategoryAvailability(config).proactive).toBe(true);
   });
 
   it('offers nothing gated before the configuration answers', () => {

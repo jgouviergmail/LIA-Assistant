@@ -1,6 +1,6 @@
 {
-  "revision": "527d9b88396add0a",
-  "capturedAt": "2026-11-10T11:20:34.300Z",
+  "revision": "a0d6ed7f6876d160",
+  "capturedAt": "2026-11-28T17:22:07.021Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
@@ -16,7 +16,7 @@
     "direction": "Real pointer movement, alternating centre-directed and near-forward views; no rig channel was injected."
   },
   "data": "Real application routes and controls with handwritten fictional demonstration data. No real account, backend, model, connector, billable call or external action was exercised.",
-  "sourceCommit": "297142e989cd16f11a48567a025177ec6bb92ee0",
+  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
   "sourceIncludesLocalChanges": true,
   "browser": {
     "engine": "Chromium headless shell",
@@ -27,168 +27,198 @@
     "blockedRequests": []
   },
   "visualReview": {
-    "reviewedAt": "2026-11-10T11:21:13.183444+00:00",
-    "method": "Visual inspection of the browser captures and corrected retakes; native layouts, readable content, fictional identities, coherent examples and no visible application error. Floating companion minimized through the native control where it obscures the demonstrated content.",
+    "reviewedAt": "2026-11-28T17:23:42+00:00",
+    "method": "Each PNG opened at full resolution and read for layout, cropping, chronology, readable text, fictional data and the companion's placement before approval.",
     "images": [
       {
         "file": "psyche.png",
-        "sha256": "9667f6a1913f1e6914bfcd92da9c05b689b82bce0bbb2ef25fa7c13bdc30b499",
+        "sha256": "5d1798d7d8e20f5ff2c8986e4a7749ce0161d89c8525b0463c0227147620fb35",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "psyche-evolution.png",
-        "sha256": "190e4c5cb28ae85a9891e4674c0e6c54da6ae80a263994ef659c2f1b26b74b08",
+        "sha256": "838b122d6f65919d0df9fa4a6e9239392325dcc6186b64e420053ea80a68d472",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "memory-library.png",
-        "sha256": "57d4d45b0ff7b145fbe9d9e134f2e61c4018fd37ceadd8abfd500d92edf2c017",
+        "sha256": "c2b14ea79656603fdba5c1184a01d52704545d601791b013ea6e2ac349a33fae",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "portrait.png",
-        "sha256": "d953c17b9b91d781aa58c39f5b4a6aa4a0df2d487f0897eaf8a899ecb6f733f3",
+        "sha256": "3cdfac4e7683de90b062e2b76a23da32e8108b8a29b11e96d964d6b48108ceeb",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routine-studio.png",
-        "sha256": "89b105aed90d0d3017adfdbe2b57edb3e0e22258b317af2ed8b747a3fc1f03ce",
+        "sha256": "ba35501aa2f6839bdad9262ea5d414661b7c2df253ec820539bf484bead0dd1e",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routine-week.png",
-        "sha256": "c19db176a0e27c65e248757db7976b4a4e6eb0d913ef1bf1c9ed5c4ed2b9868a",
+        "sha256": "024d5cb8dc163a1da42330444eb9b1f58d89690a07b855f5add7cd881cb43ee5",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "workboard.png",
-        "sha256": "9b4c7c55c84c5922debc1e6ee2698a4262d648217e14f1c31313e936fe37bdc7",
+        "sha256": "7449705c5508f0a4a06defcfbe85044a6fdda77dda1d252b38f73aefda458fd9",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "workboard-dossier.png",
-        "sha256": "d7884596f516fbf6bdc0f6853422948183f1733f4286e296b501eef3f0c676f7",
+        "sha256": "09367ca258c7d16611c7904c5f55597053b050fa795cfaa3f097057b1fccc5ae",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "knowledge-library.png",
-        "sha256": "433b7eef120f3f5f5c6659c41c8016a5b3b85f5bcab7efa04731366b1a5c9253",
+        "sha256": "add7a9c4e3490a522109aa2bbe411a189a618c43fd13b8d78afc5aa877ca8ee4",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meeting-transcript.png",
-        "sha256": "31c5a1ee97a14602cff94e345c26ad37917388e40b6d376875391ad2a64ee3b3",
+        "sha256": "1e01ac28a573102a38e560f7d4589416866cbda88ded59fe83ae9ee027eb62fd",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meeting-templates.png",
-        "sha256": "64e0427e81d9f07ed807c17111cba2e3a704a61b37b5d36a1ee199d3617b20bd",
+        "sha256": "83553c7a3a62310a5f4903b853fa637a5703b779078abe428602d620eb2ed7ae",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "connections.png",
-        "sha256": "b5b904556314beffa639d3e4ed117da57aa1a15819381a0635cb6c28b9a8dc86",
+        "sha256": "1cb5896f176922a5f4e540c7b25a86dec7ed78fd5875a3bee6d8f8483abe98d6",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "skills-library.png",
-        "sha256": "001a38462f5189a7de69013bbfd481b451039e666d7b8514b4479c4e67e42308",
+        "sha256": "50c7a9e06ff71de263cd102d2a26d682a044508925991d54c0cb211d8a8449b6",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "model-routing.png",
-        "sha256": "2745928c15f934c8cf4a41124cce31814efd9da57f189e1219a7c9cddf6ded51",
+        "sha256": "1706752d94019d7f80d614cce76eb4ed6e4cb3c91131fab8492a1b824dff1c8a",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "consumption.png",
-        "sha256": "1617194e4d848979cc2b81388dd9300e396a984964ab0c5f56947cb4c699579e",
+        "sha256": "d4a2893c67f0677ca70478253f44827f448e0f4943e7bf26eba1528a6be1f2f4",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "journal.png",
-        "sha256": "a7bbe47b1792f490ecd92a94a0626afcce51ed7189813c6ac98a2925bdf557ef",
+        "sha256": "2f42ed5fc14861c46ae604c385fe98b72b04469059e4fe8500157462319d9da6",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "avatar-picker.png",
-        "sha256": "f6d250e89b01b04ece2d16f57feaa9c75dc13a5ef0f1e83a34bcb66af5ab0a33",
+        "sha256": "405a3ba027c7869497afb7000f995a86935a2d8b3aacb6f69275b39d8bb9efc5",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meetings-list.png",
-        "sha256": "4ff776439db2501600144e01be5a12bd00f69e7f6161badd946b1a8d11e80768",
+        "sha256": "12a657c8d3528c514a8d96fe3f7fa9753407477df9040d60f2f9ab64bc74cbb7",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools.png",
-        "sha256": "f9d7331f88301c6bb4449b65c162774a4f64d8a0fca58e88a0f28b89bc1dbd73",
+        "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-mail-menu.png",
-        "sha256": "7274b2e39bc825fd1a91f4105b6accce8a85efba88ffcff3baf5b151fa720d15",
+        "sha256": "af0713d6508575e73be307d40906f2855a7f7740bcd1cc86a0b55331884a3d76",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-mail-assist.png",
-        "sha256": "492debdb84704b5c88d1f1ec04212528aa330dc97849840e420672f21b030e65",
+        "sha256": "69e135b01631deeb43aacbf7b127bc7277cb788c25bf7ef7cbc3aac9a6d9cdb3",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-calendar.png",
-        "sha256": "40463429c2e96e666b6e39f02bb349bb67924daecadc8b1b5a957865782af76a",
+        "sha256": "1c5e06ea6f44a51ea637f9a10d5045f2089a3bb1bf675fb650908d574ceaf6cd",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-tasks.png",
-        "sha256": "70a2f9fa1a58ad10ffa765eb7795532889c69a265a5d5d3120364881208a5151",
+        "sha256": "efae2dd15efbe7add6f0ec29895336ecf204b08d5c9372ac6e3a7327d57d35a5",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-contacts.png",
-        "sha256": "c5ae8b3a06b9c897bb7ee3e6cac7bdd2c3db00102c88630d059e37911997b1cf",
+        "sha256": "8547de1082990ba3519d65fb8decc789789099e9b61186cd93e5125dfb861735",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-files.png",
-        "sha256": "cf56bb7d9b40114274948a85cd5a3b45656b66d36c1880db43f5220a8de8287c",
+        "sha256": "c5ff8cddd9caae88ea488b72d8f882b903691bbe32dd25da9ff144cd46f2f834",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-lights.png",
-        "sha256": "58757e855d2e88a9af5cdece5c7115edac27483e22f50c5532ab7354f8e0206d",
+        "sha256": "8d30dd4df64f2fe894d312167479ac9b5880536831013033b64ed53eca50d15b",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "dashboard-actions.png",
-        "sha256": "b1ca4df7c8ea3b4fb059640da69e461f931acc4897a7cc61cde0f6230337e6a4",
+        "sha256": "b751e1c7632196fb873a234a92a92a7ce33b6a74101b571b37dfe7797f50a40a",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "writing.png",
+        "sha256": "c3f9640693dde9b496c182e48b5beb3037f4a5d4f5ff70c1f7e762468b48ba96",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "media.png",
+        "sha256": "4e7dd740b2435cb5ddeaf49b1f36945fa2c3ae32a9f4b35da705f931fdec5f76",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "theatre.png",
+        "sha256": "e66e34dfb6d4e369bc350a7a2c0126def4d1f8200d748a1633035fcd9b8f3602",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "language-quarter.png",
+        "sha256": "d83e108694a19f5c8c20bbdbaa8e4914d09369df1efbf7ee518071b18af142a4",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "focus.png",
+        "sha256": "a1b05dfcddd4b5c9bf1f5f65e24107af4e367a03d1743736d0ca536d2a5997b3",
         "approved": true,
         "avatarPainted": true
       }
@@ -197,163 +227,193 @@
   "images": [
     {
       "file": "psyche.png",
-      "sha256": "9667f6a1913f1e6914bfcd92da9c05b689b82bce0bbb2ef25fa7c13bdc30b499",
+      "sha256": "5d1798d7d8e20f5ff2c8986e4a7749ce0161d89c8525b0463c0227147620fb35",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "psyche-evolution.png",
-      "sha256": "190e4c5cb28ae85a9891e4674c0e6c54da6ae80a263994ef659c2f1b26b74b08",
+      "sha256": "838b122d6f65919d0df9fa4a6e9239392325dcc6186b64e420053ea80a68d472",
       "width": 1440,
       "height": 820
     },
     {
       "file": "memory-library.png",
-      "sha256": "57d4d45b0ff7b145fbe9d9e134f2e61c4018fd37ceadd8abfd500d92edf2c017",
+      "sha256": "c2b14ea79656603fdba5c1184a01d52704545d601791b013ea6e2ac349a33fae",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "portrait.png",
-      "sha256": "d953c17b9b91d781aa58c39f5b4a6aa4a0df2d487f0897eaf8a899ecb6f733f3",
+      "sha256": "3cdfac4e7683de90b062e2b76a23da32e8108b8a29b11e96d964d6b48108ceeb",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "routine-studio.png",
-      "sha256": "89b105aed90d0d3017adfdbe2b57edb3e0e22258b317af2ed8b747a3fc1f03ce",
+      "sha256": "ba35501aa2f6839bdad9262ea5d414661b7c2df253ec820539bf484bead0dd1e",
       "width": 1440,
       "height": 1440
     },
     {
       "file": "routine-week.png",
-      "sha256": "c19db176a0e27c65e248757db7976b4a4e6eb0d913ef1bf1c9ed5c4ed2b9868a",
+      "sha256": "024d5cb8dc163a1da42330444eb9b1f58d89690a07b855f5add7cd881cb43ee5",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "workboard.png",
-      "sha256": "9b4c7c55c84c5922debc1e6ee2698a4262d648217e14f1c31313e936fe37bdc7",
+      "sha256": "7449705c5508f0a4a06defcfbe85044a6fdda77dda1d252b38f73aefda458fd9",
       "width": 1440,
       "height": 900
     },
     {
       "file": "workboard-dossier.png",
-      "sha256": "d7884596f516fbf6bdc0f6853422948183f1733f4286e296b501eef3f0c676f7",
+      "sha256": "09367ca258c7d16611c7904c5f55597053b050fa795cfaa3f097057b1fccc5ae",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "knowledge-library.png",
-      "sha256": "433b7eef120f3f5f5c6659c41c8016a5b3b85f5bcab7efa04731366b1a5c9253",
+      "sha256": "add7a9c4e3490a522109aa2bbe411a189a618c43fd13b8d78afc5aa877ca8ee4",
       "width": 1440,
       "height": 820
     },
     {
       "file": "meeting-transcript.png",
-      "sha256": "31c5a1ee97a14602cff94e345c26ad37917388e40b6d376875391ad2a64ee3b3",
+      "sha256": "1e01ac28a573102a38e560f7d4589416866cbda88ded59fe83ae9ee027eb62fd",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "meeting-templates.png",
-      "sha256": "64e0427e81d9f07ed807c17111cba2e3a704a61b37b5d36a1ee199d3617b20bd",
+      "sha256": "83553c7a3a62310a5f4903b853fa637a5703b779078abe428602d620eb2ed7ae",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "connections.png",
-      "sha256": "b5b904556314beffa639d3e4ed117da57aa1a15819381a0635cb6c28b9a8dc86",
+      "sha256": "1cb5896f176922a5f4e540c7b25a86dec7ed78fd5875a3bee6d8f8483abe98d6",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "skills-library.png",
-      "sha256": "001a38462f5189a7de69013bbfd481b451039e666d7b8514b4479c4e67e42308",
+      "sha256": "50c7a9e06ff71de263cd102d2a26d682a044508925991d54c0cb211d8a8449b6",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "model-routing.png",
-      "sha256": "2745928c15f934c8cf4a41124cce31814efd9da57f189e1219a7c9cddf6ded51",
+      "sha256": "1706752d94019d7f80d614cce76eb4ed6e4cb3c91131fab8492a1b824dff1c8a",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "consumption.png",
-      "sha256": "1617194e4d848979cc2b81388dd9300e396a984964ab0c5f56947cb4c699579e",
+      "sha256": "d4a2893c67f0677ca70478253f44827f448e0f4943e7bf26eba1528a6be1f2f4",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "journal.png",
-      "sha256": "a7bbe47b1792f490ecd92a94a0626afcce51ed7189813c6ac98a2925bdf557ef",
+      "sha256": "2f42ed5fc14861c46ae604c385fe98b72b04469059e4fe8500157462319d9da6",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "avatar-picker.png",
-      "sha256": "f6d250e89b01b04ece2d16f57feaa9c75dc13a5ef0f1e83a34bcb66af5ab0a33",
+      "sha256": "405a3ba027c7869497afb7000f995a86935a2d8b3aacb6f69275b39d8bb9efc5",
       "width": 1440,
       "height": 1300
     },
     {
       "file": "meetings-list.png",
-      "sha256": "4ff776439db2501600144e01be5a12bd00f69e7f6161badd946b1a8d11e80768",
+      "sha256": "12a657c8d3528c514a8d96fe3f7fa9753407477df9040d60f2f9ab64bc74cbb7",
       "width": 1440,
       "height": 1300
     },
     {
       "file": "tools.png",
-      "sha256": "f9d7331f88301c6bb4449b65c162774a4f64d8a0fca58e88a0f28b89bc1dbd73",
+      "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-mail-menu.png",
-      "sha256": "7274b2e39bc825fd1a91f4105b6accce8a85efba88ffcff3baf5b151fa720d15",
+      "sha256": "af0713d6508575e73be307d40906f2855a7f7740bcd1cc86a0b55331884a3d76",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-mail-assist.png",
-      "sha256": "492debdb84704b5c88d1f1ec04212528aa330dc97849840e420672f21b030e65",
+      "sha256": "69e135b01631deeb43aacbf7b127bc7277cb788c25bf7ef7cbc3aac9a6d9cdb3",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-calendar.png",
-      "sha256": "40463429c2e96e666b6e39f02bb349bb67924daecadc8b1b5a957865782af76a",
+      "sha256": "1c5e06ea6f44a51ea637f9a10d5045f2089a3bb1bf675fb650908d574ceaf6cd",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-tasks.png",
-      "sha256": "70a2f9fa1a58ad10ffa765eb7795532889c69a265a5d5d3120364881208a5151",
+      "sha256": "efae2dd15efbe7add6f0ec29895336ecf204b08d5c9372ac6e3a7327d57d35a5",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-contacts.png",
-      "sha256": "c5ae8b3a06b9c897bb7ee3e6cac7bdd2c3db00102c88630d059e37911997b1cf",
+      "sha256": "8547de1082990ba3519d65fb8decc789789099e9b61186cd93e5125dfb861735",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-files.png",
-      "sha256": "cf56bb7d9b40114274948a85cd5a3b45656b66d36c1880db43f5220a8de8287c",
+      "sha256": "c5ff8cddd9caae88ea488b72d8f882b903691bbe32dd25da9ff144cd46f2f834",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-lights.png",
-      "sha256": "58757e855d2e88a9af5cdece5c7115edac27483e22f50c5532ab7354f8e0206d",
+      "sha256": "8d30dd4df64f2fe894d312167479ac9b5880536831013033b64ed53eca50d15b",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "dashboard-actions.png",
-      "sha256": "b1ca4df7c8ea3b4fb059640da69e461f931acc4897a7cc61cde0f6230337e6a4",
+      "sha256": "b751e1c7632196fb873a234a92a92a7ce33b6a74101b571b37dfe7797f50a40a",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "writing.png",
+      "sha256": "c3f9640693dde9b496c182e48b5beb3037f4a5d4f5ff70c1f7e762468b48ba96",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "media.png",
+      "sha256": "4e7dd740b2435cb5ddeaf49b1f36945fa2c3ae32a9f4b35da705f931fdec5f76",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "theatre.png",
+      "sha256": "e66e34dfb6d4e369bc350a7a2c0126def4d1f8200d748a1633035fcd9b8f3602",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "language-quarter.png",
+      "sha256": "d83e108694a19f5c8c20bbdbaa8e4914d09369df1efbf7ee518071b18af142a4",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "focus.png",
+      "sha256": "a1b05dfcddd4b5c9bf1f5f65e24107af4e367a03d1743736d0ca536d2a5997b3",
       "width": 1440,
       "height": 1100
     }
@@ -375,17 +435,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.83,
-        "gazeY": -0.545,
+        "gazeX": 0.841,
+        "gazeY": -0.548,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.582366943359375,
-          "y": 752.55908203125,
-          "width": 165.22589111328125,
-          "height": 165.22589111328125,
-          "right": 189.80825805664062,
-          "bottom": 917.7849731445312
+          "x": 25.33112335205078,
+          "y": 753.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 189.05951690673828,
+          "bottom": 917.4542236328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -410,17 +470,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.859,
-        "gazeY": -0.567,
+        "gazeX": 0.832,
+        "gazeY": -0.55,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 20.190101623535156,
-          "y": 748.848388671875,
-          "width": 173.70416259765625,
-          "height": 173.70416259765625,
-          "right": 193.8942642211914,
-          "bottom": 922.5525512695312
+          "x": 23.00165557861328,
+          "y": 750.401611328125,
+          "width": 168.38729858398438,
+          "height": 168.3873291015625,
+          "right": 191.38895416259766,
+          "bottom": 918.7889404296875
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -446,17 +506,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.842,
-        "gazeY": -0.548,
+        "gazeX": 0.873,
+        "gazeY": -0.575,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.332778930664062,
-          "y": 752.2554931640625,
-          "width": 165.72506713867188,
-          "height": 165.72503662109375,
-          "right": 190.05784606933594,
-          "bottom": 917.9805297851562
+          "x": 24.499168395996094,
+          "y": 752.9271850585938,
+          "width": 165.39227294921875,
+          "height": 165.39227294921875,
+          "right": 189.89144134521484,
+          "bottom": 918.3194580078125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -479,17 +539,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.829,
-        "gazeY": -0.545,
+        "gazeX": 0.838,
+        "gazeY": -0.547,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 18.675498962402344,
-          "y": 746.824462890625,
-          "width": 177.03961181640625,
-          "height": 177.0396728515625,
-          "right": 195.7151107788086,
-          "bottom": 923.8641357421875
+          "x": 25.2479248046875,
+          "y": 753.64599609375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 189.1427001953125,
+          "bottom": 917.540771484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -512,17 +572,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.545,
+        "gazeX": 0.838,
+        "gazeY": -0.548,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.249588012695312,
-          "y": 752.047607421875,
-          "width": 165.89144897460938,
-          "height": 165.8914794921875,
-          "right": 190.1410369873047,
-          "bottom": 917.9390869140625
+          "x": 25.2479248046875,
+          "y": 753.64599609375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 189.1427001953125,
+          "bottom": 917.540771484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -554,17 +614,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.545,
+        "gazeX": 0.836,
+        "gazeY": -0.547,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.08319091796875,
-          "y": 751.8238525390625,
-          "width": 166.2242431640625,
-          "height": 166.2242431640625,
-          "right": 190.30743408203125,
-          "bottom": 918.048095703125
+          "x": 25.2479248046875,
+          "y": 753.58203125,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 189.1427001953125,
+          "bottom": 917.476806640625
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -587,17 +647,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.545,
+        "gazeX": 0.833,
+        "gazeY": -0.665,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.249588012695312,
-          "y": 752.047607421875,
-          "width": 165.89144897460938,
-          "height": 165.8914794921875,
-          "right": 190.1410369873047,
-          "bottom": 917.9390869140625
+          "x": 24.99834442138672,
+          "y": 818.759765625,
+          "width": 164.3939208984375,
+          "height": 164.3939208984375,
+          "right": 189.39226531982422,
+          "bottom": 983.1536865234375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -620,17 +680,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.83,
-        "gazeY": -0.546,
+        "gazeX": 0.84,
+        "gazeY": -0.548,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.582366943359375,
-          "y": 752.55908203125,
-          "width": 165.22589111328125,
-          "height": 165.22589111328125,
-          "right": 189.80825805664062,
-          "bottom": 917.7849731445312
+          "x": 25.33112335205078,
+          "y": 753.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 189.05951690673828,
+          "bottom": 917.4542236328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -657,17 +717,189 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.864,
+        "gazeX": -0.865,
         "gazeY": -0.573,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1245.3057861328125,
-          "y": 768.0065307617188,
-          "width": 164.560302734375,
-          "height": 164.56036376953125,
-          "right": 1409.8660888671875,
-          "bottom": 932.56689453125
+          "x": 1245.139404296875,
+          "y": 767.7828369140625,
+          "width": 164.89306640625,
+          "height": 164.89306640625,
+          "right": 1410.032470703125,
+          "bottom": 932.6759033203125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "writing",
+      "route": "/en/dashboard/writing/00000000-0000-4000-8000-0000000000d1",
+      "exercised": [
+        "native Markdown editor, a pending proposal opened from its history in the reader",
+        "removed words struck and added words marked as tracked changes; nothing accepted"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "the proposal and its note are fictional; no model called"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": 0.835,
+        "gazeY": -0.742,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 25.2479248046875,
+          "y": 861.19140625,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 189.1427001953125,
+          "bottom": 1025.086181640625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "media",
+      "route": "/en/dashboard/media",
+      "exercised": [
+        "native Media page, the evening guide of six channels with their stills",
+        "a film of the list marked; the guide source credited"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "programmes and stills are fictional; no guide or TMDB request made"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.852,
+        "gazeY": -0.748,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.607666015625,
+          "y": 860.9517822265625,
+          "width": 164.39404296875,
+          "height": 164.3939208984375,
+          "right": 1415.001708984375,
+          "bottom": 1025.345703125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "theatre",
+      "route": "/en/dashboard/theatre",
+      "exercised": [
+        "native Theatre page, a finished written rehearsal and its feedback quoting each line"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "the rehearsal, its counterpart and its feedback are fictional; no model called"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.858,
+        "gazeY": -0.745,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.8572998046875,
+          "y": 861.25537109375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 1414.7520751953125,
+          "bottom": 1025.150146484375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "language-quarter",
+      "route": "/en/dashboard/language",
+      "exercised": [
+        "native Language Quarter, an Italian learner, the venues and three notebook words due"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "the profile and the notebook are fictional; no model called"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.853,
+        "gazeY": -0.748,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.607666015625,
+          "y": 860.9517822265625,
+          "width": 164.39404296875,
+          "height": 164.3939208984375,
+          "right": 1415.001708984375,
+          "bottom": 1025.345703125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "focus",
+      "route": "/en/dashboard/focus",
+      "exercised": [
+        "native Focus page, a session under way with twenty minutes left"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "the session is fictional; the clock is the campaign’s fixed instant"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.85,
+        "gazeY": -0.749,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.4412841796875,
+          "y": 860.72802734375,
+          "width": 164.726806640625,
+          "height": 164.726806640625,
+          "right": 1415.1680908203125,
+          "bottom": 1025.454833984375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -691,17 +923,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.741,
+        "gazeX": 0.832,
+        "gazeY": -0.742,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 23.331539154052734,
-          "y": 859.4132080078125,
-          "width": 167.60462951660156,
-          "height": 167.6046142578125,
-          "right": 190.9361686706543,
-          "bottom": 1027.017822265625
+          "x": 23.232067108154297,
+          "y": 859.3176879882812,
+          "width": 167.8022918701172,
+          "height": 167.80230712890625,
+          "right": 191.03435897827148,
+          "bottom": 1027.1199951171875
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -725,17 +957,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.861,
-        "gazeY": -0.65,
+        "gazeX": 0.872,
+        "gazeY": -0.659,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 22.82276153564453,
-          "y": 579.2447509765625,
-          "width": 168.62142944335938,
-          "height": 168.6214599609375,
-          "right": 191.4441909790039,
-          "bottom": 747.8662109375
+          "x": 21.79027557373047,
+          "y": 577.3575439453125,
+          "width": 170.68374633789062,
+          "height": 170.6837158203125,
+          "right": 192.4740219116211,
+          "bottom": 748.041259765625
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -759,17 +991,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.741,
+        "gazeX": 0.833,
+        "gazeY": -0.742,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 23.83361053466797,
-          "y": 859.0656127929688,
-          "width": 166.723388671875,
-          "height": 166.72344970703125,
-          "right": 190.55699920654297,
-          "bottom": 1025.7890625
+          "x": 25.08154296875,
+          "y": 860.9036254882812,
+          "width": 164.2275390625,
+          "height": 164.22760009765625,
+          "right": 189.30908203125,
+          "bottom": 1025.1312255859375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -793,22 +1025,22 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.022,
-        "gazeY": -0.221,
+        "gazeX": -0.017,
+        "gazeY": -0.24,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.415977478027344,
-          "y": 859.8807373046875,
-          "width": 165.55868530273438,
-          "height": 165.5587158203125,
-          "right": 189.97466278076172,
-          "bottom": 1025.439453125
+          "x": 25.08154296875,
+          "y": 860.9036254882812,
+          "width": 164.2275390625,
+          "height": 164.22760009765625,
+          "right": 189.30908203125,
+          "bottom": 1025.1312255859375
         },
         "requestedGaze": "forward",
         "pointer": {
-          "x": 107.1953125,
-          "y": 792.0540771484375
+          "x": 107.19530868530273,
+          "y": 782.2620849609375
         }
       }
     },
@@ -827,17 +1059,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.874,
-        "gazeY": -0.771,
+        "gazeX": 0.863,
+        "gazeY": -0.765,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
           "x": 24.332778930664062,
-          "y": 860.120849609375,
+          "y": 860.56884765625,
           "width": 165.72506713867188,
           "height": 165.72509765625,
           "right": 190.05784606933594,
-          "bottom": 1025.845947265625
+          "bottom": 1026.2939453125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -860,17 +1092,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.831,
-        "gazeY": -0.745,
+        "gazeX": 0.83,
+        "gazeY": -0.741,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 23.08484649658203,
-          "y": 858.1548461914062,
-          "width": 168.22091674804688,
-          "height": 168.22088623046875,
-          "right": 191.3057632446289,
-          "bottom": 1026.375732421875
+          "x": 24.748756408691406,
+          "y": 860.3922119140625,
+          "width": 164.89309692382812,
+          "height": 164.89306640625,
+          "right": 189.64185333251953,
+          "bottom": 1025.2852783203125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -894,22 +1126,22 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.019,
-        "gazeY": -0.195,
+        "gazeX": 0.017,
+        "gazeY": -0.199,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 20.677444458007812,
-          "y": 1105.39599609375,
-          "width": 173.2899169921875,
-          "height": 173.2899169921875,
-          "right": 193.9673614501953,
-          "bottom": 1278.6859130859375
+          "x": 24.665565490722656,
+          "y": 1110.625732421875,
+          "width": 165.05950927734375,
+          "height": 165.0594482421875,
+          "right": 189.7250747680664,
+          "bottom": 1275.6851806640625
         },
         "requestedGaze": "forward",
         "pointer": {
-          "x": 107.1953125,
-          "y": 1040.5457763671875
+          "x": 107.19530868530273,
+          "y": 1037.8123779296875
         }
       }
     },
@@ -927,17 +1159,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.862,
-        "gazeY": -0.671,
+        "gazeX": -0.856,
+        "gazeY": -0.673,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.9405517578125,
-          "y": 661.3352661132812,
-          "width": 163.7283935546875,
-          "height": 163.72833251953125,
-          "right": 1414.6689453125,
-          "bottom": 825.0635986328125
+          "x": 1250.774169921875,
+          "y": 661.175537109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1414.835205078125,
+          "bottom": 825.2366943359375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -961,17 +1193,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.844,
-        "gazeY": -0.58,
+        "gazeX": -0.842,
+        "gazeY": -0.581,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1245.3057861328125,
-          "y": 768.2625732421875,
-          "width": 164.560302734375,
-          "height": 164.560302734375,
-          "right": 1409.8660888671875,
-          "bottom": 932.8228759765625
+          "x": 1245.2225341796875,
+          "y": 768.11865234375,
+          "width": 164.726806640625,
+          "height": 164.72674560546875,
+          "right": 1409.9493408203125,
+          "bottom": 932.8453979492188
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -995,17 +1227,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.857,
-        "gazeY": -0.634,
+        "gazeX": -0.852,
+        "gazeY": -0.636,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.8572998046875,
-          "y": 581.25537109375,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 1414.7520751953125,
-          "bottom": 745.150146484375
+          "x": 1250.607666015625,
+          "y": 580.9517822265625,
+          "width": 164.39404296875,
+          "height": 164.3939208984375,
+          "right": 1415.001708984375,
+          "bottom": 745.345703125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1029,22 +1261,22 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.871,
-        "gazeY": -0.741,
+        "gazeX": -0.013,
+        "gazeY": -0.244,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.4412841796875,
-          "y": 860.6000366210938,
-          "width": 164.726806640625,
-          "height": 164.72674560546875,
-          "right": 1415.1680908203125,
-          "bottom": 1025.3267822265625
+          "x": 638.0447998046875,
+          "y": 921.25537109375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 801.9395751953125,
+          "bottom": 1085.150146484375
         },
-        "requestedGaze": "toward-screen-centre",
+        "requestedGaze": "forward",
         "pointer": {
-          "x": 720,
-          "y": 506
+          "x": 719.9921875,
+          "y": 840.792236328125
         }
       }
     },
@@ -1063,22 +1295,22 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.023,
-        "gazeY": -0.222,
+        "gazeX": -0.022,
+        "gazeY": -0.233,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1249.692626953125,
-          "y": 859.4332275390625,
-          "width": 166.22412109375,
-          "height": 166.2242431640625,
-          "right": 1415.916748046875,
-          "bottom": 1025.657470703125
+          "x": 1250.1917724609375,
+          "y": 860.1044311523438,
+          "width": 165.225830078125,
+          "height": 165.22589111328125,
+          "right": 1415.4176025390625,
+          "bottom": 1025.330322265625
         },
         "requestedGaze": "forward",
         "pointer": {
           "x": 1332.8046875,
-          "y": 791.4949951171875
+          "y": 785.0257568359375
         }
       }
     },
@@ -1097,22 +1329,22 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.018,
-        "gazeY": -0.224,
+        "gazeX": -0.006,
+        "gazeY": -0.245,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.08154296875,
-          "y": 860.9036254882812,
-          "width": 164.2275390625,
-          "height": 164.22760009765625,
-          "right": 189.30908203125,
-          "bottom": 1025.1312255859375
+          "x": 25.2479248046875,
+          "y": 861.25537109375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 189.1427001953125,
+          "bottom": 1025.150146484375
         },
         "requestedGaze": "forward",
         "pointer": {
-          "x": 107.19530868530273,
-          "y": 790.5841674804688
+          "x": 107.1953125,
+          "y": 781.1751708984375
         }
       }
     },
@@ -1131,17 +1363,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.866,
-        "gazeY": -0.742,
+        "gazeX": -0.862,
+        "gazeY": -0.744,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.8572998046875,
-          "y": 861.1273803710938,
-          "width": 163.894775390625,
-          "height": 163.89483642578125,
-          "right": 1414.7520751953125,
-          "bottom": 1025.022216796875
+          "x": 1250.9405517578125,
+          "y": 861.3352661132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 1414.6689453125,
+          "bottom": 1025.0635986328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1165,17 +1397,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.868,
-        "gazeY": -0.742,
+        "gazeX": -0.859,
+        "gazeY": -0.745,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.774169921875,
-          "y": 861.0474853515625,
-          "width": 164.06103515625,
-          "height": 164.0611572265625,
-          "right": 1414.835205078125,
-          "bottom": 1025.108642578125
+          "x": 1250.8572998046875,
+          "y": 861.25537109375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 1414.7520751953125,
+          "bottom": 1025.150146484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1203,17 +1435,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.875,
-        "gazeY": 0.544,
+        "gazeX": -0.871,
+        "gazeY": 0.545,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1249.0269775390625,
-          "y": 150.92892456054688,
-          "width": 167.555419921875,
-          "height": 167.55535888671875,
-          "right": 1416.5823974609375,
-          "bottom": 318.4842834472656
+          "x": 1250.4412841796875,
+          "y": 152.92666625976562,
+          "width": 164.726806640625,
+          "height": 164.72671508789062,
+          "right": 1415.1680908203125,
+          "bottom": 317.65338134765625
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1238,17 +1470,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.832,
-        "gazeY": -0.797,
+        "gazeX": 0.828,
+        "gazeY": -0.791,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 23.08484649658203,
-          "y": 1058.0908203125,
-          "width": 168.22091674804688,
-          "height": 168.220947265625,
-          "right": 191.3057632446289,
-          "bottom": 1226.311767578125
+          "x": 24.08319091796875,
+          "y": 1059.4332275390625,
+          "width": 166.2242431640625,
+          "height": 166.2242431640625,
+          "right": 190.30743408203125,
+          "bottom": 1225.657470703125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1273,17 +1505,17 @@
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.866,
-        "gazeY": -0.793,
+        "gazeX": -0.855,
+        "gazeY": -0.797,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1248.94384765625,
-          "y": 1059.3544921875,
-          "width": 167.7216796875,
-          "height": 167.7216796875,
-          "right": 1416.66552734375,
-          "bottom": 1227.076171875
+          "x": 1250.774169921875,
+          "y": 1061.175537109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1414.835205078125,
+          "bottom": 1225.2366943359375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {

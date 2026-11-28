@@ -12,11 +12,16 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { useKeepRecordSource } from '@/hooks/useRecordSources';
 import type { NewTaskBody } from '@/hooks/useWorkbenchTasks';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { WorkbenchHandoff } from '@/lib/workbench/handoff';
-import type { WorkbenchTaskList, WorkbenchToolAvailability } from '@/lib/workbench/types';
+import type {
+  WorkbenchTask,
+  WorkbenchTaskList,
+  WorkbenchToolAvailability,
+} from '@/lib/workbench/types';
 
 import { useHandoff } from '@/hooks/useHandoff';
 import { NewTaskDialog } from './NewTaskDialog';
@@ -37,8 +42,8 @@ export interface HandedTaskReviewProps {
   today: string;
   /** The account's zone, when it has one. */
   timezone: string | undefined;
-  /** Makes the task; rejects when refused, having said why. */
-  addTask: (body: NewTaskBody) => Promise<void>;
+  /** Makes the task; resolves the task made; rejects when refused, having said why. */
+  addTask: (body: NewTaskBody) => Promise<WorkbenchTask | undefined>;
 }
 
 export function HandedTaskReview({
@@ -52,6 +57,7 @@ export function HandedTaskReview({
   addTask,
 }: HandedTaskReviewProps) {
   const { t } = useTranslation(lng);
+  const keep = useKeepRecordSource(lng);
   const [handed, setHanded] = useState<HandedTask | null>(null);
   useHandoff(
     'task',
@@ -76,7 +82,12 @@ export function HandedTaskReview({
         importance: handed.importance,
       }}
       onCreate={async body => {
-        await addTask(body);
+        const created = await addTask(body);
+        const list = body.list_id ?? listId;
+        // The mail it was handed from becomes its source, once it exists.
+        if (created && handed.source) {
+          void keep({ kind: 'task', container: list, id: created.id }, 'created', handed.source);
+        }
         const elsewhere = lists.find(list => list.id === body.list_id);
         if (elsewhere && elsewhere.id !== onScreen) {
           toast.success(t('workbench.tasks.added_to', { list: elsewhere.title }));

@@ -7,7 +7,7 @@
  *
  * A failed listing keeps its message and its retry on screen while the retry
  * runs: the button that holds the focus is the one that reports the next
- * answer, a second failure included.
+ * answer, a second failure included; a listing that lands takes the keyboard.
  *
  * Phase: evolution — RAG Spaces (Google Drive sync)
  * Created: 2026-03-18
@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Folder, FileText, ChevronRight, FolderOpen } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { RetryButton } from '@/components/ui/retry-button';
 import {
   Dialog,
   DialogContent,
@@ -105,21 +106,15 @@ export function DriveFolderPickerDialog({
         </nav>
 
         {/* Folder list */}
-        <div className="min-h-[200px] max-h-[320px] overflow-y-auto rounded-md border bg-card">
+        <div className="min-h-[200px] max-h-[320px] overflow-y-auto rounded-lg border bg-card">
           {error ? (
             <div className="flex flex-col items-center justify-center py-12 text-sm text-destructive">
               <p>{t('spaces.drive.picker_error')}</p>
-              {/* A retry of the SAME folder: the breadcrumb stays where it is,
-                  and the busy button keeps the focus until the answer lands. */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                isLoading={loading}
-                onClick={() => void refetch()}
-              >
+              {/* A retry of the SAME folder: the breadcrumb stays where it is, the busy button
+                  keeps the focus until the answer lands, and hands it to what it brought. */}
+              <RetryButton size="sm" className="mt-2" busy={loading} onRetry={() => void refetch()}>
                 {t('errors.try_again')}
-              </Button>
+              </RetryButton>
             </div>
           ) : loading ? (
             <div className="flex items-center justify-center py-12">

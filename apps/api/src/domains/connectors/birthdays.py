@@ -1,11 +1,9 @@
 """Shared upcoming-birthdays fetch and computation, from the active contacts provider.
 
 Extracted from the briefing domain (P7, interdomain program Lot 1) so the
-heartbeat can consume birthdays WITHOUT importing briefing: ``briefing``
-already imports ``heartbeat.geocoding``, so a heartbeat→briefing edge would
-create a domain import cycle (forbidden by the release contract). This module
-lives in ``connectors`` — the provider-coupled neutral home — and both
-consumers import from here:
+heartbeat can consume birthdays WITHOUT importing briefing: the shared fetch
+belongs to neither surface. This module lives in ``connectors`` — the
+provider-coupled neutral home — and both consumers import from here:
 
 - ``briefing/fetchers.fetch_birthdays`` — thin wrapper translating the
   neutral outcomes into the briefing section-status exceptions.

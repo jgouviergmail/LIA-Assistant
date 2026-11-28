@@ -59,6 +59,9 @@ export function LoginForm() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // While a login is in flight the fields are read-only and the busy button refuses Enter's
+    // implicit submission; a submit that reaches the form all the same is refused here.
+    if (isLoading) return;
     setError('');
     if (!botCheck.ready) {
       setError(t('auth.turnstile.required'));
@@ -88,7 +91,7 @@ export function LoginForm() {
 
   const handleMfaSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!mfaStep) return;
+    if (!mfaStep || isLoading) return;
     setError('');
     setIsLoading(true);
 
@@ -114,8 +117,8 @@ export function LoginForm() {
       <Card>
         <form onSubmit={handleMfaSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 rounded-md bg-red-50 border border-red-200">
-              <p className="text-sm text-red-800">{error}</p>
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30">
+              <p className="text-sm text-destructive">{error}</p>
             </div>
           )}
 
@@ -131,7 +134,8 @@ export function LoginForm() {
             required
             autoComplete="one-time-code"
             autoFocus
-            disabled={isLoading}
+            // Read-only, never disabled: Enter in this field sent the code, it keeps the focus.
+            readOnly={isLoading}
           />
 
           <Button type="submit" className="w-full" isLoading={isLoading}>
@@ -160,8 +164,8 @@ export function LoginForm() {
     <Card>
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         {error && (
-          <div className="p-3 rounded-md bg-red-50 border border-red-200">
-            <p className="text-sm text-red-800">{error}</p>
+          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30">
+            <p className="text-sm text-destructive">{error}</p>
           </div>
         )}
 
@@ -175,7 +179,9 @@ export function LoginForm() {
           // "webauthn" arms the passkey conditional UI (autofill) on this
           // field when the browser supports it (security program D1, A1).
           autoComplete="username webauthn"
-          disabled={isLoading}
+          // Read-only, never disabled, while the login it submitted is in flight: Enter
+          // in a field submits, and that field keeps the focus.
+          readOnly={isLoading}
         />
 
         <Input
@@ -186,7 +192,7 @@ export function LoginForm() {
           placeholder={t('auth.password_placeholder')}
           required
           autoComplete="current-password"
-          disabled={isLoading}
+          readOnly={isLoading}
         />
 
         {/* Remember Me checkbox and Forgot Password */}
@@ -200,8 +206,11 @@ export function LoginForm() {
               // explicit reference makes the accessible name verifiable.
               aria-labelledby="remember-me-label"
               checked={rememberMe}
-              onChange={e => setRememberMe(e.target.checked)}
-              disabled={isLoading}
+              // Busy, never disabled: Enter on the box submits the form and it keeps the focus.
+              aria-disabled={isLoading || undefined}
+              onChange={e => {
+                if (!isLoading) setRememberMe(e.target.checked);
+              }}
             />
             <label
               id="remember-me-label"

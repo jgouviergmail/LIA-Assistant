@@ -18,12 +18,13 @@ from unittest.mock import patch
 
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 
 
-class SimpleDecision(BaseModel):
+class SimpleDecision(OutputSchema):
     reasoning: str = Field(description="why")
     action: str = Field(description="what")
     confidence: float = Field(ge=0, le=1)
@@ -67,14 +68,16 @@ class _FakeStructuredLLM:
         return _DECISION
 
 
-#: A Claude model that accepts a forced tool call: the native (forced) path these
-#: fakes exercise. A real ``ChatAnthropic`` always names its model, and a name the
-#: Claude surface does not declare takes the auto-tool door instead (ADR-306).
-_FORCED_TOOL_CLAUDE = "claude-sonnet-4-6"
+#: The provider and model of the GENERIC native path these fakes exercise
+#: (``with_structured_output`` streamed or buffered). Since 2026-11-22 a Claude
+#: given an admitted schema takes its native JSON door instead (ADR-306), and
+#: OpenAI with reasoning its auto-tool door: neither is the path measured here.
+_NATIVE_PROVIDER = "gemini"
+_NATIVE_MODEL = "gemini-native-fake"
 
 
 class _FakeNativeLLM:
-    model_name = _FORCED_TOOL_CLAUDE
+    model_name = _NATIVE_MODEL
 
     def __init__(self) -> None:
         self.structured = _FakeStructuredLLM()
@@ -256,19 +259,19 @@ class TestReasoningEmitParity:
     async def test_native_path_parity_and_emit(self) -> None:
         """Generic native path (non-OpenAI): reasoning_emit = ainvoke result + deltas.
 
-        Uses ``anthropic`` because OpenAI is diverted to the auto-tool path (see
-        ``TestOpenAIAutoToolPath``); deepseek/anthropic keep the generic
-        ``with_structured_output`` streaming path validated here.
+        OpenAI is diverted to the auto-tool path (see ``TestOpenAIAutoToolPath``) and a
+        Claude given an admitted schema to its native JSON door; the generic
+        ``with_structured_output`` streaming path is validated here.
         """
         emitted: list[str] = []
         llm = _FakeNativeLLM()
         with patch("src.infrastructure.llm.structured_output.settings") as s:
-            s.provider_supports_structured_output = {"anthropic": True}
+            s.provider_supports_structured_output = {_NATIVE_PROVIDER: True}
             result = await get_structured_output(
                 llm=llm,  # type: ignore[arg-type]
                 messages=[HumanMessage(content="x")],
                 schema=SimpleDecision,
-                provider="anthropic",
+                provider=_NATIVE_PROVIDER,
                 reasoning_emit=emitted.append,
             )
         assert isinstance(result, SimpleDecision)
@@ -361,7 +364,7 @@ class _FakeBrokenStreamStructuredLLM:
 
 
 class _FakeBrokenNativeLLM:
-    def __init__(self, model_name: str = _FORCED_TOOL_CLAUDE) -> None:
+    def __init__(self, model_name: str = _NATIVE_MODEL) -> None:
         self.model_name = model_name
         self.structured = _FakeBrokenStreamStructuredLLM()
 
@@ -394,12 +397,12 @@ class _FakeBrokenJsonModeLLM:
 
 async def _run_native(llm: Any) -> SimpleDecision:
     with patch("src.infrastructure.llm.structured_output.settings") as s:
-        s.provider_supports_structured_output = {"anthropic": True}
+        s.provider_supports_structured_output = {_NATIVE_PROVIDER: True}
         return await get_structured_output(
             llm=llm,
             messages=[HumanMessage(content="x")],
             schema=SimpleDecision,
-            provider="anthropic",
+            provider=_NATIVE_PROVIDER,
             reasoning_emit=lambda _t: None,
         )
 
@@ -423,11 +426,11 @@ class TestReasoningStreamNegativeCache:
 
     async def test_negative_cache_is_model_scoped(self) -> None:
         """A different model of the same provider re-probes the stream."""
-        broken_a = _FakeBrokenNativeLLM(model_name="claude-sonnet-4-6")
+        broken_a = _FakeBrokenNativeLLM(model_name="gemini-native-fake-a")
         await _run_native(broken_a)
         assert broken_a.structured.astream_calls == 1
 
-        broken_b = _FakeBrokenNativeLLM(model_name="claude-opus-4-6")
+        broken_b = _FakeBrokenNativeLLM(model_name="gemini-native-fake-b")
         await _run_native(broken_b)
         # another model is a different cache key → the stream IS attempted
         assert broken_b.structured.astream_calls == 1
@@ -437,13 +440,13 @@ class TestReasoningStreamNegativeCache:
         """A working stream (terminal output present) never enters the cache."""
         llm = _FakeNativeLLM()
         with patch("src.infrastructure.llm.structured_output.settings") as s:
-            s.provider_supports_structured_output = {"anthropic": True}
+            s.provider_supports_structured_output = {_NATIVE_PROVIDER: True}
             for _ in range(2):
                 result = await get_structured_output(
                     llm=llm,  # type: ignore[arg-type]
                     messages=[HumanMessage(content="x")],
                     schema=SimpleDecision,
-                    provider="anthropic",
+                    provider=_NATIVE_PROVIDER,
                     reasoning_emit=lambda _t: None,
                 )
                 assert result == _DECISION

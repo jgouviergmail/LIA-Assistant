@@ -14,7 +14,9 @@ IS a servable one.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from src.domains.image_generation.sizing import ImageSize, is_well_formed_size
 
@@ -216,11 +218,65 @@ QWEN_IMAGE_3 = ImageFamily(
     source_max_bytes=10 * 1024 * 1024,
 )
 
+#: Nano Banana 2.1 is asked a size as an aspect ratio and a resolution: the vendor's
+#: table, one row per ratio — 1K, 2K, 4K (ai.google.dev/gemini-api/docs/
+#: image-generation, read 2026-11-18; 1024x1024, 1264x848 and 4096x4096 measured on
+#: the API the same day). Every ratio of a resolution draws the same image tokens.
+_GEMINI_SIZE_TABLE: tuple[tuple[str, str, str, str], ...] = (
+    ("1:1", "1024x1024", "2048x2048", "4096x4096"),
+    ("1:4", "512x2048", "1024x4096", "2048x8192"),
+    ("1:8", "384x3072", "768x6144", "1536x12288"),
+    ("2:3", "848x1264", "1696x2528", "3392x5056"),
+    ("3:2", "1264x848", "2528x1696", "5056x3392"),
+    ("3:4", "896x1200", "1792x2400", "3584x4800"),
+    ("4:1", "2048x512", "4096x1024", "8192x2048"),
+    ("4:3", "1200x896", "2400x1792", "4800x3584"),
+    ("4:5", "928x1152", "1856x2304", "3712x4608"),
+    ("5:4", "1152x928", "2304x1856", "4608x3712"),
+    ("8:1", "3072x384", "6144x768", "12288x1536"),
+    ("9:16", "768x1376", "1536x2752", "3072x5504"),
+    ("16:9", "1376x768", "2752x1536", "5504x3072"),
+    ("21:9", "1584x672", "3168x1344", "6336x2688"),
+)
+
+#: ``WIDTHxHEIGHT`` → (``aspect_ratio``, ``image_size``), the two fields the request
+#: carries; the client reads its parameters here, the family its sizes.
+GEMINI_IMAGE_SIZES: Mapping[ImageSize, tuple[str, str]] = MappingProxyType(
+    {
+        ImageSize.parse(size): (ratio, resolution)
+        for ratio, *sizes in _GEMINI_SIZE_TABLE
+        for size, resolution in zip(sizes, ("1K", "2K", "4K"), strict=True)
+    }
+)
+
+# Gemini Nano Banana 2.1 (text to image and image to image, the Interactions API).
+# One quality: the vendor has no such setting, the resolution alone sets the price.
+# The tiers sit in the gaps of the table's areas — a 1K image holds at most
+# 1,179,648 px (8:1), a 2K one 4,194,304 to 4,718,592, a 4K one at least
+# 16,777,216 — and a test holds every size to its resolution. A reference image is
+# billed as input tokens, never per image, and the source is fitted within the
+# output: a request is capped at 20 MB, base64 included (a third heavier).
+GEMINI_NANO_BANANA = ImageFamily(
+    key="gemini_nano_banana",
+    provider="gemini",
+    qualities=("standard",),
+    sizes=FixedSizes(sizes=tuple(GEMINI_IMAGE_SIZES)),
+    billing_tiers=(
+        BillingTier("1k", 1536 * 1536),
+        BillingTier("2k", 3072 * 3072),
+        BillingTier("4k", None),
+    ),
+    bills_reference_images_per_image=False,
+    source_max_edge=None,
+    source_max_bytes=14 * 1024 * 1024,
+)
+
 #: The provider a rule applies to is its family's: a rule cannot pair one vendor's
 #: model names with another vendor's family.
 _RULES: tuple[tuple[ImageFamily, tuple[str, ...]], ...] = (
     (OPENAI_GPT_IMAGE, ("gpt-image-", "chatgpt-image-")),
     (QWEN_IMAGE_3, ("qwen-image-3.0",)),
+    (GEMINI_NANO_BANANA, ("gemini-nano-banana-2.1",)),
 )
 
 ALL_FAMILIES: tuple[ImageFamily, ...] = tuple(family for family, _ in _RULES)

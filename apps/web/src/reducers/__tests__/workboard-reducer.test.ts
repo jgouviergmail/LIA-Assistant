@@ -62,11 +62,86 @@ describe('loaded', () => {
     // board bigger than one page reports more than it shows.
     const capped = workboardReducer(initialWorkboardState, {
       type: 'loaded',
-      page: { tickets: [ticket({ id: 'a' })], total: 87, counts_by_status: { todo: 87 }, lanes: [] },
+      page: {
+        tickets: [ticket({ id: 'a' })],
+        total: 87,
+        counts_by_status: { todo: 87 },
+        lanes: [],
+      },
     });
     expect(capped.total).toBe(87);
     expect(capped.countsByStatus.todo).toBe(87);
     expect(capped.tickets).toHaveLength(1);
+  });
+});
+
+describe('loaded — what each card waits on', () => {
+  // Lot 29a: the figure is the server's exact aggregate, never derived here.
+  const page: BoardPage = {
+    tickets: [ticket({ id: 'a', status: 'todo' }), ticket({ id: 'b', status: 'todo' })],
+    total: 2,
+    counts_by_status: { todo: 2 },
+    lanes: [],
+    waiting_on: { b: 1 },
+  };
+
+  it('keeps the figures the page carries', () => {
+    const state = workboardReducer(initialWorkboardState, { type: 'loaded', page });
+
+    expect(state.waitingOn).toEqual({ b: 1 });
+  });
+
+  it('waits on nothing when the API says nothing of it', () => {
+    const { waiting_on: _absent, ...older } = page;
+    const state = workboardReducer(initialWorkboardState, { type: 'loaded', page: older });
+
+    expect(state.waitingOn).toEqual({});
+  });
+
+  it('a rollback restores them with the rest of the board', () => {
+    const before = workboardReducer(initialWorkboardState, { type: 'loaded', page });
+    const moved = workboardReducer(before, { type: 'moved', id: 'a', status: 'done', position: 0 });
+
+    expect(workboardReducer(moved, { type: 'restored', snapshot: before }).waitingOn).toEqual({
+      b: 1,
+    });
+  });
+});
+
+describe('loaded — the bounds a contract is held to', () => {
+  // ADR-184: a bound the form cannot read is a bound the person walks into.
+  const page: BoardPage = {
+    tickets: [],
+    total: 0,
+    counts_by_status: {},
+    lanes: [],
+    done_when_max_chars: 1500,
+    contract_max_criteria: 10,
+    contract_max_passes: 2,
+    max_after: 10,
+  };
+
+  it('keeps how many tickets one may come after', () => {
+    const state = workboardReducer(initialWorkboardState, { type: 'loaded', page });
+
+    expect(state.maxAfter).toBe(10);
+    const { max_after: _absent, ...older } = page;
+    expect(
+      workboardReducer(initialWorkboardState, { type: 'loaded', page: older }).maxAfter
+    ).toBeNull();
+  });
+
+  it('keeps them as the page published them', () => {
+    const state = workboardReducer(initialWorkboardState, { type: 'loaded', page });
+
+    expect(state.contractLimits).toEqual({ maxChars: 1500, maxCriteria: 10, maxPasses: 2 });
+  });
+
+  it('knows none from an API that predates the contract', () => {
+    const { done_when_max_chars: _absent, ...older } = page;
+    const state = workboardReducer(initialWorkboardState, { type: 'loaded', page: older });
+
+    expect(state.contractLimits).toBeNull();
   });
 });
 
@@ -266,7 +341,12 @@ function lanedBoard(): WorkboardState {
     total: 3,
     counts_by_status: { todo: 2, done: 1 },
     lanes: [
-      { category_id: null, name: null, owner_user_id: null, counts_by_status: { todo: 1, done: 0 } },
+      {
+        category_id: null,
+        name: null,
+        owner_user_id: null,
+        counts_by_status: { todo: 1, done: 0 },
+      },
       {
         category_id: 'home',
         name: 'Home',

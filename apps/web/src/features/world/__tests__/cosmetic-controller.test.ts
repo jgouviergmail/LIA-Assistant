@@ -327,3 +327,31 @@ it('relays its parent’s momentary silence, so a pending approach freezes inste
   }
   expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'object', id: desk.id });
 });
+
+it('sounds a turn on the moment the picture shows it, never on the click', () => {
+  const sim = createSimulation(WORLD);
+  const prop = WORLD.props.find(item => item.key === 'molehill-busy');
+  if (!prop) throw new Error('Missing molehill');
+  sim.player.position = objectApproaches(prop, sim.player.position)[0];
+  const cue = vi.fn();
+  const host = new CosmeticController(sim, {
+    networked: false,
+    target: () => cosmeticPropTarget(prop),
+    activate: () => true,
+    cancel: vi.fn(),
+    cue,
+  });
+  const started = sim.time;
+  expect(host.open({ kind: 'object', id: prop.id })).toBe(true);
+  // The mole is still on its way up, looking both ways: not a sound yet.
+  sim.time = started + 0.8;
+  host.update();
+  expect(cue).not.toHaveBeenCalled();
+  // Its raspberry comes once it is out, and only once.
+  sim.time = started + 1.5;
+  host.update();
+  sim.time = started + 3;
+  host.update();
+  expect(cue).toHaveBeenCalledOnce();
+  expect(cue.mock.calls[0][0]).toBe('mole');
+});

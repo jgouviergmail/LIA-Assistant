@@ -49,11 +49,14 @@ const ALL_AVAILABLE: SettingsSearchAvailability = {
   isSuperuser: false,
   openLoopsEnabled: true,
   habitsEnabled: true,
+  weatherAlertsEnabled: true,
+  mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
   liveEnabled: true,
   avatarEnabled: true,
   radioEnabled: true,
+  mediaEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
   journalsEnabled: true,
@@ -147,7 +150,14 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // 71 (2026-11-13): « Documents » joined Preferences / Voice & Media, next to
     // image generation — whether LIA illustrates the documents it creates and
     // animates the decks.
-    expect(TOKENS).toHaveLength(71);
+    // 72 (2026-11-20): « Weather alerts » joined Features / Automation & Tracking,
+    // the person's thresholds on their places' weather and the official level
+    // they want to hear from.
+    // 73 (2026-11-25, L10c): « Inbox analysis » joined Features / Automation & Tracking,
+    // the switches of the panel above the Tools' mailbox behind a second door.
+    // 74 (2026-11-26): « Media » joined Preferences / Voice & Media, beside the radio:
+    // the country of the TV guide and the cinema, the opening views, the favourite channels.
+    expect(TOKENS).toHaveLength(74);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(

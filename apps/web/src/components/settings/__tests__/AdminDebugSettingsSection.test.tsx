@@ -81,7 +81,7 @@ describe('AdminDebugSettingsSection — surfaces', () => {
   it('shows a loading placeholder until both queries settle', () => {
     stub(panelData(), accessData(), true);
     renderWithProviders(<AdminDebugSettingsSection lng="en" />);
-    expect(screen.getByText('common.loading')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: PANEL_SWITCH })).not.toBeInTheDocument();
   });
 

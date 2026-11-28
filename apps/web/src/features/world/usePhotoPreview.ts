@@ -73,6 +73,9 @@ export function usePhotoPreview(ownerId: string, scene: PhotoScene, format: Phot
   const lease = state.encoded?.url ?? NO_URL;
   const url = useSyncExternalStore(lease.subscribe, lease.getSnapshot, NO_URL.getSnapshot);
   const loading = settled !== request;
+  // A retry renders the same scene and format again: its failure stays said meanwhile, so the
+  // Retry keeps the keyboard. Another scene or format is a new photo, not yet failed.
+  const retried = settled?.scene === scene && settled.format === format;
   const preview = useMemo<PhotoPreview | null>(() => {
     if (!state.encoded || !url) return null;
     const { url: _lease, ...image } = state.encoded;
@@ -81,7 +84,8 @@ export function usePhotoPreview(ownerId: string, scene: PhotoScene, format: Phot
   return {
     preview,
     loading,
-    error: !loading && state.error,
+    /** The photo could not be made; still said while its retry renders it again. */
+    error: state.error && (!loading || retried),
     isCurrent,
     retry: () => setAttempt(value => value + 1),
   };

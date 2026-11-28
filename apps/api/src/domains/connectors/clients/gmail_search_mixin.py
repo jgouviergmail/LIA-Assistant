@@ -1,12 +1,15 @@
 """Gmail search, mixed into ``GoogleGmailClient`` (ADR-287, ADR-369).
 
 A search lists ids, then reads each hit — one request per hit, at bounded
-concurrency. The page carries Gmail's estimate, the next page's token and how
+concurrency; ``list_message_refs`` is the list call alone (``mail_refs``). The page carries Gmail's estimate, the next page's token and how
 many hits it listed but could not read (F11): counted, never dropped in
 silence, and a page missing hits is not cached, so the next read retries them.
 ``search_in_labels`` is Gmail's own: a label of the person's is read by its id
 (``labelIds``, documented), never through a ``label:`` term Gmail is not known
-to read ids in. Out of ``google_gmail_client.py``, frozen at its audited size.
+to read ids in. ``find_by_message_id`` is the way back to a mail by its header
+(``rfc822msgid:``, the trash and the spam included): a Gmail id never changes, so it
+answers only a mail stored again. Out of ``google_gmail_client.py``, frozen at its
+audited size.
 """
 
 from __future__ import annotations
@@ -25,10 +28,14 @@ from src.core.config import settings
 from src.core.constants import (
     GMAIL_FORMAT_FULL,
     GMAIL_FORMAT_METADATA,
+    MAIL_REFS_PAGE_MAX,
     REDIS_KEY_GMAIL_SEARCH_PREFIX,
 )
 from src.core.field_names import FIELD_CACHED_AT, FIELD_SKIPPED_HITS
+from src.core.mail_vocabulary import TRASH_LABEL, labels_of
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
+from src.domains.connectors.clients.mail_refs import MessageRefsPage
+from src.domains.connectors.clients.message_id_header import plain_message_id
 
 logger = structlog.get_logger(__name__)
 
@@ -148,6 +155,63 @@ class GmailSearchMixin:
         return await self._search_messages(
             query, max_results, use_cache, page_token, headers_only, label_ids=label_ids
         )
+
+    async def list_message_refs(
+        self: _GmailSearchHost,
+        query: str,
+        *,
+        max_results: int,
+        page_token: str | None = None,
+    ) -> MessageRefsPage:
+        """The ids ``query`` lists, newest first: the list call alone, no hit read.
+
+        An internal read: a page of Gmail's own size at most (``MAIL_REFS_PAGE_MAX``),
+        never the agents' per-request ceiling.
+
+        Args:
+            query: Gmail search query.
+            max_results: Page size, at most ``MAIL_REFS_PAGE_MAX``.
+            page_token: The ``next_page_token`` of a previous page.
+
+        Returns:
+            The page's ids and the next page's token (``mail_refs``).
+        """
+        params: dict[str, Any] = {"maxResults": min(max_results, MAIL_REFS_PAGE_MAX)}
+        if query:
+            params["q"] = query
+        if page_token:
+            params["pageToken"] = page_token
+        response = await self._make_request("GET", "/users/me/messages", params=params)
+        ids = tuple(str(msg["id"]) for msg in response.get("messages") or [] if msg.get("id"))
+        return MessageRefsPage(ids=ids, next_page_token=response.get("nextPageToken") or None)
+
+    async def find_by_message_id(self: _GmailSearchHost, rfc_message_id: str) -> str | None:
+        """The id of a message carrying this ``Message-ID`` (``EmailClientProtocol``).
+
+        Args:
+            rfc_message_id: The header, as a mailbox handed it over.
+
+        Returns:
+            The newest message's id, or None (none carries it, or the header is not plain).
+        """
+        plain = plain_message_id(rfc_message_id)
+        if plain is None:
+            return None
+        params: dict[str, Any] = {
+            # Gmail's operator takes the header without its angle brackets.
+            "q": f"rfc822msgid:{plain[1:-1]}",
+            "includeSpamTrash": True,
+            # One message is asked for; the size still goes through the global cap.
+            "maxResults": apply_max_items_limit(1),
+        }
+        response = await self._make_request("GET", "/users/me/messages", params=params)
+        found = [str(msg["id"]) for msg in response.get("messages") or [] if msg.get("id")]
+        return found[0] if found else None
+
+    async def in_trash(self: _GmailSearchHost, message_id: str) -> bool:
+        """Whether the message carries Gmail's trash label (``EmailClientProtocol``)."""
+        message = await self.get_message(message_id, format=GMAIL_FORMAT_METADATA, use_cache=False)
+        return TRASH_LABEL in labels_of(message)
 
     async def _search_messages(
         self: _GmailSearchHost,

@@ -24,11 +24,15 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { StatusSelect } from '@/components/workboard/StatusSelect';
+import { focusKey } from '@/hooks/useFocusKeeper';
 import { ChevronLeft, ChevronRight } from '@/lib/icons';
 import { CONDITIONAL_STATUSES, TICKET_STATUSES } from '@/types/workboard';
 
 /** A horizontal travel below this is a scroll, not a swipe. */
 export const SWIPE_MIN_PX = 48;
+
+/** The phone's column list, where the focus goes when the column shown empties. */
+export const COLUMN_PICKER_FOCUS_KEY = focusKey('picker', 'column');
 
 /**
  * The sensors of the board: pointer, touch and keyboard.
@@ -130,6 +134,9 @@ export function useShownColumn(statuses: readonly string[]): ShownColumn {
   return { current, index, step, pick: setShown, swipe: { onTouchStart, onTouchEnd } };
 }
 
+/** An arrow at the end looks as `disabled` would draw it, and keeps its focus. */
+const END_ARROW = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
+
 /**
  * The phone's column bar: two arrows around the column list.
  *
@@ -146,19 +153,27 @@ export function ColumnPicker({
   counts: Record<string, number>;
 }) {
   const { t } = useTranslation();
+  const first = column.index <= 0;
+  const last = column.index >= statuses.length - 1;
+  // An arrow that reaches the end says so without `disabled`: the press that
+  // got there would otherwise blur it and throw the keyboard to the page.
   return (
     <div className="flex items-center gap-2">
       <Button
         variant="outline"
         size="icon"
+        className={END_ARROW}
         aria-label={t('workboard.board.previous_column')}
-        disabled={column.index <= 0}
-        onClick={() => column.step(-1)}
+        aria-disabled={first || undefined}
+        onClick={() => {
+          if (!first) column.step(-1);
+        }}
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </Button>
       <StatusSelect
         label={t('workboard.board.pick_column')}
+        focusKey={COLUMN_PICKER_FOCUS_KEY}
         value={column.current}
         statuses={statuses}
         counts={counts}
@@ -168,9 +183,12 @@ export function ColumnPicker({
       <Button
         variant="outline"
         size="icon"
+        className={END_ARROW}
         aria-label={t('workboard.board.next_column')}
-        disabled={column.index >= statuses.length - 1}
-        onClick={() => column.step(1)}
+        aria-disabled={last || undefined}
+        onClick={() => {
+          if (!last) column.step(1);
+        }}
       >
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </Button>

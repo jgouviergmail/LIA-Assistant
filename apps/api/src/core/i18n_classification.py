@@ -9,16 +9,17 @@ ClassificationLabel = Literal[
     "professional", "personal", "spam", "phishing_scam", "urgent", "critical", "reply_expected"
 ]
 _LABELS: dict[ClassificationLabel, dict[Language, str]] = {
+    # A category reads short, as a person files it (owner request 2026-11-24).
     "professional": {
-        "fr": "Professionnel",
-        "en": "Professional",
+        "fr": "Pro",
+        "en": "Work",
         "de": "Beruflich",
-        "es": "Profesional",
-        "it": "Professionale",
+        "es": "Trabajo",
+        "it": "Lavoro",
         "zh-CN": "工作",
     },
     "personal": {
-        "fr": "Personnel",
+        "fr": "Perso",
         "en": "Personal",
         "de": "Privat",
         "es": "Personal",
@@ -57,13 +58,14 @@ _LABELS: dict[ClassificationLabel, dict[Language, str]] = {
         "it": "Critico",
         "zh-CN": "严重",
     },
+    # What the reader has to do, said as such (owner request 2026-11-24).
     "reply_expected": {
-        "fr": "Réponse attendue",
-        "en": "Reply expected",
-        "de": "Antwort erwartet",
-        "es": "Respuesta esperada",
-        "it": "Risposta attesa",
-        "zh-CN": "需要回复",
+        "fr": "À répondre",
+        "en": "To reply",
+        "de": "Zu beantworten",
+        "es": "Por responder",
+        "it": "Da rispondere",
+        "zh-CN": "待回复",
     },
 }
 

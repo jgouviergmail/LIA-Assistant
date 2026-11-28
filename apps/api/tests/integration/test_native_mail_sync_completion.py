@@ -25,7 +25,9 @@ from tests.unit.domains.rag_spaces.test_mail_sync import LABEL, _message, _threa
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("scenario", ["unchanged_ready", "retry_error", "embedding_failed"])
+@pytest.mark.parametrize(
+    "scenario", ["unchanged_ready", "retry_error", "embedding_failed", "revision_failed"]
+)
 async def test_native_mail_completion_uses_actual_thread_document_states(
     async_session: AsyncSession,
     test_user: User,
@@ -61,12 +63,14 @@ async def test_native_mail_completion_uses_actual_thread_document_states(
                 space_id=space_id,
                 mail_source_id=source_id,
                 mail_thread_id="t1",
-                mail_last_message_at=datetime.fromtimestamp(2000, tz=UTC),
+                mail_last_message_at=datetime.fromtimestamp(
+                    1000 if scenario == "revision_failed" else 2000, tz=UTC
+                ),
                 filename="old.md",
                 original_filename="old.md",
                 content_type="text/markdown",
                 file_size=3,
-                status="ready" if scenario == "unchanged_ready" else "error",
+                status="ready" if scenario in {"unchanged_ready", "revision_failed"} else "error",
             )
         )
         path = stored_file_path(owner, space_id, "old.md")
@@ -114,7 +118,11 @@ async def test_native_mail_completion_uses_actual_thread_document_states(
             assert document is not None
             document.status = "error" if scenario == "embedding_failed" else "ready"
         await async_session.commit()
-        return (0, len(queued)) if scenario == "embedding_failed" else (len(queued), 0)
+        return (
+            (0, len(queued))
+            if scenario in {"embedding_failed", "revision_failed"}
+            else (len(queued), 0)
+        )
 
     monkeypatch.setattr(mail_sync, "process_queued", processing)
     await source_worker_runtime.run_native_source_worker(
@@ -128,7 +136,9 @@ async def test_native_mail_completion_uses_actual_thread_document_states(
     # The batch names the source it embeds for: that is whose lease is kept.
     assert leased == [(source_id, MAIL_SOURCE_TABLE)]
     assert current is not None
-    assert current.sync_status == ("error" if scenario == "embedding_failed" else "completed")
+    assert current.sync_status == (
+        "error" if scenario in {"embedding_failed", "revision_failed"} else "completed"
+    )
     assert current.synced_thread_count == int(scenario != "embedding_failed")
     documents = list(
         (

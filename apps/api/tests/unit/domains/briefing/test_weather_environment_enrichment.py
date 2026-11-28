@@ -15,8 +15,10 @@ from typing import Any
 
 import pytest
 
-from src.domains.briefing.formatters import format_weather_data
 from src.domains.briefing.schemas import AirQuality, PollenItem, WeatherData
+from src.domains.briefing.weather_section import (
+    format_weather_data,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -37,6 +39,7 @@ def _build(environment: dict[str, Any] | None) -> WeatherData:
         city="Paris",
         user_tz=ZoneInfo("Europe/Paris"),
         daily_forecast_days=5,
+        daily_summaries=[],
         environment=environment,
         now=datetime(2026, 8, 27, 12, 0, tzinfo=UTC),
     )

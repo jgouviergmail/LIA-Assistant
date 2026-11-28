@@ -56,7 +56,7 @@ Assistant consent permits necessary excerpts to reach the configured model. Exis
 
 ## Application integration
 
-The SMS themselves have their own destination, **SMS** in the header right after Relations (`/dashboard/sms`, offered where `smsAvailable` says SMS are offered now — the operator's switch included): reading, in an initially open disclosure, then blocked senders and bulk deletion, folded, drawn like the other destinations with no settings panel behind them ([ADR-357 amendment 2026-10-31](../architecture/ADR-357-Phone-Ingestion-And-Personal-SMS-Archive.md)). Every link a notification, a chat card, a home card, a relationship or a bookmark carries opens that page on its focused message (`?message=`); a link written before it (`/dashboard/settings?section=sms&message=…`) still names the message for the world's adapter. Settings › SMS, after Meetings, keeps how SMS reach LIA: the immediate push switch at its head, then the ingestion tokens and the assistant's access folded, and the statistics open on arrival. Focused text is withdrawn before rereading on SMS invalidation; subsequent refreshes preserve keyboard focus. The three preference switches save directly through session-only `PATCH /sms/preferences`, one strict boolean field per request. They share the command writer's owner fence, delivery cancellation and consent invalidation without creating an approval draft. SMS reading has descending day and sender views, account-timezone grouping, bounded pagination, literal text and read-only content; block/bulk-delete/token actions use the approval UI. Contacts and relations are best-effort identity evidence, not verification of who sent a message.
+The SMS themselves have their own destination, **SMS** in the header right after Relations (`/dashboard/sms`, offered where `smsAvailable` says SMS are offered now — the operator's switch included): reading, in an initially open disclosure, then blocked senders and bulk deletion, folded, drawn like the other destinations with no settings panel behind them ([ADR-357 amendment 2026-10-31](../architecture/ADR-357-Phone-Ingestion-And-Personal-SMS-Archive.md)). Every link a notification, a chat card, a home card, a relationship or a bookmark carries opens that page on its focused message (`?message=`); a link written before it (`/dashboard/settings?section=sms&message=…`) still names the message for the world's adapter. Settings › SMS, after Meetings, keeps how SMS reach LIA: the immediate push switch at its head, sending from LIA right under it (its switch unfolded, its setup folded, [ADR-394](../architecture/ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md)), then the ingestion tokens and the assistant's access folded, and the statistics open on arrival: the SMS received, the SMS sent from LIA by what became of them (handed to the iPhone, not handed over, uncertain, on the way: one count, `domains/sms/sent_counts.py`), the archive's quota (sent SMS included), the receipts and the push deliveries. Focused text is withdrawn before rereading on SMS invalidation; subsequent refreshes preserve keyboard focus. The three preference switches save directly through session-only `PATCH /sms/preferences`, one strict boolean field per request. They share the command writer's owner fence, delivery cancellation and consent invalidation without creating an approval draft. SMS reading has descending day and sender views, account-timezone grouping, bounded pagination, literal text and read-only content; block/bulk-delete/token actions use the approval UI. Contacts and relations are best-effort identity evidence, not verification of who sent a message.
 
 SMS reading initially selects **By day** — what arrived last, first (owner request 2026-11-14) — and **By sender** is one chip away. A red icon below a message's date deletes that one message without a confirmation dialog. Its explicit browser click reuses the existing command preparation/confirmation transaction, accepting only the same single ID, no sender/date/all scope and at most one affected row. It retains owner lifetime, expiry, duplicate-click and uncertain-acknowledgement guards; agent commands and bulk deletion still present their approval UI. Search results do not silently narrow a sender-wide deletion. Day scopes use two civil midnights, including daylight-saving transitions. The bulk dialog stays open while confirmation is pending and a removed direct-action trigger restores focus to a surviving disclosure. The visible capture-time disclaimer is omitted; source timestamp provenance remains in the data and assistant contracts. The interface calls these retained messages SMS, with no separate archived state.
 
@@ -88,9 +88,9 @@ An SMS in view is personal data like a mail: proactive content it informed has n
 
 ## Lifecycle and extension
 
-### Native alert search (2026-11-09)
+### Native archive and alert search
 
-The alerts hub uses `POST /sms/display-search`: literal fragments in the displayed
+The personal archive and the alerts hub use `POST /sms/display-search`: literal fragments in the displayed
 sender name OR body, before pagination. The existing `/sms/search` and assistant
 tools retain their lexical contract. Queries stay in POST bodies. The display
 reader uses the same session, capability, ownership and publication fences.
@@ -121,5 +121,79 @@ the removed projection's logical charge. Logical bytes remain distinct from
 physical database size; see the [qualification measurements](SMS_QUALIFICATION.md).
 
 Personal export includes readable SMS and user-owned metadata in bounded streams; encrypted internals and HMAC/search material are excluded. The structured JSON preserves source text; the readable Markdown quotes it literally so supplied HTML, image or formatting syntax cannot become active content. Hosted archives become unavailable after a source erasure that invalidates their snapshot. A downloaded copy, an earlier chat/phone answer, already delivered Radio audio or a memory retained under the existing conversation preferences is not recalled by deleting the source SMS.
+
+## Sending (ADR-394)
+
+[Decision](../architecture/ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md) ·
+[spec](../superpowers/specs/2026-11-18-sms-sending-design.md)
+
+An SMS leaves through the person's own iPhone: LIA e-mails a **command** from their active
+mail connector, a Shortcuts automation sends the message. LIA never claims an SMS was
+sent — only that it was handed to the iPhone.
+
+| Responsibility | Authority |
+|---|---|
+| Activation, the code, the proven destination, the status fold | [sending_settings.py](../../apps/api/src/domains/sms/sending_settings.py) |
+| The one door: claim, caps, budget, hand-off, settle, retry | [sending.py](../../apps/api/src/domains/sms/sending.py) |
+| The command e-mail (subject = code, line 1 = E.164, then the text) | [sending_transport.py](../../apps/api/src/domains/sms/sending_transport.py) |
+| Routes (`/sms/send`, `/sms/{id}/retry`, `/sms/recipients`, `/sms/sending/*`) | [sending_router.py](../../apps/api/src/domains/sms/sending_router.py) |
+| What a line is (`mobile_line`, `reply_line`) | [phone_numbers.py](../../apps/api/src/domains/telephony/phone_numbers.py) |
+| LIA's own command e-mails, set aside by shape | [sms_command_mail.py](../../apps/api/src/domains/shared/sms_command_mail.py) |
+| The assistant's two tools, its card, the one writer | [sms_send_tools.py](../../apps/api/src/domains/agents/tools/sms_send_tools.py), [agents/sms](../../apps/api/src/domains/agents/sms/) |
+| « Suggest a reply » | [tool_assists/sms.py](../../apps/api/src/domains/tool_assists/sms.py) |
+
+**The code and the route.** The code is 32 letters and digits, encrypted at rest, revealed
+on demand, regenerable; it never reaches a log, an export, a notification or a model. The
+commands go to the mailbox's own address, or to another one the person proved with a
+6-digit code their mailbox e-mailed to it (`SMS_DESTINATION_CODE_*` settings). The sender
+and the destination are fingerprinted together: either changing pauses sending until the
+person confirms their Shortcut follows.
+
+**One door.** `send_sms(owner, request, author="person" | "assistant")` claims the whole
+submission under its idempotency key (`SMS_SEND_MAX_PER_MINUTE`, `SMS_SEND_MAX_PER_DAY`,
+the archive's byte budget shared with ingestion), writes each row `queued → sending` before
+its e-mail, and settles it from the transport's explicit answer: `emailed` (handed over),
+`failed` (certainly never left — retryable) or `unknown` (may have left — never resent by
+itself; « Send again » is a new submission). The person's sends write no register row;
+the assistant's confirmed card is one `draft:sms` effect with its outcomes.
+
+**What a line is.** The number decides, never a contact's label: a new SMS goes to a
+`mobile_line` (the autocompletion offers nothing else, a typed number is shown in E.164 or
+refused with its reason); an answer goes to the `reply_line` that texted, or, for a sender
+that is a name, to one mobile line of its contact. On the page a received SMS carries a
+« Reply » icon at the left of its deletion, which opens that answer field in a dialog
+(`SmsReplyAction.tsx`, owner request 2026-11-25); the message a notification opens keeps
+its own « Reply » under the text and carries no second door (`SmsMessageCard.replyDoor`).
+
+**The exclusion.** A command e-mail is recognised by its shape — the whole subject
+code-shaped, one sender, one recipient, nobody copied — and every mail lister declares what
+it does with it (`MAIL_LISTERS.command_mail`); a reader by id refuses it; a Gmail delta made
+only of command e-mails queues no wake. The mailbox's unread figures keep counting them
+(no cleanup in v1).
+
+**The assistant and the suggestion.** `send_sms_tool` / `reply_sms_tool` prepare a card;
+the person confirms it. The words are the person's when dictated, else the one writer's
+(`draft_sms_body`, the mail writing slot). « Suggest a reply » runs the same writer on the
+same answer context (`read_answer_context`) through the assists' door, with the SMS
+assistant consent; the sending status publishes it (`assistant_reads`) so the answer field
+says why and links to the setting instead of asking.
+
+**The notification of a received SMS** (ADR-394 § 10): its click opens the message; a
+device push carries `reply_url`, `reply_label`, `delete_label` and `sms_commands_url`
+(`infrastructure/scheduler/ingestion_transport.py`), and the service worker draws
+« Reply » and « Delete », the latter erasing that one message through the two-step command
+with the person's session (`public/firebase-messaging-sw.js`); the in-app notice offers
+the three on one row under the message, at one height, centred (`useSmsReceivedToast`,
+`ToastActions`, `lib/sms/erase.eraseOneSms`, shared with the page's trash); ntfy carries « Reply » as a `view` action, never an HTTP one
+(`ntfy_delivery.NtfyViewAction`). « Reply » opens the focused message's answer field
+(`?reply=1`); once the answer is handed over the field closes, what became of it stands in
+its place with the focus, and the page's address drops `reply`, so a reload never reopens it
+(`SmsFocusedMessage`, `SmsArchiveSection`); a refusal keeps the field and its words.
+« Cancel » closes the field without sending, the focus back on « Reply », and the address
+drops `reply` too; it waits while an answer is already leaving.
+
+**Switches.** `sms_sending` closes every sending route but the fold's read, the deactivation
+and the code reveal; the web reads one door (`smsSendingAvailable`) wherever a sending act
+is rendered, so no button stands whose only answer would be a refusal.
 
 For another phone resource, add a strict resource contract and policy, reuse authority/admission/receipts/delivery where semantics agree, and declare its own models, purges/exports, readers, feature/consultation/action registries and UI. Do not bypass server approval or let a new catalogue entry grant unrelated surfaces access automatically.

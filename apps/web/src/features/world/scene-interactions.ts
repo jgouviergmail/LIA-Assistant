@@ -1,4 +1,4 @@
-import { SocialApproach } from './social-approach';
+import { SocialApproach, isPersonTarget } from './social-approach';
 import { cabinetApproach, CABINET_GAMES } from './game-catalogue';
 /** Local intent only. Native panels and the server retain data/mutation authority. */
 import { compilePoseSlots, type PoseSlot } from './pose-slots';
@@ -6,12 +6,16 @@ import { findRoute } from './navigation';
 import type { Simulation } from './simulation';
 import type { Point, WorldProp } from './types';
 import { cosmeticPropTarget } from './cosmetic-interactions';
+import { frontOf, venueOfProp } from './language-quarter';
+import { folkHoldsSeat, folkMeeting, isResident, type FolkId } from './quarter-folk';
 
 export type SceneTarget =
   | { kind: 'stand' }
   | { kind: 'pose'; id: string; action: 'sit' | 'lie' }
   | { kind: 'lia' }
   | { kind: 'peer'; id: string }
+  /** A resident of the language quarter: a conversation in the language it speaks. */
+  | { kind: 'folk'; id: FolkId }
   | { kind: 'object'; id: string };
 export interface SceneHost {
   approaches?(target: SceneTarget, from: Point): readonly Point[] | undefined;
@@ -28,6 +32,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export function objectApproaches(prop: WorldProp, from: Point): Point[] {
   if (prop.kind === 'arcade' && prop.key && Object.hasOwn(CABINET_GAMES, prop.key))
     return [cabinetApproach(prop)];
+  // A house of the language quarter opens by its door alone, never through a wall or its back.
+  if (venueOfProp(prop)) return [frontOf(prop)];
   // Grid-centred goals leave room for the actor radius. Exact geometric centres
   // can straddle a neighbouring shore rock even when the destination cell is free.
   const middleX = Math.floor(prop.x + prop.width / 2) + 0.5;
@@ -43,6 +49,8 @@ export class SceneInteractions {
   private readonly slots: PoseSlot[];
   private readonly byProp = new Map<string, PoseSlot[]>();
   private readonly social: SocialApproach;
+  /** Scenery that only answers a poke, by its id: known once, asked many times a second. */
+  private readonly scenery: ReadonlySet<string>;
   private afterStand: { target: SceneTarget; expires: number } | null = null;
   private pending: { target: SceneTarget; goal: Point; expires: number } | null = null;
   constructor(
@@ -53,6 +61,14 @@ export class SceneInteractions {
     for (const slot of this.slots)
       this.byProp.set(slot.prop, [...(this.byProp.get(slot.prop) ?? []), slot]);
     this.social = new SocialApproach(sim, host);
+    this.scenery = new Set(
+      sim.world.props
+        .filter(prop => {
+          const action = cosmeticPropTarget(prop)?.action;
+          return action === 'nudge' || action === 'tree';
+        })
+        .map(prop => prop.id)
+    );
   }
   cancel(): void {
     this.social.cancel();
@@ -64,8 +80,11 @@ export class SceneInteractions {
     const prop = this.sim.world.props.find(item => item.id === target.id);
     if (prop && cosmeticPropTarget(prop)?.action === 'workout') return target;
     const slots = this.byProp.get(target.id) ?? [];
+    // A seat a visitor or a character of the quarter sits on is not offered.
     const free = slots.filter(
-      slot => !this.sim.visitors.some(person => person.pose?.id === slot.id)
+      slot =>
+        !this.sim.visitors.some(person => person.pose?.id === slot.id) &&
+        !folkHoldsSeat(this.sim, slot.id)
     );
     const slot = (free.length ? free : slots).sort(
       (a, b) =>
@@ -77,7 +96,7 @@ export class SceneInteractions {
   choose(target: SceneTarget): boolean {
     this.cancel();
     if (!this.host?.canOpen(target)) return false;
-    if (target.kind === 'lia' || target.kind === 'peer') return this.social.start(target);
+    if (isPersonTarget(target)) return this.social.start(target);
     if (target.kind === 'stand') {
       this.sim.player.path = [];
       return this.host.open(target);
@@ -152,6 +171,10 @@ export class SceneInteractions {
     this.sim.player.path = [];
     return false;
   }
+  /** Scenery that only answers a poke: it never comes before something to do. */
+  private idle(target: SceneTarget): boolean {
+    return target.kind === 'object' && this.scenery.has(target.id);
+  }
   nearest(): SceneTarget | null {
     if (!this.host) return null;
     if (this.sim.player.pose) return { kind: 'stand' };
@@ -162,6 +185,12 @@ export class SceneInteractions {
         target: { kind: 'peer' as const, id: person.id },
         at: person.position,
       })),
+      // The square's residents; a keeper is offered by the door it stands for.
+      ...this.sim.folk.flatMap(person =>
+        isResident(person.id)
+          ? [{ target: { kind: 'folk' as const, id: person.id }, at: folkMeeting(person) }]
+          : []
+      ),
     ];
     for (const prop of this.sim.world.props) {
       const slot = this.byProp.get(prop.id)?.[0];
@@ -169,7 +198,12 @@ export class SceneInteractions {
       if (distance(from, point) <= 1.8)
         candidates.push({ target: this.resolve({ kind: 'object', id: prop.id }), at: point });
     }
-    candidates.sort((a, b) => distance(a.at, from) - distance(b.at, from));
+    // People, seats and activities come before what merely answers a poke.
+    candidates.sort(
+      (a, b) =>
+        Number(this.idle(a.target)) - Number(this.idle(b.target)) ||
+        distance(a.at, from) - distance(b.at, from)
+    );
     for (const candidate of candidates) {
       if (distance(from, candidate.at) > 2.5 || !this.host.canOpen(candidate.target)) continue;
       // No nearby command through walls: the walkable path must itself be short.

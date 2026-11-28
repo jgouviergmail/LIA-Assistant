@@ -13,7 +13,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'phone-owner' } }) }));
 
-import { renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/test-utils';
+import {
+  act,
+  fireEvent,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+} from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import type { TelephonyIdentity } from '@/types/telephony';
 
 const { useTelephonyIdentity, operator } = vi.hoisted(() => ({
@@ -265,6 +273,58 @@ describe('TelephonyIdentitySection', () => {
     expect(actions.clearNumber).toHaveBeenCalledTimes(1);
   });
 
+  it('hands the focus to Save when the removed number takes Remove off the screen', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const actions = mockHook(identity());
+      const { rerender } = renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+      const remove = screen.getByRole('button', { name: 'settings.telephony.identity.remove' });
+      await userEvent.click(remove);
+      expect(actions.clearNumber).toHaveBeenCalledTimes(1);
+
+      mockHook(identity({ phone_number: null }), { ...actions });
+      rerender(<TelephonyIdentitySection lng="fr" />);
+      await act(async () => {});
+
+      expect(remove).not.toBeInTheDocument();
+      const save = screen.getByRole('button', { name: 'common.save' });
+      expect(save).toHaveFocus();
+      // Nothing to save: refused, said, never disabled.
+      expect(save).toHaveAttribute('aria-disabled', 'true');
+      expect(save).not.toBeDisabled();
+    } finally {
+      restore();
+    }
+  });
+
+  it('hands the focus to the code form when the call is placed', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const actions = mockHook(identity());
+      const { rerender } = renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+      const verify = screen.getByRole('button', {
+        name: 'settings.telephony.identity.verify_by_call',
+      });
+      await userEvent.click(verify);
+      expect(actions.startVerification).toHaveBeenCalledTimes(1);
+
+      mockHook(identity({ verification_pending: true }), {
+        ...actions,
+        codeExpiresInSeconds: 600,
+      });
+      rerender(<TelephonyIdentitySection lng="fr" />);
+      await act(async () => {});
+
+      expect(verify).not.toBeInTheDocument();
+      // Never the code field, where typing would begin unasked: the form's first button that acts.
+      expect(
+        screen.getByRole('button', { name: 'settings.telephony.identity.call_again' })
+      ).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
   // --- the call mode (ADR-301) ----------------------------------------------
 
   it('offers Live and Live direct as one glyph list, Live by default, and persists the choice', async () => {
@@ -330,6 +390,108 @@ describe('TelephonyIdentitySection', () => {
 
     expect(email).toHaveFocus();
     expect(actions.setDisabledDomains).not.toHaveBeenCalled();
+  });
+
+  it('while a change is saved, the number field and its buttons keep the keyboard and send nothing', async () => {
+    // A change none of these buttons started (a domain switch, the call mode): all refuse,
+    // none says it is on its way.
+    const actions = mockHook(identity(), { isBusy: true });
+    renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+
+    const field = screen.getByRole('textbox', { name: 'settings.telephony.identity.number_label' });
+    expect(field).toHaveAttribute('readonly');
+    expect(field).not.toBeDisabled();
+    const buttons = [
+      screen.getByRole('button', { name: 'common.save' }),
+      screen.getByRole('button', { name: 'settings.telephony.identity.remove' }),
+      screen.getByRole('button', { name: 'settings.telephony.identity.verify_by_call' }),
+    ];
+    for (const button of buttons) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(button).not.toBeDisabled();
+    }
+
+    await userEvent.type(field, '{Enter}');
+    expect(field).toHaveFocus();
+    // The form's own guard refuses a submit that still arrives.
+    const form = field.closest('form');
+    if (!form) throw new Error('the number field sits in its form');
+    fireEvent.submit(form);
+    for (const button of buttons) await userEvent.click(button);
+
+    expect(actions.setNumber).not.toHaveBeenCalled();
+    expect(actions.clearNumber).not.toHaveBeenCalled();
+    expect(actions.startVerification).not.toHaveBeenCalled();
+  });
+
+  it('while the number is saved, its Save alone says so, and every button refuses', async () => {
+    const actions = mockHook(identity({ phone_number: '+33600000000' }));
+    actions.setNumber.mockReturnValue(new Promise(() => {}));
+    const { rerender } = renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+    const save = screen.getByRole('button', { name: 'common.save' });
+
+    await userEvent.click(save);
+    expect(actions.setNumber).toHaveBeenCalledTimes(1);
+    // The hook says the save is on its way.
+    mockHook(identity({ phone_number: '+33600000000' }), { ...actions, isBusy: true });
+    rerender(<TelephonyIdentitySection lng="fr" />);
+
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(save).toHaveFocus();
+    for (const name of [
+      'settings.telephony.identity.remove',
+      'settings.telephony.identity.verify_by_call',
+    ]) {
+      const other = screen.getByRole('button', { name });
+      expect(other).toHaveAttribute('aria-disabled', 'true');
+      expect(other).not.toHaveAttribute('aria-busy');
+    }
+    await userEvent.click(save);
+    expect(actions.setNumber).toHaveBeenCalledTimes(1);
+  });
+
+  it('while a code is checked, its field and buttons keep the keyboard and send nothing more', async () => {
+    const actions = mockHook(identity({ verification_pending: true }), {
+      codeExpiresInSeconds: 600,
+    });
+    actions.confirmCode.mockReturnValue(new Promise(() => {}));
+    const { rerender } = renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+    const code = screen.getByRole('textbox', { name: 'settings.telephony.identity.code_label' });
+    await userEvent.type(code, '4719{Enter}');
+    expect(actions.confirmCode).toHaveBeenCalledExactlyOnceWith('4719');
+
+    // The hook says the check is on its way.
+    mockHook(identity({ verification_pending: true }), {
+      ...actions,
+      isBusy: true,
+      codeExpiresInSeconds: 600,
+    });
+    rerender(<TelephonyIdentitySection lng="fr" />);
+
+    expect(code).toHaveAttribute('readonly');
+    expect(code).not.toBeDisabled();
+    expect(code).toHaveFocus();
+    const confirm = screen.getByRole('button', {
+      name: 'settings.telephony.identity.confirm_code',
+    });
+    const again = screen.getByRole('button', { name: 'settings.telephony.identity.call_again' });
+    // Enter pressed Confirm: it alone says the check is on its way.
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
+    expect(again).not.toHaveAttribute('aria-busy');
+    for (const button of [confirm, again]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toBeDisabled();
+    }
+
+    await userEvent.type(code, '{Enter}');
+    const form = code.closest('form');
+    if (!form) throw new Error('the code field sits in its form');
+    fireEvent.submit(form);
+    for (const button of [confirm, again]) await userEvent.click(button);
+
+    expect(actions.confirmCode).toHaveBeenCalledTimes(1);
+    expect(actions.startVerification).not.toHaveBeenCalled();
   });
 
   it('when Live cannot run here, the list is disabled and says which mode a call will run', () => {

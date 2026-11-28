@@ -78,10 +78,12 @@ export function queryResult<T>(over: Partial<UseApiQueryResult<T>> = {}): UseApi
   return {
     data: undefined,
     loading: false,
+    refreshing: false,
     error: null,
     refetch: vi.fn().mockResolvedValue(undefined),
     refetchVerified: vi.fn().mockResolvedValue(true),
     acceptData: vi.fn().mockReturnValue(true),
+    acceptUpdate: vi.fn().mockReturnValue(true),
     setData: vi.fn(),
     ...over,
   };

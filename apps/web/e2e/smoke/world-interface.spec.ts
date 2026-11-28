@@ -1,3 +1,4 @@
+import { revealWorldActions } from '../fixtures/world-admission';
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { installInertWorldAdmission } from '../fixtures/world-session';
@@ -69,11 +70,11 @@ async function enter(page: Page) {
   await expect(page.locator('[data-world-status="shared"]')).toBeVisible();
 }
 
-test('world widgets: deliberate phone choices, native SMS and display mode', async ({
+test('world widgets: deliberate phone choices and native SMS from the Actions menu', async ({
   page,
   authenticate,
   mockApi,
-}, info) => {
+}) => {
   const user = await authenticate();
   await mockApi(baseRoutes(null, sseDone));
   await installInertWorldAdmission(page, user.id);
@@ -99,9 +100,9 @@ test('world widgets: deliberate phone choices, native SMS and display mode', asy
         next_cursor: null,
       },
     },
-    { url: '**/api/v1/users/' + user.id, method: 'PATCH', json: { ...user, theme: 'dark' } },
   ]);
   await enter(page);
+  await revealWorldActions(page);
   const tools = page.locator('.world-device-controls');
   await tools
     .getByRole('button', {
@@ -115,6 +116,7 @@ test('world widgets: deliberate phone choices, native SMS and display mode', asy
   await expect(page.getByRole('region', { name: en.sms.title })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/en/dashboard/world');
   await page.keyboard.press('Escape');
+  await revealWorldActions(page);
   await tools
     .getByRole('button', {
       name: en.world.device.phone.replace('{{sms}}', '0').replace('{{reminders}}', '0'),
@@ -126,16 +128,9 @@ test('world widgets: deliberate phone choices, native SMS and display mode', asy
     en.world.activities.call_draft
   );
   await page.keyboard.press('Escape');
-  await tools.getByRole('button', { name: en.theme.to_dark }).click();
-  await expect(page.locator('html')).toHaveClass(/dark/);
-  await page.screenshot({ path: info.outputPath('world-hud-dark.png') });
-  await tools.getByRole('button', { name: en.theme.to_oled }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-oled', '');
-  // An account's circle goes through automatic (ADR-243, amendment 2026-11-12), which
-  // shows the day or the night: only its way out is the same at every hour.
-  await tools.getByRole('button', { name: en.theme.to_auto }).click();
-  await tools.getByRole('button', { name: en.theme.to_light }).click();
-  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await revealWorldActions(page);
+  for (const name of [en.theme.to_dark, en.theme.to_oled, en.theme.to_auto, en.theme.to_light])
+    await expect(tools.getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
 for (const mode of ['delegated', 'direct'] as const) {

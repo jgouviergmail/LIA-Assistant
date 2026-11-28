@@ -17,7 +17,7 @@ import { ReminderDialog } from '@/components/workbench/assist/ReminderDialog';
 import type { Language } from '@/i18n/settings';
 import apiClient from '@/lib/api-client';
 import { workbenchRefusal } from '@/lib/workbench/errors';
-import { MAIL_ARCHIVE, MAIL_INBOX } from '@/lib/workbench/mail';
+import { MAIL_TRASH, MAIL_INBOX } from '@/lib/workbench/mail';
 import type { WorkbenchActOutcome } from '@/lib/workbench/types';
 
 import { useHomeTools } from '../HomeTools';
@@ -39,11 +39,11 @@ export const homeActs = {
       }),
       id
     ),
-  archive: async (id: string): Promise<void> =>
+  trash: async (id: string): Promise<void> =>
     requireDone(
       await apiClient.post<WorkbenchActOutcome>('/workbench/mail/move', {
         message_ids: [id],
-        to: MAIL_ARCHIVE,
+        to: MAIL_TRASH,
         origin: MAIL_INBOX,
       }),
       id

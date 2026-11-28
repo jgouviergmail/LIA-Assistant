@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, type CardProps } from '@/components/ui/c
 import { Badge } from '@/components/ui/badge';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { SpaceActivationToggle } from './SpaceActivationToggle';
+import { focusKey, focusKeyProps } from '@/hooks/useFocusKeeper';
 import { formatFileSize } from '@/lib/format';
 import type { RAGSpace } from '@/types/rag-spaces';
 import { lifecycleTone } from '@/lib/status-tone';
@@ -19,7 +20,9 @@ interface SpaceCardProps {
   onDelete: () => void;
   onToggle: () => void;
   onToggleFavorite: () => void;
+  /** THIS space's favorite preference is being saved: its star is busy. */
   favoriting?: boolean;
+  /** THIS space's activation is being saved: its switch is busy. */
   toggling?: boolean;
   surface?: CardProps['surface'];
 }
@@ -35,7 +38,7 @@ export function SpaceCard({
   toggling,
   surface = 'primary',
 }: SpaceCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // A space another domain manages by role (meetings, kept answers): the
   // owner would re-create it at the next projection, so deleting it is
   // refused server-side and not offered here. Rename and toggle stay.
@@ -62,6 +65,7 @@ export function SpaceCard({
       className="group flex h-full min-w-0 flex-col cursor-pointer"
       role="link"
       tabIndex={0}
+      {...focusKeyProps('card', space.id)}
       onClick={onClick}
       onKeyDown={e => {
         // Only the card's OWN keys open it: Space on the activation switch or
@@ -96,7 +100,12 @@ export function SpaceCard({
         </div>
 
         {/* Toggle */}
-        <SpaceActivationToggle isActive={space.is_active} onToggle={onToggle} busy={toggling} />
+        <SpaceActivationToggle
+          isActive={space.is_active}
+          onToggle={onToggle}
+          busy={toggling}
+          focusKey={focusKey('toggle', space.id)}
+        />
       </CardHeader>
 
       <CardContent className="mt-auto p-4 pt-0">
@@ -111,7 +120,7 @@ export function SpaceCard({
               {space.document_count}{' '}
               {space.document_count === 1 ? t('spaces.doc_singular') : t('spaces.docs_plural')}
             </span>
-            {space.total_size > 0 && <span>{formatFileSize(space.total_size)}</span>}
+            {space.total_size > 0 && <span>{formatFileSize(space.total_size, i18n.language)}</span>}
           </div>
 
           {/* Actions (ADR-208): always visible, never revealed by a hover. The
@@ -122,16 +131,21 @@ export function SpaceCard({
             onClick={e => e.stopPropagation()}
             role="presentation"
           >
+            {/* Busy while its save runs, never `disabled`: disabling the star that
+                holds the focus throws the keyboard to <body>. */}
             <button
               type="button"
-              onClick={onToggleFavorite}
-              disabled={favoriting}
-              data-space-favorite={space.id}
+              onClick={() => {
+                if (!favoriting) onToggleFavorite();
+              }}
+              aria-busy={favoriting || undefined}
+              aria-disabled={favoriting || undefined}
+              {...focusKeyProps('favorite', space.id)}
               aria-label={t(space.is_favorite ? 'spaces.favorite_remove' : 'spaces.favorite_add', {
                 name: space.name,
               })}
               aria-pressed={space.is_favorite}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
             >
               <Star
                 aria-hidden="true"

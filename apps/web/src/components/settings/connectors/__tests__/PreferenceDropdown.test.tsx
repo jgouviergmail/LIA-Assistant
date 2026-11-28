@@ -19,7 +19,7 @@ const connector = makeConnector();
 
 type ItemsHook = ReturnType<typeof useConnectorItemsFn>;
 function hook(over: Partial<ItemsHook> = {}): ItemsHook {
-  return { items: [], loading: false, error: false, refetch: vi.fn(), ...over };
+  return { items: [], loading: false, refreshing: false, error: false, refetch: vi.fn(), ...over };
 }
 
 beforeEach(() => vi.clearAllMocks());

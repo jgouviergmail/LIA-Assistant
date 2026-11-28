@@ -92,12 +92,12 @@ const BRIDGE = {
     lamp('d', 'Pendant', 'r2', { on: false, brightness: 100 }),
   ],
   scenes: [
-    { id: 's1', name: 'Read', room_id: 'r1', active: false, dynamic: false, playing: false },
-    { id: 's2', name: 'Relax', room_id: 'r1', active: true, dynamic: false, playing: false },
+    { id: 's1', name: 'Read', room_id: 'r1', active: false },
+    { id: 's2', name: 'Relax', room_id: 'r1', active: true },
   ],
 };
 
-/** A zone across the rooms, a lamp the bridge cannot reach, a scene whose palette can play. */
+/** A zone across the rooms, a lamp the bridge cannot reach, a scene of the room. */
 const WHOLE_HOUSE = {
   rooms: [
     {
@@ -131,9 +131,7 @@ const WHOLE_HOUSE = {
     }),
     lamp('b', 'Ceiling', 'r1', { reachable: false }),
   ],
-  scenes: [
-    { id: 's1', name: 'Aurora', room_id: 'r1', active: false, dynamic: true, playing: false },
-  ],
+  scenes: [{ id: 's1', name: 'Aurora', room_id: 'r1', active: false }],
 };
 
 async function playTheApi(
@@ -314,7 +312,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('a zone, a lamp that does not answer and a scene in motion hold on a phone', async ({
+test('a zone, a lamp that does not answer and a scene hold on a phone', async ({
   page,
   authenticate,
   mockApi,
@@ -352,8 +350,10 @@ test('a zone, a lamp that does not answer and a scene in motion hold on a phone'
     .evaluate(name => getComputedStyle(name).color);
   expect(silentName, 'the name of a lamp that does not answer is greyed').not.toBe(ground);
 
-  await page.getByRole('button', { name: 'Play “Aurora” in motion' }).first().click();
-  await expect.poll(() => sent.at(-1)).toEqual({ scene_id: 's1', play: true });
+  // A scene is shown as it stands: its motion is the assistant's, never a second control here.
+  await page.getByRole('button', { name: 'Aurora', exact: true }).first().click();
+  await expect.poll(() => sent.at(-1)).toEqual({ scene_id: 's1' });
+  await expect(page.getByRole('button', { name: /in motion/ })).toHaveCount(0);
 
   await expectNoOverflow(page, 'a room at 390px');
   const scan = await new AxeBuilder({ page }).include('main').analyze();

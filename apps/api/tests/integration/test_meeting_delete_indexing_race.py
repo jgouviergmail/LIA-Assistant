@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from src.core.config import settings
 from src.domains.meetings import indexing
 from src.domains.meetings.models import Meeting, MeetingAudioFormat, MeetingStatus
 from src.domains.meetings.service import MeetingService
+from src.domains.rag_spaces import drive_ingest
 from src.domains.rag_spaces.models import RAGDocument, RAGSpace
 from tests.integration.domains.skills.test_per_account_skill_names import _user
 
@@ -62,17 +64,18 @@ async def test_reindex_and_delete_are_serialized_until_projection_reference_comm
     monkeypatch.setattr(
         "src.domains.rag_spaces.processing.process_document", AsyncMock(return_value=False)
     )
-    entered, release = asyncio.Event(), asyncio.Event()
-    original_write = indexing._write_markdown
+    entered, release = Event(), Event()
+    original_write = drive_ingest._write_stored_file
 
-    async def write(path: Path, markdown: str) -> int:
+    def write(path: Path, content: bytes) -> None:
         entered.set()
-        await release.wait()
-        return await original_write(path, markdown)
+        if not release.wait(10):
+            raise TimeoutError("Test did not release the file writer")
+        original_write(path, content)
 
-    monkeypatch.setattr(indexing, "_write_markdown", write)
+    monkeypatch.setattr(drive_ingest, "_write_stored_file", write)
     indexing_task = asyncio.create_task(indexing.index_minutes(identity))
-    await asyncio.wait_for(entered.wait(), timeout=5)
+    assert await asyncio.to_thread(entered.wait, 5)
 
     async def remove() -> None:
         async with database() as db:

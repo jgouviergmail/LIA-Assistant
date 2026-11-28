@@ -14,10 +14,12 @@
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { authenticatedSession } from '@/__tests__/auth-fixture';
 import { GeneratedAssetsSettings } from '@/components/settings/GeneratedAssetsSettings';
 import { ApiError } from '@/lib/api-client';
 import type { GeneratedAsset, GeneratedAssetKeepUsage } from '@/types/generated-assets';
+import type { WritingSnapshot } from '@/types/writing';
 
 const gallery = vi.hoisted(() => ({
   items: [] as GeneratedAsset[],
@@ -39,10 +41,12 @@ vi.mock('@/hooks/useGeneratedAssets', () => ({
   },
 }));
 
-const mutate = vi.hoisted(() => vi.fn());
+const mutate = vi.hoisted(() => vi.fn<(endpoint: string, data?: unknown) => Promise<unknown>>());
 vi.mock('@/hooks/useApiMutation', () => ({
   useApiMutation: () => ({ mutate, loading: false, error: null }),
 }));
+const account = vi.hoisted(() => ({ id: 'owner' }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => authenticatedSession(account.id) }));
 const media = vi.hoisted(() => ({ wide: true }));
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => media.wide }));
 // The confirmation is a dialog of its own; this suite is about what the
@@ -55,19 +59,24 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }));
 
 // The fourth tab (ADR-282) follows the instance flag; its list has its own suite.
-const config = vi.hoisted(() => ({ bookmarks: false, peers: false }));
+const config = vi.hoisted(() => ({ bookmarks: false, peers: false, writing: false, docx: false }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({
     config: {
-      features: { bookmarks_enabled: config.bookmarks, peers_enabled: config.peers },
+      features: {
+        bookmarks_enabled: config.bookmarks,
+        peers_enabled: config.peers,
+        writing_enabled: config.writing,
+        writing_docx_enabled: config.docx,
+      },
     },
     loading: false,
     error: null,
   }),
 }));
-const navigation = vi.hoisted(() => ({ search: '' }));
+const navigation = vi.hoisted(() => ({ search: '', push: vi.fn<(href: string) => void>() }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
   usePathname: () => '/',
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
@@ -97,9 +106,13 @@ function asset(over: Partial<GeneratedAsset> = {}): GeneratedAsset {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mutate.mockReset();
+  account.id = 'owner';
   media.wide = true;
   config.bookmarks = false;
   config.peers = false;
+  config.writing = false;
+  config.docx = false;
   navigation.search = '';
   bookmarkList.mounted = 0;
   gallery.items = [];
@@ -109,6 +122,107 @@ beforeEach(() => {
   gallery.firstLoad = false;
   gallery.keep = null;
   gallery.calls = [];
+});
+
+describe('opening a generated document in Writing', () => {
+  const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const source = asset({
+    title: 'Notes',
+    original_filename: 'notes.md',
+    mime_type: 'text/markdown',
+    origin: 'generated_document',
+  });
+  const draft: WritingSnapshot = {
+    document: {
+      id: '0a023551-fa03-4cd8-ba25-53bed38500a8',
+      title: 'Notes',
+      format: 'md',
+      revision: 1,
+      created_at: source.created_at,
+      updated_at: source.created_at,
+      archived: false,
+      has_original: false,
+    },
+    text: '# Notes',
+  };
+
+  beforeEach(() => {
+    config.writing = true;
+    gallery.items = [source];
+    gallery.total = 1;
+  });
+
+  it.each([
+    { filename: 'notes.md', mime: 'text/markdown', writing: false, docx: true, offered: false },
+    { filename: 'notes.md', mime: 'text/markdown', writing: true, docx: false, offered: true },
+    { filename: 'notes.docx', mime: wordMime, writing: true, docx: false, offered: false },
+    { filename: 'notes.docx', mime: wordMime, writing: true, docx: true, offered: true },
+    { filename: 'notes.pdf', mime: 'application/pdf', writing: true, docx: true, offered: false },
+  ])(
+    'honors Writing=$writing and DOCX=$docx for $filename',
+    ({ filename, mime, writing, docx, offered }) => {
+      config.writing = writing;
+      config.docx = docx;
+      gallery.items = [{ ...source, original_filename: filename, mime_type: mime }];
+
+      renderWithProviders(<GeneratedAssetsSettings lng="fr" initialTab="documents" />);
+
+      expect(!!screen.queryByRole('button', { name: 'writing.openGenerated' })).toBe(offered);
+      expect(screen.getByRole('link', { name: 'settings.generated_assets.open' })).toBeVisible();
+    }
+  );
+
+  it('retries a lost response with the same command and opens the resulting draft', async () => {
+    mutate.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce(draft);
+    const { user } = renderWithProviders(
+      <GeneratedAssetsSettings lng="fr" initialTab="documents" />
+    );
+    const button = screen.getByRole('button', { name: 'writing.openGenerated' });
+
+    await user.click(button);
+    expect(navigation.push).not.toHaveBeenCalled();
+    // A lost answer is a failed import, never a verdict on the file's format.
+    expect(toast.error).toHaveBeenCalledWith('writing.sourceRefusal.importFailed');
+    expect(mutate).toHaveBeenNthCalledWith(1, '/writing/from-generated', {
+      command_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      attachment_id: source.id,
+    });
+
+    await user.click(button);
+    expect(mutate.mock.calls[1]).toEqual(mutate.mock.calls[0]);
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+      `/fr/dashboard/writing/${draft.document.id}`
+    );
+  });
+
+  it('says a full library, not a broken file, when the copy reaches the document ceiling', async () => {
+    mutate.mockRejectedValueOnce(
+      new ApiError('refused', 429, { detail: { error_code: 'writing_document_quota' } })
+    );
+    const { user } = renderWithProviders(
+      <GeneratedAssetsSettings lng="fr" initialTab="documents" />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'writing.openGenerated' }));
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('writing.sourceRefusal.documentLimit');
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it('does not open a prior account’s draft after a switch', async () => {
+    const pending = Promise.withResolvers<WritingSnapshot>();
+    mutate.mockReturnValueOnce(pending.promise);
+    const page = <GeneratedAssetsSettings lng="fr" initialTab="documents" />;
+    const { user, rerender } = renderWithProviders(page);
+    await user.click(screen.getByRole('button', { name: 'writing.openGenerated' }));
+    expect(mutate).toHaveBeenCalledOnce();
+
+    account.id = 'next-owner';
+    rerender(<GeneratedAssetsSettings lng="fr" initialTab="documents" />);
+    await act(async () => pending.resolve(draft));
+
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
 });
 
 describe('the three galleries', () => {

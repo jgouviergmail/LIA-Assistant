@@ -2,9 +2,13 @@ import { expect, it } from 'vitest';
 import { WORLD } from '../definition';
 import { compileNavigation, findRoute } from '../navigation';
 import { compilePoseSlots } from '../pose-slots';
+import { HOUSE_ZONES } from '../house-layout';
 
 it('keeps the everyday rooms in one connected building with short journeys', () => {
-  const rooms = WORLD.zones.filter(z => z.covered && z.id !== 'home');
+  // The separate Theatre has its own approach contract; this remains the central-house oracle.
+  const rooms = WORLD.zones.filter(
+    z => z.covered && z.id !== 'home' && HOUSE_ZONES.some(h => h.id === z.id)
+  );
   for (const room of rooms) {
     const neighbours = rooms.filter(
       other =>

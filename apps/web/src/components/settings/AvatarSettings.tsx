@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { SettingsSection } from './SettingsSection';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { FormSection } from '@/components/ui/form-section';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -61,12 +62,12 @@ function AvatarAccountSettings({ lng }: { lng: Language }) {
   const revision = useResourceRevision('avatar');
   const query = useApiQuery<AvatarConfig>('/avatars/config', {
     componentName: 'AvatarSettings',
-    deps: [revision],
+    refreshOn: [revision],
   });
   const faces = useApiQuery<AvatarFace[]>('/avatars/faces', {
     componentName: 'AvatarFaces',
     enabled: !!query.data?.connected,
-    deps: [revision],
+    refreshOn: [revision],
   });
   const [editedFace, setEditedFace] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -102,7 +103,7 @@ function AvatarAccountSettings({ lng }: { lng: Language }) {
       description={t('settings.avatar.description')}
       icon={ScanFace}
     >
-      {query.loading && !config ? <p role="status">{t('common.loading')}</p> : null}
+      {query.loading && !config ? <ListSkeleton rows={3} label={t('common.loading')} /> : null}
       {query.error || persistence.failed || invalid ? (
         <p role="alert" className="text-sm text-destructive">
           {t('settings.avatar.error')}

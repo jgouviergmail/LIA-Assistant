@@ -72,6 +72,11 @@ TAXONOMY_CASES: tuple[TaxonomyRoutingCase, ...] = (
         mutation=True,
     ),
     _single(
+        "native_tv_tonight",
+        "Qu'est-ce qui passe ce soir à la télé sur France 2 ?",
+        "broadcast",
+    ),
+    _single(
         "native_brave_search",
         "Utilise Brave Search pour chercher des articles récents sur les trains de nuit européens.",
         "brave",
@@ -118,6 +123,12 @@ TAXONOMY_CASES: tuple[TaxonomyRoutingCase, ...] = (
         "native_calendar_agenda", "Quels rendez-vous figurent dans mon agenda demain ?", "event"
     ),
     _single("native_drive_file", "Trouve le fichier Budget 2026.xlsx dans mon Drive.", "file"),
+    _single(
+        "native_cinema_releases",
+        "Which films come out at the cinema this week?",
+        "film",
+        language="en",
+    ),
     _single(
         "native_generated_gallery",
         "Retrouve dans la galerie LIA le PDF que tu as généré hier ; ne crée aucun nouveau fichier.",

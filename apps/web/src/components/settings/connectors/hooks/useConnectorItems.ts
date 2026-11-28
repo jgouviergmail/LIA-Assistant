@@ -28,7 +28,11 @@ interface TaskListApiItem {
 
 interface UseConnectorItemsReturn {
   items: ConnectorItem[];
+  /** Nothing to show yet for this connector: neither its items nor a failure. */
   loading: boolean;
+  /** A re-read while the items, or their failure, stay on screen (the refresh button). */
+  refreshing: boolean;
+  /** The last read of THIS connector failed; kept until one of its reads lands. */
   error: boolean;
   refetch: () => void;
 }
@@ -42,9 +46,12 @@ export function useConnectorItems(
   connectorId: string,
   connectorType: string
 ): UseConnectorItemsReturn {
-  const [items, setItems] = useState<ConnectorItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  // What a read answered, and which connector a failure belongs to: a re-read
+  // keeps both on screen until its own answer lands (owner rule 2026-11-26).
+  const key = `${connectorType}:${connectorId}`;
+  const [answer, setAnswer] = useState<{ key: string; items: ConnectorItem[] } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [reading, setReading] = useState(true);
 
   const isCalendar = isCalendarConnector(connectorType);
 
@@ -52,8 +59,7 @@ export function useConnectorItems(
   // a newer read, or the unmount, aborts the one in flight at its transport.
   const fetchItems = useCallback(
     async (signal: AbortSignal) => {
-      setLoading(true);
-      setError(false);
+      setReading(true);
 
       try {
         if (isCalendar) {
@@ -62,26 +68,29 @@ export function useConnectorItems(
             { signal }
           );
           if (signal.aborted) return;
-          setItems(
-            (response.items || []).map(item => ({
+          setAnswer({
+            key,
+            items: (response.items || []).map(item => ({
               name: item.name,
               isDefault: item.is_default,
               accessRole: item.access_role,
-            }))
-          );
+            })),
+          });
         } else {
           const response = await apiClient.get<{ items: TaskListApiItem[] }>(
             `/connectors/${connectorId}/task-lists`,
             { signal }
           );
           if (signal.aborted) return;
-          setItems(
-            (response.items || []).map(item => ({
+          setAnswer({
+            key,
+            items: (response.items || []).map(item => ({
               name: item.name,
               isDefault: item.is_default,
-            }))
-          );
+            })),
+          });
         }
+        setFailedKey(null);
       } catch (err) {
         if (signal.aborted) return;
         logger.error('Failed to fetch connector items', err as Error, {
@@ -89,15 +98,24 @@ export function useConnectorItems(
           connectorId,
           connectorType,
         });
-        setError(true);
+        setFailedKey(key);
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal.aborted) setReading(false);
       }
     },
-    [connectorId, connectorType, isCalendar]
+    [connectorId, connectorType, isCalendar, key]
   );
 
   const rerun = useEffectRequest(fetchItems);
   const refetch = useCallback(() => void rerun(), [rerun]);
-  return { items, loading, error, refetch };
+  const answered = answer?.key === key;
+  const error = failedKey === key;
+  return {
+    items: answered ? answer.items : [],
+    // A new connector's read always starts on its own: nothing shown means loading.
+    loading: !answered && !error,
+    refreshing: reading && (answered || error),
+    error,
+    refetch,
+  };
 }

@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 
 const { useInterests } = vi.hoisted(() => ({ useInterests: vi.fn() }));
 // The module also exports data the component renders (category icons); keep the
@@ -186,6 +186,112 @@ describe('InterestsSettings — row actions', () => {
     await openSection(user, /dormant/);
     await user.click(await screen.findByRole('button', { name: REACTIVATE }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('interests.reactivate_error'));
+  });
+});
+
+/**
+ * A control busy with its own action stays focusable: `disabled` on the control holding the
+ * focus throws a keyboard user back to <body>. Busy means `aria-disabled`, and a second
+ * activation runs nothing.
+ */
+describe('InterestsSettings — busy, never disabled', () => {
+  it('keeps the create button focused and refuses a second creation while one runs', async () => {
+    const createInterest = vi.fn();
+    useInterests.mockReturnValue(hook({ createInterest }));
+    const { user, rerender } = render();
+    await user.click(screen.getByRole('button', { name: 'interests.create' }));
+    await user.type(screen.getByLabelText(/interests\.field_topic/), 'Rust');
+    const create = screen.getByRole('button', { name: 'interests.create_button' });
+    create.focus();
+
+    useInterests.mockReturnValue(hook({ createInterest, creating: true }));
+    rerender(<InterestsSettings lng="en" />);
+
+    expect(create).toHaveAttribute('aria-disabled', 'true');
+    expect(create).toHaveAttribute('aria-busy', 'true');
+    expect(create).not.toBeDisabled();
+    expect(create).toHaveFocus();
+    await user.click(create);
+    expect(createInterest).not.toHaveBeenCalled();
+  });
+
+  it('keeps the edit save focused and refuses a second update while one runs', async () => {
+    const updateInterest = vi.fn();
+    useInterests.mockReturnValue(hook({ updateInterest }));
+    const { user, rerender } = render();
+    await openSection(user, /science/i);
+    await user.click(await screen.findByRole('button', { name: 'interests.edit' }));
+    const topic = screen.getByLabelText(/interests\.field_topic/);
+    await user.clear(topic);
+    await user.type(topic, 'Quantum physics');
+    const save = screen.getByRole('button', { name: 'interests.edit_button' });
+    save.focus();
+
+    useInterests.mockReturnValue(hook({ updateInterest, updating: true }));
+    rerender(<InterestsSettings lng="en" />);
+
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(save).not.toBeDisabled();
+    expect(save).toHaveFocus();
+    await user.click(save);
+    expect(updateInterest).not.toHaveBeenCalled();
+  });
+
+  it('keeps the delete-all button focused while the mass deletion runs', async () => {
+    useInterests.mockReturnValue(hook());
+    const { user, rerender } = render();
+    const deleteAll = screen.getByRole('button', { name: 'interests.delete_all' });
+    // The confirmation hands the focus back to this button as the deletion starts.
+    deleteAll.focus();
+
+    useInterests.mockReturnValue(hook({ deletingAll: true }));
+    rerender(<InterestsSettings lng="en" />);
+
+    expect(deleteAll).toHaveAttribute('aria-disabled', 'true');
+    expect(deleteAll).toHaveAttribute('aria-busy', 'true');
+    expect(deleteAll).not.toBeDisabled();
+    expect(deleteAll).toHaveFocus();
+    await user.click(deleteAll);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the delete-all button focused once nothing is left, refusing it', async () => {
+    useInterests.mockReturnValue(hook());
+    const { user, rerender } = render();
+    const deleteAll = screen.getByRole('button', { name: 'interests.delete_all' });
+    deleteAll.focus();
+
+    // The mass deletion landed: nothing left to delete, its very result.
+    useInterests.mockReturnValue(hook({ interests: [], total: 0 }));
+    rerender(<InterestsSettings lng="en" />);
+
+    expect(deleteAll).toHaveAttribute('aria-disabled', 'true');
+    expect(deleteAll).not.toBeDisabled();
+    expect(deleteAll).toHaveFocus();
+    await user.click(deleteAll);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the delete confirmation focusable and refuses it while a deletion runs', async () => {
+    const deleteInterest = vi.fn();
+    useInterests.mockReturnValue(hook({ deleteInterest }));
+    const { user, rerender } = render();
+    await openSection(user, /science/i);
+    await user.click(await screen.findByRole('button', { name: DELETE }));
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: DELETE,
+    });
+
+    useInterests.mockReturnValue(hook({ deleteInterest, deleting: true }));
+    rerender(<InterestsSettings lng="en" />);
+
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(deleteInterest).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });
 

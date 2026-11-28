@@ -1,0 +1,2 @@
+# key|One-line scaffolds of the writing assistant's prompt, rendered by writing/assist_model.py.
+note_bound|In review and edit modes, "note" holds at most {review_note_max_chars} characters.

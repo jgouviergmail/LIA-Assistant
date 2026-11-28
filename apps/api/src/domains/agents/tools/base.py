@@ -151,6 +151,28 @@ _current_runtime: ContextVar[ToolRuntime | None] = ContextVar(
 )
 
 
+def tool_failure(error: Exception, tool_name: str, params: dict[str, Any]) -> UnifiedToolOutput:
+    """The failure a connector tool returns for an exception it raised (ADR-303).
+
+    One mapping for both bases: a refusal the SERVICE side produced (a provider's
+    429 or 5xx, a breaker's pause) is said by its HTTP status, with its delay
+    (ADR-108 amendment 2026-10-13); anything else keeps the generic
+    classification. A keyless Google client's refusal read as « Internal error »
+    otherwise, a defect of our own the model would then diagnose.
+
+    Args:
+        error: The exception the tool raised.
+        tool_name: The tool, named in the message.
+        params: The tool's parameters, for the DEBUG trace only.
+
+    Returns:
+        The tool's failure output.
+    """
+    output = handle_tool_exception(error, tool_name, params)
+    refusal = describe_external_refusal(error, tool_name, output.error_code)
+    return refusal if refusal is not None else output
+
+
 class LanguagePropagationMixin:
     """Carry the user language from the async call to the sync formatter.
 
@@ -360,8 +382,8 @@ class ConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin, ABC)
                         effective_client_class = resolved_class
 
                 # The RESOLVED type decides the credentials path: a category
-                # may mix a user-key provider (OpenWeatherMap) with a
-                # platform-key one (Google Weather) — lot E, 2026-08.
+                # may hold a per-account provider or the instance's keyless one
+                # (ADR-307).
                 if self.uses_global_api_key or effective_connector_type.uses_global_api_key:
                     # Step 3 (API Key mode): Verify connector is enabled (no OAuth credentials)
                     if not await connector_service.is_connector_active(
@@ -648,7 +670,7 @@ class ConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin, ABC)
         )
 
         # Preserve the return contract when the upstream operation fails too.
-        output = handle_tool_exception(error, self.tool_name, params)
+        output = tool_failure(error, self.tool_name, params)
         return output if self.registry_enabled else output.model_dump_json()
 
     def _get_deps_or_fallback(
@@ -792,7 +814,7 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
     Handles automatic retrieval of user-specific API keys from the database.
 
     Subclasses must implement:
-    - connector_type: ConnectorType enum value (e.g., OPENWEATHERMAP, PERPLEXITY)
+    - connector_type: ConnectorType enum value (e.g., PERPLEXITY, BRAVE_SEARCH)
     - client_class: Type of API client to use
     - execute_api_call(): Business logic for API interaction
     - create_client(): Factory method to create client from credentials
@@ -805,25 +827,20 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
     5. Format response
 
     Example:
-        class WeatherTool(APIKeyConnectorTool):
-            connector_type = ConnectorType.OPENWEATHERMAP
-            client_class = OpenWeatherMapClient
+        class SearchTool(APIKeyConnectorTool):
+            connector_type = ConnectorType.BRAVE_SEARCH
+            client_class = BraveSearchClient
 
-            def create_client(self, credentials: APIKeyCredentials) -> OpenWeatherMapClient:
-                return OpenWeatherMapClient(api_key=credentials.api_key)
+            def create_client(self, credentials: APIKeyCredentials) -> BraveSearchClient:
+                return BraveSearchClient(api_key=credentials.api_key)
 
-            async def execute_api_call(self, client: OpenWeatherMapClient, **kwargs):
-                return await client.get_weather(kwargs["location"])
+            async def execute_api_call(self, client: BraveSearchClient, **kwargs):
+                return await client.search(kwargs["query"])
     """
 
     # Subclasses must define these
     connector_type: ConnectorType
     client_class: type[ClientType]
-
-    # Optional functional category (lot E, 2026-08): when set, the active
-    # provider of the category is resolved per call and may be a platform-key
-    # type (no user credentials) — see execute().
-    functional_category: str | None = None
 
     # Data Registry mode flag - set to True to enable registry output
     registry_enabled: bool = False
@@ -833,8 +850,8 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
         Initialize API key tool.
 
         Args:
-            tool_name: Tool identifier (e.g., "get_weather_tool")
-            operation: Operation name for metrics (e.g., "get_weather")
+            tool_name: Tool identifier (e.g., "brave_search_tool")
+            operation: Operation name for metrics (e.g., "search")
         """
         self.tool_name = tool_name
         self.operation = operation
@@ -886,8 +903,7 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
             if using_injected_deps and deps is not None:
                 connector_service = await deps.get_connector_service()
 
-                # Steps 3-4: resolve the provider and build its client (the
-                # category may mix user-key and platform-key providers).
+                # Steps 3-4: the person's key, and the client built on it.
                 client_or_error = await self._resolve_api_key_client(
                     user_uuid, connector_service, runtime
                 )
@@ -920,44 +936,14 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
     async def _resolve_api_key_client(
         self, user_uuid: UUID, connector_service: Any, runtime: Any
     ) -> Any | UnifiedToolOutput:
-        """Resolve the provider and build its client, or a formatted error.
+        """The client built on the person's own key, or a formatted error.
 
-        Category resolution (lot E, 2026-08): a category may mix a user-key
-        provider (OWM) with a platform-key one (Google Weather) — the
-        RESOLVED type decides the credentials path.
+        A keyless platform service is a ``ConnectorTool`` with
+        ``uses_global_api_key`` (ADR-307), never an API-key tool.
         """
-        effective_type = self.connector_type
-        if self.functional_category:
-            from src.domains.connectors.provider_resolver import (
-                resolve_active_connector,
-            )
-
-            resolved = await resolve_active_connector(
-                user_uuid, self.functional_category, connector_service
-            )
-            if resolved is None:
-                return self._format_connector_not_activated_error(
-                    _extract_runtime_language(runtime)
-                )
-            effective_type = resolved
-
-        if effective_type.uses_global_api_key:
-            # Platform-key provider: no credentials, the instance provides it.
-            if not await connector_service.is_connector_active(user_uuid, effective_type):
-                return _inactive_platform_key_error(
-                    effective_type, runtime, self._format_connector_not_activated_error
-                )
-            from src.domains.connectors.clients.registry import ClientRegistry
-
-            resolved_class = ClientRegistry.get_client_class(effective_type)
-            if resolved_class is None:
-                return self._format_error(
-                    "client_not_registered",
-                    f"No client registered for {effective_type.value}",
-                )
-            return resolved_class(user_uuid)
-
-        credentials = await connector_service.get_api_key_credentials(user_uuid, effective_type)
+        credentials = await connector_service.get_api_key_credentials(
+            user_uuid, self.connector_type
+        )
         if credentials is None:
             return self._format_connector_not_activated_error(_extract_runtime_language(runtime))
         return self.create_client(credentials, user_uuid)
@@ -1045,10 +1031,7 @@ class APIKeyConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin
             user_id=user_id_str,
             params=params,
         )
-        output = handle_tool_exception(error, self.tool_name, params)
-        refusal = describe_external_refusal(error, self.tool_name, output.error_code)
-        if refusal is not None:
-            output = refusal
+        output = tool_failure(error, self.tool_name, params)
         return output if self.registry_enabled else output.model_dump_json()
 
     def _get_deps_or_fallback(

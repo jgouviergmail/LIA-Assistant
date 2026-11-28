@@ -1,15 +1,17 @@
-"""Reading a mail attachment: its text when it has one, a vision reading otherwise.
+"""Reading a mail attachment: its words, by OCR where they are pictures; a picture by sight.
 
 The bytes of a downloaded attachment are classified by what they ARE (magic
-bytes, the header as a fallback), extracted through the pipeline every
-knowledge space already uses, and — for an image or a PDF without a text
-layer — described by the vision slot under a page bound. What the tests pin:
+bytes, the header as a fallback), read through the one reading door every
+knowledge space uses — a scan's pages transcribed by OCR in the turn, the
+first ones under the turn's bound and the rest named (2026-11-26) — and an
+image described by the vision slot under a page bound, as is a scan when
+reading pictures is switched off. What the tests pin:
 
 - the route is decided on the bytes, never on the sender's word alone;
-- the vision call rides the turn's config (the spend is the turn's), refuses
-  a truncated answer (ADR-275) and steps aside under a ceiling refusal
+- the model calls ride the turn's config (the spend is the turn's), refuse a
+  truncated answer (ADR-275) and step aside under a ceiling refusal
   (``skipped_quota`` — never « failed »);
-- the pages handed to the model are bounded and downscaled.
+- the pages handed to a model are bounded, and a cut is stated.
 """
 
 from __future__ import annotations
@@ -23,8 +25,15 @@ from PIL import Image
 
 from src.domains.agents.emails import attachment_content as ac
 from src.domains.connectors.clients.email_attachments import EmailAttachmentContent
+from src.domains.document_ocr.pages import PageImage
+from src.domains.document_ocr.transcription import OcrOutcome
+from src.domains.rag_spaces import document_reading
+from src.domains.rag_spaces.bytes_text import extract_text_from_bytes
 
 pytestmark = pytest.mark.unit
+
+#: The account a reading is billed to: an id, as the turn's runtime hands it.
+ACCOUNT = "3f6b1c2a-0d4e-4f5a-9b8c-7d6e5f4a3b2c"
 
 
 def _png(width: int = 64, height: int = 32) -> bytes:
@@ -42,7 +51,7 @@ def _pdf(text: str | None) -> bytes:
         page.insert_text((72, 72), text)
     else:
         # A scanned page: an image, no text layer.
-        page.insert_image(pymupdf.Rect(0, 0, 200, 100), stream=_png())
+        page.insert_image(page.rect, stream=_png(60, 85))
     return doc.tobytes()
 
 
@@ -88,24 +97,14 @@ def test_route_of_a_mime(mime: str, route: ac.Route) -> None:
 
 
 # ============================================================================
-# Text extraction through the knowledge-space pipeline
+# A scan: no text layer, pictures (the text door itself: rag_spaces/test_bytes_text.py)
 # ============================================================================
 
 
-async def test_extracts_text_from_a_docx_and_a_pdf() -> None:
-    assert "hello from word" in await ac.extract_text_from_bytes(
-        _docx("hello from word"), ac.DOCX_MIME
-    )
-    assert "hello from pdf" in await ac.extract_text_from_bytes(
-        _pdf("hello from pdf"), "application/pdf"
-    )
-
-
-async def test_a_scanned_pdf_has_no_text_and_is_recognised_as_such() -> None:
+async def test_a_scanned_pdf_has_no_text_layer() -> None:
     data = _pdf(None)
-    assert (await ac.extract_text_from_bytes(data, "application/pdf")).strip() == ""
-    assert await ac.is_scanned_pdf(data) is True
-    assert await ac.is_scanned_pdf(_pdf("words")) is False
+    text = await extract_text_from_bytes(data, "application/pdf", max_inflated_mb=10)
+    assert text.strip() == ""
 
 
 # ============================================================================
@@ -180,13 +179,13 @@ async def test_vision_reading_rides_the_turn_config_and_returns_the_text() -> No
             ac.RenderedPages([_png()], 1),
             question="what is it?",
             language="fr",
-            user_id="u1",
+            user_id=ACCOUNT,
             config=config,
         )
     assert reading.outcome == "ok"
     assert reading.text == "An invoice of 120 EUR dated 3 May."
     kwargs = invoke.await_args.kwargs
-    assert kwargs["config"] is config and kwargs["user_id"] == "u1"
+    assert kwargs["config"] is config and kwargs["user_id"] == ACCOUNT
     message = kwargs["messages"][0]
     kinds = [block["type"] for block in message.content]
     assert kinds == ["text", "image_url"]
@@ -201,7 +200,11 @@ async def test_vision_reading_refuses_a_truncated_answer() -> None:
         patch.object(ac, "spend_blocked", AsyncMock(return_value=False)),
     ):
         reading = await ac.describe_with_vision(
-            ac.RenderedPages([_png()], 1), question=None, language="en", user_id="u1", config=None
+            ac.RenderedPages([_png()], 1),
+            question=None,
+            language="en",
+            user_id=ACCOUNT,
+            config=None,
         )
     assert reading.outcome == "truncated"
     assert reading.text == ""
@@ -214,7 +217,11 @@ async def test_vision_reading_steps_aside_under_a_ceiling_refusal() -> None:
         patch.object(ac, "spend_blocked", AsyncMock(return_value=True)),
     ):
         reading = await ac.describe_with_vision(
-            ac.RenderedPages([_png()], 1), question=None, language="en", user_id="u1", config=None
+            ac.RenderedPages([_png()], 1),
+            question=None,
+            language="en",
+            user_id=ACCOUNT,
+            config=None,
         )
     assert reading.outcome == "skipped_quota"
     invoke.assert_not_awaited()
@@ -228,7 +235,13 @@ async def test_vision_reading_steps_aside_under_a_ceiling_refusal() -> None:
 async def test_read_attachment_serves_the_text_of_a_document() -> None:
     content = EmailAttachmentContent("notes.docx", ac.DOCX_MIME, _docx("the agenda for monday"))
     reading = await ac.read_attachment(
-        content, question=None, language="en", user_id="u1", config=None, max_pages=4, max_edge=800
+        content,
+        question=None,
+        language="en",
+        user_id=ACCOUNT,
+        config=None,
+        max_pages=4,
+        max_edge=800,
     )
     assert reading.route is ac.Route.TEXT
     assert reading.outcome == "ok"
@@ -236,15 +249,83 @@ async def test_read_attachment_serves_the_text_of_a_document() -> None:
     assert reading.mime_type == ac.DOCX_MIME
 
 
-async def test_read_attachment_reads_a_scanned_pdf_with_the_vision_slot() -> None:
+class _Ocr:
+    """The OCR slot's double at the door's seam: a transcription per page sent."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    async def __call__(self, pages: list[PageImage], **kwargs: object) -> OcrOutcome:
+        self.calls.append({"pages": [page.number for page in pages], **kwargs})
+        return OcrOutcome(texts={page.number: f"Receipt page {page.number}" for page in pages})
+
+
+async def test_read_attachment_transcribes_a_scanned_pdf_by_ocr_in_the_turn() -> None:
+    """A scan's words are transcribed on the turn's config, billed to the account."""
     content = EmailAttachmentContent("scan.pdf", "application/pdf", _pdf(None))
-    vision = AsyncMock(return_value=ac.VisionReading(outcome="ok", text="A stamped receipt."))
-    with patch.object(ac, "describe_with_vision", vision):
+    ocr = _Ocr()
+    config = {"callbacks": ["tracker"]}
+    with patch.object(document_reading, "transcribe_pages", ocr):
         reading = await ac.read_attachment(
             content,
             question="amount?",
             language="en",
-            user_id="u1",
+            user_id=ACCOUNT,
+            config=config,
+            max_pages=4,
+            max_edge=800,
+        )
+    assert reading.route is ac.Route.TEXT
+    assert reading.outcome == "ok"
+    assert reading.text == "Receipt page 1"
+    assert (reading.pages_read, reading.pages_total) == (1, 1)
+    (call,) = ocr.calls
+    assert call["config"] is config
+    assert str(call["user_id"]) == ACCOUNT
+
+
+async def test_a_long_scan_is_read_to_the_turns_bound_and_the_rest_named() -> None:
+    import pymupdf
+
+    doc = pymupdf.open()
+    for _ in range(5):
+        page = doc.new_page()
+        page.insert_image(page.rect, stream=_png(60, 85))
+    content = EmailAttachmentContent("scan.pdf", "application/pdf", doc.tobytes())
+    ocr = _Ocr()
+    with (
+        patch.object(document_reading, "transcribe_pages", ocr),
+        patch.object(ac.settings, "document_ocr_turn_max_pages", 2),
+    ):
+        reading = await ac.read_attachment(
+            content,
+            question=None,
+            language="en",
+            user_id=ACCOUNT,
+            config=None,
+            max_pages=4,
+            max_edge=800,
+        )
+    assert ocr.calls[0]["pages"] == [1, 2]
+    assert (reading.pages_read, reading.pages_total) == (2, 5)
+    assert reading.text.endswith(
+        "[Pages 3-5: not read in this reading. Their words are pictures, and only the first "
+        "2 pages of pictures are read at a time.]"
+    )
+
+
+async def test_read_attachment_sees_a_scan_by_vision_when_ocr_is_switched_off() -> None:
+    content = EmailAttachmentContent("scan.pdf", "application/pdf", _pdf(None))
+    vision = AsyncMock(return_value=ac.VisionReading(outcome="ok", text="A stamped receipt."))
+    with (
+        patch.object(ac, "describe_with_vision", vision),
+        patch.object(document_reading.settings, "document_ocr_enabled", False),
+    ):
+        reading = await ac.read_attachment(
+            content,
+            question="amount?",
+            language="en",
+            user_id=ACCOUNT,
             config=None,
             max_pages=4,
             max_edge=800,
@@ -257,7 +338,13 @@ async def test_read_attachment_reads_a_scanned_pdf_with_the_vision_slot() -> Non
 async def test_read_attachment_refuses_an_unsupported_type() -> None:
     content = EmailAttachmentContent("archive.zip", "application/zip", b"PK\x03\x04" + b"\x00" * 30)
     reading = await ac.read_attachment(
-        content, question=None, language="en", user_id="u1", config=None, max_pages=4, max_edge=800
+        content,
+        question=None,
+        language="en",
+        user_id=ACCOUNT,
+        config=None,
+        max_pages=4,
+        max_edge=800,
     )
     assert reading.route is ac.Route.UNSUPPORTED
     assert reading.outcome == "unsupported"
@@ -288,7 +375,7 @@ async def test_a_cut_page_set_is_stated_to_the_model_and_to_the_loop() -> None:
     doc = pymupdf.open()
     for index in range(6):
         page = doc.new_page()
-        page.insert_image(pymupdf.Rect(0, 0, 200, 100), stream=_png())
+        page.insert_image(page.rect, stream=_png(60, 85))
         del index
     content = EmailAttachmentContent("scan.pdf", "application/pdf", doc.tobytes())
     invoke = AsyncMock(return_value=_fake_llm("Page 1: a receipt. Page 2: a receipt."))
@@ -296,12 +383,13 @@ async def test_a_cut_page_set_is_stated_to_the_model_and_to_the_loop() -> None:
         patch.object(ac, "invoke_with_instrumentation", invoke),
         patch.object(ac, "get_llm", return_value=MagicMock()),
         patch.object(ac, "spend_blocked", AsyncMock(return_value=False)),
+        patch.object(document_reading.settings, "document_ocr_enabled", False),
     ):
         reading = await ac.read_attachment(
             content,
             question=None,
             language="en",
-            user_id="u1",
+            user_id=ACCOUNT,
             config=None,
             max_pages=2,
             max_edge=200,
@@ -316,12 +404,13 @@ async def test_a_cut_page_set_is_stated_to_the_model_and_to_the_loop() -> None:
         patch.object(ac, "invoke_with_instrumentation", invoke),
         patch.object(ac, "get_llm", return_value=MagicMock()),
         patch.object(ac, "spend_blocked", AsyncMock(return_value=False)),
+        patch.object(document_reading.settings, "document_ocr_enabled", False),
     ):
         whole = await ac.read_attachment(
             content,
             question=None,
             language="en",
-            user_id="u1",
+            user_id=ACCOUNT,
             config=None,
             max_pages=8,
             max_edge=200,

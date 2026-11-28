@@ -5,10 +5,14 @@
  *
  * A read that starts costs a transfer the server does not take back when the page drops it, so
  * it starts once the page has settled: Strict Mode's first effect and a document only passed over
- * read nothing. Loading is derived from the key, so another document never shows the previous one
- * as its answer; a read under way is dropped when another takes its place, and an image's blob
- * leaves with it. `none` says there is nothing to show of the document, the caller says it or
- * stays silent; `failed` says the read did not end, and `retry` reads again.
+ * read nothing. Loading is derived from the document's identity, so another document never shows
+ * the previous one as its answer; a read under way is dropped when another takes its place.
+ * `none` says there is nothing to show of the document, the caller says it or stays silent;
+ * `failed` says the read did not end, and `retry` reads again.
+ *
+ * A re-read of the SAME document — a retry, a new `revision` of it — keeps what is shown, the
+ * failure included, until its own answer lands (`refreshing`; owner rule 2026-11-26), and an
+ * image's blob leaves only once another answer has replaced it.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -26,6 +30,8 @@ export type ShownState =
 
 export interface ShownRead {
   state: ShownState;
+  /** A re-read of this document is on its way; `state` still shows the last answer. */
+  refreshing: boolean;
   /** Reads the document again. */
   retry: () => void;
 }
@@ -44,45 +50,65 @@ function failureOf(error: unknown): ShownState {
 
 /**
  * @param path - Where it is read; null reads nothing.
- * @param params - What names it; part of the key.
+ * @param params - What names it; part of its identity.
+ * @param revision - A version of the same document (its modification stamp): a new one re-reads
+ *   it in place.
  * @returns What is known of it so far, and how to read it again.
  */
 export function useShownDocument(
   path: string | null,
-  params: Readonly<Record<string, QueryParamValue>>
+  params: Readonly<Record<string, QueryParamValue>>,
+  revision: string | number | null = null
 ): ShownRead {
   const serialised = serialiseParams(params);
   const [attempt, setAttempt] = useState(0);
-  const key = `${path}:${serialised}:${attempt}`;
-  const [read, setRead] = useState<{ key: string; state: ShownState } | null>(null);
+  const identity = `${path}:${serialised}`;
+  const key = `${identity}:${revision ?? ''}:${attempt}`;
+  const [read, setRead] = useState<{ identity: string; key: string; state: ShownState } | null>(
+    null
+  );
 
   useEffect(() => {
     if (path === null) return;
     const stop = new AbortController();
-    const asked = `${path}:${serialised}:${attempt}`;
-    let url: string | null = null;
+    const askedIdentity = `${path}:${serialised}`;
+    const asked = `${askedIdentity}:${revision ?? ''}:${attempt}`;
     const start = window.setTimeout(() => {
       shownOf(path, paramsOf(serialised), stop.signal).then(
         state => {
-          if (state.kind === 'image') url = state.url;
+          // A blob read for a page that left is let go at once; a shown one is the screen's.
           if (stop.signal.aborted) {
-            if (url) URL.revokeObjectURL(url);
+            if (state.kind === 'image') URL.revokeObjectURL(state.url);
             return;
           }
-          setRead({ key: asked, state });
+          setRead({ identity: askedIdentity, key: asked, state });
         },
         (error: unknown) => {
-          if (!stop.signal.aborted) setRead({ key: asked, state: failureOf(error) });
+          if (!stop.signal.aborted)
+            setRead({ identity: askedIdentity, key: asked, state: failureOf(error) });
         }
       );
     }, SETTLE_MS);
     return () => {
       window.clearTimeout(start);
       stop.abort();
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [path, serialised, attempt]);
+  }, [path, serialised, attempt, revision]);
+
+  // The blob of the image on screen leaves when another answer replaces it, or with the page.
+  const shownUrl = read?.state.kind === 'image' ? read.state.url : null;
+  useEffect(
+    () => () => {
+      if (shownUrl) URL.revokeObjectURL(shownUrl);
+    },
+    [shownUrl]
+  );
 
   const retry = useCallback(() => setAttempt(count => count + 1), []);
-  return { state: read?.key === key ? read.state : LOADING, retry };
+  const answered = read?.identity === identity;
+  return {
+    state: answered ? read.state : LOADING,
+    refreshing: answered && read.key !== key,
+    retry,
+  };
 }

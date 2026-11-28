@@ -24,12 +24,15 @@ from src.domains.sms.management_read_schemas import (
     SmsManagementPageQuery,
     SmsSenderBlockPage,
     SmsSenderBlockView,
+    SmsSentCounts,
     SmsSettingsView,
     SmsTokenPage,
 )
 from src.domains.sms.models import SmsMessage, SmsSenderBlock
 from src.domains.sms.preferences import SmsPreferences
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.repository import received_only
+from src.domains.sms.sent_counts import sent_outcomes
 
 
 def _as_of(query: SmsManagementPageQuery) -> datetime:
@@ -66,9 +69,9 @@ class SmsManagementReader:
         messages = (
             await self.db.execute(
                 select(
-                    func.count(SmsMessage.id),
+                    func.count(SmsMessage.id).filter(received_only()),
                     func.coalesce(func.sum(SmsMessage.logical_bytes), 0),
-                    func.max(SmsMessage.received_at),
+                    func.max(SmsMessage.received_at).filter(received_only()),
                 ).where(SmsMessage.user_id == owner)
             )
         ).one()
@@ -88,6 +91,8 @@ class SmsManagementReader:
             )
         ).all()
         counts = {state: int(count) for state, count in groups}
+        # What LIA handed over, apart from what arrived (owner, 2026-11-19).
+        sent = await sent_outcomes(self.db, owner, now=datetime.now(UTC))
         return SmsSettingsView(
             preferences=SmsPreferences.from_stored(actor.sms_preferences),
             usage=SmsArchiveUsage(
@@ -99,6 +104,13 @@ class SmsManagementReader:
                 max_receipts=settings.ingestion_max_receipts_per_user,
             ),
             device_deliveries=SmsDeviceDeliveryCounts.model_validate(counts),
+            sent=SmsSentCounts(
+                total=sent.total,
+                emailed=sent.emailed,
+                failed=sent.failed,
+                unknown=sent.unknown,
+                in_progress=sent.in_progress,
+            ),
         )
 
     async def tokens(self, owner: UUID, query: SmsManagementPageQuery) -> SmsTokenPage:

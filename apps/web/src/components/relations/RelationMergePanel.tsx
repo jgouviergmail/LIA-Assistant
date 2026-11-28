@@ -15,6 +15,8 @@
 
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Link2, Undo2 } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 
@@ -80,7 +82,7 @@ export function RelationMergePanel({
       role="group"
       aria-label={t('relations.merge_title')}
       aria-busy={busy}
-      className="rounded-xl border border-border bg-card p-4"
+      className="rounded-surface border border-border bg-card p-4"
     >
       <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <Link2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -97,11 +99,12 @@ export function RelationMergePanel({
           <label className="sr-only" htmlFor={selectId}>
             {t('relations.merge_pick')}
           </label>
-          <select
+          <NativeSelect
             id={selectId}
             value={picked}
             onChange={event => setPicked(event.target.value)}
-            className="min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-1"
+            // The sheet's phone targets are 44 px (N-09); 40 px from `sm` like every control.
+            className="max-sm:h-11 sm:flex-1"
           >
             <option value="">{t('relations.merge_pick_placeholder')}</option>
             {selectable.map(name => (
@@ -109,21 +112,22 @@ export function RelationMergePanel({
                 {name}
               </option>
             ))}
-          </select>
-          <button
+          </NativeSelect>
+          <Button
             type="button"
             onClick={submit}
             aria-disabled={busy || !picked}
             // Full width on a phone (the column stretches it), its label on
             // the left like every action of the sheet (owner request
-            // 2026-10-22).
-            className="inline-flex min-h-11 items-center justify-start gap-1.5 rounded-lg bg-primary px-3 py-2 text-left text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-60 sm:justify-center"
+            // 2026-10-22). `aria-disabled`, never `disabled`: the control the
+            // click just landed on keeps its focus; `submit` guards.
+            className="justify-start text-left aria-disabled:cursor-not-allowed aria-disabled:opacity-60 max-sm:h-11 sm:justify-center"
           >
             <MonochromeIcons>
-              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Link2 aria-hidden="true" />
             </MonochromeIcons>
             {t('relations.merge_action')}
-          </button>
+          </Button>
         </div>
       )}
 

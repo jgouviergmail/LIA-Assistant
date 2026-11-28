@@ -291,7 +291,9 @@ export function AttachmentList({
       <ul className="grid grid-cols-1 gap-2 @lg:grid-cols-2">
         {attachments.map((attachment, index) => (
           <AttachmentRow
-            key={`${attachment.id ?? 'none'}-${index}`}
+            // Its place and its name, never the provider's handle: a Gmail one changes on every
+            // read (ADR-296), and a re-read must keep the row, its focus and what it is doing.
+            key={`${index}:${attachment.filename}`}
             lng={lng}
             messageId={messageId}
             attachment={attachment}

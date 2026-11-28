@@ -181,7 +181,7 @@ function SourceList({
         return (
           <li
             key={source.id}
-            className="flex items-stretch justify-between gap-3 rounded-md border bg-card p-2"
+            className="flex items-stretch justify-between gap-3 rounded-lg border bg-card p-2"
           >
             <div className="flex min-w-0 items-stretch gap-2">
               <Checkbox
@@ -336,7 +336,7 @@ function Discovered({
     );
   }
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border bg-card p-3">
+    <div className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
       <p className="min-w-0 text-sm">
         {t('radio.settings.sites.found', {
           title: found.title || found.feed_url,

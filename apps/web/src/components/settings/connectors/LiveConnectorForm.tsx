@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import { VoicesProvenance } from '@/components/live/VoicesProvenance';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -105,10 +106,10 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
   if (form.activated) {
     return (
       <div className="space-y-3 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-          <AudioLines className="h-8 w-8 text-green-500" aria-hidden="true" />
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success/15">
+          <AudioLines className="h-8 w-8 text-success" aria-hidden="true" />
         </div>
-        <p className="text-sm font-medium text-green-600">
+        <p className="text-sm font-medium text-success">
           {t('settings.connectors.live.activated')}
         </p>
       </div>
@@ -117,7 +118,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
 
   return (
     <div className="space-y-5">
-      <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+      <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
         {t('settings.connectors.live.billing_notice', { account: liveProviderAccount(provider) })}
       </div>
 
@@ -127,14 +128,14 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
           {t('settings.connectors.live.step_key', { brand })}
         </Label>
         <div className="flex gap-2">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <KeyRound
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+              className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             {/* `aria-labelledby` beside `htmlFor`: the a11y lint cannot follow a
                 label association across components (frontend charter). */}
-            <input
+            <Input
               id="live-api-key"
               aria-labelledby="live-api-key-label"
               type="password"
@@ -142,7 +143,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
               value={form.apiKey}
               onChange={event => form.setApiKey(event.target.value)}
               placeholder={t('settings.connectors.live.key_placeholder', { brand })}
-              className="w-full rounded-lg border border-input bg-[var(--lia-field-background,var(--color-background))] py-2 pl-9 pr-3 text-sm"
+              className="pl-9"
             />
           </div>
           {/* aria-label keeps the button named while the spinner replaces its text. */}
@@ -154,7 +155,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
             isLoading={form.isValidating}
             aria-disabled={!keyReady}
             aria-label={t('settings.connectors.live.validate_key')}
-            className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+            className="shrink-0"
           >
             {t('settings.connectors.live.validate_key')}
           </Button>
@@ -218,7 +219,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
           )}
         </div>
       ) : (
-        <p className="rounded-lg border border-dashed border-gray-200 p-3 text-xs text-gray-500 dark:border-gray-700">
+        <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
           {t('settings.connectors.live.models_hint')}
         </p>
       )}
@@ -232,7 +233,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
         isLoading={form.isActivating}
         aria-disabled={!form.canActivate}
         aria-label={t('settings.connectors.live.activate')}
-        className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        className="w-full"
       >
         {t('settings.connectors.live.activate')}
       </Button>
@@ -240,7 +241,7 @@ export function LiveConnectorForm({ lng, provider, onSuccess, onCancel }: LiveCo
       {form.error && (
         <div
           role="alert"
-          className="rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
         >
           {form.error}
         </div>

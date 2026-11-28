@@ -18,6 +18,7 @@
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -27,17 +28,19 @@ export interface RegisterErrorProps {
   /** Label of the retry control. */
   retryLabel: string;
   onRetry: () => void;
+  /** A read of the register is on its way: the failure stays said until it lands. */
+  retrying: boolean;
 }
 
 /** The register could not be read at all — the only state offering a retry. */
-export function RegisterError({ message, retryLabel, onRetry }: RegisterErrorProps) {
+export function RegisterError({ message, retryLabel, onRetry, retrying }: RegisterErrorProps) {
   return (
     <Alert variant="error">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span>{message}</span>
-        <Button variant="outline" size="sm" onClick={onRetry}>
+        <RetryButton size="sm" busy={retrying} onRetry={onRetry}>
           {retryLabel}
-        </Button>
+        </RetryButton>
       </div>
     </Alert>
   );

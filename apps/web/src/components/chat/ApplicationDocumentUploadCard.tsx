@@ -35,7 +35,7 @@ function uploadMessage(
 }
 
 function UploadDestination({ selection }: { selection: DocumentUploadSelection }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <div className="mt-2 min-w-0 space-y-1 text-sm">
       <p className="break-all">
@@ -43,7 +43,7 @@ function UploadDestination({ selection }: { selection: DocumentUploadSelection }
       </p>
       <p>
         {t(`${copy}.document_upload_limits`, {
-          size: formatFileSize(selection.max_file_size_bytes),
+          size: formatFileSize(selection.max_file_size_bytes, i18n.language),
           count: selection.document_count,
           max: selection.max_documents,
         })}
@@ -65,7 +65,7 @@ export function ApplicationDocumentUploadCard({ status, checkResult, readError }
   const waiting = action.waiting && !expired;
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.document_upload_title`)}
       aria-busy={action.mode === 'sending'}
     >

@@ -9,7 +9,7 @@ Architecture Simplification (2026-01):
 """
 
 from src.core.config import settings
-from src.core.constants import GOOGLE_CONTACTS_SCOPES
+from src.core.constants import CONTACT_GROUPS_PER_SAVE_MAX, GOOGLE_CONTACTS_SCOPES
 from src.core.field_names import FIELD_QUERY, FIELD_RESOURCE_NAME
 from src.domains.agents.google_contacts.common_mappings import get_contacts_field_mappings
 from src.domains.agents.google_contacts.group_manifests import (
@@ -17,6 +17,7 @@ from src.domains.agents.google_contacts.group_manifests import (
     list_contact_groups_catalogue_manifest,
 )
 from src.domains.agents.google_contacts.value_descriptions import (
+    CONTACT_ADD_TO_GROUPS_DESCRIPTION,
     CONTACT_ADDRESS_DESCRIPTION,
     CONTACT_BIRTHDAY_DESCRIPTION,
     CONTACT_CLEAR_BIRTHDAY_DESCRIPTION,
@@ -25,6 +26,7 @@ from src.domains.agents.google_contacts.value_descriptions import (
     CONTACT_GIVEN_NAME_DESCRIPTION,
     CONTACT_JOB_TITLE_DESCRIPTION,
     CONTACT_PHONE_DESCRIPTION,
+    CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
     CONTACT_WEBSITE_DESCRIPTION,
 )
 from src.domains.agents.registry.catalogue import (
@@ -300,6 +302,22 @@ _DETAIL_PARAMETERS = [
     ),
 ]
 
+#: The groups a write names, bounded as the tool and the « Tools » form bound them (ADR-184).
+_ADD_TO_GROUPS = ParameterSchema(
+    name="add_to_groups",
+    type="array",
+    required=False,
+    description=CONTACT_ADD_TO_GROUPS_DESCRIPTION,
+    constraints=[ParameterConstraint(kind="max_length", value=CONTACT_GROUPS_PER_SAVE_MAX)],
+)
+_REMOVE_FROM_GROUPS = ParameterSchema(
+    name="remove_from_groups",
+    type="array",
+    required=False,
+    description=CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
+    constraints=[ParameterConstraint(kind="max_length", value=CONTACT_GROUPS_PER_SAVE_MAX)],
+)
+
 # ============================================================================
 # 2. CREATE CONTACT
 # ============================================================================
@@ -354,6 +372,7 @@ create_contact_catalogue_manifest = ToolManifest(
             semantic_type="biography",
         ),
         *_DETAIL_PARAMETERS,
+        _ADD_TO_GROUPS,
     ],
     outputs=[
         OutputFieldSchema(
@@ -457,6 +476,8 @@ update_contact_catalogue_manifest = ToolManifest(
             required=False,
             description=CONTACT_CLEAR_BIRTHDAY_DESCRIPTION,
         ),
+        _ADD_TO_GROUPS,
+        _REMOVE_FROM_GROUPS,
     ],
     outputs=[
         OutputFieldSchema(

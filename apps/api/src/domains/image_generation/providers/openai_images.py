@@ -23,9 +23,9 @@ from src.domains.image_generation.providers.base import (
     SourceImage,
     log_provider_call,
 )
+from src.domains.image_generation.providers.keys import require_provider_key
 from src.domains.image_generation.providers.openai_sdk import (
     openai_sdk_client,
-    require_provider_key,
     vendor_errors,
 )
 
@@ -157,5 +157,9 @@ class OpenAIImageClient(ImageGenerationClient):
             result_bytes=len(png),
         )
         return ImageResult(
-            png=png, model=model, provider=_PROVIDER, revised_prompt=images[0].revised_prompt
+            data=png,
+            mime_type="image/png",
+            model=model,
+            provider=_PROVIDER,
+            revised_prompt=images[0].revised_prompt,
         )

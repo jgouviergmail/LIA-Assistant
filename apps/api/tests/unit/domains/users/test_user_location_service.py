@@ -342,3 +342,86 @@ async def test_effective_raises_when_no_home(db: AsyncMock):
     with dec_patch:
         with pytest.raises(NoLocationAvailableError):
             await UserLocationService(db).get_effective_location_for_proactive(user)
+
+
+# =============================================================================
+# get_effective_location — the place a surface the person opens reads
+# =============================================================================
+
+_MODULE = "src.domains.users.user_location_service"
+
+
+async def _effective(db: AsyncMock, user: MagicMock) -> EffectiveLocation:
+    _, dec_patch = _identity_crypto(_MODULE)
+    with dec_patch, patch(f"{_MODULE}.settings", _make_settings(ttl_hours=24)):
+        return await UserLocationService(db).get_effective_location(user)
+
+
+@pytest.mark.unit
+async def test_place_is_home_without_a_shared_position(db: AsyncMock) -> None:
+    user = _make_user(opt_in=False, home_lat=45.75, home_lon=4.85)
+
+    result = await _effective(db, user)
+
+    assert (result.source, result.lat, result.lon) == ("home", 45.75, 4.85)
+
+
+@pytest.mark.unit
+async def test_place_prefers_a_fresh_position_away_from_home(db: AsyncMock) -> None:
+    user = _make_user(
+        home_lat=45.75,
+        home_lon=4.85,
+        last_known_payload={"lat": 48.85, "lon": 2.35},
+        last_known_updated_at=datetime.now(UTC) - timedelta(hours=2),
+    )
+
+    result = await _effective(db, user)
+
+    assert (result.source, result.lat, result.lon) == ("last_known", 48.85, 2.35)
+
+
+@pytest.mark.unit
+async def test_place_is_home_when_the_position_is_close_to_it(db: AsyncMock) -> None:
+    user = _make_user(
+        home_lat=45.75,
+        home_lon=4.85,
+        last_known_payload={"lat": 45.76, "lon": 4.86},
+        last_known_updated_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+
+    result = await _effective(db, user)
+
+    assert result.source == "home"
+
+
+@pytest.mark.unit
+async def test_a_shared_position_without_a_home_is_a_place(db: AsyncMock) -> None:
+    # The weather page promises « share your position or give your home address »:
+    # the proactive cascade refused this person, the person-facing door does not.
+    user = _make_user(
+        last_known_payload={"lat": 48.85, "lon": 2.35},
+        last_known_updated_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+
+    result = await _effective(db, user)
+
+    assert (result.source, result.lat, result.lon) == ("last_known", 48.85, 2.35)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("opt_in", "age_hours"),
+    [(True, 48), (False, 1)],
+    ids=["stale-position", "position-not-shared"],
+)
+async def test_no_place_without_a_home_or_a_usable_position(
+    db: AsyncMock, opt_in: bool, age_hours: int
+) -> None:
+    user = _make_user(
+        opt_in=opt_in,
+        last_known_payload={"lat": 48.85, "lon": 2.35},
+        last_known_updated_at=datetime.now(UTC) - timedelta(hours=age_hours),
+    )
+
+    with pytest.raises(NoLocationAvailableError):
+        await _effective(db, user)

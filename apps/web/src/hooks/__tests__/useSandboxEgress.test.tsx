@@ -13,6 +13,8 @@ const queries = vi.hoisted(() => ({
   byPath: {} as Record<string, { data: unknown; loading: boolean; error: Error | null }>,
   paths: [] as string[],
   refetch: vi.fn(),
+  /** The grants' re-read: whether its answer landed. */
+  reread: Promise.resolve(true) as Promise<boolean>,
 }));
 const mutation = vi.hoisted(() => ({
   calls: [] as Array<{ method: string; endpoint: string; body: unknown }>,
@@ -27,7 +29,7 @@ vi.mock('@/hooks/useApiQuery', () => ({
   useApiQuery: (path: string) => {
     queries.paths.push(path);
     const q = queries.byPath[path] ?? { data: null, loading: false, error: null };
-    return { ...q, refetch: queries.refetch };
+    return { ...q, refetch: queries.refetch, refetchVerified: () => queries.reread };
   },
 }));
 vi.mock('@/hooks/useApiMutation', () => ({
@@ -86,6 +88,7 @@ function seed(total = 2) {
 beforeEach(() => {
   vi.clearAllMocks();
   queries.byPath = {};
+  queries.reread = Promise.resolve(true);
   queries.paths = [];
   mutation.calls = [];
   mutation.fail = false;
@@ -172,15 +175,37 @@ describe('useSandboxEgress', () => {
     expect(result.current.total).toBe(2);
   });
 
-  it('refetch clears the optimistic overrides and asks both surfaces again', async () => {
+  it('refetch asks both surfaces again and drops the overrides only once the grants landed', async () => {
     seed();
+    const landed = Promise.withResolvers<boolean>();
+    queries.reread = landed.promise;
     const { result } = renderHook(() => useSandboxEgress());
     await act(async () => {
       await result.current.revoke('g-2');
     });
     act(() => result.current.refetch());
-    expect(queries.refetch).toHaveBeenCalledTimes(2);
+    expect(queries.refetch).toHaveBeenCalledTimes(1);
+    // Re-reading: the revoked grant stays off the list, never back for the read's duration.
+    expect(result.current.grants).toHaveLength(1);
+    await act(async () => {
+      landed.resolve(true);
+      await landed.promise;
+    });
     await waitFor(() => expect(result.current.grants).toHaveLength(2));
+  });
+
+  it('keeps the overrides when the re-read of the grants failed', async () => {
+    seed();
+    queries.reread = Promise.resolve(false);
+    const { result } = renderHook(() => useSandboxEgress());
+    await act(async () => {
+      await result.current.revoke('g-2');
+    });
+    await act(async () => {
+      result.current.refetch();
+      await queries.reread;
+    });
+    expect(result.current.grants).toHaveLength(1);
   });
 });
 

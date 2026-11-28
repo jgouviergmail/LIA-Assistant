@@ -13,6 +13,10 @@ from src.domains.agents.display.components.base import (
 )
 from src.domains.agents.display.components.card_content import render_details, render_text_content
 from src.domains.agents.display.components.folded_synthesis import split_lead
+from src.domains.agents.display.components.ticket_contract import (
+    render_ticket_contract,
+    render_ticket_order,
+)
 from src.domains.agents.display.components.ticket_fields import ticket_core_fields
 from src.domains.agents.display.ticket_run_labels import (
     ticket_author_label,
@@ -123,11 +127,15 @@ def _ticket_last_run(value: object, ctx: RenderContext) -> str:
 
 def render_ticket_details(data: Mapping[str, object], ctx: RenderContext) -> str:
     lead, rest = split_lead(scalar_text(data.get("description")), preview_chars=240)
+    # What the ticket must reach and what it waits for come before its steps:
+    # they say where it stands, the steps how it is cut.
+    terms = render_ticket_contract(data, ctx) + render_ticket_order(data, ctx)
     steps = _ticket_children(data.get("children"), ctx)
     last_run = _ticket_last_run(data.get("last_run"), ctx)
     content = render_text_content(rest) + _ticket_comments(data.get("comments"), ctx)
     return (
         render_text_content(lead)
+        + (f'<div class="lia-ticket__terms">{terms}</div>' if terms else "")
         + (f'<div class="lia-ticket__steps">{steps}</div>' if steps else "")
         + (f'<div class="lia-ticket__run">{last_run}</div>' if last_run else "")
         + render_details(content, ctx)

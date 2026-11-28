@@ -23,6 +23,7 @@ import type {
   BoardFilters,
   BoardSummary,
   CategoryRow,
+  ContractLimits,
   LaneRow,
   TicketRow,
 } from '@/types/workboard';
@@ -33,6 +34,9 @@ const board = vi.hoisted(() => ({
   tickets: [] as TicketRow[],
   countsByStatus: {} as Record<string, number>,
   lanes: [] as LaneRow[],
+  waitingOn: {} as Record<string, number>,
+  contractLimits: null as ContractLimits | null,
+  maxAfter: null as number | null,
   total: 0,
   column: (_status: string) => [] as TicketRow[],
   firstLoad: false,
@@ -111,6 +115,9 @@ beforeEach(() => {
     tickets: [],
     countsByStatus: {},
     lanes: [],
+    waitingOn: {},
+    contractLimits: null,
+    maxAfter: null,
     total: 0,
     column: () => [],
     firstLoad: false,
@@ -280,8 +287,46 @@ describe('the exact total', () => {
     });
     render();
 
-    expect(screen.getByText('workboard.filters.total')).toBeInTheDocument();
+    expect(screen.queryByText('workboard.filters.total')).not.toBeInTheDocument();
+    expect(screen.getByText('workboard.board.partial')).toBeInTheDocument();
     expect(screen.getAllByTestId('ticket-card')).toHaveLength(1);
+  });
+});
+
+describe('the order and the contract reach their screens', () => {
+  // Lot 29: the board's read carries what each card waits on and the bounds a
+  // contract is held to; the page hands both down rather than asking again.
+  function withOneTicket(extra: Partial<typeof board> = {}) {
+    const row: TicketRow = makeTicket({
+      id: 't1',
+      owner_user_id: 'me',
+      title: 'Préparer le dîner',
+      effective_assignee_id: 'me',
+    });
+    Object.assign(board, {
+      tickets: [row],
+      total: 1,
+      countsByStatus: { todo: 1 },
+      column: (status: string) => (status === 'todo' ? [row] : []),
+      ...extra,
+    });
+  }
+
+  it('a card says how many open tickets it waits on, from the board’s own read', () => {
+    withOneTicket({ waitingOn: { t1: 2 } });
+    render();
+
+    expect(screen.getByText('workboard.card.waits_on')).toBeInTheDocument();
+  });
+
+  it('the creation form states the bound the board published', async () => {
+    withOneTicket({ contractLimits: { maxChars: 1500, maxCriteria: 10, maxPasses: 2 } });
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    const form = within(await screen.findByRole('dialog'));
+    expect(form.getByLabelText('workboard.contract.title')).toHaveAttribute('maxlength', '1500');
   });
 });
 
@@ -578,5 +623,57 @@ describe('administering the categories', () => {
     render();
 
     expect(screen.queryByRole('button', { name: 'workboard.categories.manage' })).toBeNull();
+  });
+});
+
+describe('the keyboard stays on the board while its cards move', () => {
+  // A write or a re-read moves a card into another column: React remounts it
+  // there, and a removed node throws the focus to <body> (owner rule 2026-11-26).
+  const rows = ['a', 'b', 'c'].map(id =>
+    makeTicket({ id, owner_user_id: 'me', title: `Ticket ${id}`, effective_assignee_id: 'me' })
+  );
+  function inTodo(ids: readonly string[]) {
+    const todo = rows.filter(row => ids.includes(row.id));
+    const moved = rows.filter(row => !ids.includes(row.id));
+    Object.assign(board, {
+      tickets: rows,
+      total: rows.length,
+      countsByStatus: { todo: todo.length, in_progress: moved.length },
+      column: (status: string) => {
+        if (status === 'todo') return todo;
+        return status === 'in_progress' ? moved : [];
+      },
+    });
+  }
+  const keyed = (key: string) => document.querySelector<HTMLElement>(`[data-focus-key="${key}"]`);
+
+  it('follows a card a re-read moved into another column of a wide board', () => {
+    inTodo(['a', 'b', 'c']);
+    const view = render();
+    act(() => keyed('door:b')?.focus());
+    inTodo(['a', 'c']);
+    view.rerender(<WorkboardPage lng="fr" />);
+    expect(keyed('door:b')).toHaveFocus();
+  });
+
+  it('on a phone, hands the focus to the card now at the place of one whose column changed', () => {
+    viewport.wide = false;
+    inTodo(['a', 'b', 'c']);
+    const view = render();
+    act(() => keyed('status:b')?.focus());
+    inTodo(['a', 'c']);
+    view.rerender(<WorkboardPage lng="fr" />);
+    expect(keyed('status:b')).toBeNull();
+    expect(keyed('status:c')).toHaveFocus();
+  });
+
+  it('on a phone, hands it to the column list when the column shown empties', () => {
+    viewport.wide = false;
+    inTodo(['a']);
+    const view = render();
+    act(() => keyed('status:a')?.focus());
+    inTodo([]);
+    view.rerender(<WorkboardPage lng="fr" />);
+    expect(keyed('picker:column')).toHaveFocus();
   });
 });

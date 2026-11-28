@@ -11,18 +11,19 @@ Phase: evolution — RAG Spaces (User Knowledge Documents)
 from __future__ import annotations
 
 import sys
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domains.rag_spaces.models import RAGDocumentErrorCode, RAGDocumentStatus
-from src.domains.rag_spaces.processing import (
-    EMBEDDING_BATCH_SIZE,
-    _mark_document_error,
-    _odf_extract_text,
-    classify_empty_extraction,
+from src.domains.document_ocr.transcription import OcrOutcome
+from src.domains.rag_spaces import processing as processing_module
+from src.domains.rag_spaces.extraction import (
     extract_text,
     extract_text_csv,
     extract_text_epub,
@@ -36,6 +37,13 @@ from src.domains.rag_spaces.processing import (
     extract_text_rtf,
     extract_text_xlsx,
     extract_text_xml,
+)
+from src.domains.rag_spaces.generations import EmbeddingGeneration
+from src.domains.rag_spaces.models import RAGDocument, RAGDocumentErrorCode, RAGDocumentStatus
+from src.domains.rag_spaces.odf_text import _odf_extract_text
+from src.domains.rag_spaces.processing import (
+    EMBEDDING_BATCH_SIZE,
+    _mark_document_error,
     html_to_markdown,
     process_document,
 )
@@ -43,6 +51,14 @@ from src.domains.rag_spaces.processing import (
 # ============================================================================
 # Text Extraction — Plain / Markdown
 # ============================================================================
+
+
+class ProcessingIds(TypedDict):
+    """Identities shared by the stored document and its processing request."""
+
+    document_id: UUID
+    space_id: UUID
+    user_id: UUID
 
 
 class TestExtractTextPlain:
@@ -105,7 +121,7 @@ class TestExtractTextPdf:
         mock_pymupdf.open.return_value = mock_doc
 
         with patch.dict(sys.modules, {"pymupdf": mock_pymupdf}):
-            from src.domains.rag_spaces.processing import extract_text_pdf
+            from src.domains.rag_spaces.extraction import extract_text_pdf
 
             result = extract_text_pdf(tmp_path / "dummy.pdf")
 
@@ -123,7 +139,7 @@ class TestExtractTextPdf:
         mock_pymupdf.open.return_value = mock_doc
 
         with patch.dict(sys.modules, {"pymupdf": mock_pymupdf}):
-            from src.domains.rag_spaces.processing import extract_text_pdf
+            from src.domains.rag_spaces.extraction import extract_text_pdf
 
             result = extract_text_pdf(tmp_path / "empty.pdf")
 
@@ -141,44 +157,56 @@ class TestExtractTextDocx:
     @pytest.mark.unit
     def test_extracts_paragraphs_from_docx(self, tmp_path: Path) -> None:
         """DOCX extraction joins non-empty paragraphs with newlines."""
-        mock_para_1 = MagicMock()
-        mock_para_1.text = "First paragraph."
-        mock_para_2 = MagicMock()
-        mock_para_2.text = ""
-        mock_para_3 = MagicMock()
-        mock_para_3.text = "Third paragraph."
+        from docx import Document
 
-        mock_document = MagicMock()
-        mock_document.paragraphs = [mock_para_1, mock_para_2, mock_para_3]
+        from src.domains.rag_spaces.extraction import extract_text_docx
 
-        mock_docx_module = MagicMock()
-        mock_docx_module.Document.return_value = mock_document
-
-        with patch.dict(sys.modules, {"docx": mock_docx_module}):
-            from src.domains.rag_spaces.processing import extract_text_docx
-
-            result = extract_text_docx(tmp_path / "test.docx")
+        document = Document()
+        for value in ("First paragraph.", "", "Third paragraph."):
+            document.add_paragraph(value)
+        path = tmp_path / "test.docx"
+        document.save(str(path))
+        result = extract_text_docx(path)
 
         assert result == "First paragraph.\nThird paragraph."
 
     @pytest.mark.unit
     def test_whitespace_only_paragraphs_are_skipped(self, tmp_path: Path) -> None:
         """Paragraphs with only whitespace are excluded."""
-        mock_para = MagicMock()
-        mock_para.text = "   "
+        from docx import Document
 
-        mock_document = MagicMock()
-        mock_document.paragraphs = [mock_para]
+        from src.domains.rag_spaces.extraction import extract_text_docx
 
-        mock_docx_module = MagicMock()
-        mock_docx_module.Document.return_value = mock_document
-
-        with patch.dict(sys.modules, {"docx": mock_docx_module}):
-            from src.domains.rag_spaces.processing import extract_text_docx
-
-            result = extract_text_docx(tmp_path / "ws.docx")
+        document = Document()
+        document.add_paragraph("   ")
+        path = tmp_path / "ws.docx"
+        document.save(str(path))
+        result = extract_text_docx(path)
 
         assert result == ""
+
+    @pytest.mark.unit
+    def test_tables_keep_order_nested_facts_and_merged_cells_once(self, tmp_path: Path) -> None:
+        """The actual DOCX tree preserves a row's meaning without repeating merged facts."""
+        from docx import Document
+
+        from src.domains.rag_spaces.extraction import extract_text_docx
+
+        document = Document()
+        document.add_paragraph("Before")
+        table = document.add_table(rows=3, cols=2)
+        table.cell(0, 0).merge(table.cell(0, 1)).text = "Shared condition"
+        table.cell(1, 0).merge(table.cell(2, 0)).text = "Delivery"
+        table.cell(1, 1).text = "Friday"
+        nested = table.cell(2, 1).add_table(rows=1, cols=1)
+        nested.cell(0, 0).text = "Written acceptance"
+        document.add_paragraph("After")
+        path = tmp_path / "conditions.docx"
+        document.save(str(path))
+        assert (
+            extract_text_docx(path)
+            == "Before\nShared condition\nDelivery\tFriday\nWritten acceptance\nAfter"
+        )
 
 
 # ============================================================================
@@ -834,7 +862,7 @@ class TestExtractTextXml:
         ):
             # Re-import to pick up the mocked defusedxml
 
-            import src.domains.rag_spaces.processing as proc_mod
+            import src.domains.rag_spaces.extraction as proc_mod
 
             result = proc_mod.extract_text_xml(file)
 
@@ -909,7 +937,7 @@ class TestExtractText:
     def test_dispatches_pdf(self, tmp_path: Path) -> None:
         """application/pdf dispatches to extract_text_pdf."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_pdf",
+            "src.domains.rag_spaces.extraction.extract_text_pdf",
             return_value="pdf content",
         ) as mock_pdf:
             result = extract_text(tmp_path / "doc.pdf", "application/pdf", max_inflated_mb=100)
@@ -922,7 +950,7 @@ class TestExtractText:
         """DOCX MIME type dispatches to extract_text_docx."""
         docx_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_docx",
+            "src.domains.rag_spaces.extraction.extract_text_docx",
             return_value="docx content",
         ) as mock_docx:
             result = extract_text(tmp_path / "doc.docx", docx_mime, max_inflated_mb=100)
@@ -935,7 +963,7 @@ class TestExtractText:
         """PPTX MIME type dispatches to extract_text_pptx."""
         pptx_mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_pptx",
+            "src.domains.rag_spaces.extraction.extract_text_pptx",
             return_value="pptx content",
         ) as mock_pptx:
             result = extract_text(tmp_path / "deck.pptx", pptx_mime, max_inflated_mb=100)
@@ -948,7 +976,7 @@ class TestExtractText:
         """XLSX MIME type dispatches to extract_text_xlsx."""
         xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_xlsx",
+            "src.domains.rag_spaces.extraction.extract_text_xlsx",
             return_value="xlsx content",
         ) as mock_xlsx:
             result = extract_text(tmp_path / "data.xlsx", xlsx_mime, max_inflated_mb=100)
@@ -963,7 +991,7 @@ class TestExtractText:
         file.write_text("a,b\n1,2\n", encoding="utf-8")
 
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_csv",
+            "src.domains.rag_spaces.extraction.extract_text_csv",
             return_value="csv content",
         ) as mock_csv:
             result = extract_text(file, "text/csv", max_inflated_mb=100)
@@ -975,7 +1003,7 @@ class TestExtractText:
     def test_dispatches_rtf(self, tmp_path: Path) -> None:
         """application/rtf dispatches to extract_text_rtf."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_rtf",
+            "src.domains.rag_spaces.extraction.extract_text_rtf",
             return_value="rtf content",
         ) as mock_rtf:
             result = extract_text(tmp_path / "doc.rtf", "application/rtf", max_inflated_mb=100)
@@ -987,7 +1015,7 @@ class TestExtractText:
     def test_dispatches_html(self, tmp_path: Path) -> None:
         """text/html dispatches to extract_text_html."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_html",
+            "src.domains.rag_spaces.extraction.extract_text_html",
             return_value="html content",
         ) as mock_html:
             result = extract_text(tmp_path / "page.html", "text/html", max_inflated_mb=100)
@@ -999,7 +1027,7 @@ class TestExtractText:
     def test_dispatches_odt(self, tmp_path: Path) -> None:
         """application/vnd.oasis.opendocument.text dispatches to extract_text_odt."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_odt",
+            "src.domains.rag_spaces.extraction.extract_text_odt",
             return_value="odt content",
         ) as mock_odt:
             result = extract_text(
@@ -1015,7 +1043,7 @@ class TestExtractText:
     def test_dispatches_ods(self, tmp_path: Path) -> None:
         """application/vnd.oasis.opendocument.spreadsheet dispatches to extract_text_ods."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_ods",
+            "src.domains.rag_spaces.extraction.extract_text_ods",
             return_value="ods content",
         ) as mock_ods:
             result = extract_text(
@@ -1031,7 +1059,7 @@ class TestExtractText:
     def test_dispatches_odp(self, tmp_path: Path) -> None:
         """application/vnd.oasis.opendocument.presentation dispatches to extract_text_odp."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_odp",
+            "src.domains.rag_spaces.extraction.extract_text_odp",
             return_value="odp content",
         ) as mock_odp:
             result = extract_text(
@@ -1047,7 +1075,7 @@ class TestExtractText:
     def test_dispatches_epub(self, tmp_path: Path) -> None:
         """application/epub+zip dispatches to extract_text_epub."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_epub",
+            "src.domains.rag_spaces.extraction.extract_text_epub",
             return_value="epub content",
         ) as mock_epub:
             result = extract_text(
@@ -1061,7 +1089,7 @@ class TestExtractText:
     def test_dispatches_json(self, tmp_path: Path) -> None:
         """application/json dispatches to extract_text_json."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_json",
+            "src.domains.rag_spaces.extraction.extract_text_json",
             return_value="json content",
         ) as mock_json:
             result = extract_text(tmp_path / "data.json", "application/json", max_inflated_mb=100)
@@ -1073,7 +1101,7 @@ class TestExtractText:
     def test_dispatches_xml_application(self, tmp_path: Path) -> None:
         """application/xml dispatches to extract_text_xml."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_xml",
+            "src.domains.rag_spaces.extraction.extract_text_xml",
             return_value="xml content",
         ) as mock_xml:
             result = extract_text(tmp_path / "data.xml", "application/xml", max_inflated_mb=100)
@@ -1085,7 +1113,7 @@ class TestExtractText:
     def test_dispatches_xml_text(self, tmp_path: Path) -> None:
         """text/xml dispatches to extract_text_xml."""
         with patch(
-            "src.domains.rag_spaces.processing.extract_text_xml",
+            "src.domains.rag_spaces.extraction.extract_text_xml",
             return_value="xml content",
         ) as mock_xml:
             result = extract_text(tmp_path / "data.xml", "text/xml", max_inflated_mb=100)
@@ -1126,13 +1154,12 @@ class TestProcessDocument:
                 filename="controlled.txt",
                 original_filename="Controlled",
                 content_type="text/plain",
-                durable_upload=True,
             )
         assert result is False
         embedder.assert_not_called()
 
     @pytest.fixture
-    def ids(self):
+    def ids(self) -> ProcessingIds:
         """Generate fresh UUIDs for each test."""
         return {
             "document_id": uuid4(),
@@ -1141,12 +1168,53 @@ class TestProcessDocument:
         }
 
     @pytest.fixture
-    def mock_document(self, ids):
-        """Create a mock RAGDocument."""
-        doc = MagicMock()
-        doc.id = ids["document_id"]
-        doc.file_size = 1024
-        return doc
+    def mock_document(self, ids: ProcessingIds) -> RAGDocument:
+        """Use a pending document belonging to the actual request identities."""
+        return RAGDocument(
+            id=ids["document_id"],
+            space_id=ids["space_id"],
+            user_id=ids["user_id"],
+            status=RAGDocumentStatus.PENDING,
+            file_size=1024,
+            filename="abc123.txt",
+            original_filename="notes.txt",
+            content_type="text/plain",
+            source_type="upload",
+        )
+
+    @pytest.fixture(autouse=True)
+    def owned_database_job(self) -> Iterator[None]:
+        """Double SQL claims; the real pipeline still checks identities and status.
+
+        Expiration, takeover and atomic publication are covered against PostgreSQL
+        in test_native_source_processing, including the background upload path.
+        """
+
+        @asynccontextmanager
+        async def renewal_session() -> AsyncIterator[AsyncSession]:
+            async with processing_module.get_db_context() as db:
+                yield db
+
+        with (
+            patch(
+                "src.domains.rag_spaces.jobs_repository.RAGJobsRepository.claim_document",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+            patch(
+                "src.domains.rag_spaces.jobs_repository.RAGJobsRepository.heartbeat_document",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+            patch("src.domains.rag_spaces.source_document_lease.get_db_context", renewal_session),
+            patch("src.domains.rag_spaces.processing_admission.get_db_context", renewal_session),
+            patch(
+                "src.domains.rag_spaces.jobs_repository.RAGJobsRepository.abandon_document",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+        ):
+            yield
 
     @pytest.fixture
     def mock_db_context(self):
@@ -1171,14 +1239,14 @@ class TestProcessDocument:
                 "src.domains.rag_spaces.processing.set_embedding_context",
             ),
             "clear_ctx": patch(
-                "src.domains.rag_spaces.processing.clear_embedding_context",
+                "src.domains.rag_spaces.processing.restore_embedding_context",
             ),
             # ONE settings double for the two modules that read the storage root:
             # the path is built by ``storage_paths`` (ADR-326), the rest of the
             # pipeline by ``processing``, and a test sets the root once.
             "settings": patch("src.domains.rag_spaces.processing.settings", settings_double),
             "storage_settings": patch(
-                "src.domains.rag_spaces.storage_paths.settings", settings_double
+                "src.domains.rag_spaces.document_access.settings", settings_double
             ),
             "metrics_processed": patch(
                 "src.domains.rag_spaces.processing.rag_documents_processed_total",
@@ -1227,6 +1295,9 @@ class TestProcessDocument:
 
             mock_settings.rag_spaces_storage_path = "/nonexistent/storage"
 
+            # No original AND no stored passage to re-embed (ADR-395): file_missing.
+            chunk_repo = AsyncMock()
+            chunk_repo.passages_of.return_value = []
             with (
                 patch(
                     "src.domains.rag_spaces.processing.RAGDocumentRepository",
@@ -1234,6 +1305,7 @@ class TestProcessDocument:
                 ),
                 patch(
                     "src.domains.rag_spaces.processing.RAGChunkRepository",
+                    return_value=chunk_repo,
                 ),
                 patch(
                     "src.domains.rag_spaces.processing._mark_document_error",
@@ -1353,7 +1425,7 @@ class TestProcessDocument:
                 ),
                 patch("src.domains.rag_spaces.processing.RAGChunkRepository"),
                 patch(
-                    "src.domains.rag_spaces.processing.extract_text_docx",
+                    "src.domains.rag_spaces.extraction.extract_text_docx",
                 ) as reader,
                 patch(
                     "src.domains.rag_spaces.processing._mark_document_error",
@@ -1377,10 +1449,11 @@ class TestProcessDocument:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_image_only_pdf_marks_the_scanned_code(
+    async def test_an_image_only_pdf_is_read_by_ocr_and_indexed(
         self, ids, mock_document, tmp_path
     ) -> None:
-        """A scan without a text layer is named as such, not as an empty file."""
+        """A scan without a text layer is read by OCR (owner request 2026-11-26): its page
+        reaches the passages, and the row says what reading it read."""
         patches = self._patch_processing()
         storage_dir = tmp_path / str(ids["user_id"]) / str(ids["space_id"])
         storage_dir.mkdir(parents=True)
@@ -1389,31 +1462,77 @@ class TestProcessDocument:
         mock_db = AsyncMock()
         mock_doc_repo = AsyncMock()
         mock_doc_repo.get_by_id.return_value = mock_document
+        mock_chunk_repo = AsyncMock()
+        mock_embeddings = AsyncMock()
+        mock_embeddings.model_name = "gemini-embedding-001"
+        mock_embeddings.output_dimensionality = 10
+        mock_embeddings.aembed_documents.side_effect = lambda texts: [[0.1] * 10 for _ in texts]
+        generation_repo = AsyncMock()
+        generation_repo.processing_target.return_value = (
+            None,
+            EmbeddingGeneration(model=mock_embeddings.model_name, dimensions=10),
+        )
+        generation_repo.require_publication.return_value = None
+        mock_space_repo = AsyncMock()
+        mock_space_repo.get_serving_model.return_value = None
+        transcribed = OcrOutcome(texts={1: "Resolution 11-4: adopted unanimously."})
 
         with (
             patches["db_ctx"] as mock_get_db,
+            patches["embeddings"] as mock_get_emb,
             patches["set_ctx"],
             patches["clear_ctx"],
             patches["settings"] as mock_settings,
             patches["storage_settings"],
             patches["metrics_processed"],
+            patches["metrics_duration"],
+            patches["metrics_chunks"],
+            patches["metrics_size"],
+            patches["metrics_tokens"],
+            patches["billed_usage"],
         ):
             ctx_manager = AsyncMock()
             ctx_manager.__aenter__ = AsyncMock(return_value=mock_db)
             ctx_manager.__aexit__ = AsyncMock(return_value=False)
             mock_get_db.return_value = ctx_manager
             mock_settings.rag_spaces_storage_path = str(tmp_path)
+            mock_settings.rag_spaces_chunk_size = 500
+            mock_settings.rag_spaces_chunk_overlap = 50
+            mock_settings.rag_spaces_max_chunks_per_document = 1000
+            mock_settings.rag_spaces_max_inflated_mb = 100
+            mock_get_emb.return_value = mock_embeddings
 
             with (
+                patch(
+                    "src.domains.rag_spaces.processing.RAGGenerationRepository",
+                    return_value=generation_repo,
+                ),
                 patch(
                     "src.domains.rag_spaces.processing.RAGDocumentRepository",
                     return_value=mock_doc_repo,
                 ),
-                patch("src.domains.rag_spaces.processing.RAGChunkRepository"),
+                patch(
+                    "src.domains.rag_spaces.processing.RAGChunkRepository",
+                    return_value=mock_chunk_repo,
+                ),
+                patch(
+                    "src.domains.rag_spaces.processing.RAGSpaceRepository",
+                    return_value=mock_space_repo,
+                ),
                 patch(
                     "src.domains.rag_spaces.processing._mark_document_error",
                     new_callable=AsyncMock,
                 ) as mock_mark_error,
+                patch(
+                    "src.domains.rag_spaces.document_reading.transcribe_pages",
+                    new_callable=AsyncMock,
+                    return_value=transcribed,
+                ) as transcribe,
+                patch(
+                    "src.domains.rag_spaces.ocr_accounting._language_of",
+                    new_callable=AsyncMock,
+                    return_value="fr",
+                ),
             ):
                 await process_document(
                     document_id=ids["document_id"],
@@ -1424,11 +1543,16 @@ class TestProcessDocument:
                     content_type="application/pdf",
                 )
 
-                mock_mark_error.assert_awaited_once()
-                assert (
-                    mock_mark_error.call_args.kwargs["code"]
-                    is RAGDocumentErrorCode.SCANNED_PDF_NO_TEXT_LAYER
-                )
+        mock_mark_error.assert_not_awaited()
+        transcribe.assert_awaited_once()
+        assert transcribe.call_args.kwargs["language"] == "fr"
+        assert [page.number for page in transcribe.call_args.args[0]] == [1]
+        created = mock_chunk_repo.bulk_create_chunks.call_args[0][0]
+        assert any("Resolution 11-4" in chunk.content for chunk in created)
+        update_data = mock_doc_repo.update.call_args[0][1]
+        assert update_data["status"] == RAGDocumentStatus.READY
+        assert update_data["ocr_pages"] == 1
+        assert update_data["ocr_unread_pages"] == 0
 
     @pytest.mark.asyncio
     @pytest.mark.unit
@@ -1515,6 +1639,13 @@ class TestProcessDocument:
 
         mock_embeddings = AsyncMock()
         mock_embeddings.model_name = "gemini-embedding-001"
+        mock_embeddings.output_dimensionality = 10
+        generation_repo = AsyncMock()
+        generation_repo.processing_target.return_value = (
+            None,
+            EmbeddingGeneration(model=mock_embeddings.model_name, dimensions=10),
+        )
+        generation_repo.require_publication.return_value = None
         # Return one vector per chunk (dynamic based on input)
         mock_embeddings.aembed_documents.side_effect = lambda texts: [
             [0.1 * (i + 1)] * 10 for i in range(len(texts))
@@ -1555,6 +1686,10 @@ class TestProcessDocument:
             mock_space_repo.get_serving_model.return_value = None
 
             with (
+                patch(
+                    "src.domains.rag_spaces.processing.RAGGenerationRepository",
+                    return_value=generation_repo,
+                ),
                 patch(
                     "src.domains.rag_spaces.processing.RAGDocumentRepository",
                     return_value=mock_doc_repo,
@@ -1657,8 +1792,8 @@ class TestProcessDocument:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_embedding_context_always_cleared(self, ids, mock_document) -> None:
-        """Embedding context is cleared even when processing raises an exception."""
+    async def test_embedding_context_always_restored(self, ids, mock_document) -> None:
+        """Embedding context is restored even when processing raises an exception."""
         with (
             patch(
                 "src.domains.rag_spaces.processing.get_db_context",
@@ -1668,7 +1803,7 @@ class TestProcessDocument:
                 "src.domains.rag_spaces.processing.set_embedding_context",
             ),
             patch(
-                "src.domains.rag_spaces.processing.clear_embedding_context",
+                "src.domains.rag_spaces.processing.restore_embedding_context",
             ) as mock_clear,
             patch("src.domains.rag_spaces.processing.rag_documents_processed_total"),
         ):
@@ -1714,44 +1849,6 @@ def _write_blank_pdf(path: Path) -> None:
     doc.new_page()
     doc.save(str(path))
     doc.close()
-
-
-class TestClassifyEmptyExtraction:
-    """Why an extraction came back empty — the one distinction the person needs."""
-
-    @pytest.mark.unit
-    def test_a_pdf_made_of_images_is_a_scan_without_text_layer(self, tmp_path: Path) -> None:
-        pdf = tmp_path / "scan.pdf"
-        _write_image_only_pdf(pdf)
-        assert (
-            classify_empty_extraction(pdf, "application/pdf")
-            is RAGDocumentErrorCode.SCANNED_PDF_NO_TEXT_LAYER
-        )
-
-    @pytest.mark.unit
-    def test_a_blank_pdf_has_no_text_content(self, tmp_path: Path) -> None:
-        pdf = tmp_path / "blank.pdf"
-        _write_blank_pdf(pdf)
-        assert (
-            classify_empty_extraction(pdf, "application/pdf")
-            is RAGDocumentErrorCode.NO_TEXT_CONTENT
-        )
-
-    @pytest.mark.unit
-    def test_a_non_pdf_file_has_no_text_content(self, tmp_path: Path) -> None:
-        note = tmp_path / "empty.txt"
-        note.write_text("   ", encoding="utf-8")
-        assert classify_empty_extraction(note, "text/plain") is RAGDocumentErrorCode.NO_TEXT_CONTENT
-
-    @pytest.mark.unit
-    def test_an_unreadable_pdf_never_raises(self, tmp_path: Path) -> None:
-        """The classification is a courtesy: a file PyMuPDF cannot reopen stays « no text »."""
-        broken = tmp_path / "broken.pdf"
-        broken.write_bytes(b"%PDF-1.4 not really")
-        assert (
-            classify_empty_extraction(broken, "application/pdf")
-            is RAGDocumentErrorCode.NO_TEXT_CONTENT
-        )
 
 
 class TestMarkDocumentError:

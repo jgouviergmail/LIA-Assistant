@@ -17,7 +17,7 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { PeerName } from '@/lib/workboard/display';
 import { toastWorkboardError } from '@/lib/workboard/errors';
-import type { CategoryOption, TicketCreateBody } from '@/types/workboard';
+import type { CategoryOption, ContractLimits, TicketCreateBody } from '@/types/workboard';
 import { TicketForm } from './TicketForm';
 
 export function useTicketCreation({
@@ -27,6 +27,8 @@ export function useTicketCreation({
   embedded,
   blocked,
   categories,
+  contractLimits,
+  maxAfter,
 }: {
   lng: Language;
   peers: readonly PeerName[];
@@ -35,6 +37,10 @@ export function useTicketCreation({
   blocked: boolean;
   /** The reader's own categories; the form asks for one only when there are some. */
   categories: readonly CategoryOption[];
+  /** The bounds a contract is held to, as the board published them. */
+  contractLimits: ContractLimits | null;
+  /** How many tickets one may come after, as the board published it. */
+  maxAfter: number | null;
 }) {
   const { t } = useTranslation(lng);
   const { user } = useAuth();
@@ -70,6 +76,9 @@ export function useTicketCreation({
         initialDraft={proposal}
         categories={categories}
         initialCategoryId={categoryId}
+        contractLimits={contractLimits}
+        meId={user?.id}
+        maxAfter={maxAfter}
         onClose={() => setOpen(false)}
         onCreate={async body => {
           const result = await board.create(body);

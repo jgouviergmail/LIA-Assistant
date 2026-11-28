@@ -9,7 +9,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { answerConfirmDialog, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import {
+  answerConfirmDialog,
+  fireEvent,
+  renderWithProviders,
+  screen,
+  waitFor,
+} from '@/__tests__/test-utils';
 import type { PersonalityResponse } from '@/types/personality';
 
 const {
@@ -172,12 +178,91 @@ describe('AdminPersonalitiesSection — row actions', () => {
     expect(toast.success).toHaveBeenCalledWith(`${I18N}.success.set_default`);
   });
 
+  it('forgets an Edit that only opened the editor: a switch saved afterwards spins no Edit', async () => {
+    let release: (value: PersonalityResponse) => void = () => {};
+    const { user } = await renderLoaded();
+    const edit = screen.getByRole('button', { name: `${TIP}.edit` });
+    await user.click(edit);
+    await user.click(screen.getByRole('button', { name: `${I18N}.dialog.cancel` }));
+    updatePersonality.mockReturnValue(
+      new Promise<PersonalityResponse>(resolve => {
+        release = resolve;
+      })
+    );
+
+    // The row's switch saves its change: the row's buttons refuse, the Edit is not on its way.
+    await user.click(screen.getByRole('switch', { name: `${TIP}.deactivate` }));
+    await waitFor(() => expect(updatePersonality).toHaveBeenCalledWith('p1', { is_active: false }));
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).not.toHaveAttribute('aria-busy');
+
+    release(personality({ is_active: false }));
+    await waitFor(() => expect(edit).not.toHaveAttribute('aria-disabled'));
+  });
+
+  it('says the confirmed deletion is on its way on its Delete button until it ends', async () => {
+    let release: (value: undefined) => void = () => {};
+    deletePersonality.mockReturnValue(
+      new Promise<undefined>(resolve => {
+        release = resolve;
+      })
+    );
+    const { user } = await renderLoaded();
+    const remove = screen.getByRole('button', { name: `${TIP}.delete` });
+
+    await user.click(remove);
+    await answerConfirmDialog(user);
+
+    await waitFor(() => expect(deletePersonality).toHaveBeenCalledWith('p1'));
+    expect(remove).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: `${TIP}.set_default` })).not.toHaveAttribute(
+      'aria-busy'
+    );
+    release(undefined);
+    await waitFor(() => expect(remove).not.toHaveAttribute('aria-busy'));
+  });
+
   it('generates translations and surfaces the server message on failure', async () => {
     translatePersonality.mockRejectedValue(new Error('quota exceeded'));
     const { user } = await renderLoaded();
     await user.click(screen.getByRole('button', { name: `${TIP}.generate_translations` }));
     await waitFor(() => expect(translatePersonality).toHaveBeenCalledWith('p1'));
     expect(toast.error).toHaveBeenCalledWith('quota exceeded');
+  });
+});
+
+describe('AdminPersonalitiesSection — saving from the dialog', () => {
+  it('keeps the submit button focused and refuses a second save while one runs', async () => {
+    let release: (value: PersonalityResponse) => void = () => {};
+    createPersonality.mockReturnValue(
+      new Promise<PersonalityResponse>(resolve => {
+        release = resolve;
+      })
+    );
+    const { user } = await renderLoaded();
+    await user.click(screen.getByRole('button', { name: `${I18N}.new_personality` }));
+    await user.type(screen.getByLabelText(`${I18N}.dialog.code_label`), 'mentor');
+    await user.type(screen.getByLabelText(`${I18N}.dialog.emoji_label`), 'M');
+    await user.type(screen.getByLabelText(`${I18N}.dialog.title_label`), 'Mentor');
+    await user.type(screen.getByLabelText(`${I18N}.dialog.description_label`), 'Guides.');
+    await user.type(screen.getByLabelText(`${I18N}.dialog.prompt_label`), 'Guide gently.');
+    const submit = screen.getByRole('button', { name: `${I18N}.dialog.create` });
+    await user.click(submit);
+
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'));
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(submit).not.toBeDisabled();
+    expect(submit).toHaveFocus();
+    await user.click(submit);
+    // The busy button cancels its own click; a submit reaching the form otherwise is refused.
+    const form = submit.closest('form');
+    if (!form) throw new Error('the submit button sits in no form');
+    fireEvent.submit(form);
+    expect(createPersonality).toHaveBeenCalledTimes(1);
+
+    release(personality({ code: 'mentor' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`${I18N}.success.created`));
   });
 });
 

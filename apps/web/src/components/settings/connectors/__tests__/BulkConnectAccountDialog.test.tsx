@@ -29,6 +29,34 @@ describe('BulkConnectAccountDialog', () => {
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('grant-two');
   });
 
+  it('keeps Confirm focused while the authorization is requested: busy, never disabled', async () => {
+    const onSubmit = vi.fn();
+    const dialog = (busy: boolean) => (
+      <BulkConnectAccountDialog
+        open
+        provider="google"
+        accounts={accounts}
+        busy={busy}
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+        t={t}
+      />
+    );
+    const { user, rerender } = renderWithProviders(dialog(false));
+    await user.click(screen.getByRole('radio', { name: 'first@example.com' }));
+    const submit = screen.getByRole('button', { name: 'settings.connectors.bulk_connect.confirm' });
+    await user.click(submit);
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('grant-one');
+
+    rerender(dialog(true));
+
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    expect(submit).not.toBeDisabled();
+    expect(submit).toHaveFocus();
+    await user.click(submit);
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('can ask the provider to select another account', async () => {
     const onSubmit = vi.fn();
     const { user } = renderWithProviders(

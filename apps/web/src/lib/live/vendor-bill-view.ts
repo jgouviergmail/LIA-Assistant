@@ -18,7 +18,8 @@ export function formatUsd(amount: number, locale: string): string {
 
 /**
  * One line: the brand, the total (USD, else credits), the shares when the
- * vendor stated them, the models it charged for, its own duration.
+ * vendor stated them, the models it charged for, the LLM's tokens — with what
+ * they cost where that share is all the vendor prices —, its own duration.
  */
 export function describeVendorBill(bill: LiveVendorBill, t: TFunction, locale: string): string {
   const brand = liveProviderLabel(bill.provider);
@@ -37,6 +38,18 @@ export function describeVendorBill(bill: LiveVendorBill, t: TFunction, locale: s
         llmModel: bill.llm_model ?? '?',
         voice: bill.tts_model ?? '?',
       })
+    );
+  }
+  if (bill.llm_tokens != null) {
+    const value = new Intl.NumberFormat(locale).format(bill.llm_tokens);
+    parts.push(
+      bill.cost_usd === null && bill.llm_cost_usd != null
+        ? t('live.vendor_bill.llm_share', {
+            cost: formatUsd(bill.llm_cost_usd, locale),
+            value,
+            llmModel: bill.llm_model ?? '?',
+          })
+        : t('live.vendor_bill.llm_tokens', { value })
     );
   }
   if (bill.duration_seconds !== null) {

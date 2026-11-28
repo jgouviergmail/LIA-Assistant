@@ -21,12 +21,12 @@ import pytest
 from src.core.config import settings
 from src.core.constants import (
     ELEVENLABS_LIVE_OVERRIDE_METADATA_KEY,
-    ELEVENLABS_LIVE_PORTAL_VOICE,
     ELEVENLABS_LIVE_SIGNED_URL_TTL_SECONDS,
     ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY,
     ELEVENLABS_LIVE_TOOL_TIMEOUT_MAX_SECONDS,
     ELEVENLABS_LIVE_TOOLS_METADATA_KEY,
     LIVE_DELEGATION_TOOL_NAME,
+    LIVE_PORTAL_VOICE,
 )
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.preferences import LivePreferences
@@ -82,7 +82,7 @@ EVENTS = {
 def _inputs(**overrides: object) -> LiveSetupInputs:
     base: dict[str, object] = {
         "model": AGENT,
-        "voice": ELEVENLABS_LIVE_PORTAL_VOICE,
+        "voice": LIVE_PORTAL_VOICE,
         "thinking_level": None,
         "system_instruction": "You are LIA's voice.",
         "tool_declaration": DELEGATION,
@@ -373,11 +373,11 @@ async def test_the_voice_is_the_portals_no_list_no_sample() -> None:
     provider = ElevenLabsLiveProvider()
     listing = await provider.list_voices("k")
     assert listing.provenance == "portal" and listing.voices == []
-    assert provider.knows_voice(ELEVENLABS_LIVE_PORTAL_VOICE)
+    assert provider.knows_voice(LIVE_PORTAL_VOICE)
     assert not provider.knows_voice("Kore")
     assert provider.thinking_levels_of(AGENT) == ()
     with pytest.raises(ElevenLabsLiveRefused):
-        await provider.sample_voice("k", ELEVENLABS_LIVE_PORTAL_VOICE, "Hello")
+        await provider.sample_voice("k", LIVE_PORTAL_VOICE, "Hello")
 
 
 def test_the_setup_is_the_initiation_frame_with_the_prompt_and_an_empty_greeting() -> None:
@@ -1296,3 +1296,65 @@ async def test_an_attach_refused_after_a_repair_removes_what_the_repair_created(
     # The one tool the repair created is removed: nothing would name it.
     assert vendor.created == 1 and vendor.forced == ["tool_lia_1"]
     assert "tool_lia_1" not in vendor.tools
+
+
+# -- two connectors, one agent -------------------------------------------------------
+
+
+async def test_a_second_connector_on_the_same_agent_adopts_the_set_it_carries() -> None:
+    """Two accounts on one agent: the second records the tools the agent runs, and copies nothing."""
+    vendor = _Vendor()
+    provider = _provider(vendor)
+    first = await provider.sync_agent("k", {}, _inputs())
+    carried = _carried(vendor.agent)
+    before = len(vendor.calls)
+
+    second = await provider.sync_agent("k", {}, _inputs())
+
+    assert second[ELEVENLABS_LIVE_TOOLS_METADATA_KEY] == first[ELEVENLABS_LIVE_TOOLS_METADATA_KEY]
+    assert (
+        second[ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY]
+        == first[ELEVENLABS_LIVE_TOOL_KINDS_METADATA_KEY]
+    )
+    # Nothing created, attached or deleted: two reads, as for a settled connector.
+    assert [(c[0], c[1]) for c in vendor.calls[before:]] == [
+        ("GET", f"/v1/convai/agents/{AGENT}"),
+        ("GET", "/v1/convai/tools"),
+    ]
+    assert _carried(vendor.agent) == carried
+
+    # Going back to the first connector costs nothing either.
+    before = len(vendor.calls)
+    assert await provider.sync_agent("k", first, _inputs()) == first
+    assert all(method == "GET" for method, _path, _body in vendor.calls[before:])
+
+
+async def test_adopting_releases_the_copy_this_connector_held() -> None:
+    """Each connector held its copy and the agent ran the other's: one set remains."""
+    vendor = _Vendor()
+    provider = _provider(vendor)
+    mine = await provider.sync_agent("k", {}, _inputs())
+    (my_ids,) = mine[ELEVENLABS_LIVE_TOOLS_METADATA_KEY].values()
+    vendor.tools["tool_sibling"] = dict(vendor.tools[my_ids[0]])
+    vendor.agent["conversation_config"]["agent"]["prompt"]["tool_ids"] = ["tool_sibling"]
+
+    after = await provider.sync_agent("k", mine, _inputs())
+
+    assert list(after[ELEVENLABS_LIVE_TOOLS_METADATA_KEY].values()) == [["tool_sibling"]]
+    assert _carried(vendor.agent) == ["tool_sibling"]
+    assert vendor.deleted() == my_ids and my_ids[0] not in vendor.tools
+
+
+async def test_a_carried_set_that_no_longer_holds_lias_bodies_is_not_adopted() -> None:
+    vendor = _Vendor()
+    provider = _provider(vendor)
+    first = await provider.sync_agent("k", {}, _inputs())
+    (carried,) = first[ELEVENLABS_LIVE_TOOLS_METADATA_KEY].values()
+    vendor.tools[carried[0]]["description"] = "edited on the portal"
+
+    second = await provider.sync_agent("k", {}, _inputs())
+
+    (own,) = second[ELEVENLABS_LIVE_TOOLS_METADATA_KEY].values()
+    assert own != carried
+    assert _carried(vendor.agent) == own
+    assert vendor.tools[own[0]]["description"] == DELEGATION["description"]

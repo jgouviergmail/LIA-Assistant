@@ -17,6 +17,7 @@ import {
   Zap,
 } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -141,11 +142,7 @@ function RoutineScheduleEditor({ limits, t, ...editor }: RoutineScheduleEditorPr
     [limits]
   );
   if (!editorLimits) {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('common.loading')}
-      </p>
-    );
+    return <ListSkeleton rows={3} label={t('common.loading')} />;
   }
   return <RecurrenceEditor {...editor} limits={editorLimits} />;
 }
@@ -1085,8 +1082,6 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
     setShowCreateDialog(true);
   };
 
-  const canSave = formIsComplete(form) && !creating && !updating;
-
   /**
    * One word for a saved routine: the secret's dialog when the save drew one
    * (it IS the confirmation — a toast would sit over its title), else a toast.
@@ -1288,8 +1283,11 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={handleSave} disabled={!canSave}>
-            {(creating || updating) && <LoadingSpinner className="mr-2 h-4 w-4" />}
+          <Button
+            onClick={handleSave}
+            isLoading={creating || updating}
+            disabled={!formIsComplete(form)}
+          >
             {t('common.save')}
           </Button>
         </DialogFooter>

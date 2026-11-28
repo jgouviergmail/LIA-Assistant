@@ -201,7 +201,9 @@ class TestDomainRegistry:
         """Test weather domain has correct configuration."""
         weather_config = DOMAIN_REGISTRY["weather"]
         assert weather_config.result_key == "weathers"
-        assert weather_config.metadata.get("provider") == "openweathermap"
+        # The instance's Google Weather, on the platform key (OpenWeatherMap retired).
+        assert weather_config.metadata.get("provider") == "google"
+        assert weather_config.metadata.get("api_key_env") == "GOOGLE_API_KEY"
 
 
 # ============================================================================

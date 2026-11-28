@@ -6,6 +6,7 @@ import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useTranslation } from '@/i18n/client';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { Disclosure } from '@/components/ui/disclosure';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { discussionOpeningSchema } from '@/types/proactive-discussions';
 
 export function DiscussionDetails({ lng, id }: { lng: Language; id: string }) {
@@ -26,7 +27,7 @@ export function DiscussionDetails({ lng, id }: { lng: Language; id: string }) {
     >
       <div className="space-y-2 text-xs text-muted-foreground">
         <p>{t('discussions.details_hint')}</p>
-        {query.loading && <p role="status">{t('common.loading')}</p>}
+        {query.loading && !query.data && <ListSkeleton rows={1} label={t('common.loading')} />}
         {(query.error || (Boolean(query.data) && !parsed.success)) && (
           <p role="alert">{t('discussions.load_error')}</p>
         )}

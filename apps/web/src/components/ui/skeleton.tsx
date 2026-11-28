@@ -89,6 +89,28 @@ export function TableSkeleton({ rows = 5, label }: { rows?: number } & LabelledS
 }
 
 /**
+ * List skeleton: framed rows, the shape most settings and lists load into (a row of a
+ * list, an option card, a field). Owner rule 2026-11-24: a first load of a known shape
+ * draws that shape, never the word « Loading… » alone.
+ *
+ * Args:
+ *   rows: How many rows to draw.
+ *   label: Localised announcement; omit to stay decorative.
+ */
+export function ListSkeleton({ rows = 3, label }: { rows?: number } & LabelledSkeletonProps) {
+  return (
+    <div className="space-y-2" {...announcement(label)}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="space-y-2 rounded-lg border p-3">
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-3 w-2/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Card skeleton for loading card-based layouts.
  *
  * Args:
@@ -98,7 +120,7 @@ export function CardSkeleton({ label }: LabelledSkeletonProps) {
   return (
     // `bg-card`, not `bg-white`: the previous literal painted a white card on
     // the dark theme's near-black page.
-    <div className="rounded-lg border bg-card p-6 shadow-sm" {...announcement(label)}>
+    <div className="rounded-surface border bg-card p-6 shadow-sm" {...announcement(label)}>
       <Skeleton className="mb-4 h-6 w-3/4" />
       <Skeleton className="mb-2 h-4 w-full" />
       <Skeleton className="mb-2 h-4 w-5/6" />

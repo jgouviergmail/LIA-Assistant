@@ -1,8 +1,28 @@
 # LIA World experiences — cross-cutting reference dossier
 
-**Status: framing and D01–D11 accepted on 2026-11-03; detailed design only.**
+**Reading update — 2026-11-19.** The Focus
+[implementation ledger](../../plans/2026-11-16-world-focus-lounge-progress.md)
+and Theatre [implementation ledger](../../plans/2026-11-17-world-theatre-progress.md)
+record implemented flows and the scope of their actual qualification. Theatre's
+legacy framing remains available in its [design](02-theatre-design.md),
+[source refresh](02-theatre-source-refresh.md), [technical contracts](02-theatre-contracts.md),
+[qualification matrix](02-theatre-qualification.md), [critical review](02-theatre-critical-review.md)
+and [ordered plan](../../plans/2026-11-17-world-theatre.md). The
+[complete owner request](02-theatre-owner-request.md) preserves the Focus lessons.
+The staged Theatre code implements private written and native Live practice, with
+bounded evidence and open G2/G3 qualification work. The [shared training contract](training-contract.md)
+and [Language source handoff](03-language-handoff.md) cover reuse and later retention
+and provider decisions.
 
-**Assessment date: 2026-10-29.** Repository evidence is the local working tree on
+Language has detailed [product and workspace design](03-language-design.md),
+[quarter implantation](03-language-world.md), [contracts](03-language-contracts.md),
+[qualification](03-language-qualification.md) and an [ordered plan](../../plans/2026-11-19-world-language-quarter.md).
+This workstream remains at framing, with G4 open.
+
+**Shared framing and D01–D11 accepted on 2026-11-03.** See also the
+[Focus design review](01-focus-critical-review.md), dated 2026-11-16.
+
+**Original assessment date: 2026-10-29.** Repository evidence was the local working tree on
 `main`, starting at `b32961fc98b7dbed89b372a8a92c2b3e889a963d`, including
 pre-existing staged and unstaged changes. This is not a production assessment.
 
@@ -15,8 +35,10 @@ accounting, limits, registers, authority, memory and architecture contracts.
 
 The owner accepted the recommendations on **2026-11-03** and authorized the
 documentation update and detailed focus-lounge framing prompt. The accepted
-directions do not authorize business implementation. The source evidence remains
-the 2026-10-29 snapshot and must be refreshed by each feature chat.
+directions do not authorize business implementation. The original source evidence
+remains the 2026-10-29 snapshot. Focus now has a
+[dated source refresh](01-focus-source-refresh.md); other feature chats must
+refresh their affected sources. Neither assessment is production evidence.
 
 Read the dossier in this order:
 
@@ -28,6 +50,15 @@ Read the dossier in this order:
 5. [Continuity, qualification and delivery ledger](handoff.md).
 6. Launch prompts: [focus](prompts/01-focus.md), [theatre](prompts/02-theatre.md),
    [language](prompts/03-language.md), [base camps](prompts/04-base-camps.md).
+
+For focus implementation review, continue with the
+[detailed journeys and technical design](01-focus-design.md),
+[current-source reuse/drift matrix](01-focus-source-refresh.md), and
+[ordered implementation/validation plan](../../plans/2026-11-16-world-focus-lounge.md).
+The [critical review](01-focus-critical-review.md) records the identified gaps,
+their corrections, current source evidence and added acceptance oracles.
+The accepted D decisions and FOC identifiers are unchanged. P1–P9 are detailed
+recommendations, and candidate limits still need measurement. G1 is not passed.
 
 New documentation is in English under the repository convention. Product copy
 must use the existing localization system; discussion with the owner may remain
@@ -44,7 +75,7 @@ Walking to another chat box is not an acceptance criterion.
 |---|---|---|---|
 | Focus | Choose one intention → work for a bounded interval → reflect | A completed work interval and an explicit next step | Voluntary co-presence and a shared rhythm, with private work |
 | Theatre | Set a situation → rehearse → inspect feedback → retry a passage | A better opening, boundary or response for a real conversation | A staged situation and a clear separation between acting and coaching |
-| Language | Enter a practical scene → communicate → receive selective feedback → revisit | Successful communication of an intention and reusable practice targets | Places organize situations and optional peer practice |
+| Language | Enter a practical scene → communicate → receive selective feedback → revisit | Successful communication of an intention and reusable practice targets | A distinct quarter cues practical goals, with private practice inside the native workspace |
 | Base camps | Define an outcome → choose work → produce evidence → review | Real progress supported by native tickets and results | A persistent place to resume a project and launch a focus interval |
 
 These benefits are hypotheses to validate. No retention, learning or productivity
@@ -60,7 +91,8 @@ and Live) → base camps.** Begin each with a thin, useful end-to-end slice.
 - Theatre establishes isolated rehearsal, scenario state, feedback and the
   training-specific Live lifecycle. Written rehearsal comes first inside this
   workstream, followed by true Live before claiming its selected scope complete.
-- Language reuses the qualified rehearsal lifecycle while adding its own pedagogy.
+- Language extends the implemented rehearsal lifecycle with its own pedagogy
+  and proves the shared contracts and qualified target-language Live cells.
 - Base camps can then link these activities to durable outcomes. However, their
   hard dependencies are native Workboard contracts and the optional focus link,
   **not completion of both training experiences**.

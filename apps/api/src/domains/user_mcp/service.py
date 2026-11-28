@@ -750,7 +750,8 @@ class UserMCPServerService:
     ) -> dict:
         """Extract non-sensitive display metadata from a server's encrypted credentials.
 
-        Returns a dict with keys: header_name, has_credentials, has_oauth_credentials, oauth_scopes.
+        Returns a dict with keys: header_name, has_credentials, has_oauth_credentials,
+        oauth_scopes, oauth_redirections.
         """
         credentials = (
             self._decrypt_existing_credentials(server) if server.credentials_encrypted else None

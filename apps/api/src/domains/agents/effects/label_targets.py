@@ -62,25 +62,63 @@ def _payload(item: Any) -> Mapping[str, Any] | None:
     return payload if isinstance(payload, Mapping) else None
 
 
-def item_title(identifier: object) -> str | None:
+def _is_id(identifier: object, *, numbered: bool) -> bool:
+    """Whether a call's value can designate an item.
+
+    A non-empty string always; a number only under a named field — and never a
+    flag, which Python reads as one (``True == 1``).
+    """
+    if isinstance(identifier, str):
+        return bool(identifier)
+    return numbered and isinstance(identifier, int) and not isinstance(identifier, bool)
+
+
+def _carriers(payload: Mapping[str, Any], *, inside: bool) -> Iterator[Mapping[str, Any]]:
+    """What may carry the id: the payload, then what it holds inside.
+
+    ``inside`` is the numbered lookup's alone: a broadcast holds the film it airs
+    (``payload["film"]``), named by the film's own title, never the programme's.
+    """
+    yield payload
+    if inside:
+        yield from (value for value in payload.values() if isinstance(value, Mapping))
+
+
+def _name_of(carrier: Mapping[str, Any]) -> str | None:
+    """The first field that names an item for a reader."""
+    for name_field in _NAME_FIELDS:
+        name = carrier.get(name_field)
+        if isinstance(name, str) and name.strip():
+            return name
+    return None
+
+
+def item_title(identifier: object, *, field: str | None = None) -> str | None:
     """The words a published item designated by a provider id was shown with.
 
     Args:
         identifier: The id a tool call carries (a message id, a task id…).
+        field: The one payload field the id lives under, for a call that carries
+            a provider's NUMBER (a film's ``tmdb_id``): matched against every id
+            field, a bare number would name whichever item of another kind
+            carries it. Looked up in each item and in what the item holds
+            inside. Without it, only a string is an id, read on the item alone.
 
     Returns:
         The item's subject, title, summary or name; None when nothing
         published carries that id (the label then shows what it had).
     """
     items = _ITEMS.get()
-    if not items or not isinstance(identifier, str) or not identifier:
+    if not items or not _is_id(identifier, numbered=field is not None):
         return None
+    id_fields = _ID_FIELDS if field is None else (field,)
     for item in items.values():
         payload = _payload(item)
-        if payload is None or all(payload.get(field) != identifier for field in _ID_FIELDS):
+        if payload is None:
             continue
-        for field in _NAME_FIELDS:
-            name = payload.get(field)
-            if isinstance(name, str) and name.strip():
+        for carrier in _carriers(payload, inside=field is not None):
+            if all(carrier.get(id_field) != identifier for id_field in id_fields):
+                continue
+            if (name := _name_of(carrier)) is not None:
                 return name
     return None

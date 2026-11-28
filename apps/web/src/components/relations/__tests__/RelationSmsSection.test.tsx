@@ -16,6 +16,7 @@ describe('Relation SMS evidence', () => {
         total={137}
         messages={[
           {
+            direction: 'in' as const,
             id: '10000000-0000-4000-8000-000000000001',
             sender: 'Alice',
             display_name: 'Alice',
@@ -55,6 +56,7 @@ describe('Relation SMS evidence', () => {
         total={1}
         messages={[
           {
+            direction: 'in' as const,
             id: '10000000-0000-4000-8000-000000000002',
             sender: '+33600000000',
             display_name: 'Alice Martin',

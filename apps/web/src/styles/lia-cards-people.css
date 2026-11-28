@@ -1,53 +1,67 @@
 /* Enveloppes: domain-specific compositions over the existing received-data DOM.
-   The shared craft tokens own themes; native disclosures own interaction. */
+   The shared craft tokens own themes and the card's shell (its edge, corners
+   and paper: lia-cards-craft.css); native disclosures own interaction. */
 .lia-response-wrapper[data-card-version='2'] {
-  .lia-email {
-    padding: 0.875rem;
-    border-radius: 0.8rem;
-    border-inline-start: 1px solid var(--lia-craft-line);
-    background: var(--lia-craft-paper);
-  }
-
   .lia-email:not(:has(> .lia-email__overview)) {
     display: flow-root;
   }
 
   .lia-email__overview {
-    position: relative;
     display: flow-root;
-    padding-inline-start: 4.125rem;
   }
 
+  /* The envelope opens the card; every line under it starts on the card's own
+     edge, a breath below it (owner request 2026-11-24): hung in a gutter, the
+     envelope pushed the whole mail 4rem to the right. A card stored in the
+     history before 2026-11-24 holds only the date beside its envelope, the
+     sender then the subject under it; the head drawn since (the subject and
+     the date beside the envelope) is laid out further down. */
   .lia-email__overview > .lia-card-top {
-    display: contents;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 0.875rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
   .lia-email__overview .lia-card-top__info {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.2rem 0.75rem;
+    display: contents;
   }
 
   .lia-email__overview .lia-card-top__subtitle {
-    flex-basis: 100%;
+    grid-row: 1;
+    grid-column: 2;
+    margin: 0;
     font-size: var(--lia-text-xs);
   }
 
+  /* The sender's name, then the address it wrote from, each on its line. */
+  .lia-email__overview .lia-card-top__info > :not(.lia-card-top__subtitle) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
   .lia-email__overview .lia-card-top__title {
-    font-family: var(--lia-font-sans);
+    margin-top: 0.75rem;
     line-height: 1.3;
+  }
+
+  .lia-email__overview .lia-card-top__title + * {
+    margin-top: 0.125rem;
   }
 
   .lia-email__overview .lia-illus {
     /* The redundant initials fit the envelope even at enlarged body text sizes. */
     --lia-text-sm: 0.875rem;
-    position: absolute;
-    inset-inline-start: 0;
-    top: 0;
+    position: relative;
+    grid-row: 1;
+    grid-column: 1;
     width: 3.15rem;
     height: 2.4rem;
-    margin-top: 0.65rem;
+    /* The letter standing out of its mouth rises into the card's inset. */
+    margin: 0;
     border-radius: 0.2rem 0.2rem 0.45rem 0.45rem;
     background: var(--lia-craft-tint);
     overflow: visible;
@@ -81,42 +95,213 @@
 
   .lia-email__subject {
     display: block;
-    font-family: var(--lia-font-sans);
-    font-size: var(--lia-text-lg);
-    font-weight: 650;
-    line-height: 1.35;
-    margin: 0.3rem 0 0;
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
     -webkit-line-clamp: unset;
   }
 
+  /* A card stored before 2026-11-24 holds its subject under the sender. */
+  .lia-email__subject:not(.lia-card-top__title) {
+    font-size: var(--lia-text-lg);
+    font-weight: 650;
+    line-height: 1.35;
+    margin: 0.5rem 0 0;
+  }
+
+  /* Beside the envelope, as an event beside its leaf: what the mail is and
+     where it stands, the subject (the card's title, room for two lines), then
+     when the mail came (owner requests 2026-11-24). The sender and every line
+     after start on the card's own edge, under the envelope. The rules above
+     keep a stored card's layout. */
+  .lia-email__overview > .lia-email__head {
+    /* The envelope stands as tall as those four lines: one of marks, two of
+       title, one of date, with the gaps between them, so it follows the title's
+       size and the text size of the settings. */
+    --lia-email-mark-line: max(1.5rem, calc(var(--lia-text-xs) * 1.4 + 0.3rem + 2px));
+    --lia-email-date-line: calc(var(--lia-text-xs) * 1.45);
+    --lia-email-head-gap: 0.3rem;
+    --lia-email-envelope-height: calc(
+      var(--lia-email-mark-line) + 0.45rem + var(--lia-craft-title-size) * 2.6 +
+        var(--lia-email-head-gap) + var(--lia-email-date-line)
+    );
+  }
+
+  .lia-email__overview > .lia-email__head > .lia-card-top__info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lia-email-head-gap);
+    min-width: 0;
+  }
+
+  .lia-email__overview > .lia-email__head .lia-card-top__title,
+  .lia-email__overview > .lia-email__head .lia-card-top__subtitle {
+    margin: 0;
+  }
+
+  .lia-email__overview > .lia-email__head .lia-card-top__subtitle {
+    line-height: 1.45;
+  }
+
+  /* The marks part from the subject as an event's do. */
+  .lia-email__overview > .lia-email__head .lia-card-top__overline {
+    margin-bottom: calc(0.45rem - var(--lia-email-head-gap));
+  }
+
+  /* Unread, important and the conversation's size float at the head's top
+     right corner, in ONE shape, the conversation chip's, as tall as a mark;
+     the marks flow beside them and wrap under them across the whole width
+     (owner request 2026-11-24: on a phone the signals slid to a second row,
+     and a column held beside them laid a long mark under them at 320px). Each
+     mark carries its row's top gap, which the line takes back above. */
+  .lia-email__overview > .lia-email__head .lia-card-top__overline {
+    display: flow-root;
+    margin-top: -0.3rem;
+    line-height: 0;
+  }
+
+  /* The spaces between the marks are their margins, not a font's space. */
+  .lia-email__overview > .lia-email__head .lia-email__marks {
+    font-size: 0;
+  }
+
+  .lia-email__overview > .lia-email__head .lia-email__marks > .lia-classification {
+    display: contents;
+  }
+
+  .lia-email__overview
+    > .lia-email__head
+    .lia-email__marks
+    :is(.lia-chip, .content-classification-badge) {
+    margin: 0.3rem 0.4rem 0 0;
+    vertical-align: top;
+  }
+
+  /* Never wider than the column: on the narrowest card with the text doubled
+     the signals wrap among themselves, still to the right. */
+  .lia-email__overview > .lia-email__head .lia-email__signals {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    float: inline-end;
+    gap: 0.3rem;
+    max-width: 100%;
+    margin: 0.3rem 0 0 0.4rem;
+  }
+
+  /* Urgency reads as a red « ! », drawn the size of the signals' glyphs. */
+  .lia-email__overview > .lia-email__head .lia-email__signal-mark {
+    width: 1em;
+    font-size: calc(14px * var(--lia-text-scale, 1));
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+  }
+
+  .lia-email__overview > .lia-email__head .lia-email__signals > .lia-chip {
+    min-height: var(--lia-email-mark-line);
+  }
+
+  /* Taller, never stretched: the envelope keeps its proportions and the letter
+     rises further out of it. It stands centred on the lines beside it, the
+     marks, the subject and the date, whatever their height (owner request
+     2026-11-25; every head has its line of marks, « Normal » when none). */
+  .lia-email__overview > .lia-email__head > .lia-illus {
+    align-self: center;
+    width: auto;
+    height: var(--lia-email-envelope-height);
+    aspect-ratio: 0.82;
+    margin: 0;
+    border-radius: 0 0 0.55rem 0.55rem;
+    /* Its inside, the lower 55%, a shade deeper than its pocket so the open
+       envelope has depth: above it the letter stands in the open. */
+    --lia-email-envelope-inside: color-mix(in oklch, var(--lia-craft-tint) 88%, black);
+    background: linear-gradient(var(--lia-email-envelope-inside), var(--lia-email-envelope-inside))
+      bottom / 100% 55% no-repeat;
+  }
+
+  .lia-email__overview > .lia-email__head > .lia-illus::before {
+    inset: 4% 14% 10%;
+    border-radius: 0.2rem;
+    transform: rotate(-3deg);
+  }
+
+  /* The pocket, its mouth notched, holds the letter's foot. */
+  .lia-email__overview > .lia-email__head > .lia-illus::after {
+    inset: 70% 0 0;
+    border-radius: 0 0 0.55rem 0.55rem;
+  }
+
+  /* The initials, on the letter: a size the envelope sets, not the text's. */
+  .lia-email__overview > .lia-email__head > .lia-illus > span {
+    margin-top: calc(var(--lia-email-envelope-height) * 0.17);
+    font-size: calc(var(--lia-email-envelope-height) * 0.17);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  /* Who wrote, a name in the text's colour underlined under the hand, then
+     the address it wrote from. */
+  .lia-email__from {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    margin-top: 0.75rem;
+  }
+
+  .lia-email__sender {
+    color: var(--lia-craft-ink);
+    font-size: var(--lia-text-base);
+    font-weight: 400;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    text-decoration-line: none;
+  }
+
+  a.lia-email__sender:is(:hover, :focus-visible) {
+    text-decoration-line: underline;
+  }
+
+  .lia-email__address {
+    color: var(--lia-craft-muted);
+    font-size: var(--lia-text-xs);
+    overflow-wrap: anywhere;
+  }
+
   /* Inline groups keep native classifications beside attachment/thread chips,
      including cards already stored with the two existing sibling containers. */
-  .lia-email__overview .lia-chip-row,
-  .lia-email__overview .lia-classification,
+  .lia-email__overview > .lia-chip-row,
+  .lia-email__overview > .lia-classification,
   .lia-email > .lia-chip-row,
   .lia-email > .lia-classification {
     display: inline-flex;
     vertical-align: middle;
     width: auto;
     max-width: 100%;
+    flex-wrap: wrap;
     margin: 0;
     padding-block: 0.4rem 0;
     border: 0;
     gap: 0.3rem 0.5rem;
   }
 
-  .lia-email__overview .lia-chip-row:has(+ .lia-classification),
+  .lia-email__overview > .lia-chip-row:has(+ .lia-classification),
   .lia-email > .lia-chip-row:has(+ .lia-classification) {
     margin-inline-end: 0.5rem;
   }
 
+  /* The excerpt reads whole: the renderer caps its length, so no line is
+     clamped away (owner request 2026-11-24: the fold repeated it to show what
+     the clamp hid). */
   .lia-email__snippet {
+    display: block;
     margin: 0.4rem 0 0;
+    overflow: visible;
     font-size: var(--lia-text-xs);
     line-height: 1.45;
+    -webkit-line-clamp: unset;
   }
 
   .lia-email > .lia-collapsible-wrapper {
@@ -129,14 +314,13 @@
 
   .lia-contact {
     padding: 0;
-    border-radius: 0.35rem 1rem 0.35rem 0.35rem;
   }
 
   .lia-contact > .lia-card-top {
     display: grid;
     grid-template-columns: 6rem minmax(0, 1fr);
     gap: 1.25rem;
-    padding: 1.5rem;
+    padding: var(--lia-craft-pad);
     margin: 0;
     border-bottom: 1px solid var(--lia-craft-line);
   }
@@ -157,15 +341,11 @@
     border-radius: inherit;
   }
 
-  .lia-contact > .lia-card-top .lia-card-top__title {
-    font-size: calc(1.75rem * var(--lia-text-scale, 1));
-  }
-
   .lia-contact__directory {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
-    padding: 1rem 1.5rem;
+    padding: var(--lia-craft-pad);
     background: var(--lia-craft-soft);
   }
 
@@ -182,7 +362,7 @@
   .lia-contact__notes {
     display: grid;
     gap: 0.5rem;
-    padding: 0.875rem 1.5rem;
+    padding: 0.875rem var(--lia-craft-pad);
     border-top: 1px solid var(--lia-craft-line);
   }
 
@@ -191,17 +371,15 @@
   }
 
   .lia-contact > .lia-collapsible-wrapper {
-    margin: 0 1.25rem 1.25rem;
+    margin: var(--lia-craft-pad);
   }
 
-  .lia-event {
-    padding: 1.5rem;
-    border-radius: 0.3rem 1.2rem 1.2rem 0.3rem;
-  }
-
+  /* The leaf's column is never narrower than its month: a long one
+     (« septiembre ») at an enlarged text size widens it rather than break the
+     word between two letters (measured 2026-11-24 at 125%). */
   .lia-event__invitation {
     display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
+    grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
     gap: 1.4rem;
     align-items: center;
   }
@@ -216,15 +394,17 @@
     border: 0;
   }
 
-  .lia-event__invitation .lia-card-top__title {
-    font-size: calc(1.6rem * var(--lia-text-scale, 1));
-  }
-
   .lia-event__invitation .lia-illus {
     width: 1.75rem;
     height: 1.75rem;
     flex: 0 0 1.75rem;
     align-self: center;
+  }
+
+  /* The leaf already says it is a date: no second calendar beside the title
+     (owner request 2026-11-24). An event with no leaf keeps its vignette. */
+  .lia-event__invitation:has(> .lia-event__date-sheet) > .lia-card-top > .lia-illus {
+    display: none;
   }
 
   .lia-event__date-sheet {
@@ -273,10 +453,15 @@
 
   .lia-event__date-sheet > span {
     font-size: var(--lia-text-xs);
+    white-space: nowrap;
+  }
+
+  /* The leaf reads top to bottom as a date is said: its weekday leads. */
+  .lia-event__date-sheet > .lia-event__date-weekday {
+    font-weight: 600;
   }
 
   .lia-event__date-sheet strong {
-    font-family: var(--lia-craft-display-font);
     font-size: calc(2.6rem * var(--lia-text-scale, 1));
     font-weight: 500;
     line-height: 1.2;
@@ -391,7 +576,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(9rem, 35%);
     padding: 0;
-    border-radius: 0.25rem 1rem 1rem 0.25rem;
   }
 
   .lia-calendar:not(:has(.lia-calendar__access)) {
@@ -399,19 +583,9 @@
   }
 
   .lia-calendar__cover {
-    position: relative;
-    padding: 1.5rem 1.25rem 1.5rem 2rem;
+    padding: var(--lia-craft-pad);
     background: var(--lia-craft-accent);
     color: var(--lia-craft-on-accent);
-  }
-
-  .lia-calendar__cover::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0.75rem;
-    width: 1px;
-    background: currentColor;
-    opacity: 0.3;
   }
 
   .lia-calendar__cover .lia-card-top {
@@ -436,7 +610,8 @@
   .lia-calendar__access {
     display: flex;
     align-items: flex-end;
-    padding: 1.5rem 1.25rem 1.5rem 0;
+    padding: var(--lia-craft-pad);
+    padding-inline-start: 0;
     background: var(--lia-craft-accent);
   }
 
@@ -446,38 +621,12 @@
     padding: 1rem;
     background: var(--lia-craft-paper);
     border: 1px solid var(--lia-craft-line);
-    border-bottom-width: 0.4rem;
-    border-radius: 0.2rem;
+    border-radius: var(--lia-radius-md);
   }
 
   .lia-calendar > :not(.lia-calendar__cover):not(.lia-calendar__access) {
     grid-column: 1 / -1;
-    margin: 0.875rem 1.25rem;
-  }
-
-  .lia-task {
-    position: relative;
-    padding: 1.6rem 1.25rem 1.1rem 2rem;
-    border-radius: 0.3rem;
-    background: linear-gradient(
-      to right,
-      var(--lia-craft-paper) 1.1rem,
-      var(--lia-craft-line) 1.1rem,
-      var(--lia-craft-line) calc(1.1rem + 1px),
-      var(--lia-craft-paper) calc(1.1rem + 1px)
-    );
-  }
-
-  .lia-task::before {
-    content: '';
-    position: absolute;
-    top: 0.15rem;
-    left: calc(50% - 2rem);
-    width: 4rem;
-    height: 0.65rem;
-    border: 2px solid var(--lia-craft-line);
-    border-radius: 0.25rem;
-    background: var(--lia-craft-soft);
+    margin: 0.875rem var(--lia-craft-pad);
   }
 
   .lia-task > .lia-card-top {
@@ -490,21 +639,36 @@
     margin-top: 1rem;
   }
 
+  /* A step is a line of the list, parted by space, not by a rule (owner
+     request 2026-11-24: thirteen steps drew thirteen lines). */
   .lia-task__subtask {
-    padding: 0.65rem 0;
-    border-bottom: 1px solid var(--lia-craft-line);
+    padding: 0.375rem 0;
     align-items: center;
   }
 
+  /* The steps done, as a slim bar in the account's colour instead of the
+     browser's own green gauge. The element keeps its role and its values. */
   .lia-task__completion {
-    height: 0.35rem;
-    accent-color: var(--lia-craft-accent);
+    appearance: none;
+    height: 0.375rem;
+    border: 0;
+    border-radius: var(--lia-radius-full);
+    background: var(--lia-craft-line);
+    overflow: hidden;
   }
 
-  .lia-sms {
-    border: 0;
-    background: transparent;
-    padding: 1rem;
+  .lia-task__completion::-webkit-progress-bar {
+    background: var(--lia-craft-line);
+  }
+
+  .lia-task__completion::-webkit-progress-value {
+    border-radius: var(--lia-radius-full);
+    background: var(--lia-craft-accent);
+  }
+
+  .lia-task__completion::-moz-progress-bar {
+    border-radius: var(--lia-radius-full);
+    background: var(--lia-craft-accent);
   }
 
   .lia-sms > .lia-card-top {
@@ -513,11 +677,19 @@
     margin-bottom: 0.25rem;
   }
 
+  /* The sender, as an e-mail's: a name in the text's colour, underlined under
+     the hand; the message below it is the card's headline (owner request
+     2026-11-24: it stood in a larger, blue, underlined link). */
   .lia-sms .lia-card-top__title,
   .lia-sms .lia-card-top__info > a {
-    font-family: var(--lia-font-sans);
-    font-size: var(--lia-text-lg);
-    font-weight: 600;
+    color: var(--lia-craft-ink);
+    font-size: var(--lia-text-base);
+    font-weight: 400;
+    text-decoration-line: none;
+  }
+
+  .lia-sms .lia-card-top__info > a:is(:hover, :focus-visible) {
+    text-decoration-line: underline;
   }
 
   .lia-sms__sender {
@@ -556,15 +728,6 @@
     color: var(--lia-craft-muted);
   }
 
-  .lia-reminder {
-    /* The tinted note needs stronger ink than muted text calibrated for paper. */
-    --lia-text-muted: var(--lia-craft-ink);
-    --lia-text-secondary: var(--lia-craft-ink);
-    padding: 1.5rem;
-    border-radius: 0.25rem 0.25rem 1.3rem 0.25rem;
-    background: var(--lia-craft-tint);
-  }
-
   .lia-reminder__note {
     display: grid;
     grid-template-columns: 2.75rem minmax(0, 1fr);
@@ -597,23 +760,14 @@
     overflow-wrap: anywhere;
     overflow: visible;
     text-overflow: clip;
-    font-family: var(--lia-craft-display-font);
-    font-size: calc(1.5rem * var(--lia-text-scale, 1));
-    line-height: 1.35;
-    color: var(--lia-craft-ink);
-  }
-
-  .lia-tickets {
-    position: relative;
-    border-radius: 0.25rem;
-    border-inline-start: 0.35rem solid var(--lia-craft-accent);
-    padding: 1.4rem;
+    /* A reminder's words are often a sentence or more: the title's size, read
+       at a medium weight so a paragraph does not stand in bold. */
+    font-weight: 500;
   }
 
   .lia-tickets > .lia-card-top {
     align-items: center;
     padding-bottom: 1rem;
-    border-bottom-style: dashed;
   }
 
   .lia-tickets > .lia-card-top > .lia-illus {
@@ -626,24 +780,27 @@
     padding-top: 0;
   }
 
-  .lia-ticket__steps {
+  .lia-ticket__steps,
+  .lia-ticket__terms {
     padding-top: 0.5rem;
   }
 
-  .lia-ticket__steps .lia-ticket-items {
-    border-inline-start: 2px solid var(--lia-craft-tint);
-    padding-inline-start: 1.1rem;
-    margin-inline-start: 0.5rem;
+  .lia-ticket__steps .lia-ticket-items > li,
+  .lia-ticket__terms .lia-ticket-items > li {
+    padding-block: 0.45rem;
   }
 
-  .lia-ticket__steps .lia-ticket-items > li {
-    padding-block: 0.45rem;
+  /* A point's proof and a blocker's question read under the line they belong
+     to, quieter than it: the point is the fact, the proof its support. */
+  .lia-ticket__terms .lia-card-text {
+    color: var(--lia-text-secondary);
+    font-size: var(--lia-text-sm);
   }
 
   .lia-ticket__run {
     margin-top: 1rem;
     padding-top: 0.75rem;
-    border-top: 1px dashed var(--lia-craft-line);
+    border-top: 1px solid var(--lia-craft-line);
   }
 
   .lia-ticket__run .lia-d-item {
@@ -659,27 +816,18 @@
 
 @container card (max-width: 27.5rem) {
   .lia-response-wrapper[data-card-version='2'] {
-    .lia-email__overview {
-      padding-inline-start: 3.15rem;
-    }
-
     .lia-email__overview .lia-illus {
       width: 2.4rem;
       height: 2rem;
     }
 
-    .lia-email__overview .lia-card-top__info {
-      display: block;
-    }
-
-    .lia-email__subject {
+    .lia-email__subject:not(.lia-card-top__title) {
       font-size: var(--lia-text-base);
     }
 
     .lia-contact > .lia-card-top {
       grid-template-columns: 4.5rem minmax(0, 1fr);
       gap: 0.875rem;
-      padding: 1.1rem;
     }
 
     .lia-contact > .lia-card-top > .lia-illus {
@@ -687,26 +835,13 @@
       height: 5rem;
     }
 
-    .lia-contact > .lia-card-top .lia-card-top__title {
-      font-size: calc(1.4rem * var(--lia-text-scale, 1));
-    }
-
     .lia-contact__directory {
       grid-template-columns: 1fr;
-      padding: 0.875rem 1.1rem;
       gap: 0.75rem;
     }
 
-    .lia-contact__notes {
-      padding: 0.875rem 1.1rem;
-    }
-
-    .lia-event {
-      padding: 1.1rem;
-    }
-
     .lia-event__invitation {
-      grid-template-columns: 4.75rem minmax(0, 1fr);
+      grid-template-columns: minmax(4.75rem, max-content) minmax(0, 1fr);
       gap: 1rem;
     }
 
@@ -720,22 +855,15 @@
       align-self: flex-start;
     }
 
-    .lia-event__invitation .lia-card-top__title {
-      font-size: calc(1.3rem * var(--lia-text-scale, 1));
-    }
-
     .lia-event__date-sheet strong {
       font-size: calc(2rem * var(--lia-text-scale, 1));
     }
 
+    /* One column, each person parted by space, not by a rule (owner request
+       2026-11-24). */
     .lia-event__participants-list {
       grid-template-columns: 1fr;
       gap: 0.75rem;
-    }
-
-    .lia-event__participant {
-      padding-bottom: 0.6rem;
-      border-bottom: 1px solid var(--lia-craft-line);
     }
 
     .lia-calendar {
@@ -743,19 +871,11 @@
     }
 
     .lia-calendar__cover {
-      padding: 1.25rem 1.25rem 1rem 2rem;
+      padding-block-end: 0.75rem;
     }
 
     .lia-calendar__access {
-      padding: 0 1.25rem 1.25rem 2rem;
-    }
-
-    .lia-task {
-      padding: 1.5rem 0.875rem 1rem 1.8rem;
-    }
-
-    .lia-reminder {
-      padding: 1.1rem;
+      padding: 0 var(--lia-craft-pad) var(--lia-craft-pad);
     }
 
     .lia-reminder__note {
@@ -767,38 +887,39 @@
       width: 2rem;
       height: 3rem;
     }
-
-    .lia-reminder__label {
-      font-size: calc(1.3rem * var(--lia-text-scale, 1));
-    }
-
-    .lia-tickets {
-      padding: 1rem;
-    }
   }
 }
 
 @container card (max-width: 22.5rem) {
   .lia-response-wrapper[data-card-version='2'] {
-    .lia-contact > .lia-card-top,
-    .lia-event__invitation {
+    /* A narrow card keeps the envelope as tall and slims it, so the subject
+       beside it keeps its words whole (« hébergement » broke at 320px). */
+    .lia-email__overview > .lia-email__head {
+      column-gap: 0.75rem;
+    }
+
+    .lia-email__overview > .lia-email__head > .lia-illus {
+      aspect-ratio: 0.62;
+    }
+
+    .lia-contact > .lia-card-top {
       grid-template-columns: 1fr;
     }
 
+    /* The date stays a leaf of a calendar, its month, day and year one above
+       the other, only narrower: laid in a row it read « novembre 25 2026 »
+       across the card (owner request 2026-11-24). */
+    .lia-event__invitation {
+      grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr);
+      gap: 0.875rem;
+    }
+
     .lia-event__date-sheet {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 0.5rem 1rem;
-      justify-content: space-between;
+      padding: 0.625rem 0.25rem;
     }
 
-    .lia-event__invitation .lia-card-top {
-      flex-direction: row;
-      gap: 0.75rem;
-    }
-
-    .lia-event__invitation .lia-illus {
-      align-self: center;
+    .lia-event__date-sheet strong {
+      font-size: calc(1.75rem * var(--lia-text-scale, 1));
     }
 
     .lia-reminder__note {
@@ -813,8 +934,17 @@
     .lia-calendar__cover,
     .lia-calendar__access,
     .lia-reminder__bookmark,
-    .lia-sms > .lia-card-content {
+    .lia-sms > .lia-card-content,
+    .lia-task__completion {
       border: 1px solid CanvasText;
+    }
+
+    .lia-task__completion::-webkit-progress-value {
+      background: Highlight;
+    }
+
+    .lia-task__completion::-moz-progress-bar {
+      background: Highlight;
     }
   }
 }

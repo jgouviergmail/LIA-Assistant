@@ -138,7 +138,9 @@ describe('DocumentUploadZone', () => {
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     expect(input.accept).toBe(
-      '.pdf,.txt,.md,.docx,.pptx,.xlsx,.csv,.rtf,.html,.htm,.odt,.ods,.odp,.epub,.json,.xml'
+      '.pdf,.txt,.md,.docx,.pptx,.xlsx,.csv,.rtf,.html,.htm,.odt,.ods,.odp,.epub,.json,.xml,' +
+        // Pictures of pages, read by OCR (2026-11-26).
+        '.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.tif,.tiff,.bmp'
     );
     expect(input.multiple).toBe(true);
   });

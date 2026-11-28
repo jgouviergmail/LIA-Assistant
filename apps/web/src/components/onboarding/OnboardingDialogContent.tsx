@@ -52,7 +52,7 @@ export const OnboardingDialogContent = React.forwardRef<
           'flex flex-col overflow-hidden',
           // Style
           'border bg-background shadow-lg',
-          'rounded-none sm:rounded-lg',
+          'rounded-none sm:rounded-surface',
           // Animation
           'duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out',
           'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',

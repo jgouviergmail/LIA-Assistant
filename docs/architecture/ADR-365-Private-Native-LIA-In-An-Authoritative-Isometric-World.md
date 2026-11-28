@@ -214,3 +214,67 @@ The photo's mandatory signature names the project's website through one declared
 attribution module (`apps/web/src/lib/project-attribution.ts`). The host-neutral
 release guard of [ADR-215](ADR-215-Self-Host-Installer.md) holds that module to its
 single reader, so the project's address can never become a deployment origin.
+
+## Amendment: LIA lives its own day, and may say a word about it (2026-11-17)
+
+The companion no longer patrols four points of the hall. `lia-life.ts` declares the
+places it may go, and a generator seeded per visit chooses among them: near before
+far, never a place it has just left, indoors when it rains, the telescope and the
+lanterns at night. On arrival it turns to what it came for and may set off that
+object's own decorative response. Where LIA goes is presentation only: it calls no
+model, stores nothing and sends nothing; all it reads is what the scene already shows
+(the hour, the sky, whether LIA is at work), and the shared authority never learns where
+a person's companion stands.
+
+Real work comes first. While the acting state says LIA is thinking, reading, creating,
+answering, listening or speaking, it stops where it stands; a call to follow or a held
+conversation interrupts its day, which resumes from where it stands. LIA may also sit
+or lie down, on a pose slot nobody holds or on the bare ground. A seat belongs to
+whoever sits there: the companion is local, the shared authority does not know it, so
+it yields at once to the person or the visitor who takes the place.
+
+LIA may say one line about a place, the hour or the sky. A remark is
+`ambient`: one at a time, only while LIA is on screen with no private panel or
+conversation open, refused while a real notice waits or shows and replaced by the next
+one, never a reason for LIA to walk to its person. It is not announced to assistive
+technology, because it carries no information; every real notice still is. The
+authored lines live in the six locales in the informal register, and a test holds each
+declared line present in each language.
+
+The owner then asked that a model of their own write those lines, varied and in the
+personality each person chose, and to have it on by default. It is, as an economy
+rather than a feature of the scene: LIA draws its itinerary a few stops ahead, and one
+short call writes for the next of them only, when nothing written waits ahead and only
+while a remark could be shown. A first design wrote a line for every place at each visit
+and was refused by the owner on its figures (about 2,000 tokens in and 1,300 out for
+some forty lines, of which a visit shows five to eight); the lot of six stands near 550
+in and 150 out, the personality instruction being most of the input and not ours to
+cut. The browser names stops and the scene by closed identifiers, every sentence the
+model reads is the server's, and nothing personal is read or stored. The call is one
+more caller of the World's accounted door (both ceilings, billed to the account, a
+content-free decision row) with a daily bound of its own; any refusal or failure hands
+over to the authored lines. Local exploration, which promises no token, is offered none.
+
+Two rules of the scene are now stated where they are enforced. A prop's sprite surface
+has one allocation (`art/prop-frame.ts`), read by painting, culling, indexing, occlusion
+and picking; a crown may overhang its trunk's single cell without widening what blocks
+the way. And ground patches are layered with the last one winning in navigation as in
+painting, which is what makes the pond's boardwalk walkable in the browser and in the
+compiled server catalogue alike.
+
+## Amendment, 2026-11-22: ownership of renderer textures
+
+The renderer keeps artwork while its inputs agree. Low and balanced use the
+same baked density, and character art has its own fixed density. Ambient
+colours belong to the current baked light, including daylight. Masks and
+ground shadows have independent lifetimes.
+
+The owned layout cache keeps crop geometry for the same authored painting
+within explicit limits. The daylight paint can reuse compatible alpha geometry
+measured under any light and copy without synchronous readback. Tinted paints
+and the garland keep the readback to preserve their rasterization path. The
+floor reserve keeps recent offscreen chunks by bytes,
+and the visible floor is protected independently of that reserve. Both
+economies are local to the renderer and are released on close. The
+[World resource plan](../superpowers/plans/2026-11-21-world-resource-plan.md)
+records the exact parity and resource tests.

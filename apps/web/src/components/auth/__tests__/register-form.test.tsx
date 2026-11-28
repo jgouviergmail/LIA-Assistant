@@ -13,13 +13,18 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 
 const { register } = vi.hoisted(() => ({ register: vi.fn() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ register }) }));
 
 const authFeatures = vi.hoisted(() => ({
-  value: { mfa_enabled: false, federated_signin_enabled: true, terms_required: false, terms_version: '' },
+  value: {
+    mfa_enabled: false,
+    federated_signin_enabled: true,
+    terms_required: false,
+    terms_version: '',
+  },
 }));
 vi.mock('@/hooks/useWebAuthn', () => ({
   useAuthFeatures: () => ({ features: authFeatures.value, loading: false }),
@@ -157,6 +162,32 @@ describe('RegisterForm — submission', () => {
     );
   });
 
+  it('keeps the fields focusable but frozen, and registers once, while it is in flight', async () => {
+    let answer: (value: unknown) => void = () => {};
+    register.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+    const { user } = renderWithProviders(<RegisterForm />);
+    await fill(user);
+    const confirm = screen.getByLabelText(CONFIRM);
+
+    // Enter in the confirmation: the form submits implicitly, from that field.
+    await user.type(confirm, '{Enter}');
+
+    // Read-only and busy, never disabled: the field Enter was pressed in keeps the keyboard.
+    await waitFor(() => expect(confirm).toHaveAttribute('readonly'));
+    expect(confirm).not.toBeDisabled();
+    expect(confirm).toHaveFocus();
+    const remember = screen.getByRole('checkbox', { name: 'auth.remember_me' });
+    expect(remember).toHaveAttribute('aria-disabled', 'true');
+    expect(remember).not.toBeDisabled();
+    await user.click(remember);
+    expect(remember).not.toBeChecked();
+    fireEvent.submit(confirm.closest('form')!);
+    expect(register).toHaveBeenCalledTimes(1);
+
+    answer(undefined);
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/registration-success'));
+  });
+
   it('surfaces a failed registration and does not navigate', async () => {
     register.mockRejectedValue(new Error('email already taken'));
     const { user } = renderWithProviders(<RegisterForm />);
@@ -240,7 +271,6 @@ describe('RegisterForm — a demonstrator asks for the terms', () => {
     expect(register.mock.calls[0][6]).toBe(true);
   });
 });
-
 
 describe('RegisterForm — the bot check (ADR-364)', () => {
   beforeEach(() => {

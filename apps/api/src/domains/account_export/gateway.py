@@ -11,6 +11,7 @@ from src.core.application_origin import ApplicationOrigin
 from src.core.exceptions import AuthorizationError
 from src.domains.account_export.commands import active_account_export, request_owned_account_export
 from src.domains.account_export.downloads import open_owned_archive, read_owned_archive
+from src.domains.account_export.invalidation import invalidate_account_exports
 from src.domains.account_export.queries import read_account_export
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -19,6 +20,10 @@ from src.infrastructure.account_exports import AccountExportProjection, ExportJo
 
 
 class SavedAccountExports:
+    async def invalidate(self, db: AsyncSession, actor_id: UUID) -> None:
+        """The caller owns authorization and its fence; withdrawal never needs an active account."""
+        await invalidate_account_exports(db, actor_id)
+
     async def archive_snapshot(
         self, db: AsyncSession, actor_id: UUID, job_id: UUID
     ) -> ExportArchiveSnapshot:

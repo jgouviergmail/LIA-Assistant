@@ -20,14 +20,7 @@
  * Renders nothing for an empty/null debrief — absence, not noise.
  */
 
-import {
-  CalendarPlus,
-  ClipboardList,
-  Handshake,
-  HelpCircle,
-  ListPlus,
-  PenLine,
-} from '@/lib/icons';
+import { CalendarPlus, ClipboardList, Handshake, HelpCircle, ListPlus, PenLine } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -123,7 +116,7 @@ export function CallDebrief({ debrief, lng = 'fr', actionable = false }: CallDeb
             <PenLine className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             {t('settings.telephony.debrief.draft')}
           </p>
-          <p className="mt-1 rounded-md border border-border bg-card p-2 text-sm italic text-foreground/80 [overflow-wrap:anywhere]">
+          <p className="mt-1 rounded-lg border border-border bg-card p-2 text-sm italic text-foreground/80 [overflow-wrap:anywhere]">
             {debrief.follow_up_draft}
           </p>
         </div>

@@ -96,7 +96,10 @@ def test_the_key_removal_is_served_under_the_flag_and_outside_the_switch() -> No
         "GET /telephony/calls/{call_id}",
         "GET /telephony/identity",
         "DELETE /telephony/identity/number",
+        # A call placed before the switch was flipped still reports its end —
+        # whichever vendor phoned (ADR-393): one door per vendor, both here.
         "POST /telephony/webhook",
+        "POST /telephony/webhook/fishaudio",
     }
     assert {operation for operation, guards in served.items() if not guards} == records
     others = {operation: guards for operation, guards in served.items() if operation not in records}

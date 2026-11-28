@@ -2,6 +2,7 @@ import { canvasContext } from '@/__tests__/fixtures/canvas-context';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WORLD } from '../definition';
 import { paintProp } from '../art/props';
+import { propTextureKey } from '../art/prop-style';
 
 /** Geometric cache contract. Browser pixel tests separately inspect antialiasing and silhouettes. */
 function boundsContext() {
@@ -38,6 +39,11 @@ function boundsContext() {
       point(cx, cy);
       point(x, y);
     },
+    bezierCurveTo: (ax: number, ay: number, bx: number, by: number, x: number, y: number) => {
+      point(ax, ay);
+      point(bx, by);
+      point(x, y);
+    },
     ellipse: (x: number, y: number, rx: number, ry: number) => {
       expect(rx).toBeGreaterThanOrEqual(0);
       expect(ry).toBeGreaterThanOrEqual(0);
@@ -53,7 +59,16 @@ afterEach(() => vi.restoreAllMocks());
 it.each([1, 1.25, 1.75])(
   'fits every authored tree and the pond within its finite cached surface at ratio %s',
   ratio => {
-    for (const prop of WORLD.props.filter(p => p.kind === 'tree' || p.kind === 'pond')) {
+    // One tree per texture identity: the surface is allocated per identity, not per trunk.
+    const seen = new Set<string>();
+    const subjects = WORLD.props.filter(p => {
+      if (p.kind === 'pond') return true;
+      if (p.kind !== 'tree') return false;
+      const key = propTextureKey(p, false, false);
+      return !seen.has(key) && !!seen.add(key);
+    });
+    expect(subjects.length).toBeGreaterThan(20);
+    for (const prop of subjects) {
       const { c, points, depth } = boundsContext();
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(c);
       const texture = paintProp(prop, ratio, false);

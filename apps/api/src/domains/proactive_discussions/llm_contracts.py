@@ -11,7 +11,11 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, ModelWrapValidatorHandler, PrivateAttr, model_validator
 
-from src.core.constants import DISCUSSION_CONTEXT_PROPOSALS_MAX, DISCUSSION_PROMPT_FRAMING_TOKENS
+from src.core.constants import (
+    DISCUSSION_CONTEXT_CLASSIFICATIONS_MAX,
+    DISCUSSION_CONTEXT_PROPOSALS_MAX,
+    DISCUSSION_PROMPT_FRAMING_TOKENS,
+)
 from src.core.token_budget import count_external_tokens
 from src.domains.proactive_discussions.context_store.schemas import (
     ContextProposal,
@@ -21,6 +25,7 @@ from src.domains.proactive_discussions.contextualization.proposal_reading import
 from src.domains.proactive_discussions.decision_reading import repaired_decision
 from src.domains.proactive_discussions.schemas import ContextResolution, DiscussionDecision
 from src.domains.shared.discussion_sources import DiscussionValue, NonEmpty, SensitiveTopic
+from src.infrastructure.llm.output_schema import OutputSchema
 
 DiscussionPhase = Literal["context", "decision", "message"]
 
@@ -32,8 +37,10 @@ class EvidenceClassification(DiscussionValue):
 
 
 # MODEL-FACING (context call): what one call returns, and how the context resolves.
-class ContextInterpretation(DiscussionValue):
-    classifications: Annotated[tuple[EvidenceClassification, ...], Field(max_length=100)] = ()
+class ContextInterpretation(OutputSchema, DiscussionValue):
+    classifications: Annotated[
+        tuple[EvidenceClassification, ...], Field(max_length=DISCUSSION_CONTEXT_CLASSIFICATIONS_MAX)
+    ] = ()
     proposals: Annotated[
         tuple[ContextProposal, ...], Field(max_length=DISCUSSION_CONTEXT_PROPOSALS_MAX)
     ] = ()
@@ -64,7 +71,7 @@ class ContextInterpretation(DiscussionValue):
 
 
 # MODEL-FACING (decision call): the decision union in the object a tool schema needs.
-class DecisionEnvelope(DiscussionValue):
+class DecisionEnvelope(OutputSchema, DiscussionValue):
     decision: DiscussionDecision
 
     # Whatever model wrote it, a decision is never refused for what is mechanical: a

@@ -26,6 +26,7 @@ from src.domains.radio.runner import RadioLoopLauncher
 from src.domains.radio.service import RadioSessionService
 from src.domains.radio.settings_view import radio_runtime, runner_settings
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 
 def _now() -> datetime:
@@ -108,7 +109,7 @@ async def newsroom_client() -> AsyncIterator[httpx.AsyncClient]:
     Redirections are followed by the newsroom's own fetch, hop by hop and
     checked at each one — never by the client.
     """
-    async with httpx.AsyncClient(timeout=NEWSROOM_REQUEST_TIMEOUT_S) as client:
+    async with PinnedAsyncClient(timeout=NEWSROOM_REQUEST_TIMEOUT_S) as client:
         yield client
 
 

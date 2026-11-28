@@ -96,6 +96,8 @@ export const LIVE_ERROR_CODES = [
   'thinking_level_unknown',
   'model_unpriced',
   'mode_unsupported',
+  'agent_unpublished',
+  'agent_draft_pending',
   'session_not_found',
   'session_expired',
   'session_awake',

@@ -63,6 +63,66 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 3,
+      "title": "SMS handed to the iPhone, by author and outcome",
+      "description": "One count per settled hand-off of a sent SMS (a command e-mail through the person's own mailbox). 'emailed' means the mail provider accepted it, never that the SMS left the phone; 'unknown' may have left and is never sent again.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (author, outcome) (increase(sms_send_outcomes_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{author}} / {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Address-book reads behind SMS recipient suggestions",
+      "description": "One count per read of the contacts book while the person types an SMS recipient: 'cached' answered from this worker or the book's cache, 'live' read the provider, 'failed'/'timeout' offered nothing.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(sms_recipient_directory_reads_total[$__rate_interval])) or vector(0)",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      }
     }
   ],
   "links": [

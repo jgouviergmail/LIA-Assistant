@@ -56,7 +56,11 @@ export function DraftsView({
     return drafts.error ? (
       <EmptyState
         description={t('workbench.mail.drafts.failed')}
-        action={{ label: t('workbench.states.retry'), onClick: () => void drafts.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void drafts.refresh(),
+          busy: drafts.refreshing,
+        }}
       />
     ) : (
       <EmptyState icon={FileText} title={t('workbench.mail.drafts.empty')} />

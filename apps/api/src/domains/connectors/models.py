@@ -53,7 +53,6 @@ class ConnectorType(str, enum.Enum):
     GOOGLE_ENVIRONMENT = "google_environment"  # Air Quality + Pollen (lot E, global key)
 
     # External API services (API Key)
-    OPENWEATHERMAP = "openweathermap"
     WIKIPEDIA = "wikipedia"
     PERPLEXITY = "perplexity"
     BRAVE_SEARCH = "brave_search"
@@ -61,12 +60,18 @@ class ConnectorType(str, enum.Enum):
     # of an account whose person configured no search key of their own.
     SEARXNG = "searxng"
     BROWSER = "browser"  # Interactive web browsing (evolution F7)
+    # The cinema of the Media section (2026-11-26, keyless — ADR-307): the
+    # instance's TMDB key serves every account; nothing is asked of a person.
+    TMDB = "tmdb"
 
     # Smart Home
     PHILIPS_HUE = "philips_hue"
 
     # Telephony (API Key - per-user ElevenLabs account for agentic outbound calls)
     ELEVENLABS_TELEPHONY = "elevenlabs_telephony"
+    # Telephony through the person's own Fish Audio workspace (ADR-393): the
+    # second vendor of the telephony seam, exclusive with the first.
+    FISHAUDIO_TELEPHONY = "fishaudio_telephony"
 
     # Live (API Key - per-user provider account for the duplex voice mode, ADR-299).
     # The ``live`` category is ADDITIVE (wave 2 spec A10): every provider key may
@@ -75,6 +80,7 @@ class ConnectorType(str, enum.Enum):
     GEMINI_LIVE = "gemini_live"
     GPT_LIVE = "gpt_live"
     ELEVENLABS_LIVE = "elevenlabs_live"
+    FISHAUDIO_LIVE = "fishaudio_live"
     SIMLI = "simli"
 
     # Legacy (deprecated - use GOOGLE_GMAIL instead)
@@ -142,10 +148,10 @@ class ConnectorType(str, enum.Enum):
         """
         Check if this connector type uses the platform GOOGLE_API_KEY.
 
-        Platform-key connectors have no per-user credentials: the user simply
-        toggles them on. Lets a functional category mix a user-key provider
-        (OpenWeatherMap) with a platform-key one (Google Weather) — the
-        ConnectorTool base picks the credentials path from the RESOLVED type.
+        Platform-key connectors have no per-user credentials: the instance
+        provides them (ADR-307). The ConnectorTool base picks the credentials
+        path from the RESOLVED type, so a functional category may hold either
+        kind.
 
         Returns:
             True when the client authenticates with the global API key.
@@ -278,6 +284,7 @@ _KEYLESS_USER_CONNECTOR_TYPES: frozenset[ConnectorType] = frozenset(
         ConnectorType.GOOGLE_WEATHER,
         ConnectorType.GOOGLE_ENVIRONMENT,
         ConnectorType.SEARXNG,
+        ConnectorType.TMDB,
     }
 )
 
@@ -304,21 +311,25 @@ CONNECTOR_FUNCTIONAL_CATEGORIES: dict[str, frozenset[ConnectorType]] = {
     ),
     "tasks": frozenset({ConnectorType.GOOGLE_TASKS, ConnectorType.MICROSOFT_TASKS}),
     "files": frozenset({ConnectorType.GOOGLE_DRIVE, ConnectorType.MICROSOFT_ONEDRIVE}),
-    # Weather (lot E, 2026-08): OpenWeatherMap (personal key) vs Google Weather
-    # (keyless, the instance's DEFAULT — ADR-307): the provider the person
-    # configured wins, Google Weather answers when they configured none. AQ and
-    # pollen (GOOGLE_ENVIRONMENT) stay OUT of the category on purpose — they
-    # are platform services independent of the weather provider choice.
-    "weather": frozenset({ConnectorType.OPENWEATHERMAP, ConnectorType.GOOGLE_WEATHER}),
+    # Weather: Google Weather alone, keyless — the instance serves it (ADR-307;
+    # OpenWeatherMap retired 2026-11-20). AQ and pollen (GOOGLE_ENVIRONMENT)
+    # stay OUT of the category: they are platform services of their own.
+    "weather": frozenset({ConnectorType.GOOGLE_WEATHER}),
     "smart_home": frozenset({ConnectorType.PHILIPS_HUE}),
-    # Single-member category today: gives telephony its own UI grouping and leaves
-    # room for alternative providers later. No mutual-exclusivity effect while alone.
-    "telephony": frozenset({ConnectorType.ELEVENLABS_TELEPHONY}),
+    # One provider phones for an account (ADR-393): each is a vendor of the
+    # telephony seam (``telephony/vendors.py``, held complete at boot), and
+    # activating one switches the other off.
+    "telephony": frozenset({ConnectorType.ELEVENLABS_TELEPHONY, ConnectorType.FISHAUDIO_TELEPHONY}),
     # Live voice mode (ADR-299): a category for the UI grouping and the
     # capability's own reading — ADDITIVE (below): two provider keys may be
     # active at once, the person chooses which one a session opens on.
     "live": frozenset(
-        {ConnectorType.GEMINI_LIVE, ConnectorType.GPT_LIVE, ConnectorType.ELEVENLABS_LIVE}
+        {
+            ConnectorType.GEMINI_LIVE,
+            ConnectorType.GPT_LIVE,
+            ConnectorType.ELEVENLABS_LIVE,
+            ConnectorType.FISHAUDIO_LIVE,
+        }
     ),
 }
 
@@ -410,17 +421,19 @@ CONNECTOR_DISPLAY_NAMES: dict[ConnectorType, str] = {
     ConnectorType.MICROSOFT_CONTACTS: "Microsoft Contacts",
     ConnectorType.MICROSOFT_TASKS: "Microsoft To Do",
     ConnectorType.MICROSOFT_ONEDRIVE: "OneDrive",
-    ConnectorType.OPENWEATHERMAP: "OpenWeatherMap",
     ConnectorType.WIKIPEDIA: "Wikipedia",
     ConnectorType.PERPLEXITY: "Perplexity",
     ConnectorType.BRAVE_SEARCH: "Brave Search",
     ConnectorType.SEARXNG: "SearXNG",
     ConnectorType.BROWSER: "Browser",
+    ConnectorType.TMDB: "TMDB",
     ConnectorType.PHILIPS_HUE: "Philips Hue",
     ConnectorType.ELEVENLABS_TELEPHONY: "ElevenLabs Telephony",
+    ConnectorType.FISHAUDIO_TELEPHONY: "Fish Audio Telephony",
     ConnectorType.GEMINI_LIVE: "Live (Gemini)",
     ConnectorType.GPT_LIVE: "Live (OpenAI)",
     ConnectorType.ELEVENLABS_LIVE: "Live (ElevenLabs)",
+    ConnectorType.FISHAUDIO_LIVE: "Live (Fish Audio)",
     ConnectorType.SIMLI: "Simli",
     ConnectorType.GMAIL: "Gmail",  # Legacy
     ConnectorType.SLACK: "Slack",

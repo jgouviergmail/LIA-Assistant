@@ -1,8 +1,17 @@
-"""Existing FCM and SSE transports, with no chat archive or channel dispatch."""
+"""Existing FCM and SSE transports, with no chat archive or channel dispatch.
+
+A received SMS's notification opens the message on its click, and offers two buttons where
+the device draws them (Task 12): « Reply » opens the answer field, « Delete » erases that
+one message through the same two-step command the page uses, with the person's own
+session. ntfy offers « Reply » as a page it opens — a topic never carries an act on LIA's
+data. The in-app stream stays content-free: the page translates its own buttons.
+"""
 
 import json
 
+from src.core.config import settings
 from src.core.i18n import resolve_language
+from src.core.i18n_sms import SMS_NOTICE_ACTIONS
 from src.core.i18n_types import frontend_language_code
 from src.domains.ingestion.delivery_types import (
     NTFY_DESTINATION_KEY,
@@ -12,6 +21,7 @@ from src.domains.ingestion.delivery_types import (
 from src.domains.notifications.ntfy_delivery import (
     NtfyBatch,
     NtfyTargetsUnreadable,
+    NtfyViewAction,
     push_to_ntfy,
 )
 from src.domains.notifications.service import FCMNotificationService
@@ -40,9 +50,22 @@ def _ntfy_result(batch: NtfyBatch) -> DeliveryResult:
     return DeliveryResult(DeliveryDisposition.PERMANENT, "TRANSPORT_REFUSED")
 
 
+def _device_actions(reply_url: str, language: str) -> dict[str, str]:
+    """What a device push adds for its two buttons: their words and their addresses."""
+    words = SMS_NOTICE_ACTIONS[language]
+    base = f"{settings.api_url.rstrip('/')}{settings.api_prefix}"
+    return {
+        "reply_url": reply_url,
+        "reply_label": words["reply"],
+        "delete_label": words["delete"],
+        "sms_commands_url": f"{base}/sms/commands",
+    }
+
+
 class IngestionTransport:
     async def send(self, envelope: DeliveryEnvelope) -> DeliveryResult:
-        language = frontend_language_code(resolve_language(envelope.language))
+        canonical = resolve_language(envelope.language)
+        language = frontend_language_code(canonical)
         data = {
             "type": "sms_received",
             "message_id": str(envelope.message_id),
@@ -50,6 +73,7 @@ class IngestionTransport:
             "user_id": str(envelope.user_id),
             "url": f"/{language}/dashboard/sms?message={envelope.message_id}",
         }
+        reply_url = f"{data['url']}&reply=1"
         if envelope.destination_key == "sse":
             redis = await get_redis_cache()
             await redis.publish(user_notifications_channel(envelope.user_id), json.dumps(data))
@@ -62,6 +86,7 @@ class IngestionTransport:
                     title=envelope.title,
                     body=envelope.body,
                     click_path=data["url"],
+                    actions=(NtfyViewAction(SMS_NOTICE_ACTIONS[canonical]["reply"], reply_url),),
                 )
             except NtfyTargetsUnreadable:
                 # Nothing left: neither « nobody is subscribed » nor « unknown ».
@@ -77,7 +102,7 @@ class IngestionTransport:
             token=envelope.token,
             title=envelope.title,
             body=envelope.body,
-            data=data,
+            data={**data, **_device_actions(reply_url, canonical)},
             occurrence_key=str(envelope.occurrence),
         )
         if result.success:

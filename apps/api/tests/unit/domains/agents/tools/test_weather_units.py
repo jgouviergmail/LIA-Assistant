@@ -41,7 +41,7 @@ async def test_the_forecast_tool_refuses_before_calling_the_provider() -> None:
 
     client = AsyncMock()
     result = await _get_weather_forecast_tool_impl.execute_api_call(
-        client, uuid4(), location="Montbéliard", runtime=None, units="kelvin"
+        client, uuid4(), location="Montbéliard", units="kelvin"
     )
     assert result["error"] == "invalid_units"
-    client.get_daily_forecast.assert_not_awaited()
+    client.get_daily_summaries.assert_not_awaited()

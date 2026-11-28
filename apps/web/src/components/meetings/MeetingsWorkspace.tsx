@@ -368,7 +368,8 @@ function MeetingListContent(props: {
   onEmptyAction: () => void;
 }) {
   const { list } = props;
-  if (list.isLoading && list.meetings.length === 0)
+  // The first read only: a re-read keeps the rows, or the empty state and its action.
+  if (list.firstLoad)
     return (
       <div className="space-y-3">
         <LoadingAnnouncement />
@@ -457,7 +458,7 @@ function ListLoadError({
   };
   if (!hasError) return null;
   return (
-    <div className="space-y-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4">
+    <div className="space-y-3 rounded-surface border border-destructive/25 bg-destructive/5 p-4">
       <p role="alert" className="flex items-start gap-2 text-sm">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
         {t('meetings.list.load_error')}

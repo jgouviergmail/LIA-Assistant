@@ -20,10 +20,14 @@ from src.core.constants import (
     WORKBOARD_CATEGORY_NAME_MAX_CHARS_DEFAULT,
     WORKBOARD_CLOSED_HIDE_DAYS_DEFAULT,
     WORKBOARD_COMMENT_MAX_CHARS_DEFAULT,
+    WORKBOARD_CONTRACT_MAX_CRITERIA_DEFAULT,
+    WORKBOARD_CONTRACT_MAX_PASSES_DEFAULT,
     WORKBOARD_DESCRIPTION_MAX_CHARS_DEFAULT,
+    WORKBOARD_DONE_WHEN_MAX_CHARS_DEFAULT,
     WORKBOARD_HIDDEN_ROWS_RETENTION_DAYS_DEFAULT,
     WORKBOARD_MAX_CATEGORIES_PER_USER_DEFAULT,
     WORKBOARD_MAX_CHILDREN_PER_TICKET_DEFAULT,
+    WORKBOARD_MAX_PREDECESSORS_PER_TICKET_DEFAULT,
     WORKBOARD_MAX_RUNS_PER_TICKET_DEFAULT,
     WORKBOARD_MAX_TICKETS_PER_USER_DEFAULT,
     WORKBOARD_NUDGE_COOLDOWN_DAYS_DEFAULT,
@@ -85,6 +89,39 @@ class WorkboardSettings(BaseSettings):
         ge=1,
         le=1000,
         description="Sub-tickets one ticket may carry (one level — ADR-276 D9).",
+    )
+    workboard_max_predecessors_per_ticket: int = Field(
+        default=WORKBOARD_MAX_PREDECESSORS_PER_TICKET_DEFAULT,
+        ge=1,
+        le=50,
+        description=(
+            "Tickets one ticket may come after (lot 29a). Each hands over LIA's last "
+            "result on it to the run, bounded by WORKBOARD_COMMENT_MAX_CHARS."
+        ),
+    )
+    workboard_done_when_max_chars: int = Field(
+        default=WORKBOARD_DONE_WHEN_MAX_CHARS_DEFAULT,
+        ge=100,
+        le=10000,
+        description=(
+            "Longest contract « Terminé quand… » a ticket may carry (lot 29b): "
+            "what every check of a run reads."
+        ),
+    )
+    workboard_contract_max_criteria: int = Field(
+        default=WORKBOARD_CONTRACT_MAX_CRITERIA_DEFAULT,
+        ge=1,
+        le=30,
+        description="Criteria one contract may list, one per line (lot 29b).",
+    )
+    workboard_contract_max_passes: int = Field(
+        default=WORKBOARD_CONTRACT_MAX_PASSES_DEFAULT,
+        ge=0,
+        le=10,
+        description=(
+            "Automatic passes toward a contract still unmet, on top of the run "
+            "cap; 0 keeps the check and turns the passes off (lot 29b)."
+        ),
     )
     workboard_max_categories_per_user: int = Field(
         default=WORKBOARD_MAX_CATEGORIES_PER_USER_DEFAULT,

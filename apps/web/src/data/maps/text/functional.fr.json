@@ -33,6 +33,11 @@
     }
   },
   "bricks": {
+    "f.writing": {
+      "name": "Atelier de rédaction",
+      "role": "Rédiger dans l’application avec l’aide facultative de LIA, puis examiner chaque proposition.",
+      "goal": "Maîtriser le texte enregistré et choisir où en placer une copie."
+    },
     "f.chat": {
       "name": "Conversation",
       "role": "Tu parles à LIA dans Principale ou dans une annexe nommée, par écrit ou à la voix. Chaque discussion garde son historique, ses pièces jointes et son compteur de session. Les réponses arrivent en streaming avec des cartes visuelles et le coût par message. Les fiches interactives et les widgets conservent leur état lors des mises à jour en arrière-plan tant que leur contenu reste identique.",
@@ -240,7 +245,7 @@
     },
     "f.workboard": {
       "name": "Tableau de travail",
-      "role": "Des tickets confiés à LIA ou à un pair : cycle de vie, questions posées sur le ticket, résultat et coût.",
+      "role": "Des tickets confiés à LIA ou à un pair : cycle de vie, enchaînement, contrat « Terminé quand… » vérifié sur pièces, questions posées sur le ticket, résultat et coût.",
       "goal": "Confier un travail qui dépasse une conversation."
     },
     "f.notifications": {
@@ -325,13 +330,33 @@
     },
     "f.sms": {
       "name": "Mes SMS",
-      "role": "Archive les textes envoyés par le téléphone, résout l’expéditeur et les présente dans la discussion, les relations et l’accueil avec un accès Assistant explicite.",
-      "goal": "Garder une archive personnelle consultable, sans confondre réception, push et accès du modèle."
+      "role": "Archive les textes que le téléphone reçoit et ceux que tu envoies par ton iPhone, résout l’expéditeur et les présente en conversations dans la discussion, les relations et l’accueil, avec un accès Assistant explicite.",
+      "goal": "Garder une archive personnelle consultable et répondre depuis LIA sans fournisseur de SMS, sans confondre réception, envoi, push et accès du modèle."
     },
     "f.world": {
       "name": "Le monde LIA",
       "role": "Un campus isométrique partagé avec déplacements, carte, LIA, échanges écrits publics ou directs, gestes, bornes d’arcade et photos privées. Ton nom de compte et ton apparence sont visibles avec ton accord ; les fonctions et la maison restent privées, et les traductions consenties suivent les quotas habituels.",
       "goal": "Retrouver les autres et utiliser son propre LIA dans un espace agréable, sans partager ses données personnelles."
+    },
+    "f.focus": {
+      "name": "Concentration",
+      "role": "Une tâche, un temps choisi, puis un bilan privé ; une aide de LIA et une séance entre proches sur demande.",
+      "goal": "Avancer à son rythme, sans confondre temps écoulé et travail accompli."
+    },
+    "f.languages": {
+      "name": "Quartier des langues",
+      "role": "S’entraîner dans des situations choisies, garder des mots dans un carnet privé et les revoir selon un calendrier de révision.",
+      "goal": "Pratiquer une langue à son niveau et suivre ses progrès à partir des séances et révisions."
+    },
+    "f.theatre": {
+      "name": "Théâtre",
+      "role": "Répéter une conversation difficile, lire un bilan global et des observations précises, puis choisir ce que l’on conserve.",
+      "goal": "Préparer ses mots et une prochaine étape avant un échange réel."
+    },
+    "f.media": {
+      "name": "Média",
+      "role": "Le programme TV de ton pays et les films à l’affiche au cinéma, dans ta langue : ce soir, la grille, une émission entière, un film et sa bande-annonce. Te le rappeler, l’ajouter à ton agenda, le garder dans ta liste ; LIA te prévient quand un film de ta liste passe à la télé.",
+      "goal": "Choisir quoi regarder ce soir ou au cinéma sans jamais une heure fausse ni un fait inventé."
     }
   },
   "flows": {

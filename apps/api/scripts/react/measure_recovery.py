@@ -103,8 +103,10 @@ from src.domains.agents.emails.self_send_manifest import (  # noqa: E402
 )
 from src.domains.agents.models import MessagesState  # noqa: E402
 from src.domains.agents.nodes import react_prompt  # noqa: E402
+from src.domains.agents.nodes.react_final_message import (  # noqa: E402
+    UNRESOLVED_BLOCK,  # production's own block rule: from the LAST opening before its closing
+)
 from src.domains.agents.nodes.react_recovery import (  # noqa: E402
-    _BLOCK,  # production's own block rule: from the LAST opening before its closing
     declared_unresolved,
     recovery_outcome,
     should_recover,
@@ -804,7 +806,7 @@ def read_final(run: Run, scenario: Scenario, text: str) -> None:
         scenario: The scenario the run played, which says what proves it.
         text: The run's final message, whole.
     """
-    body = _BLOCK.sub("", text)
+    body = UNRESOLVED_BLOCK.sub("", text)
     run.final_text = text
     run.marked_lines = marked_lines(text)
     run.fallback_marked = any(marks_fallback(line) for line in run.marked_lines)

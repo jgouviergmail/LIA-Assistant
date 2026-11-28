@@ -153,9 +153,19 @@ export function resolveTtsProvider(
 
 // --- Form lifecycle ------------------------------------------------------------
 
-/** Initial dialog form: a copy of the type's EFFECTIVE config. */
+const WRITING_BUDGET_FIELDS = [
+  'max_tokens',
+  'writing_input_tokens',
+  'writing_framing_tokens',
+] as const;
+
+export function hasWritingBudgets(config: LLMTypeConfig): boolean {
+  return typeof config.defaults.writing_input_tokens === 'number';
+}
+
+/** Fill the form from the effective config. Writing budgets expose stored overrides. */
 export function formFromConfig(config: LLMTypeConfig): LLMTypeConfigUpdate {
-  return {
+  const form: LLMTypeConfigUpdate = {
     provider: config.effective.provider,
     model: config.effective.model,
     temperature: config.effective.temperature,
@@ -167,6 +177,13 @@ export function formFromConfig(config: LLMTypeConfig): LLMTypeConfigUpdate {
     reasoning_effort: config.effective.reasoning_effort,
     context_window: config.effective.context_window,
   };
+  if (hasWritingBudgets(config)) {
+    for (const field of WRITING_BUDGET_FIELDS) {
+      const override = config.overrides[field];
+      form[field] = typeof override === 'number' ? override : null;
+    }
+  }
+  return form;
 }
 
 /** Provider switch wipes model + reasoning_effort: both are provider/model
@@ -233,10 +250,9 @@ const SCALAR_OVERRIDE_FIELDS = [
   'context_window',
 ] as const;
 
-/** Build the PATCH payload: only fields differing from the type's DEFAULTS are
- * sent (override semantics). reasoning_effort is an object — compared with
- * stableStringify, like provider_config, so a key-order permutation between
- * what the API serialised and what this form rebuilt is not a false positive. */
+/** Build the replacement override payload. Explicit Writing budgets stay
+ * pinned when they equal the environment. Compare object settings without
+ * considering key order. */
 export function buildConfigUpdate(
   config: LLMTypeConfig,
   form: LLMTypeConfigUpdate,
@@ -257,6 +273,13 @@ export function buildConfigUpdate(
       Object.assign(update, { [field]: form[field] });
     }
   }
+  if (hasWritingBudgets(config)) {
+    delete update.max_tokens;
+    for (const field of WRITING_BUDGET_FIELDS) {
+      const value = form[field];
+      if (typeof value === 'number') update[field] = value;
+    }
+  }
   if (
     stableStringify(form.reasoning_effort ?? null) !== stableStringify(d.reasoning_effort ?? null)
   ) {
@@ -273,13 +296,15 @@ export function buildConfigUpdate(
   return update;
 }
 
-/** True when the form value for `field` differs from the type's default —
- * drives the per-field "overridden" badge. */
+/** Report whether the form supplies an override for this field. */
 export function isFieldModified(
   config: LLMTypeConfig,
   form: LLMTypeConfigUpdate,
   field: keyof LLMTypeConfigUpdate
 ): boolean {
+  if (hasWritingBudgets(config) && WRITING_BUDGET_FIELDS.some(budget => budget === field)) {
+    return typeof form[field] === 'number';
+  }
   const defaultVal = config.defaults[field as keyof typeof config.defaults];
   // reasoning_effort is an object — key-order-insensitive comparison.
   if (field === 'reasoning_effort') {

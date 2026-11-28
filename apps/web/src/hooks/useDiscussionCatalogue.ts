@@ -12,14 +12,12 @@ import type {
 export function useDiscussionCatalogue(config: ConversationCatalogueConfig | undefined) {
   const [offset, setOffset] = useState(0);
   const [retired, setRetired] = useState<ReadonlySet<string>>(() => new Set());
-  const { data, loading, error, refetch, setData } = useApiQuery<ConversationCataloguePage>(
-    '/conversations',
-    {
+  const { data, loading, refreshing, error, refetch, setData } =
+    useApiQuery<ConversationCataloguePage>('/conversations', {
       componentName: 'DiscussionCatalogue',
       enabled: config !== undefined,
       params: { offset },
-    }
-  );
+    });
   const remove = useCallback((id: string) => setRetired(previous => new Set(previous).add(id)), []);
   const rename = useCallback(
     (row: ConversationSummary) => {
@@ -43,7 +41,8 @@ export function useDiscussionCatalogue(config: ConversationCatalogueConfig | und
     page: data,
     visibleItems,
     needsRecount,
-    loading,
+    // Any read in flight — a page turn, a re-read on opening: said beside the list, never in its place.
+    loading: loading || refreshing,
     error: Boolean(error),
     refetch,
     setOffset,

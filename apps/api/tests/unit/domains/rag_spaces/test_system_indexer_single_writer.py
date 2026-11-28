@@ -10,30 +10,37 @@ distinct answers instead of five.
 
 Two properties are pinned here, both of which the pre-fix code violated:
 
-1. **One writer.** The space row is claimed with ``FOR UPDATE SKIP LOCKED``;
+1. **One writer.** Admission commits a token under ``FOR UPDATE SKIP LOCKED``;
    losers return "skipped" without embedding or writing anything.
 2. **Embed, then destroy.** Nothing is deleted until every vector is in hand, so
-   a quota rejection costs nothing and cannot empty the corpus.
+   a quota rejection cannot empty the corpus. Completed batches remain billed.
 
 Plus the bounded retry: the Gemini SDK is built with no retry options, which
 selects its "never retry" strategy, so a single transient 429 used to cost a full
-staleness cycle. Retrying must stay bounded in attempts *and* wall clock, because
-it happens while the claim on the space row is held.
+staleness cycle. Retrying stays bounded in attempts and wall clock; the lease
+renews independently without holding a SQL transaction across provider calls.
 """
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BaseAPIException
 from src.domains.rag_spaces import system_indexer as system_indexer_module
+from src.domains.rag_spaces.generations import EmbeddingGeneration, SpaceRebuild
+from src.domains.rag_spaces.models import RAGSpace
+from src.domains.rag_spaces.system_index_claim import SystemIndexClaim
 from src.domains.rag_spaces.system_indexer import SystemSpaceIndexer, _retry_reason
 
 CHUNKS_IN_KNOWLEDGE_DIR = 3
+_SPACE_ID = UUID("00000000-0000-0000-0000-000000000162")
 
 # ==========================================================================
 # Doubles
@@ -91,7 +98,7 @@ class _ScriptedEmbeddings:
             texts: Batch to embed.
 
         Returns:
-            One two-dimensional vector per text.
+            One vector at the configured dimension per text.
 
         Raises:
             Exception: When the script says so.
@@ -100,7 +107,9 @@ class _ScriptedEmbeddings:
         outcome = self._outcomes.pop(0) if self._outcomes else None
         if outcome is not None:
             raise outcome
-        return [[0.1, 0.2] for _ in texts]
+        return [
+            [0.1] * system_indexer_module.settings.rag_spaces_embedding_dimensions for _ in texts
+        ]
 
 
 # ==========================================================================
@@ -130,7 +139,7 @@ def knowledge_dir(tmp_path: Any) -> Any:
 
 
 @pytest.fixture
-def indexer(knowledge_dir: Any) -> Any:
+def indexer(knowledge_dir: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     """An indexer whose collaborators are mocks, wired for a stale space.
 
     Args:
@@ -150,11 +159,34 @@ def indexer(knowledge_dir: Any) -> Any:
     idx.doc_repo = AsyncMock()
     idx.chunk_repo = AsyncMock()
 
-    stale = MagicMock()
-    stale.id = "space-uuid"
-    stale.content_hash = "stale-hash"
+    stale = RAGSpace(
+        id=_SPACE_ID, is_system=True, content_hash="stale-hash", embedding_rebuild=None
+    )
     idx.service.space_repo.get_system_space_by_name = AsyncMock(return_value=stale)
     idx.service.space_repo.claim_system_space_for_reindex = AsyncMock(return_value=stale)
+
+    owned = stale
+
+    async def take(
+        cls: type[SystemIndexClaim],
+        db: AsyncSession,
+        space_id: UUID,
+        generation: EmbeddingGeneration,
+    ) -> SystemIndexClaim | None:
+        nonlocal owned
+        selected = await idx.service.space_repo.claim_system_space_for_reindex(space_id)
+        if selected is None:
+            return None
+        owned = selected
+        return SystemIndexClaim(space_id, SpaceRebuild(id=uuid4(), target=generation, serving=()))
+
+    async def require(self: SystemIndexClaim, db: AsyncSession) -> RAGSpace:
+        return owned
+
+    monkeypatch.setattr(SystemIndexClaim, "take", classmethod(take))
+    monkeypatch.setattr(SystemIndexClaim, "require", require)
+    monkeypatch.setattr(SystemIndexClaim, "renew", AsyncMock())
+    monkeypatch.setattr(SystemIndexClaim, "close", AsyncMock())
 
     # An intact corpus of the size ``knowledge_dir`` parses to, so the staleness
     # decision is driven by the hash alone unless a test says otherwise.
@@ -197,7 +229,7 @@ def embeddings(monkeypatch: pytest.MonkeyPatch, indexer: Any) -> _ScriptedEmbedd
         return await original(texts)
 
     stub.aembed_documents = _recording  # type: ignore[method-assign]
-    monkeypatch.setattr(system_indexer_module, "get_rag_embeddings", lambda: stub)
+    monkeypatch.setattr(system_indexer_module, "get_rag_embeddings", lambda generation: stub)
     return stub
 
 
@@ -219,7 +251,11 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     # Swap the module's handle, not ``asyncio.sleep`` itself: rewiring the
     # stdlib for the duration of a test reaches everything else running under
     # the same loop. ``system_indexer`` uses nothing else from asyncio.
-    monkeypatch.setattr(system_indexer_module, "asyncio", SimpleNamespace(sleep=_sleep))
+    monkeypatch.setattr(
+        system_indexer_module,
+        "asyncio",
+        SimpleNamespace(sleep=_sleep, create_task=asyncio.create_task),
+    )
     return delays
 
 
@@ -278,8 +314,7 @@ class TestSingleWriter:
             embeddings: Scripted embedding client.
         """
         with patch.object(indexer, "_resolve_knowledge_dir", return_value=indexer.knowledge_dir):
-            fresh = MagicMock()
-            fresh.id = "space-uuid"
+            fresh = RAGSpace(id=_SPACE_ID, is_system=True, embedding_rebuild=None)
             fresh.content_hash = indexer.compute_content_hash(indexer.knowledge_dir)
             indexer.service.space_repo.claim_system_space_for_reindex = AsyncMock(
                 return_value=fresh
@@ -305,7 +340,7 @@ class TestSingleWriter:
             await _run(indexer)
 
         indexer.service.space_repo.claim_system_space_for_reindex.assert_awaited_once_with(
-            "space-uuid"
+            _SPACE_ID
         )
         assert embeddings.calls, "the winner must still do the work"
 
@@ -377,7 +412,11 @@ class TestEmbedBeforeDestroy:
         stored = indexer.chunk_repo.bulk_create_chunks.await_args.args[0]
         assert len(stored) == 3
         assert [chunk.chunk_index for chunk in stored] == [0, 1, 2]
-        assert all(chunk.embedding == [0.1, 0.2] for chunk in stored)
+        assert all(
+            chunk.embedding
+            == [0.1] * system_indexer_module.settings.rag_spaces_embedding_dimensions
+            for chunk in stored
+        )
 
 
 # ==========================================================================

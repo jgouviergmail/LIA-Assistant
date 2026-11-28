@@ -434,3 +434,32 @@ def raise_usage_limit_exceeded(
         error_code=error_code,
         retry_after_seconds=retry_after_seconds,
     )
+
+
+# ============================================================================
+# Private Practice Refusals (training, language learning)
+# ============================================================================
+
+
+def raise_private_refusal(code: str, status_code: int, *, log_event: str) -> NoReturn:
+    """Refuse a private request with a closed code the browser translates.
+
+    The response carries the code and never the person's words, and no
+    intermediary or shared browser cache may keep it.
+
+    Args:
+        code: Machine-readable refusal code, read by the client as
+            ``detail.error_code``.
+        status_code: HTTP status of the refusal.
+        log_event: Structured event name the refusal is logged under.
+
+    Raises:
+        BaseAPIException: Always.
+    """
+    raise BaseAPIException(
+        status_code=status_code,
+        detail={"error_code": code},
+        error_code=code,
+        log_event=log_event,
+        headers={"Cache-Control": "private, no-store"},
+    )

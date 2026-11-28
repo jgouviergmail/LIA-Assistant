@@ -18,7 +18,12 @@ from collections.abc import Mapping
 from typing import Any, Final
 from uuid import UUID
 
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_MAILBOX_DRAFT_REVISION
+from src.core.constants import WORKBENCH_MAIL_BODY_MAX_CHARS
+from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
+    FIELD_MAILBOX_DRAFT_ID,
+    FIELD_MAILBOX_DRAFT_REVISION,
+)
 from src.domains.connectors.clients.mailbox_drafts import ensure_draft_revision
 from src.domains.connectors.clients.protocols import EmailClientProtocol
 from src.domains.connectors.models import ConnectorType
@@ -28,6 +33,7 @@ from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import INVALID_REQUEST, refuse
 from src.domains.workbench.features import WorkbenchTool
 from src.domains.workbench.idempotency import run_once
+from src.domains.workbench.mail_adoption import adopt_training_mail
 from src.domains.workbench.mail_compose import recipient_field, words_of
 from src.domains.workbench.mail_files import carried_files
 from src.domains.workbench.mail_projection import (
@@ -47,6 +53,7 @@ from src.domains.workbench.schemas.mail_compose import (
     MailDraft,
     SentMessage,
 )
+from src.infrastructure.email.html_body import clean_message_html
 from src.infrastructure.email.outgoing import OutgoingAttachment
 from src.infrastructure.email.recipients import read_recipients
 
@@ -170,10 +177,18 @@ async def _create_draft(user_id: UUID, request: DraftSave, recipients: _Recipien
             if request.send_as:
                 await apply_send_as(opened, user_id, request.send_as)
             files = await _files_of(user_id, request, client)
-            async with provider_call(_TOOL, "create_draft", act=True):
-                raw = await _first_save(client, request, recipients, files)
-            provider = opened.connector_type
-        return _draft(raw, provider)
+
+            async def save() -> MailDraft:
+                async with provider_call(_TOOL, "create_draft", act=True):
+                    raw = await _first_save(client, request, recipients, files)
+                return _draft(raw, opened.connector_type)
+
+            if request.training_handoff_id is not None:
+                assert request.idempotency_key is not None
+                return await adopt_training_mail(
+                    user_id, request.training_handoff_id, request.idempotency_key, save
+                )
+            return await save()
 
     return await run_once(
         user_id,
@@ -269,6 +284,12 @@ def _summary(draft: Mapping[str, Any]) -> DraftSummary:
 
 
 def _draft(raw: Mapping[str, Any], provider: ConnectorType) -> MailDraft:
+    markup = raw.get(FIELD_MAILBOX_DRAFT_HTML)
+    html = (
+        clean_message_html(markup)
+        if isinstance(markup, str) and len(markup) <= WORKBENCH_MAIL_BODY_MAX_CHARS
+        else None
+    )
     return MailDraft(
         id=str(raw.get(FIELD_MAILBOX_DRAFT_ID) or ""),
         revision=str(raw.get(FIELD_MAILBOX_DRAFT_REVISION) or ""),
@@ -278,6 +299,7 @@ def _draft(raw: Mapping[str, Any], provider: ConnectorType) -> MailDraft:
         bcc=addresses(raw.get("bcc")),
         subject=str(raw.get("subject") or ""),
         body=str(raw.get("body") or ""),
+        html=html or None,
         attachments=attachments_of(raw, provider),
         updated_at=received_at(raw.get("internalDate")),
     )

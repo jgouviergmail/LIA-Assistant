@@ -19,12 +19,13 @@ from uuid import uuid4
 
 import pytest
 
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID
+from src.core.field_names import FIELD_MAILBOX_DRAFT_HTML, FIELD_MAILBOX_DRAFT_ID
 from src.domains.connectors.clients.apple_email_client import AppleEmailClient
 from src.domains.connectors.clients.apple_imap import mailbox_account_scope
 from src.domains.connectors.clients.mailbox_drafts import (
     TRASH_NOT_FOUND,
     MailboxDraftNotFoundError,
+    parse_message,
 )
 from src.domains.connectors.clients.normalizers.imap_handles import (
     message_handle,
@@ -103,6 +104,21 @@ def client(imap: FakeImap, smtp: AsyncMock) -> Iterator[AppleEmailClient]:
 
 
 class TestCreate:
+    async def test_formatted_words_reopen_and_leave_in_the_sent_mime(
+        self, client: AppleEmailClient, imap: FakeImap, smtp: AsyncMock
+    ) -> None:
+        html = "<h2>Échange</h2><p><strong>Vous</strong><br>Bonjour.</p>"
+        draft = await client.create_draft("reader@example.org", "Report", html, is_html=True)
+        handle = draft[FIELD_MAILBOX_DRAFT_ID]
+        assert (await client.get_draft(handle))[FIELD_MAILBOX_DRAFT_HTML].strip() == html
+
+        await client.send_draft(handle)
+
+        smtp.assert_awaited_once()
+        ((raw, _flags),) = imap.store["Sent Messages"].values()
+        body = parse_message(raw).get_body(preferencelist=("html",))
+        assert body is not None and body.get_content().strip() == html
+
     async def test_a_draft_is_appended_flagged_to_the_drafts_folder(
         self, client: AppleEmailClient, imap: FakeImap
     ) -> None:

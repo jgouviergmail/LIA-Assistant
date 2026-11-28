@@ -455,7 +455,7 @@ test.describe('relations CRM (N-09)', () => {
     await expect(page.getByText(/90 derniers jours/)).toBeVisible();
   });
 
-  test('the sections follow the asked order, fold, and hand a selection to the chat', async ({
+  test('the sections follow the asked order, fold, and read their mail without a selection', async ({
     page,
     authenticate,
     mockApi,
@@ -500,14 +500,11 @@ test.describe('relations CRM (N-09)', () => {
       .locator('xpath=ancestor::section[1]');
     await expect(meetings.getByText('Organisateur')).toBeVisible();
 
-    // SELECTION → chat: an auto-sent intent, never a draft.
+    // MAIL: each row reads as it is, nothing to tick (owner request 2026-11-24).
     await openSection(page, 'Emails');
-    await page.getByRole('checkbox', { name: /Devis pour la terrasse/ }).check();
-    await page.getByRole('button', { name: /Résumer/ }).click();
-    await page.waitForURL(/\/dashboard\/chat\?intent=/, { timeout: 30_000 });
-    // `+` is the form encoding of a space; decodeURIComponent leaves it as is.
-    const sent = decodeURIComponent(page.url()).replace(/\+/g, ' ');
-    expect(sent).toContain('Devis pour la terrasse');
+    const mail = page.getByRole('button', { name: /Emails/ }).locator('xpath=ancestor::section[1]');
+    await expect(mail.getByText('Devis pour la terrasse')).toBeVisible();
+    await expect(mail.getByRole('checkbox')).toHaveCount(0);
   });
 
   test('each cached section can be refreshed on demand', async ({

@@ -64,7 +64,7 @@ async def run_session_tool(
     Returns:
         The projected result, or the refusal the voice says (``ok`` False).
     """
-    if record.mode != "direct":
+    if record.purpose != "ordinary" or record.mode != "direct":
         live_tool_calls_total.labels(provider=record.provider, outcome="refused_mode").inc()
         return LiveToolCallResponse(text=refusal_line("refused_mode"), ok=False)
 

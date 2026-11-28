@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, within } from '@/__tests__/test-utils';
 
 import { SelectionBar, type SelectionBarProps } from '../selection-bar';
 
@@ -74,6 +74,35 @@ describe('SelectionBar — compact', () => {
     expect(bar.getByRole('checkbox')).toBeInTheDocument();
     expect(bar.queryByRole('button')).toBeNull();
   });
+
+  it.each([false, true])(
+    'hands the keyboard its pressed act held to its page checkbox once the act emptied it (compact: %s)',
+    async compact => {
+      const props: SelectionBarProps = {
+        regionLabel: 'Selected messages',
+        countLabel: '3 selected',
+        selectAllLabel: 'Select every message of this page',
+        clearLabel: 'Clear the selection',
+        pageState: 'some',
+        onSelectAll: vi.fn(),
+        onClear: vi.fn(),
+        children: <button type="button">Archive</button>,
+        compact,
+      };
+      const { rerender } = renderWithProviders(<SelectionBar {...props} />);
+      act(() => screen.getByRole('button', { name: 'Archive' }).focus());
+
+      // The rows archived, the selection empties: the actions go.
+      rerender(
+        <SelectionBar {...props} pageState="none" countLabel="0 selected" showActions={false} />
+      );
+      await act(async () => {});
+
+      expect(
+        screen.getByRole('checkbox', { name: 'Select every message of this page' })
+      ).toHaveFocus();
+    }
+  );
 
   it('hands its element to whoever measures it', () => {
     const barRef = { current: null as HTMLDivElement | null };

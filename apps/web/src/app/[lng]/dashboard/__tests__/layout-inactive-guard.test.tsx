@@ -39,7 +39,10 @@ import type { ConnectorHealthResponse, ConnectorHealthSettings } from '@/hooks/u
 import type { AvatarConfig } from '@/lib/avatars/types';
 import type { PersonalityListResponse, UserPersonalityResponse } from '@/types/personality';
 import { usePersonalityStore } from '@/stores/personalityStore';
-import { CompanionPresence } from '@/components/companion/CompanionPresence';
+import {
+  CompanionPresence,
+  LAUNCHER_CLEARANCE_CLASS,
+} from '@/components/companion/CompanionPresence';
 import { usePsycheStore } from '@/stores/psycheStore';
 import { ThemeModeProvider } from '@/lib/theme-preferences';
 
@@ -361,11 +364,13 @@ describe('Dashboard shell — active account', () => {
   });
 
   /**
-   * Owner rule (2026-10-31): the header's destinations are icons alone, even on
-   * the widest screen — each named by its label for assistive technology AND in
-   * its tooltip, the only place a sighted reader meets the name.
+   * Owner rules: the header's destinations are icons alone, even on the widest
+   * screen (2026-10-31), each named by its label for assistive technology. A
+   * sighted reader meets the name in the title the row draws under the pointed
+   * icon (2026-11-26, `DashboardHeaderNav.dock.test.tsx`), so no destination
+   * carries a browser tooltip, which would double it a second later.
    */
-  it('draws every destination as its icon alone, named on hover and for assistive technology', async () => {
+  it('draws every destination as its icon alone, named for assistive technology and by the row', async () => {
     useAuth.mockReturnValue({ user: ACTIVE_USER, isLoading: false, logout: vi.fn() });
 
     await renderLayout();
@@ -376,9 +381,11 @@ describe('Dashboard shell — active account', () => {
     for (const link of links) {
       const name = link.getAttribute('aria-label');
       expect(name).toBeTruthy();
-      expect(link).toHaveAttribute('title', name);
+      expect(link).not.toHaveAttribute('title');
       expect(link.textContent).toBe('');
     }
+    // The row's own title stays out of the accessible names: each icon is named once.
+    expect(nav.querySelector('[data-dock-label]')).toHaveAttribute('aria-hidden', 'true');
   });
 });
 
@@ -464,8 +471,32 @@ describe('Dashboard shell — the frame of a page', () => {
 
     await renderLayout();
 
-    expect(screen.getByRole('main')).toHaveClass('max-w-page', 'mx-auto', 'lg:px-8');
+    expect(screen.getByRole('main')).toHaveClass('max-w-page', 'mx-auto', 'gutter-page');
   });
+
+  it.each(['/dashboard', '/en/dashboard/settings', '/fr/dashboard/radio'])(
+    'keeps room for the floating launcher under the last row on %s',
+    async pathname => {
+      useAuth.mockReturnValue({ user: ACTIVE_USER, isLoading: false, logout: vi.fn() });
+      address.pathname = pathname;
+
+      await renderLayout();
+
+      expect(screen.getByRole('main')).toHaveClass(LAUNCHER_CLEARANCE_CLASS);
+    }
+  );
+
+  it.each(['/fr/dashboard/chat', '/en/dashboard/tools/mail', '/en/dashboard/world'])(
+    'gives %s no launcher room: no launcher, or a page that runs the whole window',
+    async pathname => {
+      useAuth.mockReturnValue({ user: ACTIVE_USER, isLoading: false, logout: vi.fn() });
+      address.pathname = pathname;
+
+      await renderLayout();
+
+      expect(screen.getByRole('main')).not.toHaveClass(LAUNCHER_CLEARANCE_CLASS);
+    }
+  );
 
   it('leaves the world its own scene', async () => {
     useAuth.mockReturnValue({ user: ACTIVE_USER, isLoading: false, logout: vi.fn() });
@@ -488,7 +519,7 @@ describe('Dashboard shell — the frame of a page', () => {
       expect(screen.getByRole('banner').firstElementChild).toHaveClass(
         'max-w-page',
         'mx-auto',
-        'lg:px-8'
+        'gutter-page'
       );
     }
   );

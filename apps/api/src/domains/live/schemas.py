@@ -140,7 +140,8 @@ class LiveRates(BaseModel):
     """The tariff of THIS session's model, for the browser's own count (ADR-300 wave 3).
 
     Published, never enforced: the session runs on the person's key, the
-    platform records nothing of it, and the meter it feeds is indicative.
+    platform bills nothing of it, and the meter it feeds is indicative.
+    Theatre may retain that personal observation with its repetition's history.
     """
 
     pricing_unit: str = Field(
@@ -158,10 +159,11 @@ class LiveRates(BaseModel):
 
 
 class LiveVendorBill(BaseModel):
-    """What the provider billed the person for the session, in ITS words — shown, never recorded.
+    """What the provider billed the person for the session, outside platform accounting.
 
     Read on the person's key once the session ended; the platform re-bills
-    nothing of it, so it reaches no ledger, no card and no statistic.
+    nothing of it, so it reaches no platform ledger, closing card or statistic.
+    Theatre retains indicative personal figures alongside the repetition.
     """
 
     provider: str = Field(..., description="The live provider id the bill comes from.")
@@ -173,6 +175,14 @@ class LiveVendorBill(BaseModel):
         None, ge=0, description="The platform's share, in credits."
     )
     llm_model: str | None = Field(None, description="The LLM(s) the vendor charged for.")
+    llm_tokens: int | None = Field(
+        None, ge=0, description="Every token the vendor billed the LLM for; absent when unstated."
+    )
+    llm_cost_usd: float | None = Field(
+        None,
+        ge=0,
+        description="The LLM's share, in USD: all the vendor states where it gives no total.",
+    )
     tts_model: str | None = Field(None, description="The voice model the vendor charged for.")
     duration_seconds: int | None = Field(None, ge=0, description="The vendor's own duration.")
 
@@ -435,14 +445,10 @@ class LiveSessionStartRequest(ConversationSelection):
     )
 
 
-class LiveSessionStartResponse(LiveCredentialResponse):
-    """``POST /live/sessions`` — everything the browser needs to open the session."""
+class LiveConnectionStartResponse(LiveCredentialResponse):
+    """Native transport, timing and personal-key pricing, independent of its destination."""
 
     session_id: str
-    conversation_id: UUID = Field(description="LIA discussion fixed for this session's lifetime.")
-    conversation_revision: int = Field(
-        description="The discussion generation this session protects."
-    )
     provider: str
     model: str
     run_id: str
@@ -495,6 +501,18 @@ class LiveSessionStartResponse(LiveCredentialResponse):
             "The connector's per-session spend ceiling (euros), if the person set one: the "
             "browser ends the session at it (outcome budget_reached)."
         ),
+    )
+
+
+class LiveSessionStartResponse(LiveConnectionStartResponse):
+    """An ordinary native Live session protects one real discussion."""
+
+    purpose: Literal["ordinary"] = Field(
+        default="ordinary", description="Ordinary conversation destination"
+    )
+    conversation_id: UUID = Field(description="LIA discussion fixed for this session's lifetime.")
+    conversation_revision: int = Field(
+        description="The discussion generation this session protects."
     )
 
 

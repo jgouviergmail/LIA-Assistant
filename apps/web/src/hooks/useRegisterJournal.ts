@@ -83,10 +83,12 @@ export function useRegisterJournal<TEntry extends { id: string }>(
     setPages(new Map());
   }
 
-  const { data, loading, error, refetch } = useApiQuery<RegisterPage<TEntry>>(
+  const { data, loading, refreshing, error, refetch } = useApiQuery<RegisterPage<TEntry>>(
     buildPath(offset, REGISTER_PAGE_SIZE),
     { componentName }
   );
+  // Any read in flight: a next page waits for it, a re-read of the journal included.
+  const reading = loading || refreshing;
 
   if (data && pages.get(data.offset) !== data.entries) {
     const next = new Map(data.offset === 0 ? [] : pages);
@@ -113,10 +115,10 @@ export function useRegisterJournal<TEntry extends { id: string }>(
   const hasMore = entries !== undefined && total !== undefined && entries.length < total;
 
   const loadMore = useCallback(() => {
-    if (!loading && hasMore) {
+    if (!reading && hasMore) {
       setOffset(current => current + REGISTER_PAGE_SIZE);
     }
-  }, [loading, hasMore]);
+  }, [reading, hasMore]);
 
   const refetchFromScratch = useCallback(() => {
     if (offset === 0) {
@@ -131,7 +133,7 @@ export function useRegisterJournal<TEntry extends { id: string }>(
     total,
     hasMore,
     firstLoad: entries === undefined && data === undefined,
-    loading,
+    loading: reading,
     error,
     loadMore,
     refetch: refetchFromScratch,

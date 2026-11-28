@@ -18,7 +18,7 @@ from typing import Any, ClassVar, Final
 from langchain.tools import ToolRuntime
 
 from src.core.exceptions import ConnectorAPIError
-from src.core.field_names import FIELD_BODY, FIELD_SET_ASIDE_ON_PAGE
+from src.core.field_names import FIELD_BODY, FIELD_MAILBOX_DRAFT_HTML, FIELD_SET_ASIDE_ON_PAGE
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.tools.base import ConnectorTool
@@ -192,6 +192,7 @@ def keep_own_words(draft: dict[str, Any]) -> None:
     """
     body = draft.get(FIELD_BODY)
     own, history = split_quoted_history(body if isinstance(body, str) else "")
+    draft.pop(FIELD_MAILBOX_DRAFT_HTML, None)
     draft[FIELD_BODY] = own.strip()
     draft[FIELD_QUOTES_HISTORY] = bool(history.strip())
 

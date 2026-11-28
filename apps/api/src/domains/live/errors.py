@@ -6,7 +6,7 @@ size-frozen. Every sentence is translated through ``core/i18n_live``.
 
 from __future__ import annotations
 
-from typing import NoReturn
+from typing import Literal, NoReturn
 
 from fastapi import status
 
@@ -15,6 +15,7 @@ from src.core.i18n_live import get_live_phrases
 
 __all__ = [
     "LiveRefusedError",
+    "raise_live_agent_not_ready",
     "raise_live_connector_missing",
     "raise_live_credential_invalid",
     "raise_live_instance_busy",
@@ -149,6 +150,30 @@ def raise_live_provider_refused(language: str, detail: str) -> NoReturn:
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         code="provider_refused",
         message=get_live_phrases(language)["provider_refused"].format(detail=detail[:200]),
+    )
+
+
+def raise_live_agent_not_ready(
+    language: str, reason: Literal["unpublished", "draft_pending"]
+) -> NoReturn:
+    """Raise 409: the person's agent is in a state THEY settle on the provider's portal (ADR-393).
+
+    ``agent_unpublished`` — the agent has no published version to run, and
+    publishing it is theirs to decide. ``agent_draft_pending`` — its draft
+    carries edits of their own, which the publication LIA needs would ship for
+    them. Each has its own code and sentence: the person is told what to do,
+    never the generic « provider refused ».
+    """
+    if reason == "unpublished":
+        raise LiveRefusedError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="agent_unpublished",
+            message=get_live_phrases(language)["agent_unpublished"],
+        )
+    raise LiveRefusedError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="agent_draft_pending",
+        message=get_live_phrases(language)["agent_draft_pending"],
     )
 
 

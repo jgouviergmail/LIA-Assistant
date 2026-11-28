@@ -24,6 +24,7 @@ import type { Language } from '@/i18n/settings';
 import { useWorldSession } from './useWorldSession';
 import { WorldSessionDialog } from './WorldSessionDialog';
 import { WorldPrototype } from './WorldPrototype';
+import type { WorldMenu } from './WorldHud';
 import { WorldHomeControls } from './WorldHomeControls';
 import { WorldFunctionControls, type WorldFunctionHandle } from './WorldFunctionControls';
 import { WorldMessageControls, type WorldConversationHandle } from './WorldMessageControls';
@@ -37,6 +38,12 @@ import { WorldAccountGuard, useWorldAccountIdentity } from './WorldAccountGuard'
 import type { WorldActingState } from './types';
 import { WorldEmoteAnnouncements } from './WorldEmoteAnnouncements';
 import { WorldEmoteFeedback } from './WorldEmoteFeedback';
+import { talkLabel, useQuarterSpeech } from './useQuarterSpeech';
+import { encounterActivity } from './activity-catalogue';
+import { WorldQuarterLanguage } from './WorldQuarterLanguage';
+import type { FolkId } from './quarter-folk';
+import { folkCue } from './audio/cosmetic-cues';
+import { StreetRepertoire } from './audio/street-tunes';
 
 interface Props {
   lng: Language;
@@ -132,6 +139,26 @@ function ConnectedWorld({
   const atmosphere = useWorldEnvironment(ownerId, active);
   const sound = useWorldSound(ownerId, authorized, presentation.zone, atmosphere);
   const receiveSound = sound.receive;
+  // The quarter speaks the language the person practises: its greetings show in a bubble, with a
+  // keeper's shop bell, and its street musician plays songs of that language to whoever listens.
+  const quarter = useQuarterSpeech(lng);
+  const { cue, busk } = sound;
+  const greeted = useCallback(
+    (id: FolkId) => {
+      const heard = folkCue(id);
+      if (heard) cue(heard);
+    },
+    [cue]
+  );
+  const repertoire = useMemo(() => new StreetRepertoire(), []);
+  const quarterLanguage = useRef(quarter.choice.language);
+  useEffect(() => {
+    quarterLanguage.current = quarter.choice.language;
+  }, [quarter.choice.language]);
+  const listened = useCallback(
+    (level: number) => busk(level, () => repertoire.next(quarterLanguage.current)),
+    [busk, repertoire]
+  );
   const speech = useMemo(() => new WorldSpeech(), []);
   useEffect(() => {
     speech.setActive(authorized);
@@ -165,7 +192,7 @@ function ConnectedWorld({
     setNativePanel(open ? (conversation ? 'conversation' : 'activity') : 'closed');
   }, []);
   const [socialOpen, setSocialOpen] = useState(false);
-  const [hudExpanded, setHudExpanded] = useState(false);
+  const [hudMenu, setHudMenu] = useState<WorldMenu>(null);
   const [compactChatHost, setCompactChatHost] = useState<HTMLDivElement | null>(null);
   const [deviceOpen, setDeviceOpen] = useState(false);
   useEffect(() => {
@@ -182,6 +209,8 @@ function ConnectedWorld({
       canOpen(target) {
         if (target.kind === 'pose' || target.kind === 'stand') return pose.available();
         if (target.kind === 'peer') return conversations.current?.canOpen(target.id) ?? false;
+        if (target.kind === 'folk')
+          return functions.current?.canOpen(encounterActivity(target.id)) ?? false;
         const activity = target.kind === 'lia' ? 'lia' : sceneActivity(target.id);
         return activity ? (functions.current?.canOpen(activity) ?? false) : false;
       },
@@ -189,6 +218,9 @@ function ConnectedWorld({
         if (target.kind === 'pose' || target.kind === 'stand')
           return pose.request(target.kind === 'stand' ? null : target.id);
         if (target.kind === 'peer') return conversations.current?.openFor(target.id) ?? false;
+        // A resident of the quarter: the workspace opens on a conversation with them.
+        if (target.kind === 'folk')
+          return functions.current?.openScene(encounterActivity(target.id)) ?? false;
         return openWorldObject(target, functions.current, openSignal);
       },
     }),
@@ -204,6 +236,7 @@ function ConnectedWorld({
         : label;
     }
     if (target.kind === 'lia') return t('world.lia_menu.title');
+    if (target.kind === 'folk') return talkLabel(target.id, quarter.speech, t);
     if (target.kind === 'peer')
       return (
         presentation.participants.find(person => person.id === target.id)?.alias ??
@@ -229,8 +262,8 @@ function ConnectedWorld({
       <PoseFeedback lng={lng} result={presentation.poseResult} />
       <WorldEmoteFeedback lng={lng} feedback={presentation.emoteFeedback} />
       <WorldPrototype
-        hudExpanded={hudExpanded}
-        onHudExpandedChange={setHudExpanded}
+        hudMenu={hudMenu}
+        onHudMenuChange={setHudMenu}
         onPhotoOpen={setPhotoOpen}
         onEmote={emote}
         onActingState={setActingState}
@@ -249,6 +282,9 @@ function ConnectedWorld({
         onInteract={interact}
         scene={scene}
         onCosmeticCue={sound.effect}
+        quarterSpeech={quarter.speech}
+        onGreeting={greeted}
+        onAudience={listened}
         sceneLabel={sceneLabel}
         exploration={{
           control: experience,
@@ -264,7 +300,14 @@ function ConnectedWorld({
         }}
         widgets={extras => (
           <WorldDeviceControls
-            extras={extras}
+            extras={
+              <>
+                {quarter.choice.languages.length > 1 && (
+                  <WorldQuarterLanguage lng={lng} choice={quarter.choice} />
+                )}
+                {extras}
+              </>
+            }
             signals={privateSignals}
             deviceRef={devices}
             onSignal={id => openSignal(id) === true}
@@ -328,10 +371,15 @@ function ConnectedWorld({
           }}
         />
         <WorldMessageControls
-          onCompactOpen={() => setHudExpanded(false)}
+          onCompactOpen={() => setHudMenu(null)}
           compactOnDemand={compact}
           compactHost={compactChatHost}
-          compactEnabled={compactConversationAvailable(deviceOpen, offerOpen, compact, hudExpanded)}
+          compactEnabled={compactConversationAvailable(
+            deviceOpen,
+            offerOpen,
+            compact,
+            hudMenu !== null
+          )}
           nearbyParticipants={presentation.nearbyParticipants}
           conversationRef={conversations}
           lng={lng}

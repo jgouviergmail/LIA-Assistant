@@ -278,6 +278,33 @@ They do not certify physical phone calls, an actual paid Radio model or already
 delivered audio recall. Original source deletion and previously delivered copies
 retain their separate lifecycle contracts described in the technical reference.
 
+## Sending (ADR-394)
+
+Software evidence (2026-11-19, the plan's ledger holds every command and count):
+
+| Area | Evidence |
+|---|---|
+| Lines | `test_phone_lines.py`: the 25 measured spellings, mobile and answerable lines, refusals with their reason |
+| The door | `tests/integration/test_sms_sending.py`: claim under concurrency, caps, budget, `queued → sending` before the hand-off, settle conditioned on the token, crash between recipients, retry, a lost answer read `unknown`, the status fold |
+| The destination | `tests/integration/test_sms_sending_destination.py`: a proven address, a wrong / expired / too-soon code, attempts counted under the owner lock, no address or code in any log line |
+| Routes | `tests/integration/test_sms_sending_routes.py`, `test_sending_router.py`: switches, windows, no-store answers, refusals without reflecting the input |
+| Exclusion | `test_sms_command_mail.py` and every mail lister's suite under `test_mail_listers_guard.py` |
+| Assistant | `test_sms_send_tools.py`, `test_sms_assistant_send.py` (once as the assistant, a replay sends nothing, an edited card sends), the turn gate, the writer |
+| Suggestion | `tool_assists/test_sms.py`: consent asked before any read, the same facts as `reply_sms_tool` |
+| Web | composer, recipient field, settings fold, sent actions, threads (vitest); `e2e/smoke/sms-sending.spec.ts` keyboard-only at 390 and 1280 px with an axe scan |
+
+**Physical acceptance — not yet run.** On the owner's iPhone, with e-mails LIA really sent
+through each connector in use:
+
+1. the automation fires with the screen locked and shows no notification;
+2. the latency from « handed to your iPhone » to the SMS leaving, per mail provider (Gmail
+   fetched; Outlook and iCloud pushed), measured over several sends;
+3. accents, emoji, a right-to-left text and several lines arrive intact;
+4. an e-mail whose subject is not exactly the code is ignored;
+5. a group SMS leaves as one SMS per recipient;
+6. a regenerated code: the old one is refused at once;
+7. another destination: the proof code arrives, the Shortcut follows the new address.
+
 ## Relations and Alerts presentation refinement (2026-10-20)
 
 Alerts now uses the shared notification hub shell, timeline rows and pagination

@@ -18,7 +18,14 @@ cohesive table family moves to a module of its own (as the ``users`` columns
 did, 2026-09-30).
 """
 
+from src.domains.users.user_data_map_billing import BILLING_TABLE_RULES
 from src.domains.users.user_data_map_global import GLOBAL_TABLE_RULES
+from src.domains.users.user_data_map_language import LANGUAGE_TABLE_RULES
+from src.domains.users.user_data_map_training import TRAINING_TABLE_RULES
+from src.domains.users.user_data_map_workboard import WORKBOARD_TABLE_RULES
+from src.domains.users.user_data_map_writing import WRITING_TABLE_RULES
+from src.domains.users.user_data_types import PURGED_FULL as _PURGED_FULL
+from src.domains.users.user_data_types import UNFINISHED_PRODUCER as _UNFINISHED_PRODUCER
 from src.domains.users.user_data_types import (
     ExportPolicy as ExportPolicy,
 )
@@ -44,18 +51,41 @@ EXTERNAL_TABLES: frozenset[str] = frozenset(
 )
 
 
-_PURGED_FULL = TableRule(
-    data_class=TableDataClass.USER_PURGED,
-    export=ExportPolicy.FULL,
-    reason="User content — purged on deletion, included in the GDPR export.",
-)
-
-
 TABLE_RULES: dict[str, TableRule] = {
+    "live_reservations": _UNFINISHED_PRODUCER,
+    "conversation_reservation_work": _UNFINISHED_PRODUCER,
+    "conversation_reservation_recaps": TableRule(
+        data_class=TableDataClass.USER_CASCADE,
+        export=ExportPolicy.EXCLUDED,
+        reason="Temporary encrypted ordinary relay prose cascades with its protected discussion execution.",
+    ),
+    **TRAINING_TABLE_RULES,
+    **LANGUAGE_TABLE_RULES,
+    "usage_persistence_batches": TableRule(
+        data_class=TableDataClass.BILLING_RETAINED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Facts-only native usage ingestion receipts; canonical usage logs and summaries supply the portable bill.",
+    ),
+    "focus_intervals": _PURGED_FULL,
+    "focus_attempts": _PURGED_FULL,
+    "focus_executions": _UNFINISHED_PRODUCER,
+    "focus_outcomes": _PURGED_FULL,
+    **WRITING_TABLE_RULES,
+    "focus_memberships": _PURGED_FULL,
+    "focus_command_receipts": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Bounded private command replay and quota receipts, containing no prose or money.",
+    ),
     "account_file_writers": TableRule(
         data_class=TableDataClass.OPERATIONAL_RETAINED,
         export=ExportPolicy.EXCLUDED,
         reason="Content-free unknown filesystem writers; joined completion or attested boot stop alone removes them.",
+    ),
+    "rag_file_intents": TableRule(
+        data_class=TableDataClass.OPERATIONAL_RETAINED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Server-issued file coordinates retained until exact physical cleanup; no content, no age-based takeover.",
     ),
     "world_message_attempts": TableRule(
         data_class=TableDataClass.USER_PURGED,
@@ -92,11 +122,6 @@ TABLE_RULES: dict[str, TableRule] = {
         data_class=TableDataClass.USER_PURGED,
         export=ExportPolicy.EXCLUDED,
         reason="Content-free invocation authority and recovery state; purged after account writers are stopped.",
-    ),
-    "conversation_reservation_work": TableRule(
-        data_class=TableDataClass.USER_CASCADE,
-        export=ExportPolicy.EXCLUDED,
-        reason="Content-free Live worker ownership cascades from the explicitly purged execution after every writer has stopped.",
     ),
     "conversation_messages": _PURGED_FULL,
     # Words written while LIA worked, waiting for their turn (ADR-384): the
@@ -362,37 +387,28 @@ TABLE_RULES: dict[str, TableRule] = {
     # A fired reminder's occurrence, kept while it can be postponed (ADR-268
     # amendment 2026-11-16): a copy of what rang, self-purging after the window.
     "reminder_firings": _PURGED_FULL,
+    # Weather alerts (2026-11-20): the person's thresholds, their switch and hours,
+    # and what was notified to them — their content, exported and purged.
+    "weather_alert_rules": _PURGED_FULL,
+    "weather_alert_preferences": _PURGED_FULL,
+    "weather_alert_firings": _PURGED_FULL,
+    # The inbox analysis (2026-11-24): the person's switch, what LIA said of each mail of
+    # their inbox, and the category they gave a sender — their content, exported readable
+    # (the words rest encrypted) and purged.
+    "mail_analysis_preferences": _PURGED_FULL,
+    # The Media section's choices (2026-11-26): the person's country, views, channels.
+    "media_preferences": _PURGED_FULL,
+    # The films a person keeps to watch (Media, lot G): their own list.
+    "media_watchlist": _PURGED_FULL,
+    "mail_analysis_items": _PURGED_FULL,
+    "mail_analysis_sender_rules": _PURGED_FULL,
+    # Where a record of the Tools came from (the « Source » badge, 2026-11-25): the mail an
+    # event, a task or a reminder was made or changed from — the person's own, exported.
+    "record_sources": _PURGED_FULL,
     "scheduled_actions": _PURGED_FULL,
     "open_loops": _PURGED_FULL,
-    # Workboard (ADR-276). Two-sided like the peers tables: a row belongs to
-    # the archive when the requester OWNS it or is ASSIGNED it. The purge
-    # deletes what the account owns; what it merely HELD is released back to
-    # its owner FIRST, by `build_workboard_release` in
-    # `users/account_deletion_service.py` — inline there because `users`
-    # imports no domain. The `ON DELETE SET NULL` on `assignee_user_id` covers
-    # the four paths that hard-delete a users row; account deletion SCRUBS that
-    # row instead, so no foreign-key action fires and the statement is the only
-    # release there.
-    "workboard_tickets": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.FULL,
-        reason=(
-            "Tickets the account owns or holds — purged when owned, released "
-            "when merely held, exported on both sides."
-        ),
-    ),
-    # A category is ONE-sided, unlike the ticket filed under it: it is the
-    # owner's own name for a lane of their board. A peer who holds such a
-    # ticket exports the ticket row with its `category_id` — an id they can
-    # already read as a lane on their screen — and never the category row.
-    "workboard_categories": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.FULL,
-        reason=(
-            "The names the account files its tickets under (the lanes of its "
-            "board) — the owner's own, purged and exported with the account."
-        ),
-    ),
+    # Workboard (ADR-276): tickets, their lanes, threads, history and order.
+    **WORKBOARD_TABLE_RULES,
     # Product analytics (ADR-178): outcome truth + lifecycle events. No FK
     # CASCADE (plain user_id columns) — purged explicitly by the deletion
     # service, exported in full (bounded telemetry, no free text).
@@ -415,6 +431,18 @@ TABLE_RULES: dict[str, TableRule] = {
         for name in ("sms_sender_identities", "sms_identity_states")
     },
     "sms_sender_blocks": _PURGED_FULL,
+    "sms_outgoing": TableRule(
+        TableDataClass.USER_PURGED,
+        ExportPolicy.FULL,
+        "The hand-off of each SMS the person sent from LIA (state, author, instants); the "
+        "attempt token and the idempotency key are server bookkeeping and stay out.",
+    ),
+    "sms_sending_settings": TableRule(
+        TableDataClass.USER_PURGED,
+        ExportPolicy.FULL,
+        "The person's activation of SMS sending; the code the iPhone checks and the "
+        "destination's digest are a secret and key material, never exported.",
+    ),
     "ingestion_sources": _PURGED_FULL,
     **{
         name: TableRule(
@@ -448,6 +476,11 @@ TABLE_RULES: dict[str, TableRule] = {
         "packages), portable by nature.",
     ),
     "rag_spaces": _PURGED_FULL,
+    "rag_corpus_revisions": TableRule(
+        data_class=TableDataClass.USER_CASCADE,
+        export=ExportPolicy.EXCLUDED,
+        reason="Content-free lexical cache revisions cascade with their space; documents supply the portable record.",
+    ),
     "attachments": _PURGED_FULL,
     "conversation_attachment_usages": TableRule(
         data_class=TableDataClass.USER_CASCADE,
@@ -610,22 +643,6 @@ TABLE_RULES: dict[str, TableRule] = {
             "answers are exported. Cascades from scheduled_actions."
         ),
     ),
-    "workboard_comments": TableRule(
-        data_class=TableDataClass.USER_CASCADE,
-        export=ExportPolicy.FULL,
-        reason=(
-            "Comments on a ticket (ADR-276), by the owner, a peer or LIA. "
-            "Cascades from workboard_tickets; exported through its ticket."
-        ),
-    ),
-    "workboard_ticket_events": TableRule(
-        data_class=TableDataClass.USER_CASCADE,
-        export=ExportPolicy.FULL,
-        reason=(
-            "Append-only ticket history (ADR-276): who changed what, and when "
-            "a run ran. Cascades from workboard_tickets; exported with it."
-        ),
-    ),
     "rag_drive_sources": TableRule(
         data_class=TableDataClass.USER_CASCADE,
         export=ExportPolicy.FULL,
@@ -650,30 +667,8 @@ TABLE_RULES: dict[str, TableRule] = {
         export=ExportPolicy.EXCLUDED,
         reason="Derived data (chunks/embeddings) — rebuildable, no portability value (A5).",
     ),
-    # ------------------------------------------------------------------
     # Billing history: retained post-deletion (ADR-067), exportable usage data.
-    # ------------------------------------------------------------------
-    "token_usage_logs": TableRule(
-        data_class=TableDataClass.BILLING_RETAINED,
-        export=ExportPolicy.FULL,
-        reason="LLM usage/costs — retained for dispute resolution; already "
-        "user-exportable via /usage/export.",
-    ),
-    "message_token_summary": TableRule(
-        data_class=TableDataClass.BILLING_RETAINED,
-        export=ExportPolicy.FULL,
-        reason="Per-message token aggregates — billing history.",
-    ),
-    "user_statistics": TableRule(
-        data_class=TableDataClass.BILLING_RETAINED,
-        export=ExportPolicy.FULL,
-        reason="Usage aggregates — billing history.",
-    ),
-    "google_api_usage_logs": TableRule(
-        data_class=TableDataClass.BILLING_RETAINED,
-        export=ExportPolicy.FULL,
-        reason="Google API usage/costs — retained for dispute resolution.",
-    ),
+    **BILLING_TABLE_RULES,
     # Global (non-user) tables: config, pricing, catalogs, admin records.
     **GLOBAL_TABLE_RULES,
 }

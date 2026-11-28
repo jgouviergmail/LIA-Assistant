@@ -389,17 +389,20 @@ class TestPlatformEgressProbe:
         assert status is CheckStatus.CRITICAL
         assert "connect timed out" in detail
 
-    async def test_critical_when_the_target_never_answers(
+    async def test_critical_when_a_real_loopback_target_refuses_connection(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """TEST-NET-1 (RFC 5737) is routable nowhere: a real connect times out or is refused."""
-        _configure_egress(monkeypatch, target="192.0.2.1:443", timeout=0.2, attempts=1)
+        """An owned bound port with no listener exercises a real refusal offline."""
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as bound:
+            bound.bind(("127.0.0.1", 0))
+            target = f"127.0.0.1:{bound.getsockname()[1]}"
+            _configure_egress(monkeypatch, target=target, timeout=0.2, attempts=1)
 
-        status, value, detail = await engine_module._probe_platform_egress()
+            status, value, detail = await engine_module._probe_platform_egress()
 
         assert status is CheckStatus.CRITICAL
         assert value is None
-        assert "192.0.2.1:443" in detail
+        assert target in detail
         assert "connect" in detail, "a literal resolves locally: the connect is what failed"
 
     async def test_a_loss_shorter_than_the_attempts_is_degraded_not_critical(

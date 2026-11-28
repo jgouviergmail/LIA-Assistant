@@ -228,12 +228,12 @@ montées seulement si `WORKBOARD_ENABLED`.
 
 | Route | Ce qu'elle fait |
 |---|---|
-| `GET /tickets` | une page du tableau, le total EXACT, un compte exact par colonne, et ses couloirs (`lanes`) |
+| `GET /tickets` | une page du tableau, le total EXACT, un compte exact par colonne, ses couloirs (`lanes`), le nombre de tickets ouverts que chaque ticket attend (`waiting_on`) et les bornes du contrat et de l'ordre |
 | `GET /needs-me` | ce qui attend l'appelant, et ce qui est en retard, avec le nom des catégories de la page |
 | `GET /summary` | le tableau d'un coup d'œil : agrégats sur tout le tableau, plafonds, couloirs |
-| `GET /tickets/{id}` | un ticket, ses enfants, son fil et son histoire |
-| `POST /tickets` | créer |
-| `PATCH /tickets/{id}` | modifier sous les droits de l'appelant |
+| `GET /tickets/{id}` | un ticket, ses enfants, son fil, son histoire et l'ordre autour de lui (`links`) |
+| `POST /tickets` | créer, avec son contrat (`done_when`, `close_when_met`) et son ordre (`after`) |
+| `PATCH /tickets/{id}` | modifier sous les droits de l'appelant ; `after` remplace tout l'ordre |
 | `POST /tickets/{id}/move` | déplacer vers une colonne et une place |
 | `POST /tickets/{id}/run-now` | armer un ticket LIA pour le prochain balayage |
 | `POST /tickets/{id}/comments` | commenter |
@@ -275,6 +275,10 @@ même valeur est publiée à qui produit la donnée (règle ADR-184).
 | `WORKBOARD_QUOTA_RETRY_MINUTES` | 30 | le report après un refus de quota |
 | `WORKBOARD_MAX_TICKETS_PER_USER` | 2000 | les tickets qu'un compte possède |
 | `WORKBOARD_MAX_CHILDREN_PER_TICKET` | 50 | les sous-tickets d'un ticket |
+| `WORKBOARD_MAX_PREDECESSORS_PER_TICKET` | 10 | les tickets après lesquels un ticket peut venir |
+| `WORKBOARD_DONE_WHEN_MAX_CHARS` | 1500 | le contrat « Terminé quand… » |
+| `WORKBOARD_CONTRACT_MAX_CRITERIA` | 10 | les points d'un contrat, un par ligne |
+| `WORKBOARD_CONTRACT_MAX_PASSES` | 2 | les passes automatiques vers un contrat non tenu, en plus du plafond de runs ; `0` garde la vérification sans passe |
 | `WORKBOARD_MAX_CATEGORIES_PER_USER` | 20 | les catégories qu'un compte définit |
 | `WORKBOARD_CATEGORY_NAME_MAX_CHARS` | 40 | le nom d'une catégorie |
 | `WORKBOARD_MAX_RUNS_PER_TICKET` | 10 | les runs d'un ticket dans sa vie |
@@ -533,6 +537,116 @@ lignes d'un vrai run s'affichaient dans le chat alors que toute la suite était
 verte — les tests d'intégration inséraient eux-mêmes `hidden=True` et ne
 prouvaient donc que le filtre.
 
+## Enchaîner des tickets, et dire quand c'est terminé
+
+Deux choses qu'un ticket peut porter à côté de son brief : **l'ordre** — les
+tickets après lesquels il vient — et **le contrat** « Terminé quand… ». Aucune
+des deux n'est un découpage : un sous-ticket dit « ceci est une étape de cela »,
+un lien dit « ceci attend cela », et le contrat dit à quoi l'on reconnaît que
+c'est fait.
+
+### L'ordre : « vient après »
+
+Un lien (`workboard_ticket_links`) ordonne deux tickets d'UN même tableau.
+
+- **Le balayage attend, et la réclamation aussi.** Un ticket qui vient après un
+  ticket ouvert n'est jamais proposé, et l'énoncé qui le réclame revérifie la
+  même règle SQL (`link_queries.no_open_predecessor`) : rouvert entre le scan et
+  l'écriture, le précédent retient encore le suivant. « Terminé » veut dire
+  **clos** (`CLOSED_STATUSES`) : un résultat qui attend la validation n'a pas
+  été accepté, et le suivant construirait dessus.
+- **L'ordre est celui du PROPRIÉTAIRE, sur son tableau.** Un pair qui détient
+  un ticket lit l'ordre et ne le change pas ; un ticket d'un autre tableau,
+  supprimé ou inventé reçoit la même réponse (`workboard_link_unknown`), pour
+  qu'un identifiant ne puisse pas être sondé. La liste est bornée
+  (`WORKBOARD_MAX_PREDECESSORS_PER_TICKET`).
+- **Jamais de boucle, et deux écrivains ne se croisent pas.** Le contrôle
+  parcourt ce qui vient déjà après le ticket (requête récursive), sous la
+  barrière de mutation du tableau : elle verrouille d'abord la ligne du COMPTE
+  propriétaire, donc deux écritures d'un même tableau sont sérialisées quels
+  que soient leurs tickets, et la seconde lit le lien de la première.
+- **L'ordre s'écrit AVEC le ticket**, à la création et à la mise à jour
+  (`after`), jamais par une porte à part : un ticket confié à LIA dès sa
+  naissance ne doit pas être réclamable avant de savoir ce qu'il attend, et une
+  seconde requête laisserait cette fenêtre au balayage. La liste envoyée
+  REMPLACE l'ordre ; une liste vide l'efface, l'absence du champ n'y touche pas.
+- **Ce que les précédents ont livré arrive au run comme une donnée.** Le brief
+  reçoit, pour chaque ticket précédent clos, son titre et le dernier résultat
+  que LIA y a déposé (`read_handoff`, borné par `WORKBOARD_COMMENT_MAX_CHARS`),
+  dans un bloc marqué comme contenu à lire, jamais comme consigne. Le run
+  s'exécute sur le compte de son DÉTENTEUR : un ticket hors de sa vue ne lui
+  transmet rien, sinon le run d'un pair lirait le travail d'un autre compte.
+- **Un ticket supprimé emporte ses liens, et le dit.** Les deux clés
+  étrangères suppriment en cascade, et le ticket qui attendait écrit dans son
+  histoire pourquoi il n'attend plus (`link_removed`, motif `deleted`).
+- **Le lecteur voit ce qu'il a le droit de voir.** Le détail d'un ticket porte
+  `links` : les tickets avant et après qu'il voit, et le nombre EXACT de ceux
+  qu'il ne voit pas, jamais leur titre. Rien ne borne le nombre de tickets qui
+  viennent APRÈS un ticket : ce côté est une liste bornée, les plus anciens
+  d'abord (`WORKBOARD_SUCCESSORS_SHOWN_MAX`), et le reste est compté exactement
+  (`then_more`), à part de ce que le lecteur ne voit pas. La page du tableau
+  porte `waiting_on` : pour chaque ticket, le nombre exact de tickets OUVERTS
+  qu'il attend.
+
+### Le contrat : « Terminé quand… »
+
+Le propriétaire écrit les points à tenir, **un par ligne** (`done_when`,
+bornes `WORKBOARD_DONE_WHEN_MAX_CHARS` et `WORKBOARD_CONTRACT_MAX_CRITERIA`). Un
+contrat qui ne nomme aucun point est stocké `NULL` : « ce ticket a un contrat »
+n'a qu'une orthographe.
+
+Après un run **allé au bout** — une réponse, ni question ni brouillon — une
+vérification lit ce que le ticket détient et rapporte, point par point, ce
+qu'elle a trouvé. **Ce que ce rapport DÉCIDE est une règle pure** (`decide`,
+dans `apps/api/src/domains/workboard/contract.py`), jamais le modèle :
+
+| Rapport | Décision | Colonne |
+|---|---|---|
+| tous les points tenus | `met` | « à valider », ou « terminé » si le propriétaire a choisi `close_when_met` pour CE ticket |
+| un point manque, et il reste une passe | `retry` | « à faire » : LIA reprend d'elle-même |
+| un point manque, plus de passe | `unmet` | « à valider », avec ce qui manque |
+| un point que seule la personne peut débloquer | `blocked` | « en attente », avec la question |
+| aucun jugement possible | `unverified` | « à valider », avec le motif |
+
+- **Les pièces sont celles du TICKET, pas du run.** Les actes de tous les runs
+  qui l'ont porté (le registre des effets) et les réponses que LIA y a
+  déposées : un ticket est porté par plusieurs runs — ses passes, un run arrêté
+  sur une question et celui qui a repris — et un point qu'un run antérieur a
+  tenu se lirait « manquant », ce qui renverrait LIA refaire un acte.
+- **Un point n'est jamais déclaré tenu sur parole.** Le juge lit des faits ;
+  un rapport qui ne couvre pas chaque point exactement une fois est lu comme
+  aucun rapport (`unverified`, motif `malformed`), jamais comme un demi-verdict.
+  Le verdict porte le texte du PROPRIÉTAIRE, pas la reformulation du juge.
+- **Les passes automatiques sont bornées deux fois** :
+  `WORKBOARD_CONTRACT_MAX_PASSES` par cycle, en plus du plafond de runs du
+  ticket (`WORKBOARD_MAX_RUNS_PER_TICKET`). `0` garde la vérification et coupe
+  les passes. Une passe ne ré-annonce pas « LIA commence » : la personne a déjà
+  été prévenue une fois.
+- **Un contrat réécrit ouvre un nouveau cycle.** Le verdict qui jugeait les
+  anciens mots est effacé à l'écriture, et un verdict rendu pendant qu'on
+  réécrivait est rangé `unverified` (motif `changed`).
+- **Une vérification qui ne peut pas juger le dit** : dossier illisible,
+  plafond atteint, modèle en échec ou délai dépassé donnent « non vérifié »,
+  jamais une supposition — et jamais un renvoi de LIA refaire ce qu'on n'a pas
+  su lire.
+- **Elle facture le run du ticket.** Créneau `workboard_contract_judge`, un
+  appel, compté sous l'identifiant du run et le compte du détenteur : ce que le
+  ticket dit avoir coûté inclut ce que sa vérification a coûté. Rien n'est tenu
+  pendant l'appel (ADR-304) : le dossier et le registre sont lus sur des
+  sessions courtes, fermées avant de solliciter le modèle.
+- **Une annulation en plein contrôle ne perd pas le run.** Un worker qui
+  s'arrête peut couper la vérification, jamais le fait que le tour est fini : le
+  run est réglé tel qu'il s'est déroulé, son contrat « non vérifié », au lieu
+  d'être rangé « en échec ».
+
+L'histoire du ticket dit l'issue (`run_finished` porte `contract`, et `closed`
+quand un contrat tenu a clos le ticket), dans les six langues.
+
+Le banc `apps/api/scripts/workboard/measure_contract_judge.py` rejoue un corpus
+de tickets fictifs contre le créneau ; il est PAYANT et ne se lance qu'avec un
+budget validé. Les défauts des réglages du contrat restent provisoires tant
+qu'il n'a pas tourné.
+
 ## Quand LIA relance d'elle-même
 
 Le heartbeat porte une source `WORKBOARD` : les tickets du tableau de la
@@ -782,6 +896,21 @@ toutes les colonnes sauf les fermées (`CLOSED_STATUSES`) : « mes tickets
 ouverts » n'est plus lu comme la seule colonne `todo`. La recherche de l'écran
 (`q`) reste un fragment du titre, comme son contrat le dit.
 
+**L'assistant dit le contrat et l'ordre comme l'écran.** `create_ticket` et
+`update_ticket` prennent `done_when`, `close_when_met` et `after` — une liste de
+tickets nommés par id ou par titre exact, résolus dans la vue de l'ACTEUR pour
+qu'un détenteur n'apprenne rien des autres tickets du propriétaire. Une liste
+vide efface l'ordre et un texte vide retire le contrat : `None` veut dire « non
+mentionné », jamais « effacer ». La carte de confirmation nomme les tickets par
+leur TITRE (`comes_after`), relu à l'exécution : un ticket renommé, supprimé ou
+réordonné depuis rend la proposition périmée, et l'ordre réellement écrit est
+prouvé sur les liens, pas sur l'absence d'erreur. `get_ticket` rend le contrat,
+ce que la dernière vérification a trouvé pour chaque point (`contract`) et les
+tickets autour (`order`, avec le nombre exact de ceux que le lecteur ne voit
+pas) ; `list_tickets` rend pour chaque ticket le nombre exact de tickets
+ouverts qu'il attend (`waits_on`). La carte du ticket dans le chat montre les
+mêmes faits, dans le vocabulaire du tableau et les six langues.
+
 **L'assistant lit, filtre et classe par catégorie ; il n'en administre
 aucune.** Un ticket rendu par un outil porte le NOM de sa catégorie, jamais son
 id — `null` quand il n'est sous aucune catégorie du tableau du lecteur, ce qui
@@ -963,6 +1092,28 @@ même liste (`core/settings_surface.py`, les sections qu'un compte peut
 ancien est toléré à la lecture et laissé de côté, et rien ne peut plus
 épingler une section que l'écran n'a pas.
 
+**Le contrat et l'ordre se disent sur le ticket, là où l'on écrit le reste.**
+Le formulaire de création et le panneau portent « Terminé quand… » (un point
+par ligne, enregistré à la sortie du champ) et, une fois qu'il y a des points,
+l'interrupteur « clore quand le contrat est tenu ». Sous le contrat, la
+dernière vérification : chaque point avec ce qui a été trouvé, et une phrase
+pour l'issue — un contrôle qui n'a pas pu juger le dit en trois voix (plafond
+atteint, points réécrits, vérification non aboutie), jamais en code technique.
+« Vient après » se choisit par une RECHERCHE par titre, jamais dans la page
+affichée : le tableau à l'écran est une page filtrée, et un sélecteur nourri
+par elle manquerait des tickets en silence. La recherche ne propose que ce que
+le service accepterait — un ticket du tableau du lecteur, autre que lui-même et
+que ceux qu'il suit déjà — et, à la borne publiée, elle cède la place à la
+phrase qui dit pourquoi. La liste part avec la création ; dans le panneau elle
+est réécrite d'un geste, et seulement quand le lecteur la voit en entier : avec
+un ticket hors de sa vue, il lit l'ordre et ne change rien. La carte dit
+« Après N tickets » tant qu'il reste des tickets ouverts devant. Les bornes
+viennent de la page du tableau (`BoardPage`), jamais d'une constante du
+frontend (ADR-184), et deux gardes tiennent le contrat entre les deux côtés :
+`apps/api/tests/unit/domains/workboard/test_frontend_row_contract.py` (les
+champs) et `apps/api/tests/unit/domains/workboard/test_frontend_vocabulary_sync.py`
+(les vocabulaires).
+
 **Le tableau a deux formes, et c'est le serveur qui choisit.** Sans aucune
 catégorie en vue (`lanes` vide) : le tableau plat décrit ci-dessous. Avec au
 moins une : un rang des mêmes colonnes par catégorie (`LaneBoard`), « À
@@ -1060,3 +1211,10 @@ n'existe que lorsqu'une confirmation attend, le brouillon porté par la ligne,
 la réponse par commentaire classée sans modèle dans les six langues, le rejeu
 dans le graphe sous verrou d'empreinte, et la sonde de question pendante
 réalignée sur l'autorité du chat.
+
+Le lot 29 ajoute l'ordre et le contrat : la table des liens et sa migration,
+la règle d'attente lue par le scan et par la réclamation, ce que les tickets
+précédents ont livré dans le brief, le contrat « Terminé quand… », sa règle
+pure, sa vérification sur les pièces du ticket et ses passes bornées, les deux
+champs et la liste sur l'écran, les mêmes mots dans les outils de l'assistant
+et sur la carte du chat, et l'histoire du ticket qui dit chaque issue.

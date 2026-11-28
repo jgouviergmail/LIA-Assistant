@@ -149,6 +149,8 @@ export function formatWindow(window: HabitWindow): string {
 export interface UseHabitsReturn {
   overview: HabitsOverview | null;
   loading: boolean;
+  /** A re-read while the overview, or its failure, stays on screen (a retry included). */
+  refreshing: boolean;
   /** Surface absent on this instance (router unmounted, 404) — render nothing. */
   unavailable: boolean;
   /** Transient listing failure (network, 5xx) — offer a retry, not silence. */
@@ -163,7 +165,7 @@ export interface UseHabitsReturn {
 }
 
 export function useHabits(enabled = true): UseHabitsReturn {
-  const { data, loading, error, refetch, ownerId, isCurrent } =
+  const { data, loading, refreshing, error, refetch, ownerId, isCurrent } =
     useApplicationAccountQuery<HabitsOverview>('/habits', 'useHabits', enabled);
   useApplicationResourceSync(ownerId, 'habits', refetch, releaseHabitOverride);
   const retry = useCallback(() => {
@@ -261,6 +263,7 @@ export function useHabits(enabled = true): UseHabitsReturn {
   return {
     overview: data ?? null,
     loading,
+    refreshing,
     unavailable: notFound,
     loadError: !!error && !notFound,
     refetch: retry,

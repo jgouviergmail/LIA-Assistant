@@ -8,183 +8,203 @@
   "sources": {
     "dashboard-wide": {
       "original": "/screenshots/dashboard-wide.png",
-      "sha256": "526d392633ec274c44d0472086eb542de2660369740e2bafd3acafde08b9505b"
+      "sha256": "b235c311945adcb11335c6aeb333df3c86a4c712bd07ff21c9e69b5902e7fefc"
     },
     "dashboard-actions": {
       "original": "/screenshots/proof/dashboard-actions.png",
-      "sha256": "b1ca4df7c8ea3b4fb059640da69e461f931acc4897a7cc61cde0f6230337e6a4"
+      "sha256": "b751e1c7632196fb873a234a92a92a7ce33b6a74101b571b37dfe7797f50a40a"
     },
     "tools": {
       "original": "/screenshots/proof/tools.png",
-      "sha256": "f9d7331f88301c6bb4449b65c162774a4f64d8a0fca58e88a0f28b89bc1dbd73"
+      "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f"
     },
     "tools-mail-menu": {
       "original": "/screenshots/proof/tools-mail-menu.png",
-      "sha256": "7274b2e39bc825fd1a91f4105b6accce8a85efba88ffcff3baf5b151fa720d15"
+      "sha256": "af0713d6508575e73be307d40906f2855a7f7740bcd1cc86a0b55331884a3d76"
     },
     "tools-mail-assist": {
       "original": "/screenshots/proof/tools-mail-assist.png",
-      "sha256": "492debdb84704b5c88d1f1ec04212528aa330dc97849840e420672f21b030e65"
+      "sha256": "69e135b01631deeb43aacbf7b127bc7277cb788c25bf7ef7cbc3aac9a6d9cdb3"
     },
     "tools-calendar": {
       "original": "/screenshots/proof/tools-calendar.png",
-      "sha256": "40463429c2e96e666b6e39f02bb349bb67924daecadc8b1b5a957865782af76a"
+      "sha256": "1c5e06ea6f44a51ea637f9a10d5045f2089a3bb1bf675fb650908d574ceaf6cd"
     },
     "tools-tasks": {
       "original": "/screenshots/proof/tools-tasks.png",
-      "sha256": "70a2f9fa1a58ad10ffa765eb7795532889c69a265a5d5d3120364881208a5151"
+      "sha256": "efae2dd15efbe7add6f0ec29895336ecf204b08d5c9372ac6e3a7327d57d35a5"
     },
     "tools-contacts": {
       "original": "/screenshots/proof/tools-contacts.png",
-      "sha256": "c5ae8b3a06b9c897bb7ee3e6cac7bdd2c3db00102c88630d059e37911997b1cf"
+      "sha256": "8547de1082990ba3519d65fb8decc789789099e9b61186cd93e5125dfb861735"
     },
     "tools-files": {
       "original": "/screenshots/proof/tools-files.png",
-      "sha256": "cf56bb7d9b40114274948a85cd5a3b45656b66d36c1880db43f5220a8de8287c"
+      "sha256": "c5ff8cddd9caae88ea488b72d8f882b903691bbe32dd25da9ff144cd46f2f834"
     },
     "tools-lights": {
       "original": "/screenshots/proof/tools-lights.png",
-      "sha256": "58757e855d2e88a9af5cdece5c7115edac27483e22f50c5532ab7354f8e0206d"
+      "sha256": "8d30dd4df64f2fe894d312167479ac9b5880536831013033b64ed53eca50d15b"
     },
     "dossier": {
       "original": "/screenshots/proof/dossier.png",
-      "sha256": "b6a11097bb839bf4fade4735905758e42982bdc04aa41129606162d892b59a90"
+      "sha256": "2222d3d53425ec9903eee12c7e830611819012d518b5dda6485b418f96774bf0"
     },
     "relations": {
       "original": "/screenshots/proof/relations.png",
-      "sha256": "1911b9d630f1d5d69bb150793ea0ec26c52ec41490403d4db42fd3423f2cc002"
+      "sha256": "dcfb5b029d306306d810c6d5fa0cb59bee2e5c075d86ba6f420c1589b7adc634"
     },
     "radio": {
       "original": "/screenshots/proof/radio.png",
-      "sha256": "169ce8160c5721d416ad686e789c0eade7d12a545d53c80768660d5b33cf7d99"
+      "sha256": "74d27207e54b099ad06c37ec64fe62ba5a13bb49d3361ebd9631230a35814462"
     },
     "weather": {
       "original": "/screenshots/proof/weather.png",
-      "sha256": "cfede9c84799f02ac0a7121b8f84a5be80299b11f0b748ca5d2e7caa4e5c3673"
+      "sha256": "03d31301b8a83f1941419dc843144137b261fafc3f9ad4e3f02071294819b0bc"
     },
     "places": {
       "original": "/screenshots/proof/places.png",
-      "sha256": "da81dedbef594f81ec420f5c82b0b74fd2bfee0fd34b734192b036119b920d6e"
+      "sha256": "7ba82a7748e2e728b5a668096aca4bf0cb5aae7084af621bb9b54a6eaf00787a"
     },
     "maps": {
       "original": "/screenshots/proof/maps.png",
-      "sha256": "b7d445bec53880c1423f19e0bca2a60a8951e75346b3f460d39858f177e38a34"
+      "sha256": "a32b23953187036cf372bcbfc50b787fe221f95583ed079dc7c4d74448c4db7f"
     },
     "routes": {
       "original": "/screenshots/proof/routes.png",
-      "sha256": "0bf8523901d14222db7cd2374a05dd09f86cf161aff9e9315f8046541c2d751f"
+      "sha256": "1d9eeae25977b17c4733c5fccd179d5f682966e90773e61c75eef38bf11749a0"
     },
     "memory-library": {
       "original": "/screenshots/proof/memory-library.png",
-      "sha256": "57d4d45b0ff7b145fbe9d9e134f2e61c4018fd37ceadd8abfd500d92edf2c017"
+      "sha256": "c2b14ea79656603fdba5c1184a01d52704545d601791b013ea6e2ac349a33fae"
     },
     "memory": {
       "original": "/screenshots/proof/memory.png",
-      "sha256": "b3a111d59d11c046feeef3397c6992f669a05ac25c2bd0710338cfba2595db9d"
+      "sha256": "b6354425e9a9f54c51bfd3dceaeb7c84437d8b53120442a76f9f181515cc4621"
     },
     "portrait": {
       "original": "/screenshots/proof/portrait.png",
-      "sha256": "d953c17b9b91d781aa58c39f5b4a6aa4a0df2d487f0897eaf8a899ecb6f733f3"
+      "sha256": "3cdfac4e7683de90b062e2b76a23da32e8108b8a29b11e96d964d6b48108ceeb"
     },
     "avatar-picker": {
       "original": "/screenshots/proof/avatar-picker.png",
-      "sha256": "f6d250e89b01b04ece2d16f57feaa9c75dc13a5ef0f1e83a34bcb66af5ab0a33"
+      "sha256": "405a3ba027c7869497afb7000f995a86935a2d8b3aacb6f69275b39d8bb9efc5"
     },
     "psyche": {
       "original": "/screenshots/proof/psyche.png",
-      "sha256": "9667f6a1913f1e6914bfcd92da9c05b689b82bce0bbb2ef25fa7c13bdc30b499"
+      "sha256": "5d1798d7d8e20f5ff2c8986e4a7749ce0161d89c8525b0463c0227147620fb35"
     },
     "psyche-evolution": {
       "original": "/screenshots/proof/psyche-evolution.png",
-      "sha256": "190e4c5cb28ae85a9891e4674c0e6c54da6ae80a263994ef659c2f1b26b74b08"
+      "sha256": "838b122d6f65919d0df9fa4a6e9239392325dcc6186b64e420053ea80a68d472"
     },
     "journal": {
       "original": "/screenshots/proof/journal.png",
-      "sha256": "a7bbe47b1792f490ecd92a94a0626afcce51ed7189813c6ac98a2925bdf557ef"
+      "sha256": "2f42ed5fc14861c46ae604c385fe98b72b04469059e4fe8500157462319d9da6"
     },
     "routine-studio": {
       "original": "/screenshots/proof/routine-studio.png",
-      "sha256": "89b105aed90d0d3017adfdbe2b57edb3e0e22258b317af2ed8b747a3fc1f03ce"
+      "sha256": "ba35501aa2f6839bdad9262ea5d414661b7c2df253ec820539bf484bead0dd1e"
     },
     "routine-week": {
       "original": "/screenshots/proof/routine-week.png",
-      "sha256": "c19db176a0e27c65e248757db7976b4a4e6eb0d913ef1bf1c9ed5c4ed2b9868a"
+      "sha256": "024d5cb8dc163a1da42330444eb9b1f58d89690a07b855f5add7cd881cb43ee5"
     },
     "workboard": {
       "original": "/screenshots/proof/workboard.png",
-      "sha256": "9b4c7c55c84c5922debc1e6ee2698a4262d648217e14f1c31313e936fe37bdc7"
+      "sha256": "7449705c5508f0a4a06defcfbe85044a6fdda77dda1d252b38f73aefda458fd9"
     },
     "workboard-dossier": {
       "original": "/screenshots/proof/workboard-dossier.png",
-      "sha256": "d7884596f516fbf6bdc0f6853422948183f1733f4286e296b501eef3f0c676f7"
+      "sha256": "09367ca258c7d16611c7904c5f55597053b050fa795cfaa3f097057b1fccc5ae"
     },
     "knowledge-library": {
       "original": "/screenshots/proof/knowledge-library.png",
-      "sha256": "433b7eef120f3f5f5c6659c41c8016a5b3b85f5bcab7efa04731366b1a5c9253"
+      "sha256": "add7a9c4e3490a522109aa2bbe411a189a618c43fd13b8d78afc5aa877ca8ee4"
     },
     "knowledge": {
       "original": "/screenshots/proof/knowledge.png",
-      "sha256": "f1741e98978379f322b2813b635302e2b3f2687f4b210eb623986323517bcf06"
+      "sha256": "c097c1dbfb3fdd19b2b6e50865249d8703465728d832f0b0164b521840dd0c25"
     },
     "meetings-list": {
       "original": "/screenshots/proof/meetings-list.png",
-      "sha256": "4ff776439db2501600144e01be5a12bd00f69e7f6161badd946b1a8d11e80768"
+      "sha256": "12a657c8d3528c514a8d96fe3f7fa9753407477df9040d60f2f9ab64bc74cbb7"
     },
     "meetings": {
       "original": "/screenshots/proof/meetings.png",
-      "sha256": "95205cb4591565f5a05a959968311fd1849e8dce0aa136db8b3493e335fa946c"
+      "sha256": "a10e54dc6ccfe2d370dad23995dd26cecca21fbbe45e87f5af851f85453cbf21"
     },
     "meeting-transcript": {
       "original": "/screenshots/proof/meeting-transcript.png",
-      "sha256": "31c5a1ee97a14602cff94e345c26ad37917388e40b6d376875391ad2a64ee3b3"
+      "sha256": "1e01ac28a573102a38e560f7d4589416866cbda88ded59fe83ae9ee027eb62fd"
     },
     "meeting-templates": {
       "original": "/screenshots/proof/meeting-templates.png",
-      "sha256": "64e0427e81d9f07ed807c17111cba2e3a704a61b37b5d36a1ee199d3617b20bd"
+      "sha256": "83553c7a3a62310a5f4903b853fa637a5703b779078abe428602d620eb2ed7ae"
+    },
+    "writing": {
+      "original": "/screenshots/proof/writing.png",
+      "sha256": "c3f9640693dde9b496c182e48b5beb3037f4a5d4f5ff70c1f7e762468b48ba96"
+    },
+    "media": {
+      "original": "/screenshots/proof/media.png",
+      "sha256": "4e7dd740b2435cb5ddeaf49b1f36945fa2c3ae32a9f4b35da705f931fdec5f76"
+    },
+    "theatre": {
+      "original": "/screenshots/proof/theatre.png",
+      "sha256": "e66e34dfb6d4e369bc350a7a2c0126def4d1f8200d748a1633035fcd9b8f3602"
+    },
+    "language-quarter": {
+      "original": "/screenshots/proof/language-quarter.png",
+      "sha256": "d83e108694a19f5c8c20bbdbaa8e4914d09369df1efbf7ee518071b18af142a4"
+    },
+    "focus": {
+      "original": "/screenshots/proof/focus.png",
+      "sha256": "a1b05dfcddd4b5c9bf1f5f65e24107af4e367a03d1743736d0ca536d2a5997b3"
     },
     "approval": {
       "original": "/screenshots/proof/approval.png",
-      "sha256": "c7aaf10f976f8d4aa786f1d3fdd73ab0566973242720bdfac6f8940c8f0f61b3"
+      "sha256": "0dc5bb14a4b70616a52eb145fe77c0a3f1fa4dd2a739518f370b55337ad26c78"
     },
     "connections": {
       "original": "/screenshots/proof/connections.png",
-      "sha256": "b5b904556314beffa639d3e4ed117da57aa1a15819381a0635cb6c28b9a8dc86"
+      "sha256": "1cb5896f176922a5f4e540c7b25a86dec7ed78fd5875a3bee6d8f8483abe98d6"
     },
     "skills-library": {
       "original": "/screenshots/proof/skills-library.png",
-      "sha256": "001a38462f5189a7de69013bbfd481b451039e666d7b8514b4479c4e67e42308"
+      "sha256": "50c7a9e06ff71de263cd102d2a26d682a044508925991d54c0cb211d8a8449b6"
     },
     "skill": {
       "original": "/screenshots/proof/skill.png",
-      "sha256": "160a5d0a49098ff5fca34df52c759f115025d6e8c14484489be83711057bc466"
+      "sha256": "b46a2c96f9d45a193055e35114eeaa7fee42f9742cff63a66c404ef52356d88e"
     },
     "model-routing": {
       "original": "/screenshots/proof/model-routing.png",
-      "sha256": "2745928c15f934c8cf4a41124cce31814efd9da57f189e1219a7c9cddf6ded51"
+      "sha256": "1706752d94019d7f80d614cce76eb4ed6e4cb3c91131fab8492a1b824dff1c8a"
     },
     "consumption": {
       "original": "/screenshots/proof/consumption.png",
-      "sha256": "1617194e4d848979cc2b81388dd9300e396a984964ab0c5f56947cb4c699579e"
+      "sha256": "d4a2893c67f0677ca70478253f44827f448e0f4943e7bf26eba1528a6be1f2f4"
     },
     "administration": {
       "original": "/screenshots/proof/administration.png",
-      "sha256": "87086184f929d33535c049f49e3dcb1e513cb72cafcc1972ea3070a2de291d3f"
+      "sha256": "d23088ad044c63a47eed3bef99f6bbeae4b31e89c3e5dc4911c87f8e3f26f7cf"
     },
     "lia-world": {
       "original": "/screenshots/proof/lia-world.jpg",
-      "sha256": "7e3f9ea1bad93d73752f88074135813d080fa6b91da86e13a19d76814fb12d51"
+      "sha256": "e39b597381b3905bc6bf7cbe92ee57b6fee8d2648513ecab85ea54cbfca0cd84"
     },
     "grafana-overview": {
       "original": "/screenshots/proof/grafana-overview.png",
-      "sha256": "9e8194fa797f10f89d5a51da6c16bb9b97192be8ce1485f7205277a1f347898f"
+      "sha256": "fb2033a7a9d329677b61148d1bf432109bb9a58297fbbfc23359f492c836cf20"
     },
     "grafana-costs": {
       "original": "/screenshots/proof/grafana-costs.png",
-      "sha256": "c307d640e6631739d4ebc2a7400a73a0058354e6bc1e8684bc6292933c5e7c8b"
+      "sha256": "a25b8f13c447f3d5b4d2c900a066edc44b8cf8492fcf4ff3a9dbe7da2feff033"
     },
     "grafana-activity": {
       "original": "/screenshots/proof/grafana-activity.png",
-      "sha256": "8edbcc30d29aab6ad81c974c573143fd5bc7771b1ec7ba747a42ae3266796e19"
+      "sha256": "fbef6078ecef7be37e710415f99f36bd1d7f839f7b31af43a7db4952f00be507"
     }
   }
 }

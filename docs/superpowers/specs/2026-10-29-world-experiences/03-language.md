@@ -3,10 +3,17 @@
 [Master plan](README.md) · [Contracts](contracts.md) ·
 [Decisions](decisions.md) · [Launch prompt](prompts/03-language.md)
 
-**Status:** first-release direction accepted on 2026-11-03; detailed design only.
-Business implementation is not authorized by this framing request.
-**Dependencies:** qualified training contracts from theatre, not theatre content
-or its feature switch. **Accepted decisions:** D01, D03–D07, D09–D11.
+**Status — 19 November 2026.** The first-release direction is accepted under
+D01, D03–D07 and D09–D11. This delivery is framing. Language remains
+unimplemented and G4 is open. The staged Theatre lifecycle is reusable and has
+bounded qualification evidence. Language needs to install its own policy and
+prove the adapted common contracts with Theatre both enabled and disabled.
+
+[Product and private workspace](03-language-design.md) ·
+[World implantation](03-language-world.md) · [Source/reuse and technical contracts](03-language-contracts.md) ·
+[Corpus and qualification](03-language-qualification.md) · [Handoff and review](03-language-handoff.md) ·
+[Ordered plan](../../plans/2026-11-19-world-language-quarter.md) ·
+[Complete owner request](03-language-owner-request.md)
 
 ## Job and useful result
 
@@ -19,8 +26,13 @@ request; perfectly reproducing a model sentence is not the goal.
 
 ## Accepted first-release scope
 
+- A genuinely dedicated compact quarter, connected to the isometric campus.
+  The detailed proposal is an east-side pedestrian extension from the Theatre
+  forecourt, with a station counter and a café. Each place seeds one practical
+  goal in the same private workspace used by the dashboard.
 - A small authored set of practical scenes: a shop, a journey, a social
-  introduction or a work interaction. Places represent situations and objectives.
+  introduction or a work interaction are possible domains. The proposed launch
+  uses a ticket change and a café substitution to practise clarification.
 - Explicit target language, preferred explanation language and user-selected
   starting difficulty. UI language and learning language remain separate.
 - Written and true Live practice using the shared isolated training lifecycle.
@@ -29,8 +41,9 @@ request; perfectly reproducing a model sentence is not the goal.
 - Hints, reformulation and a brief debrief with selected examples.
 - Explicit saving of practice targets and a deterministic revisit schedule.
   The scheduler need not buy LLM work to decide that something is due.
-- Optional entry from a saved goal or project; no automatic real-world bookings,
-  purchases or messages.
+- An explicit saved goal can seed a later editable exercise. Project links are
+  deferred in the detailed proposal. The exercise performs no real booking,
+  purchase or message.
 
 Deferred under D01: formal proficiency certification, broad course authoring,
 a public ranking, automatic peer matching and pronunciation grading without
@@ -55,11 +68,16 @@ or has the preferences spoken by a fictional character.
 
 ## Reuse and adaptations
 
-Reuse theatre's scenario identity/version, phases, isolation, paid attempts,
-checkpoint recovery, transcript policy, explicit export and provider qualification
-machinery. Add the language-specific rubric and progress model, not a second
-actor/session engine. Unsupported target languages or provider features must be
-published by server availability rather than guessed from the UI locale list.
+Reuse the implemented training phases, isolation, paid attempts, checkpoint and
+export authority. Extend policy-selected scenario and evidence validation. The
+native Live offer includes Gemini, OpenAI, ElevenLabs and Fish Audio through
+declared capabilities. The owner selected English, German, Spanish, Italian and Mandarin Chinese for conversation. Explanations can be in English or French. The [wire and device matrix](03-language-qualification.md#live-provider-and-device-qualification)
+specifies evidence for actually publishing a target and Live combination.
+
+The 18 November retention amendment applies to Focus and Theatre. Extending the
+effective training setting to Language is the new decision in the [handoff](03-language-handoff.md#owner-decisions-and-recommendations).
+Explicit saved targets and deletion remain central. Language's goals, titles and
+performance stay outside the current private-activity summary readers.
 
 Native World text translation is a separate consenting paid action; it is not a
 free pedagogical correction service. If exposed during peer practice, retain its
@@ -97,5 +115,6 @@ evaluation, not only snapshots or LLM self-grading.
 
 Measure task accomplishment, voluntary revisits and whether users can reuse a
 practice target later. Do not infer learning from minutes connected, number of
-tokens or a streak. The required corpus, supported pilot languages and thresholds
-are deliverables of this workstream, to be agreed before release.
+tokens or a streak. The [qualification plan](03-language-qualification.md)
+defines candidate packs, corpus and cell-specific proof. Agree thresholds against
+measured baseline before interpreting results.

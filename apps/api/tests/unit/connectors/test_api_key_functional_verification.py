@@ -18,7 +18,7 @@ from src.domains.connectors import api_key_verifiers
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.service import ConnectorService
 
-_TYPE = ConnectorType.OPENWEATHERMAP  # has a real verifier in the registry
+_TYPE = ConnectorType.BRAVE_SEARCH  # has a real verifier in the registry
 
 
 @pytest.fixture
@@ -102,7 +102,6 @@ def test_functionally_verified_flag_tracks_verifier_presence():
     and stored in the connector metadata is True iff a functional verifier exists
     for the type — so a format-only key is never presented as a verified one."""
     reg = api_key_verifiers.API_KEY_FUNCTIONAL_VERIFIERS
-    assert ConnectorType.OPENWEATHERMAP in reg  # real probe → functionally verified
     assert ConnectorType.BRAVE_SEARCH in reg  # cheap 1-result search probe
     # No cheap/free/non-billed probe → honestly format-only (see module docstring).
     assert ConnectorType.PERPLEXITY not in reg

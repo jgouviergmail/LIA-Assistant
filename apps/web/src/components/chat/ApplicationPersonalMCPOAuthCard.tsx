@@ -6,6 +6,7 @@ import { Server } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { useApplicationPersonalMCPOAuth } from '@/hooks/useApplicationPersonalMCPOAuth';
 import { personalMCPOAuthMessage } from '@/lib/application-personal-mcp-oauth';
+import { mcpOAuthFailureKey } from '@/lib/mcp-oauth-failure';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 
 interface Props {
@@ -20,10 +21,15 @@ export function ApplicationPersonalMCPOAuthCard({ status, checkResult, readError
   const action = useApplicationPersonalMCPOAuth(status, checkResult);
   const checkButton = useRef<HTMLButtonElement>(null);
   const busy = action.mode === 'busy';
-  const actionable = action.mode !== 'uncertain' && action.mode !== 'done';
+  const actionable =
+    action.mode !== 'uncertain' && action.mode !== 'refused' && action.mode !== 'done';
+  // A refusal the server named is said in its own words, as on the server's settings card.
+  const message = action.refusal
+    ? t(mcpOAuthFailureKey(action.refusal))
+    : t(`${copy}.${personalMCPOAuthMessage(status, action.mode, action.expired)}`);
   return (
     <section
-      className="mt-2 w-full min-w-0 rounded-xl border bg-muted/20 p-3"
+      className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
       aria-label={t(`${copy}.mcp_oauth_title`)}
       aria-busy={busy}
     >
@@ -32,7 +38,7 @@ export function ApplicationPersonalMCPOAuthCard({ status, checkResult, readError
         {t(`${copy}.mcp_oauth_title`)}
       </h3>
       <p role="status" className="mt-1 break-words text-sm text-muted-foreground">
-        {t(`${copy}.${personalMCPOAuthMessage(status, action.mode, action.expired)}`)}
+        {message}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {action.waiting && actionable && (

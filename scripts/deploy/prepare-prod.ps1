@@ -55,6 +55,35 @@ function Test-IsScript([string]$Path) {
     }
 }
 
+# git's own list of the source tree's files (`ls-files -z ...`), read as git
+# writes it: NUL-separated UTF-8, never through the console's code page, which
+# PowerShell applies to a native command's output (a name with an accent does
+# not survive it under Windows PowerShell 5.1). A git that cannot answer stops
+# the preparation: an empty view would be a bundle without the web application.
+function Get-GitPaths([string]$Repository, [string[]]$Arguments) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = "git"
+    $info.Arguments = $Arguments -join " "
+    $info.WorkingDirectory = $Repository
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    try {
+        $process = [System.Diagnostics.Process]::Start($info)
+    } catch {
+        throw "git introuvable ($($_.Exception.Message)) : prepare-prod.ps1 lit apps/web dans la vue de git."
+    }
+    $errors = $process.StandardError.ReadToEndAsync()
+    $listing = $process.StandardOutput.ReadToEnd()
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+        throw "git $($info.Arguments) a echoue (code $($process.ExitCode)) : $($errors.Result.Trim())"
+    }
+    return @($listing.Split([char]0) | Where-Object { $_ })
+}
+
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host "  Preparation des livrables PRODUCTION" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
@@ -70,6 +99,10 @@ if ($Clean -and (Test-Path $OutputDir)) {
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir | Out-Null
 }
+# Absolute, for the .NET calls: they resolve a relative path against the
+# process's directory, which is not PowerShell's location.
+# `.ProviderPath`, not `.Path`: a drive PowerShell names (`Name:\`) is no path to .NET.
+$OutputRoot = (Resolve-Path -LiteralPath $OutputDir).ProviderPath
 
 Write-Host "[INFO] Source: $SourceDir" -ForegroundColor Gray
 Write-Host "[INFO] Destination: $OutputDir" -ForegroundColor Gray
@@ -225,78 +258,75 @@ if ($pushCredential) {
 # ============================================================================
 Write-Host "[3/9] Copie de apps/web..." -ForegroundColor Green
 
-$webDir = Join-Path $OutputDir "apps\web"
-New-Item -ItemType Directory -Path $webDir -Force | Out-Null
-
-# Fichiers Web à copier
-$webFiles = @(
-    "Dockerfile.prod",
-    "package.json",
-    "next.config.ts",
-    "tsconfig.json",
-    "postcss.config.mjs",
-    "tailwind.config.ts",
-    "components.json"
-)
-
-foreach ($file in $webFiles) {
-    $src = Join-Path $SourceDir "apps\web\$file"
-    if (Test-Path $src) {
-        Copy-Item $src -Destination $webDir
-        Write-Host "  + apps/web/$file" -ForegroundColor DarkGray
-    }
+# apps/web travels as git holds it, which is how CI builds it: every file git
+# keeps as source, tracked or new, never one it ignores. Six deployments broke
+# between 2026-10-01 and 2026-11-24 on a file the web image's build needed and
+# the lists kept here had not caught up with: a script the build command runs
+# (twice), a module a test under src/ imports (three times), a fixture's own
+# dependency. CI builds from the whole repository and never saw one missing.
+#
+# public/ also carries what git ignores there: an operator places in it what
+# the public repository must not hold and the site must serve (a search console
+# verification page). Except what .dockerignore drops from the build context
+# by its path: that never reaches the image, so it does not travel (the 661 MB
+# of development media under public/landing-media-dev, which production served
+# until 2026-11-24, the bundle carrying no .dockerignore). A pattern is left to
+# Docker, which reads the same file on the host: this reading can ship more
+# than the image keeps, never less.
+$webDropped = @()
+$webKept = @()
+$contextFilter = Join-Path $SourceDir ".dockerignore"
+if (Test-Path -LiteralPath $contextFilter) {
+    $rules = @(Get-Content -LiteralPath $contextFilter -Encoding UTF8 | ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') })
+    $webDropped = @($rules | ForEach-Object { $_.TrimStart('/').TrimEnd('/') } |
+        Where-Object { $_.StartsWith('apps/web/', [StringComparison]::Ordinal) -and $_ -notmatch '[*?\[\]\\!]' })
+    # A `!` rule puts back what an earlier one dropped: Docker lets the last match win.
+    $webKept = @($rules | Where-Object { $_.StartsWith('!') } |
+        ForEach-Object { $_.Substring(1).Trim().TrimStart('/').TrimEnd('/') })
 }
-
-# Scripts que `pnpm run build` lance avant `next build` (apps/web/package.json) :
-# absent du bundle, le build de l'image web echoue ("Cannot find module
-# .../copy-ort-runtime.mjs", deploiement du 2026-10-01, ADR-329). La liste suit la
-# commande build ; deploy-prod.Tests.ps1 refuse tout script qu'elle nomme et oublie.
-$webScripts = @(
-    "copy-ort-runtime.mjs"
-    "copy-pdf-runtime.mjs"
-)
-$webScriptsDir = Join-Path $webDir "scripts"
-New-Item -ItemType Directory -Path $webScriptsDir -Force | Out-Null
-foreach ($file in $webScripts) {
-    $src = Join-Path $SourceDir "apps\web\scripts\$file"
-    if (-not (Test-Path $src)) {
-        throw "apps/web/scripts/$file introuvable : le build de l'image web l'execute."
+$webListed = @(Get-GitPaths $SourceDir @("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "apps/web")) +
+    @(Get-GitPaths $SourceDir @("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", "apps/web/public"))
+$webStaged = 0
+$webManifestStaged = $false
+foreach ($relative in $webListed) {
+    $dropped = $false
+    foreach ($droppedPath in $webDropped) {
+        if ($relative -ceq $droppedPath -or $relative.StartsWith("$droppedPath/", [StringComparison]::Ordinal)) {
+            $dropped = $true
+            break
+        }
     }
-    Copy-Item $src -Destination $webScriptsDir
-    Write-Host "  + apps/web/scripts/$file" -ForegroundColor DarkGray
-}
-
-# Modules outside src/ that a file under src/ imports. `next build` type-checks
-# every file tsconfig.json includes, the tests under src/ among them, so a module
-# they import must travel with the bundle: left out, the type check stops the web
-# image's build ("Cannot find module '../../scripts/double-cast.mjs'", deployment
-# of 2026-10-24). The list follows the imports; the unit guard
-# test_prepare_prod_web_imports_guard.py refuses any import it forgets.
-$webImportedModules = @(
-    "coverage-exclusions.mjs",
-    "scripts/decision-points.mjs",
-    "scripts/double-cast.mjs"
-)
-foreach ($file in $webImportedModules) {
-    $src = Join-Path $SourceDir "apps\web\$file"
-    if (-not (Test-Path $src)) {
-        throw "apps/web/$file introuvable : un fichier de src/ l'importe et next build le verifie."
+    # Matched loosely on purpose (`-like`, any case): a file kept here that Docker
+    # drops costs a few bytes, one dropped here that Docker keeps breaks the build.
+    foreach ($keptPath in $(if ($dropped) { $webKept } else { @() })) {
+        if ($relative -like $keptPath -or $relative.StartsWith("$keptPath/", [StringComparison]::Ordinal)) {
+            $dropped = $false
+            break
+        }
     }
-    $dest = Join-Path $webDir $file
-    New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
-    Copy-Item $src -Destination $dest
-    Write-Host "  + apps/web/$file" -ForegroundColor DarkGray
-}
-
-# Copier les dossiers source Web
-$webDirs = @("src", "public", "locales")
-foreach ($dir in $webDirs) {
-    $src = Join-Path $SourceDir "apps\web\$dir"
-    if (Test-Path $src) {
-        Copy-Item $src -Destination $webDir -Recurse
-        Write-Host "  + apps/web/$dir/" -ForegroundColor DarkGray
+    # .NET paths, never a cmdlet's: a route directory such as `[lng]` is a
+    # wildcard to PowerShell.
+    $source = [System.IO.Path]::Combine($SourceDir, $relative)
+    if (-not $dropped -and [System.IO.Directory]::Exists($source)) {
+        throw ("$relative est liste par git comme une seule entree et c'est un dossier (un sous-module " +
+            "ou un lien vers un dossier) : la preparation copie des fichiers, et le build de l'image " +
+            "web ne trouverait pas ce qu'il contient.")
     }
+    # `--cached` still names a file the working tree has deleted.
+    if ($dropped -or -not [System.IO.File]::Exists($source)) { continue }
+    $destination = [System.IO.Path]::Combine($OutputRoot, $relative)
+    [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($destination)) | Out-Null
+    [System.IO.File]::Copy($source, $destination, $true)
+    $webStaged++
+    if ($relative -ceq "apps/web/package.json") { $webManifestStaged = $true }
 }
+# Asked of what THIS run copied: a previous bundle left without -Clean holds one too.
+if (-not $webManifestStaged) {
+    throw ("apps/web/package.json absent de la vue de git sur apps/web : la premiere etape de " +
+        "l'image web le copie, et une vue qui ne le tient pas n'est pas l'application web.")
+}
+Write-Host "  + apps/web/ ($webStaged fichiers : ce que git tient pour source, et ce que l'operateur depose dans public/)" -ForegroundColor DarkGray
 
 # ============================================================================
 # Infrastructure
@@ -624,6 +654,46 @@ if [ -d "infrastructure/logwatch" ]; then
     done
     # --- logwatch-scripts-end ---
 
+    # The tunnel, read for the alerting chain (ADR-119 amendment 2026-11-20):
+    # a timer runs the cloudflared service script installed above in exporter
+    # mode every minute, node-exporter's textfile collector serves what it
+    # writes. On 2026-11-19 the tunnel answered 849 server errors and saw three
+    # outages while every rule stayed silent: Prometheus never saw the tunnel.
+    # The units carry no shebang, so the bundle's LF pass never sees them:
+    # they are installed without a single carriage return. Installed only
+    # where cloudflared runs: elsewhere (a self-hosted install behind another
+    # proxy) a timer would report a blind source every minute, so a former one
+    # is removed. Every step is checked (no pipefail here: a missing source
+    # would have installed an EMPTY unit), and a failure is SAID without
+    # stopping the deployment — TunnelMetricsStale watches the file after it.
+    # --- tunnel-metrics-begin ---
+    tunnel_metrics_install() {
+        for unit in lia-tunnel-metrics.service lia-tunnel-metrics.timer; do
+            [ -f "infrastructure/logwatch/systemd/$unit" ] || return 1
+            tr -d '\r' < "infrastructure/logwatch/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null || return 1
+            sudo chmod 644 "/etc/systemd/system/$unit" || return 1
+        done
+        sudo systemctl daemon-reload || return 1
+        sudo systemctl enable --now lia-tunnel-metrics.timer || return 1
+        sudo systemctl start lia-tunnel-metrics.service || return 2
+    }
+    if [ -d "infrastructure/logwatch/systemd" ]; then
+        if sudo systemctl cat cloudflared.service > /dev/null 2>&1; then
+            tunnel_status=0
+            tunnel_metrics_install || tunnel_status=$?
+            case "$tunnel_status" in
+                0) echo "  -> Metriques du tunnel : minuteur lia-tunnel-metrics actif, premier releve ecrit" ;;
+                2) echo "  -> ATTENTION: premier releve du tunnel en echec (journalctl -u lia-tunnel-metrics)" >&2 ;;
+                *) echo "  -> ATTENTION: minuteur lia-tunnel-metrics NON installe (systemctl status lia-tunnel-metrics.timer)" >&2 ;;
+            esac
+        else
+            sudo systemctl disable --now lia-tunnel-metrics.timer > /dev/null 2>&1 || true
+            sudo rm -f /var/lib/node_exporter/textfile_collector/lia_tunnel.prom
+            echo "  -> Pas de cloudflared sur cet hote : metriques du tunnel non installees"
+        fi
+    fi
+    # --- tunnel-metrics-end ---
+
     # Deploy custom cron script (MIME-encoded HTML to avoid line-length SMTP errors)
     if [ -f "infrastructure/logwatch/cron/00logwatch" ]; then
         sudo cp infrastructure/logwatch/cron/00logwatch /etc/cron.daily/00logwatch
@@ -636,10 +706,32 @@ else
     echo "  -> infrastructure/logwatch/ absent, skip"
 fi
 
-# Readiness gate + operational rollback + release manifest (F008). Sourcing the
-# shipped library keeps the tested logic (scripts/deploy/lib) and the deploy in
-# sync. Guarded so a missing lib degrades to the inline readiness poll below.
-[ -f "deploy_readiness_gate.sh" ] && . ./deploy_readiness_gate.sh
+# Readiness gate + operational rollback + release manifest (F008), and the ONE
+# recreation of the stack, the collectors last (ADR-211 amendment 2026-11-25).
+# Sourcing the shipped library keeps the tested logic (scripts/deploy/lib) and
+# the deploy in sync. Mandatory: a missing or incomplete library stops the
+# deployment here, before the build, never at the switch.
+if [ ! -r "deploy_readiness_gate.sh" ]; then
+    echo "ERREUR: deploy_readiness_gate.sh absent ou illisible -- deploiement interrompu." >&2
+    exit 1
+fi
+. ./deploy_readiness_gate.sh
+if ! command -v run_readiness_gate >/dev/null 2>&1 || ! command -v recreate_services_collectors_last >/dev/null 2>&1; then
+    echo "ERREUR: deploy_readiness_gate.sh incomplet -- deploiement interrompu." >&2
+    exit 1
+fi
+# Carry-over of the durable directories the running API kept in its own
+# filesystem (ADR-395). This is a mandatory data-preservation boundary: a
+# missing or incomplete library must stop deployment before the first switch.
+if [ ! -r "deploy_volume_carry.sh" ]; then
+    echo "ERREUR: deploy_volume_carry.sh absent ou illisible -- deploiement interrompu." >&2
+    exit 1
+fi
+. ./deploy_volume_carry.sh
+if ! command -v capture_unmounted_data >/dev/null 2>&1 || ! command -v restore_unmounted_data >/dev/null 2>&1; then
+    echo "ERREUR: deploy_volume_carry.sh incomplet -- deploiement interrompu." >&2
+    exit 1
+fi
 
 # Capture the CURRENT images as a rollback point BEFORE the build overwrites them.
 command -v capture_rollback_point >/dev/null 2>&1 && capture_rollback_point
@@ -677,6 +769,20 @@ if ! docker compose -p "$LIVE_PROJECT" -f docker-compose.prod.yml -f docker-comp
     echo "ERREUR: les reglages sont refuses par la nouvelle image -- deploiement interrompu." >&2
     echo "        La version en service continue de tourner : rien n a ete bascule." >&2
     echo "        Corriger .env.prod (les champs sont nommes ci-dessus), puis redeployer." >&2
+    exit 1
+fi
+
+# What the old API keeps in its OWN filesystem under a path the new release
+# mounts as a volume (ADR-395): stop it gracefully, then capture its final
+# writes. Restore through a one-shot container before any new API starts. Until
+# ADR-395 the originals of the knowledge-space documents, the plugins and the
+# account exports lived there and died at every deployment. Same live project
+# as the check above. After capture starts, failures may leave the API stopped;
+# its old container and any unrestored archives remain available for recovery.
+echo "  -> Repertoires durables hors volume dans l'API en service..."
+if ! CARRY_PROJECT="$LIVE_PROJECT" capture_unmounted_data; then
+    echo "ERREUR: transfert des repertoires durables impossible -- deploiement interrompu." >&2
+    echo "        Aucune bascule ; verifier l'etat de l'ancienne API, qui peut etre arretee." >&2
     exit 1
 fi
 
@@ -721,34 +827,26 @@ else
     done
 fi
 
-# Demarrage des services (force-recreate pour recharger les volumes).
-# --wait bloque jusqu'a ce que les healthchecks compose passent (ou echoue).
-echo "[7/7] Demarrage des services..."
-docker compose -f docker-compose.prod.yml -f docker-compose.skill-sandbox.yml -f docker-compose.devops.yml up -d --force-recreate --wait
-
-# Readiness gate with operational rollback + release manifest (F008). Prefer the
-# shipped library (polls /ready; on failure auto-rolls back to the previous
-# image and re-validates; on success writes release-manifest.json). Fall back to
-# a plain readiness poll only if the lib was not shipped.
-if command -v run_readiness_gate >/dev/null 2>&1; then
-    run_readiness_gate || exit 1
-else
-    echo "  -> Verification de la readiness (/ready) [fallback inline]..."
-    ready=0
-    for i in $(seq 1 30); do
-        if curl -fsk https://localhost:8000/ready >/dev/null 2>&1 || curl -fs http://localhost:8000/ready >/dev/null 2>&1; then
-            ready=1
-            break
-        fi
-        sleep 2
-    done
-    if [ "$ready" -ne 1 ]; then
-        echo "ERREUR: l'API n'est pas prete (/ready) apres 60s -- deploiement en ECHEC." >&2
-        echo "    docker compose -f docker-compose.prod.yml logs --tail=120 api" >&2
-        exit 1
-    fi
-    echo "  -> API prete (/ready OK)"
+# Restore while the API is still stopped. Starting it first would let startup
+# jobs and requests observe empty volumes or race with extraction (ADR-395).
+# A failure leaves the old stopped container and all archives intact: resuming
+# the restore is safe, and no readiness manifest can call this a deployment.
+if ! restore_unmounted_data; then
+    echo "ERREUR: restauration incomplete -- API laissee arretee, deploiement en ECHEC." >&2
+    echo "        Reprise avant tout redemarrage : . ./deploy_volume_carry.sh && restore_unmounted_data" >&2
+    exit 1
 fi
+
+# Demarrage des services : tout est recree (force-recreate recharge les volumes),
+# les collecteurs en dernier, une fois leurs destinataires revenus (ADR-211,
+# amendement 2026-11-25). --wait bloque jusqu'a ce que les healthchecks passent.
+echo "[7/7] Demarrage des services (collecteurs en dernier)..."
+recreate_services_collectors_last --wait
+
+# Readiness gate with operational rollback + release manifest (F008): polls
+# /ready; on failure rolls back to the previous image (recreated the same way)
+# and re-validates; on success writes release-manifest.json.
+run_readiness_gate || exit 1
 
 echo ""
 echo "============================================"
@@ -793,13 +891,37 @@ $provenancePath = Join-Path $OutputDir "provenance.env"
 $shaShort = if ($gitSha.Length -ge 12) { $gitSha.Substring(0, 12) } else { $gitSha }
 Write-Host "  + provenance.env ($appVersion / $shaShort)" -ForegroundColor DarkGray
 
-# Ship the tested readiness-gate library (F008: release manifest + rollback).
-$gateLib = Join-Path $PSScriptRoot "lib/deploy_readiness_gate.sh"
-if (Test-Path $gateLib) {
-    $gateDest = Join-Path $OutputDir "deploy_readiness_gate.sh"
-    Copy-Item $gateLib -Destination $gateDest
-    (Get-Content $gateDest -Raw) -replace "`r`n", "`n" | Set-Content $gateDest -NoNewline
-    Write-Host "  + deploy_readiness_gate.sh" -ForegroundColor DarkGray
+# Ship the tested deploy libraries: the readiness gate (F008: release manifest
+# + rollback, and the stack's one recreation, collectors last) and the carry-over
+# of durable directories (ADR-395). deploy.sh requires both: a missing one is
+# refused here, before anything leaves, not on the host.
+foreach ($libName in @("deploy_readiness_gate.sh", "deploy_volume_carry.sh")) {
+    $libSource = Join-Path $PSScriptRoot "lib/$libName"
+    if (-not (Test-Path $libSource)) {
+        throw "scripts/deploy/lib/$libName introuvable : deploy.sh l'exige et s'arreterait sur l'hote."
+    }
+    $libDest = Join-Path $OutputDir $libName
+    Copy-Item $libSource -Destination $libDest
+    (Get-Content $libDest -Raw) -replace "`r`n", "`n" | Set-Content $libDest -NoNewline
+    Write-Host "  + $libName" -ForegroundColor DarkGray
+}
+
+# The filter of each build context travels with it. Docker reads the
+# .dockerignore at the root of the context it builds from (the bundle root for
+# the web image, apps/api for the API). The bundle carried none until
+# 2026-11-24, and the host built both images from unfiltered contexts: the web
+# image held and served the 661 MB of development media under public/, the API
+# image what its own filter keeps out. Every filter git holds whose directory
+# is in the bundle travels as it is.
+foreach ($relative in @(Get-GitPaths $SourceDir @("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*dockerignore"))) {
+    $leaf = [System.IO.Path]::GetFileName($relative)
+    if (-not ($leaf -ceq ".dockerignore" -or $leaf.EndsWith(".dockerignore", [StringComparison]::Ordinal))) { continue }
+    $source = [System.IO.Path]::Combine($SourceDir, $relative)
+    $destination = [System.IO.Path]::Combine($OutputRoot, $relative)
+    if (-not [System.IO.File]::Exists($source) -or
+        -not [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($destination))) { continue }
+    [System.IO.File]::Copy($source, $destination, $true)
+    Write-Host "  + $relative (filtre du contexte de build)" -ForegroundColor DarkGray
 }
 
 # Bytecode is build output, never a deliverable. A test run imports the

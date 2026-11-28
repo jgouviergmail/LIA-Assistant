@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Bell, Smartphone, Monitor, Trash2 } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InfoBox } from '@/components/ui/info-box';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Switch } from '@/components/ui/switch';
@@ -13,6 +14,7 @@ import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useFCMToken } from '@/hooks/useFCMToken';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { NotificationPrompt } from '@/components/notifications/NotificationPrompt';
 import { NtfySettings } from '@/components/settings/ntfy/NtfySettings';
 import { toast } from 'sonner';
@@ -72,6 +74,10 @@ function AccountNotificationSettings({
   const [showPrompt, setShowPrompt] = React.useState(false);
   const [deletingTokenId, setDeletingTokenId] = React.useState<string | null>(null);
   const [showDisableConfirm, setShowDisableConfirm] = React.useState(false);
+  // A removed device's row leaves holding the focus its confirmation gave back: the keyboard
+  // goes to the next device's Remove, else to the section's first control (its switch).
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  useFocusKeeper(contentRef, { fallbacks: () => [contentRef.current] });
 
   // Find current device token
   const currentDeviceType = typeof window !== 'undefined' ? getDeviceType() : 'web';
@@ -126,7 +132,7 @@ function AccountNotificationSettings({
         description={t('settings.notifications.description')}
         icon={Bell}
       >
-        <div className="space-y-6">
+        <div ref={contentRef} className="space-y-6">
           {/* Status Section - Switch toggle */}
           <div className="flex items-center justify-between p-3 rounded-lg border bg-background">
             <div className="flex-1">
@@ -173,7 +179,7 @@ function AccountNotificationSettings({
           {/* Permission denied help */}
           {permissionStatus === 'denied' && (
             <InfoBox variant="error" className="p-4">
-              <p className="text-sm text-red-600">
+              <p className="text-sm text-destructive">
                 {t('settings.notifications.permission_denied_help')}
               </p>
             </InfoBox>
@@ -210,17 +216,16 @@ function AccountNotificationSettings({
 
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
+                        {/* Busy, never disabled, while its device is removed: the closing
+                            confirmation hands the focus back to this trigger. */}
                         <Button
                           variant="ghost"
                           size="icon"
                           aria-label={t('settings.notifications.remove_device_title')}
-                          disabled={deletingTokenId === token.id}
+                          isLoading={deletingTokenId === token.id}
+                          {...focusKeyProps('remove-device', token.id)}
                         >
-                          {deletingTokenId === token.id ? (
-                            <LoadingSpinner size="default" />
-                          ) : (
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          )}
+                          <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
@@ -248,11 +253,7 @@ function AccountNotificationSettings({
 
           {/* No devices registered */}
           {permissionStatus === 'granted' && registeredTokens.length === 0 && !isLoading && (
-            <div className="rounded-lg border border-dashed p-4 text-center">
-              <p className="text-sm text-muted-foreground">
-                {t('settings.notifications.no_devices')}
-              </p>
-            </div>
+            <EmptyState icon={Smartphone} description={t('settings.notifications.no_devices')} />
           )}
 
           {/* Loading state */}

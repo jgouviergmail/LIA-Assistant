@@ -10,23 +10,29 @@
 
 ## Vue d'Ensemble
 
-Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA conversationnel multi-agent basé sur **LangGraph 1.2.14**, **FastAPI 0.141.1**, et **Next.js 16**.
+Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA conversationnel multi-agent basé sur **LangGraph 1.2.14**, **FastAPI 0.163.2**, et **Next.js 16**.
 
 | Métrique | Valeur |
 |----------|--------|
-| Documents totaux | 400+ |
-| Documents techniques | 80+ |
-| Guides pratiques | 20+ |
-| Runbooks | 48 |
-| ADRs | 389 ADR files (ADR-391 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| Documents totaux | 1 000+ (1 063 fichiers Markdown, mesuré le 2026-11-28) |
+| Documents techniques | 142 |
+| Guides pratiques | 30 |
+| Runbooks | 78 (dont 65 fiches d'alerte) |
+| ADRs | 399 ADR files (ADR-401 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
 
 ## Par Où Commencer ?
 
+- [Entraînement : textes longs, fenêtre, cache et voix — analyse préalable](./superpowers/plans/2026-11-24-training-long-texts-robustness-analysis.md) — Quartier des langues et Théâtre : fenêtre d'historique à l'écrit, refus précoce d'une scène trop longue, cache des appels répétés, budget oral par modèle vocal, garde des bornes de sortie ; proposition sans code métier.
+- [Interface adjustments — 2026-11-21](./superpowers/plans/2026-11-21-interface-adjustments-progress.md) — dashboard, weather, SMS, native health page and navigation refinements.
+
+- [Média : spécification](./superpowers/specs/2026-11-26-media-section-design.md) et [plan](./superpowers/plans/2026-11-26-media-section-plan.md) — programme TV par pays (sources XMLTV qualifiées) et cinéma TMDB, réglages, outils et cartes du chat ; remplace la proposition Vidéo du 20/11 ([analyse](./superpowers/plans/2026-11-20-video-analysis.md), [spécification](./superpowers/specs/2026-11-20-video-domain-design.md), [plan](./superpowers/plans/2026-11-20-video-implementation-plan.md)).
 - [Ajustements transverses : analyse préalable](./superpowers/plans/2026-11-08-cross-app-adjustments-analysis.md), [plan TDD](./superpowers/plans/2026-11-08-cross-app-adjustments-plan.md) et [preuves de livraison](./superpowers/plans/2026-11-09-cross-app-adjustments-progress.md) — messages peer directs, thème automatique personnalisable, filtres des espaces/alertes et menus de sélection IA communs.
 - [Monde LIA : fonctions natives et espace partagé](./technical/WORLD_PROTOTYPE.md) — accès dans l'application, activation, commandes, architecture et limites de qualification.
+- [Monde LIA : analyse des performances et ressources](./superpowers/plans/2026-11-21-world-resource-analysis.md) et [plan d'optimisation](./superpowers/plans/2026-11-21-world-resource-plan.md) — mesures applicatives, dépendances des caches, réutilisation des géométries, réserve de sols et preuves sur trois moteurs.
+- [LIA World: garden and game refinement](./superpowers/specs/2026-11-17-world-garden-and-games-design.md) — approved landscape, ambient-life and arcade design; [implementation plan](./superpowers/plans/2026-11-17-world-garden-and-games.md).
 - [Monde LIA V1 : plan](./superpowers/plans/2026-10-23-lia-world-v1.md) et [preuves par lot](./superpowers/qualification/2026-10-23-world-v1-ledger.md) — périmètre accepté, aperçus et qualification.
 
 ### Pour les Nouveaux Développeurs
@@ -48,10 +54,14 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [ARCHITECTURE_LANGRAPH.md](./ARCHITECTURE_LANGRAPH.md) | **Le graphe** : nodes, routing, state, HITL, streaming, INTELLIPLANNER — la référence LangGraph |
 | [ARCHITECTURE_AGENT.md](./ARCHITECTURE_AGENT.md) | **Le manuel du domaine agents** : ajouter un connecteur, un agent, un tool ; manifestes, cache, DI, contexte, tests |
 | [STATE_AND_CHECKPOINT.md](./technical/STATE_AND_CHECKPOINT.md) | State management et persistence (les reducers font autorité ici) |
-| [TELEPHONY.md](./technical/TELEPHONY.md) | Téléphonie agentique (appels sortants, ADR-127) ; le téléphone comme canal — numéro vérifié, appel du titulaire sans carte, relais en tour, outils en direct dérivés du catalogue avec projection vocale, une dépense par appel, domaines et personnalité de la personne, périmètre du portail (ADR-290) ; le mode Live du téléphone — la session Live du navigateur sur la ligne, chaque demande un tour de chat pendant l'appel par un pont serveur, Live / Live direct au choix de la personne, disponible seulement où le vendeur peut rappeler l'API (ADR-301) ; calcul, journal et activité offerts à la voix, pas les fichiers générés (ADR-318) |
+| [TELEPHONY.md](./technical/TELEPHONY.md) | Téléphonie agentique (appels sortants, ADR-127) ; le téléphone comme canal — numéro vérifié, appel du titulaire sans carte, relais en tour, outils en direct dérivés du catalogue avec projection vocale, une dépense par appel, domaines et personnalité de la personne, périmètre du portail (ADR-290) ; le mode Live du téléphone — la session Live du navigateur sur la ligne, chaque demande un tour de chat pendant l'appel par un pont serveur, Live / Live direct au choix de la personne, disponible seulement où le vendeur peut rappeler l'API (ADR-301) ; calcul, journal et activité offerts à la voix, pas les fichiers générés (ADR-318) ; deux vendeurs derrière une couture, ElevenLabs Agents ou Fish Audio Agents, un seul par compte — chez Fish Audio un agent armé par publication, le webhook écrit par LIA, aucun appel réel encore passé (ADR-393) |
 | [MEETINGS.md](./technical/MEETINGS.md) | Enregistrement de réunions et comptes rendus structurés (ADR-258), bibliothèque de modèles (ADR-259), retour dans la discussion de départ (ADR-378) |
 | [WORKBOARD.md](./technical/WORKBOARD.md) | Le tableau de tickets (ADR-276) : sept colonnes, un porteur, un résultat ; LIA exécute les tickets qui lui sont affectés ; des catégories, et un couloir par catégorie |
-| [LIVE_MODE.md](./technical/LIVE_MODE.md) | Le mode Live vocal (ADR-299, ADR-300, ADR-301) : parole à parole sur la clé de la personne, Gemini Live, GPT-Live ET ElevenLabs Agents (catégorie additive, deux fils sous une couture — jeton ou offre SDP, fonction ou délégation native), la voix délègue toute demande au moteur du chat, la session DIRECTE qui tient les outils de lecture elle-même, une session par compte, silence et plafond par modèle, le compteur indicatif du fournisseur (facturation `vendor` : montrée, jamais enregistrée), la dépense de LIA sur la carte de clôture, le mode direct relayé à la fin comme au téléphone |
+| [WRITING_WORKSPACE.md](./technical/WRITING_WORKSPACE.md) | Atelier de rédaction privé, propositions à réviser, historique et export |
+| [FOCUS.md](./technical/FOCUS.md) | Concentration (ADR-392) : préparation, minuteur personnel, bilan privé, aide IA explicite et présence partagée facultative ; [reprise opérateur](./runbooks/FOCUS_RECOVERY.md) |
+| [LANGUAGE_QUARTER.md](./technical/LANGUAGE_QUARTER.md) | Quartier des langues, parcours écrit et Live, révision et conservation privées |
+| [THEATRE.md](./technical/THEATRE.md) | Théâtre : répétitions privées, documents libres et recherches explicites ; implémentation et qualification en cours |
+| [LIVE_MODE.md](./technical/LIVE_MODE.md) | Le mode Live vocal (ADR-299, ADR-300, ADR-301, ADR-393) : parole à parole sur la clé de la personne, Gemini Live, GPT-Live, ElevenLabs Agents ET Fish Audio Agents (un agent qui tourne sur sa dernière version PUBLIÉE : LIA n'y publie jamais les réglages en attente de la personne) (catégorie additive, deux fils sous une couture — jeton ou offre SDP, fonction ou délégation native), la voix délègue toute demande au moteur du chat, la session DIRECTE qui tient les outils de lecture elle-même, une session par compte, silence et plafond par modèle, le compteur indicatif du fournisseur (facturation `vendor` : montrée, jamais enregistrée), la dépense de LIA sur la carte de clôture, le mode direct relayé à la fin comme au téléphone |
 | [RADIO.md](./technical/RADIO.md) | La radio personnelle (ADR-324) : une rédaction d'instance sans modèle et une antenne par auditeur qui ne tourne que pendant qu'il écoute ; grille déterministe, modèles qui n'écrivent que ce que des faits citent, voix et mixage, coût en direct ; routes et refus codés, réglages, tâches de fond, métriques et alerte |
 | [WORLD_PROTOTYPE.md](./technical/WORLD_PROTOTYPE.md) | Monde isométrique natif (ADR-365) : admission et mouvements sous autorité Redis, panneaux privés, correspondance humaine et traduction consentie, présence entre pairs, bornes d’arcade sous autorité serveur, gestes, photos privées, tableau de bord à table ; activation et qualification matérielle séparées ([registre interactions et jeux](./superpowers/qualification/2026-10-27-world-interactions-and-play.md)) |
 | [BOOKMARKS.md](./technical/BOOKMARKS.md) | Les réponses qu'une personne conserve hors de ses conversations (ADR-282) : une copie, pas un pointeur ; l'onglet « Bookmarks » de « Mes fichiers générés » ; chaque réponse conservée projetée dans l'espace de connaissances « Réponses conservées » du compte, réclamée, comptée, retirée avec le bookmark (ADR-291) |
@@ -62,7 +72,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Panneau de debug : trace en ordre d'exécution, chronologie ancrée au run, waterfall LLM (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (389 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (399 ADR files) |
 
 ### Pour les Product Managers
 
@@ -126,7 +136,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [LIA world V1 and extensible foundation](./superpowers/specs/2026-10-09-lia-isometric-world-v1-scope.md) | Accepted launch scope, typed evolution contracts, retained social/private/mobile experience and conditional assisted-work planning objectives | Scope accepted; generic design required |
 | [LIA world global architecture and game-quality review](./superpowers/specs/2026-10-09-lia-isometric-world-global-review.md) | Fresh source audit and primary research; strict translation attempts, socket security, movement/camera/input, integration lifetimes, risk oracles and measurable quality gates | Accepted V1 refined; runtime qualification pending |
 | [LIA world: MalinosLand reference and concepts](./superpowers/specs/2026-10-20-lia-world-malinosland-reference.md) | Owner-selected visual base, inspected source/screenshots, reusable game concepts, selective Phaser investigation and LIA/licensing boundaries | Visual reference accepted; implementation and qualification pending |
-| [LIA World experiences: cross-cutting dossier](./superpowers/specs/2026-10-29-world-experiences/README.md) | Four workstreams, source-backed contracts, accepted decisions, acceptance criteria and separate-chat launch prompts | D01–D11 accepted 2026-11-03; detailed design only |
+| [LIA World experiences dossier](./superpowers/specs/2026-10-29-world-experiences/README.md) | Four workstreams, accepted decisions and native contract handoffs. [Language quarter](./superpowers/specs/2026-10-29-world-experiences/03-language.md) includes staged-source comparison, design, qualification and implementation plan. | D01–D11 accepted 2026-11-03. Language framing delivered 2026-11-19 with G4 open. |
 
 ---
 
@@ -185,16 +195,19 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [MCP_INTEGRATION.md](./technical/MCP_INTEGRATION.md) | MCP (Model Context Protocol) — Serveurs d'outils externes, MCP Apps, Excalidraw; public server origin/called method and shared personal-server quota cooldown | ✅ |
 | [NTFY.md](./technical/NTFY.md) | Notifications par ntfy (ADR-391) : une porte de publication pour chaque chemin d'une notification, serveur de l'instance ou serveur public vérifié, contenu minimal par défaut, routes des réglages, limites mesurées | ✅ |
 | [CHANNELS_INTEGRATION.md](./technical/CHANNELS_INTEGRATION.md) | Canaux de messagerie externes (Telegram) — evolution F3 ; commandes, messages en attente, fichiers et albums, position, réponse vocale (ADR-389) | ✅ |
-| [ATTACHMENTS_INTEGRATION.md](./technical/ATTACHMENTS_INTEGRATION.md) | Pièces jointes (images, PDF) avec analyse vision LLM — evolution F4 ; la galerie des fichiers produits (ADR-279), retrouvée depuis la conversation et montrée en cartes (`find_generated_files_tool`, ADR-318) ; conserver un fichier au-delà de son échéance, sous deux plafonds par compte, et des cartes du chat restituées depuis la ligne du fichier (ADR-319) ; l'envoi d'un fichier généré ou d'une réponse par e-mail (ADR-321) | ✅ |
+| [ATTACHMENTS_INTEGRATION.md](./technical/ATTACHMENTS_INTEGRATION.md) | Pièces jointes (images, PDF) avec analyse vision LLM — evolution F4 ; la galerie des fichiers produits (ADR-279), retrouvée depuis la conversation et montrée en cartes (`find_generated_files_tool`, ADR-318) ; conserver un fichier au-delà de son échéance, sous deux plafonds par compte, et des cartes du chat restituées depuis la ligne du fichier (ADR-319) ; l'envoi d'un fichier généré ou d'une réponse par e-mail (ADR-321) ; un document joint dont les pages sont des images lu par OCR à son dépôt (ADR-400) | ✅ |
 | [SECONDARY_CONVERSATIONS.md](./technical/SECONDARY_CONVERSATIONS.md) | Principale, annexes, contexte isolé, comptabilité, retours différés dans la discussion de départ et reprise du nettoyage (ADR-378) | ✅ |
-| [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) | AI Image Generation — multi-provider (OpenAI GPT Image, Qwen Image 3.0) : une famille déclare l'offre d'un modèle, un client par fournisseur la sert, la préférence résolue comme intention, l'image de référence tarifée (ADR-305) ; amélioration facultative du prompt par un créneau dédié, jamais une barrière (ADR-315) ; partage d'une image avec une connexion, en copie dans sa galerie et son chat (ADR-316) ; un appel facturé partagé avec les illustrations des documents (ADR-388) ; cost tracking, attachment storage | ✅ |
+| [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) | AI Image Generation — multi-provider (OpenAI GPT Image, Qwen Image 3.0, Gemini Nano Banana 2.1) : une famille déclare l'offre d'un modèle, un client par fournisseur la sert, la préférence résolue comme intention, l'image de référence tarifée (ADR-305) ; amélioration facultative du prompt par un créneau dédié, jamais une barrière (ADR-315) ; partage d'une image avec une connexion, en copie dans sa galerie et son chat (ADR-316) ; un appel facturé partagé avec les illustrations des documents (ADR-388) ; cost tracking, attachment storage | ✅ |
 | [DOCUMENT_GENERATION.md](./technical/DOCUMENT_GENERATION.md) | AI Document Generation (ADR-226, ADR-274, ADR-388) — dedicated LLM slot, crafted renderers (csv/xlsx/docx/pptx/pdf/md/txt): live formulas, native charts, a palette by tone, decks that move when presented, reports with a cover, key figures and linked sources, illustrations the person allows (billed per picture); TTL attachment cards; the writer's paid measurement | ✅ |
 | [TABULAR_ADMIN_IO.md](./technical/TABULAR_ADMIN_IO.md) | Import/export tabulaire des administrations (ADR-228) — socle déclaratif, classeur Excel, aperçu obligatoire, verrou optimiste par ligne | ✅ |
 | [HEARTBEAT_AUTONOME.md](./technical/HEARTBEAT_AUTONOME.md) | Notifications proactives LLM-driven (Heartbeat) — evolution F5 | ✅ |
 | [HEALTH_METRICS.md](./technical/HEALTH_METRICS.md) | Health Metrics — iPhone Shortcuts ingestion, per-user tokens, charts, aggregation; assistant integrations (agents + Heartbeat + journal + memory) + `HEALTH_KINDS` registry (v1.17.2) | ✅ |
-| [SMS_INGESTION.md](./technical/SMS_INGESTION.md) | Generic phone ingestion and Mes SMS — source authority, encrypted archive, assistant evidence, reception notifications and lifecycle | ✅ |
+| [MAIL_ANALYSIS.md](./technical/MAIL_ANALYSIS.md) | Inbox analysis — each mail of the inbox sorted once, then briefed where something is known; one claimed, encrypted row per mail; the category judged at every reading; the panel above « Tools › Mail », the list's sort chip, the assistant's tool and the settings reading the same judgement; spend under the two ceilings (ADR-399) | ✅ |
+| [MEDIA.md](./technical/MEDIA.md) | Media — a country's TV guide (declared XMLTV sources, generations, TV days on the guide's clock) and its cinema (keyless TMDB connector, one cache door); one door per read for the page, the tools and the cards; the watch list, a kept film's airing told once a TV day, the home card, the optional AI (ADR-401) | ✅ |
+| [WEATHER_ALERTS.md](./technical/WEATHER_ALERTS.md) | Weather alerts — thresholds on a person's places and official warnings, a deterministic sweep (no model), one claim per fact settled from the delivery's answer, quiet hours with critical / extreme exceptions, the settings section and the assistant's operations (ADR-397) | ✅ |
+| [SMS_INGESTION.md](./technical/SMS_INGESTION.md) | Generic phone ingestion and Mes SMS — source authority, encrypted archive, assistant evidence, reception notifications and lifecycle; sending through the person's iPhone — command e-mail, proven destination, one door, the assistant's card and « Suggest a reply » (ADR-394) | ✅ |
 | [SMS_QUALIFICATION.md](./technical/SMS_QUALIFICATION.md) | SMS test/qualification matrix and physical-device acceptance limits | ✅ |
-| [GUIDE_IPHONE_SHORTCUTS_SMS.md](./guides/GUIDE_IPHONE_SHORTCUTS_SMS.md) | iPhone Shortcuts setup, stable retries, privacy and personal archive | ✅ |
+| [GUIDE_IPHONE_SHORTCUTS_SMS.md](./guides/GUIDE_IPHONE_SHORTCUTS_SMS.md) | iPhone Shortcuts setup, stable retries, privacy and personal archive; the sending Shortcut (an e-mail automation) and the address it watches | ✅ |
 | [SMS_INGESTION_RECOVERY.md](./runbooks/SMS_INGESTION_RECOVERY.md) | Operator recovery, stable tenant material and restore reconciliation | ✅ |
 | [LANDING_PAGE.md](./technical/LANDING_PAGE.md) | Architecture Landing Page — composants React, SEO, OpenGraph | ✅ |
 | [CARD_SYSTEM.md](./technical/CARD_SYSTEM.md) | Système de cartes HTML riches dans le chat (Design System v4) | ✅ |
@@ -203,7 +216,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PERSONALITIES.md](./technical/PERSONALITIES.md) | Système de personnalités (seeds, traductions, sélection utilisateur) | ✅ |
 | [NOTIFICATIONS_FLOW.md](./technical/NOTIFICATIONS_FLOW.md) | Flux de notifications de bout en bout (SSE, FCM, Telegram) ; le signal de synchronisation de la discussion après chaque validation et la fusion côté client (ADR-320) | ✅ |
 | [NANOBOT_INTEGRATION_ROADMAP.md](./technical/NANOBOT_INTEGRATION_ROADMAP.md) | Roadmap d'intégration (document de planification — chemins prévisionnels) | 📦 |
-| [LLM_CONFIG_ADMIN.md](./technical/LLM_CONFIG_ADMIN.md) | Administration dynamique des configurations LLM (61 types, 9 providers) | ✅ |
+| [LLM_CONFIG_ADMIN.md](./technical/LLM_CONFIG_ADMIN.md) | Administration dynamique des configurations LLM (69 types, 11 providers dont 7 LLM) | ✅ |
 | [SKILLS_INTEGRATION.md](./technical/SKILLS_INTEGRATION.md) | Skills system (agentskills.io standard) — SKILL.md files, activation, scripts, rich outputs (frames + images), runtime conventions, hardened import pipeline + chat-driven install + dialogue skills (ADR-118), third-party skills and the skill library (ADR-327) | ✅ |
 | [PLUGINS_INTEGRATION.md](./technical/PLUGINS_INTEGRATION.md) | Agent Plugins client (agent-plugins.org v1.0.0 standard, ADR-225) — portable packages bundling skills + streamable-http MCP servers, per-component import report, provenance invariant, group uninstall | ✅ |
 
@@ -393,6 +406,16 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 | ADR | Titre | Date |
 |-----|-------|------|
+| [ADR-401](./architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md) | **Média — le programme TV et le cinéma d’un pays lus à des sources déclarées, un film gardé dit une fois par journée télé** : une source XMLTV déclarée par pays, qualifiée sur des repères à heure fixe, stockée par génération ; des journées télé à l’heure du guide ; une porte par lecture pour la page, les outils et les cartes ; le cinéma par le connecteur TMDB de l’instance ; deux interrupteurs ; l’IA écrit des raisons, jamais les choix ; un film gardé dit au plus une fois par journée télé, réclamé avant l’envoi | 2026-11 |
+| [ADR-400](./architecture/ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md) | **Une seule porte lit un document — en entier, par fenêtres annoncées, et par OCR là où ses mots sont des images** : un document se lit par fenêtres taillées au créneau qui le lit, chaque coupe dite ; un PDF est jugé page à page, une image ou un Word de scans est lu par le créneau `document_ocr`, une page par appel ; un espace refuse en entier un document au-delà de sa borne, une lecture attendue lit les premières pages et nomme les autres ; les euros vont au compte, chaque lecture hors tour est classée au registre ; espaces, pièces jointes du chat et des e-mails, fichiers du Drive passent par la même porte | 2026-11 |
+| [ADR-399](./architecture/ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md) | **L'analyse de la boîte de réception juge chaque mail une fois, et tout ce qui montre un mail lit ce jugement** : un tri par mail (avec les messages précédents de sa conversation) puis, quand il vaut d'être lu et que quelque chose est connu autour, un bref ; une ligne par mail de la boîte lue, revendiquée, ses mots chiffrés ; la catégorie recalculée à chaque lecture, la correction de la personne et ses règles par expéditeur l'emportent ; le panneau des Outils, la puce de tri, l'assistant et les réglages lisent le même jugement ; la dépense est celle de la personne sous les deux plafonds existants | 2026-11 |
+| [ADR-398](./architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md) | **Les propositions de la Rédaction exigent une autorité de révision** : une proposition de LIA se lit en modifications suivies (Initial, Révision, Final) et ne s’écrit qu’à l’acceptation, sur la révision qu’elle a lue ; un passage protégé ou un paragraphe Word que seul Word sait reconstruire n’est jamais réécrit ; chaque version est gardée avec ses différences | 2026-11 |
+| [ADR-397](./architecture/ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md) | **Les alertes météo sont déterministes, revendiquées une fois et bornées par ce que la personne a fixé** : des seuils sur la météo de ses lieux (position, domicile) et les vigilances officielles, évalués par un balayage sans modèle ; chaque fait a une clé (règle : jour local atteint ; vigilance : éditeur, type, niveau, jour de début) revendiquée avant l'envoi et réglée sur la réponse de la livraison ; heures de notification comme le heartbeat, une règle critique ou une vigilance extrême passant outre ; l'interrupteur coupe les actes, jamais le registre ; l'assistant gère les mêmes règles par brouillon exact | 2026-11 |
+| [ADR-396](./architecture/ADR-396-Private-Practice-The-Theatre-And-The-Language-Quarter.md) | **S’exercer sans conversation — le Théâtre et le Quartier des langues** : une séance n’est pas une discussion (ni mémoire ni journal, les autres surfaces ne lisent que le nombre, la durée et le titre de la semaine) ; une séance ouverte par fonctionnalité et par langue pratiquée ; préparer, réviser le carnet (FSRS) et répondre aux exercices sont gratuits ; la voix passe par la clé Live de la personne, sur un agent de répétition vide | 2026-11 |
+| [ADR-395](./architecture/ADR-395-Storage-Roots-Declared-And-Mounted.md) | **Les répertoires de stockage sont déclarés, montés, ou le démarrage refuse** : chaque répertoire qu’un réglage désigne est déclaré durable, éphémère ou livré ; un garde-fou exige un montage pour chaque répertoire durable dans les compose de dev, de production et du démonstrateur ; dans un conteneur, l’API refuse de démarrer si l’un d’eux est sur son propre système de fichiers ; la suppression d’un compte purge chaque répertoire par compte du registre ; le déploiement qui ajoute un volume y transporte ce que l’ancien conteneur gardait. Mesuré le 2026-11-19 : 2 635 originaux de documents d’espaces perdus à chaque déploiement | 2026-11 |
+| [ADR-394](./architecture/ADR-394-An-SMS-Leaves-Through-The-Person-s-Own-iPhone.md) | **Un SMS part de l’iPhone de la personne** : LIA n’envoie aucun SMS — elle écrit un e-mail de commande depuis la boîte de la personne (objet = son code, première ligne = le numéro, puis le texte) et l’automatisation Raccourcis l’envoie depuis son numéro ; activation dans Réglages › SMS, adresse surveillée prouvée par un code, une seule porte (« remis à ton iPhone », jamais « envoyé »), e-mails de commande écartés de toute lecture, assistant sur carte confirmée, « Suggérer une réponse » par le même rédacteur ; capacité `sms_sending` | 2026-11 |
+| [ADR-393](./architecture/ADR-393-Fish-Audio-Is-A-Second-Voice-Vendor-Behind-Two-Seams.md) | **Fish Audio, second vendeur vocal derrière deux coutures** : quatrième fournisseur Live (l’agent de la personne, facturé par le vendeur) et second vendeur de téléphonie derrière une couture ; un agent tourne sur sa dernière version publiée, LIA n’y publie jamais les réglages en attente de la personne ; aucun appel réel encore passé | 2026-11 |
+| [ADR-392](./architecture/ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md) | **La concentration garde le temps privé et l’exécution possédée** : préparation, minuteur personnel, bilan privé, aide de l’IA sur demande explicite et présence partagée facultative | 2026-11 |
 | [ADR-391](./architecture/ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md) | **ntfy apporte les notifications sur tout appareil** : une seule porte publie vers ntfy depuis chaque chemin d'une notification (push, discussion proactive, boîte d'envoi des SMS, diffusion) ; contenu minimal par défaut, texte complet au choix ; serveur de l'instance ou serveur public vérifié avant chaque envoi ; sujet tiré et chiffré ; capacité `ntfy` | 2026-11 |
 | [ADR-390](./architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md) | **Le mode automatique choisit le moteur à chaque demande** : un troisième choix « auto » ; le routeur fixe une fois le moteur du tour (pipeline ou boucle ReAct) à partir de son analyse et d'un jugement JEV de la forme de la demande, la boucle au moindre doute ; menu d'en-tête à trois choix, tickets, routines et Telegram ; un petit badge sous la réponse nomme le moteur | 2026-11 |
 | [ADR-389](./architecture/ADR-389-Telegram-Reads-And-Answers-Like-The-Chat.md) | **Telegram lit et répond comme le chat** : une seule porte de rendu, tour annulable (`/stop`), position et message cité transmis au tour, fichiers dans les deux sens par les portes du chat, albums regroupés, réponse vocale aux notes vocales ; chaque besoin est un port de la passerelle injectée | 2026-11 |
@@ -549,6 +572,7 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [AlertNotificationsFailing.md](./runbooks/alerts/AlertNotificationsFailing.md) | Alertmanager n'arrive plus à livrer sur un canal humain (e-mail, Slack, PagerDuty) (ADR-119) |
 | [ProductAggregatesStale.md](./runbooks/alerts/ProductAggregatesStale.md) | Aucun rollup produit horaire mené à son terme : le tableau 26 est figé (ADR-178, AC-006) |
 | [RadioNewsroomStalled.md](./runbooks/alerts/RadioNewsroomStalled.md) | Rédaction de la radio sans passe menée à son terme — passes en échec ou tâche arrêtée (ADR-324) |
+| [MailAnalysisModelFailing.md](./runbooks/alerts/MailAnalysisModelFailing.md) | Analyse de la boîte de réception : les modèles du tri et de la synthèse interrogés sans une réponse exploitable en six heures |
 | [CriticalLatencyP99.md](./runbooks/alerts/CriticalLatencyP99.md) | Latence P99 critique |
 | [ServiceDown.md](./runbooks/alerts/ServiceDown.md) | Service indisponible |
 | [DatabaseDown.md](./runbooks/alerts/DatabaseDown.md) | Base de données indisponible |
@@ -560,7 +584,12 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [DiskSpaceCritical.md](./runbooks/alerts/DiskSpaceCritical.md) | Espace disque critique |
 | [BackupFailed.md](./runbooks/alerts/BackupFailed.md) | Échec backup PostgreSQL (sidecar ADR-109) |
 | [SystemKnowledgeIndexationFailing.md](./runbooks/alerts/SystemKnowledgeIndexationFailing.md) | La FAQ système n'est plus mise à jour (ADR-162) |
+| [EmbeddingOperationsFailing.md](./runbooks/alerts/EmbeddingOperationsFailing.md) | Des embeddings abandonnés après leurs relances : mémoire, indexation et contexte perdus en silence (ADR-254) |
+| [SemanticToolSelectorNotReady.md](./runbooks/alerts/SemanticToolSelectorNotReady.md) | Un worker sert ses tours sans classement sémantique des outils depuis 30 min ; il se rétablit seul en arrière-plan (ADR-163) |
 | [PublicEndpointDown.md](./runbooks/alerts/PublicEndpointDown.md) | URL publique injoignable (tunnel/certificat) |
+| [TunnelServerErrorRate.md](./runbooks/alerts/TunnelServerErrorRate.md) | Réponses 5xx servies par le tunnel, web compris, hors bascules de déploiement (ADR-119) |
+| [TunnelOriginOutagesRepeated.md](./runbooks/alerts/TunnelOriginOutagesRepeated.md) | Le tunnel perd une origine plus souvent qu'un déploiement ne l'explique (ADR-119) |
+| [TunnelMetricsStale.md](./runbooks/alerts/TunnelMetricsStale.md) | Le minuteur `lia-tunnel-metrics` n'écrit plus : les deux alertes du tunnel sont aveugles |
 | [AlertmanagerDown.md](./runbooks/alerts/AlertmanagerDown.md) | Chaîne de notification down (méta, ADR-119) |
 | [PKCEValidationFailures.md](./runbooks/alerts/PKCEValidationFailures.md) | Échecs de validation PKCE (OAuth) |
 
@@ -650,13 +679,13 @@ section ne référence.
 | Technologie | Version | Usage |
 |-------------|---------|-------|
 | Python | 3.14 | Runtime |
-| FastAPI | 0.141.1 | Framework API |
+| FastAPI | 0.163.2 | Framework API |
 | LangGraph | 1.2.14 | Orchestration multi-agents |
 | langchain-core | 1.5.6 | Core abstractions |
 | SQLAlchemy | 2.0.54 | ORM async |
 | PostgreSQL | 16 + pgvector | Database + vector search |
 | redis (client Python) | 8.0.1 | Cache, sessions, rate limiting (serveur Redis 7.4) |
-| Pydantic | 2.13.4 | Validation données |
+| Pydantic | 2.14.3 | Validation données |
 | Gemini embeddings | gemini-embedding-001 | Embeddings (1536 dims, ADR-069) |
 | Langfuse | 4.7.1 | LLM tracing |
 | Edge TTS | 7.2.8 | Synthèse vocale (gratuit) |
@@ -679,7 +708,7 @@ section ne référence.
 
 | Technologie | Usage |
 |-------------|-------|
-| Prometheus | 500+ métriques |
+| Prometheus | 700+ métriques |
 | Grafana | 33 dashboards |
 | Loki | Logs agrégés |
 | Tempo | Traces distribuées |

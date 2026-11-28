@@ -21,6 +21,8 @@ import {
   type DiagnosticsOverview,
 } from '@/hooks/useDiagnostics';
 import { useTranslation } from '@/i18n/client';
+import { languageOf } from '@/i18n/settings';
+import { formatDate } from '@/lib/format';
 import { unitSuffix } from '@/lib/diagnostics-units';
 import { sameLanguage } from '@/lib/language-match';
 import { healthTone, incidentTone } from '@/lib/status-tone';
@@ -64,6 +66,9 @@ function CheckRow({ check, t }: { check: DiagnosticsCheck; t: TFunction }) {
   );
 }
 
+/** An instant as an administrator reads it: day and time, in the app's language. */
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'medium' };
+
 function IncidentRow({
   incident,
   t,
@@ -75,7 +80,6 @@ function IncidentRow({
 }) {
   const [open, setOpen] = useState(false);
   const detail = useDiagnosticsIncidentDetail(open ? incident.id : null);
-  const openedAt = new Date(incident.opened_at);
   return (
     <div className="rounded-lg border border-border bg-background p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -83,7 +87,10 @@ function IncidentRow({
           <p className="truncate text-sm font-medium">{incident.title}</p>
           <p className="text-xs text-muted-foreground">
             {incident.correlation_key} · {t(`settings.admin.diagnostics.source.${incident.source}`)}{' '}
-            · <time dateTime={incident.opened_at}>{openedAt.toLocaleString()}</time>
+            ·{' '}
+            <time dateTime={incident.opened_at}>
+              {formatDate(incident.opened_at, languageOf(lng), DATE_TIME)}
+            </time>
           </p>
         </div>
         <Badge variant={incidentTone(incident.status, incident.severity)}>
@@ -141,10 +148,12 @@ function IncidentRow({
 function OverviewHeader({
   overview,
   t,
+  lng,
   onRefresh,
 }: {
   overview: DiagnosticsOverview | undefined;
   t: TFunction;
+  lng: string;
   onRefresh: () => void;
 }) {
   return (
@@ -158,7 +167,9 @@ function OverviewHeader({
         {overview?.taken_at ? (
           <span className="text-xs text-muted-foreground">
             {t('settings.admin.diagnostics.lastCheck')}{' '}
-            <time dateTime={overview.taken_at}>{new Date(overview.taken_at).toLocaleString()}</time>
+            <time dateTime={overview.taken_at}>
+              {formatDate(overview.taken_at, languageOf(lng), DATE_TIME)}
+            </time>
           </span>
         ) : null}
       </div>
@@ -276,7 +287,7 @@ function IncidentsList({
           is not an empty mount. */}
       {runbooksAvailable === 0 ? (
         <InfoBox variant="warning" role="status">
-          <p className="flex items-start gap-2 text-xs text-yellow-700 dark:text-yellow-400">
+          <p className="flex items-start gap-2 text-xs text-warning">
             <BookX className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t('settings.admin.diagnostics.runbooksMissing')}</span>
           </p>
@@ -312,7 +323,7 @@ export default function AdminDiagnosticsSection({ lng }: BaseSettingsProps) {
 
   // Monotone first-load flags (derived from data, never from error).
   const overviewFirstLoad = overview.data === undefined && overview.loading;
-  const refreshing = overview.loading && overview.data !== undefined;
+  const refreshing = (overview.loading || overview.refreshing) && overview.data !== undefined;
 
   const content = overviewFirstLoad ? (
     <div className="space-y-3" aria-busy="true">
@@ -326,6 +337,7 @@ export default function AdminDiagnosticsSection({ lng }: BaseSettingsProps) {
       <OverviewHeader
         overview={overview.data}
         t={t}
+        lng={lng}
         onRefresh={() => {
           void overview.refetch();
           void incidents.refetch();

@@ -1,13 +1,8 @@
 """What a contact and the person exchanged by phone (2026-11-07).
 
-The calls LIA placed to the contact's numbers (``telephony.number_calls``) and the texts those
-numbers sent (``sms.relation_reader.texts_from_lines``), read on LIA's own records: no provider is
-asked, no model reads them, no register row is written (D5, the person reading their own records).
-Each is read on a session of its own, so one failing leaves the other standing, and each says why
-it has nothing: ``not_requested`` when the contact has no number, ``disabled`` when the capability
-is switched off or LIA holds no record of that kind at all (a column with nothing to say for
-anyone), ``unavailable`` when the read failed — never shown as nothing found. A line never carries
-the number: a call says when, how it went and what for, a text when and how it begins.
+Calls use the contact's saved numbers. Text previews match those numbers and the SMS identity
+used in Relations. Each reader owns its sessions and reports its status independently. A call
+shows when it happened, its purpose and outcome. A text shows its time and an excerpt.
 """
 
 from __future__ import annotations
@@ -25,7 +20,7 @@ from src.core.config import settings
 from src.core.constants import WORKBENCH_CONTACT_HISTORY_CALLS_SCAN, WORKBENCH_CONTACT_HISTORY_ITEMS
 from src.core.exceptions import AuthorizationError, BaseAPIException
 from src.domains.sms.constants import SMS_CARD_EXCERPT_CHARS
-from src.domains.sms.relation_reader import LineText, texts_from_lines
+from src.domains.sms.relation_reader import LineText, texts_from_contact, texts_from_lines
 from src.domains.telephony.number_calls import PlacedCall, calls_to_lines
 from src.domains.workbench.schemas.contacts import HistoryCall, HistorySource, HistoryText
 from src.infrastructure.database.session import get_db_context
@@ -51,15 +46,18 @@ class PhoneHistory:
     texts_cut: bool
 
 
-async def phone_history(user_id: UUID, phones: list[str]) -> PhoneHistory:
-    """The latest calls to and texts from a contact's numbers.
+async def phone_history(
+    user_id: UUID, phones: list[str], *, name: str | None = None
+) -> PhoneHistory:
+    """The latest calls and texts associated with a contact.
 
     Args:
         user_id: The account.
-        phones: The contact's numbers, as saved; none asks nothing.
+        phones: The contact's saved numbers.
+        name: The contact's saved name for SMS resolution.
 
     Returns:
-        What each record holds for these numbers.
+        The latest exchanges and status of each source.
     """
     calls_source: HistorySource = "not_requested"
     texts_source: HistorySource = "not_requested"
@@ -69,20 +67,29 @@ async def phone_history(user_id: UUID, phones: list[str]) -> PhoneHistory:
     if phones:
         placed, calls_source = await _read(
             "telephony",
-            lambda db: calls_to_lines(
-                db,
-                user_id,
-                phones,
-                limit=WORKBENCH_CONTACT_HISTORY_ITEMS,
-                scan=WORKBENCH_CONTACT_HISTORY_CALLS_SCAN,
+            _in_session(
+                lambda db: calls_to_lines(
+                    db,
+                    user_id,
+                    phones,
+                    limit=WORKBENCH_CONTACT_HISTORY_ITEMS,
+                    scan=WORKBENCH_CONTACT_HISTORY_CALLS_SCAN,
+                )
             ),
         )
         if placed is not None:
             calls, calls_cut = [_call_line(call) for call in placed.calls], placed.cut
-        received, texts_source = await _read(
-            "sms",
-            lambda db: texts_from_lines(db, user_id, phones, limit=WORKBENCH_CONTACT_HISTORY_ITEMS),
+    if name is not None or phones:
+        reading = (
+            texts_from_contact(user_id, phones, name=name, limit=WORKBENCH_CONTACT_HISTORY_ITEMS)
+            if name is not None
+            else _in_session(
+                lambda db: texts_from_lines(
+                    db, user_id, phones, limit=WORKBENCH_CONTACT_HISTORY_ITEMS
+                )
+            )
         )
+        received, texts_source = await _read("sms", reading)
         if received is not None:
             texts, texts_cut = [_text_line(text) for text in received.texts], received.cut
     return PhoneHistory(
@@ -97,13 +104,16 @@ async def phone_history(user_id: UUID, phones: list[str]) -> PhoneHistory:
     )
 
 
-async def _read[T](
-    source: str, reading: Callable[[AsyncSession], Awaitable[T | None]]
-) -> tuple[T | None, HistorySource]:
-    """One record read on a session of its own: what it holds, or why it has nothing."""
+async def _in_session[T](reading: Callable[[AsyncSession], Awaitable[T | None]]) -> T | None:
+    """Open a session for a reader that only queries local records."""
+    async with get_db_context() as db:
+        return await reading(db)
+
+
+async def _read[T](source: str, reading: Awaitable[T | None]) -> tuple[T | None, HistorySource]:
+    """Report a source's result or the reason it could not be read."""
     try:
-        async with get_db_context() as db:
-            found = await reading(db)
+        found = await reading
     except AuthorizationError as refusal:
         if _code_of(refusal) == _SWITCHED_OFF:
             return None, "disabled"

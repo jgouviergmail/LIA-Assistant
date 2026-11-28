@@ -30,6 +30,8 @@ from src.core.constants import (
     DISCUSSION_READ_CALL_LIMIT_MAX,
     DISCUSSION_READ_TIMEOUT_SECONDS_MAX,
     DISCUSSION_RESEARCH_ITEM_MAX_CHARS_DEFAULT,
+    DISCUSSION_RESEARCH_QUERY_MAX_CHARS,
+    DISCUSSION_SHORT_TEXT_MAX_CHARS,
 )
 from src.core.recurrence import RecurrenceSpec
 
@@ -61,6 +63,10 @@ class SourceKey(StrEnum):
     SCHEDULED_ACTIONS = "scheduled_actions"
     WORKBOARD = "workboard"
     SMS = "sms"
+    # A private workspace's week: how many sessions, how long, under which titles.
+    FOCUS = "focus"
+    # Rehearsals of a difficult conversation: how many and how long, never a title.
+    THEATRE = "theatre"
 
 
 SensitiveTopic = Literal["health", "relationships", "finances", "grief", "intimacy"]
@@ -70,7 +76,7 @@ SourceFailureReason = Literal[
     "consent", "feature", "provider", "timeout", "malformed", "expired", "budget"
 ]
 CoverageKind = Literal["occurrences", "active_facts", "dated_synthesis", "signal"]
-NonEmpty = Annotated[str, Field(min_length=1, max_length=256)]
+NonEmpty = Annotated[str, Field(min_length=1, max_length=DISCUSSION_SHORT_TEXT_MAX_CHARS)]
 OptionalNonEmpty = Annotated[str | None, Field(min_length=1)]
 
 
@@ -203,7 +209,9 @@ class SourceSnapshot(DiscussionValue):
 class ResearchRequest(DiscussionValue):
     source: SourceKey
     operation: ReadOperation
-    query: Annotated[str | None, Field(min_length=1, max_length=400)] = None
+    query: Annotated[
+        str | None, Field(min_length=1, max_length=DISCUSSION_RESEARCH_QUERY_MAX_CHARS)
+    ] = None
     reference: OptionalNonEmpty = None
     start: AwareDatetime | None = None
     end: AwareDatetime | None = None

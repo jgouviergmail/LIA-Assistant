@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.core.config import settings
 from src.core.exceptions import AuthorizationError
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
 from src.infrastructure.database.session import get_db_context
 
 

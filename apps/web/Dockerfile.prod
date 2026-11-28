@@ -141,7 +141,8 @@ COPY --from=builder --chown=nextjs:nodejs /monorepo/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /monorepo/apps/web/.next/static ./apps/web/.next/static
 # `public/` carries the wake-word models (committed, ADR-329), the ONNX Runtime
 # binary `pnpm run build` copied into `public/ort/<version>/` and PDF.js's worker
-# and data into `public/pdfjs/<version>/`.
+# and data into `public/pdfjs/<version>/`, and the intact Word runtime copied
+# from its pinned packages into `public/word/` with its licence notices.
 COPY --from=builder --chown=nextjs:nodejs /monorepo/apps/web/public ./apps/web/public
 
 USER nextjs

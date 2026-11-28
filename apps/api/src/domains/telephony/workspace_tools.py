@@ -20,49 +20,39 @@ Measured 2026-11-11 on a throwaway agent and throwaway tools (dev workspace):
 - a tool deleted with force is taken off every agent silently, and naming it in
   an agent PATCH answers 404.
 
-This module lives in ``telephony`` beside the client both surfaces already
-share; ``live`` imports it, ``telephony`` never imports ``live``.
+The algorithm itself is every vendor's (``voice_sessions/tool_sets``): this
+module is its ElevenLabs binding — the workspace's own listing, the envelope a
+body travels in, what the vendor fails with, and the count of its repairs. It
+lives in ``telephony`` beside the client both surfaces already share; ``live``
+imports it, ``telephony`` never imports ``live``.
 """
 
 from __future__ import annotations
 
-import asyncio
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final
 
 import httpx
 import structlog
 
-from src.core.constants import TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY
 from src.domains.telephony.client import ElevenLabsAgentsError
+from src.domains.voice_sessions import tool_sets
+from src.domains.voice_sessions.tool_sets import RepairSurface, SetRepair, ToolSetVendor, holds
 from src.infrastructure.observability.metrics_live import live_agent_tools_repaired_total
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from src.domains.telephony.client import ElevenLabsAgentsClient, ToolKind
 
 logger = structlog.get_logger(__name__)
 
-#: Which voice surface a repair served, as the metric labels it.
-RepairSurface = Literal["live", "phone"]
 #: What a vendor operation may fail with: a refusal, or a request that never got an answer.
 VENDOR_FAILURES: tuple[type[Exception], ...] = (ElevenLabsAgentsError, httpx.RequestError)
-
-
-@dataclass(frozen=True, slots=True)
-class SetRepair:
-    """What a set became once held against the workspace.
-
-    Attributes:
-        ids: The set's tool ids, in the bodies' order, after the repair.
-        recreated: The ids created to stand where a lost tool stood.
-        rewritten: The ids rewritten in place because they had drifted.
-    """
-
-    ids: tuple[str, ...]
-    recreated: tuple[str, ...]
-    rewritten: tuple[str, ...]
+#: How ElevenLabs' tool sets read: a body travels in a ``tool_config`` envelope,
+#: and the workspace serves that config back.
+_VENDOR: Final = ToolSetVendor(
+    failures=VENDOR_FAILURES, sent_config=lambda body: body["tool_config"]
+)
 
 
 def agent_tool_ids(agent: dict[str, Any]) -> list[str]:
@@ -79,36 +69,6 @@ def agent_tool_ids(agent: dict[str, Any]) -> list[str]:
     prompt = agent_block.get("prompt") if isinstance(agent_block, dict) else None
     ids = prompt.get("tool_ids") if isinstance(prompt, dict) else None
     return [str(tool_id) for tool_id in ids or [] if isinstance(tool_id, str)]
-
-
-def holds(served: object, sent: object) -> bool:
-    """Whether the workspace serves everything LIA sent, as LIA sent it.
-
-    A mapping holds when every key LIA sent is served, holding what was sent —
-    the keys the vendor adds are its own defaults, never LIA's to compare. A
-    list holds item by item (an enum's order, a required list). A boolean is
-    never read as a number, and the same number is the same value.
-
-    Args:
-        served: What the workspace serves (a tool's ``tool_config``, or a part of it).
-        sent: What LIA sends for it.
-
-    Returns:
-        True when nothing LIA sent was changed or lost.
-    """
-    if isinstance(sent, dict):
-        return isinstance(served, dict) and all(
-            key in served and holds(served[key], value) for key, value in sent.items()
-        )
-    if isinstance(sent, list):
-        return (
-            isinstance(served, list)
-            and len(served) == len(sent)
-            and all(holds(item, expected) for item, expected in zip(served, sent, strict=True))
-        )
-    if isinstance(sent, bool) or isinstance(served, bool):
-        return served is sent
-    return served == sent
 
 
 async def read_workspace_tools(
@@ -134,40 +94,6 @@ async def read_workspace_tools(
     }
 
 
-def _first_failure(group: BaseExceptionGroup[BaseException]) -> Exception:
-    """The first refusal or lost request a ``TaskGroup`` gathered, nested groups walked."""
-    for member in group.exceptions:
-        if isinstance(member, VENDOR_FAILURES):
-            return member
-        if isinstance(member, BaseExceptionGroup):
-            return _first_failure(member)
-    raise AssertionError("no vendor failure in the group")  # pragma: no cover
-
-
-async def _bounded_all(calls: Sequence[Callable[[], Awaitable[None]]]) -> None:
-    """Run every vendor call concurrently under the provisioning bound, all or none.
-
-    On the first failure the siblings are cancelled and awaited, and the failure
-    is raised as itself (never wrapped in a group).
-
-    A ``TaskGroup``, never ``gather``: measured 2026-09-19 on dev, ``gather``
-    raised on a refusal while fifty creations went on, and every tool created
-    after the rollback was an orphan nobody recorded.
-    """
-    gate = asyncio.Semaphore(TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY)
-
-    async def _run(call: Callable[[], Awaitable[None]]) -> None:
-        async with gate:
-            await call()
-
-    try:
-        async with asyncio.TaskGroup() as group:
-            for call in calls:
-                group.create_task(_run(call))
-    except* VENDOR_FAILURES as failures:
-        raise _first_failure(failures) from None
-
-
 async def create_tools(
     client: ElevenLabsAgentsClient, bodies: Sequence[dict[str, Any]]
 ) -> list[str]:
@@ -188,58 +114,31 @@ async def create_tools(
         ElevenLabsAgentsError: The first refusal, once everything created was removed.
         httpx.RequestError: The first request that got no answer, likewise.
     """
-    created: dict[int, str] = {}
-
-    def _create(index: int, body: dict[str, Any]) -> Callable[[], Awaitable[None]]:
-        async def _call() -> None:
-            created[index] = await client.create_tool(body)
-
-        return _call
-
-    try:
-        await _bounded_all([_create(index, body) for index, body in enumerate(bodies)])
-    except VENDOR_FAILURES:
-        # Every sibling is finished or cancelled here: the snapshot is complete.
-        for tool_id in list(created.values()):
-            await client.delete_tool(tool_id)
-        raise
-    return [created[index] for index in range(len(bodies))]
+    return await tool_sets.create_tools(client, bodies, vendor=_VENDOR)
 
 
-def _triage(
-    ids: Sequence[str],
+def carries(
+    attached: Sequence[str],
     bodies: Sequence[dict[str, Any]],
     served: Mapping[str, dict[str, Any]],
-) -> tuple[list[int], list[int]]:
-    """The positions of a set the workspace lost, then those that no longer hold LIA's body."""
-    lost = [index for index, tool_id in enumerate(ids) if tool_id not in served]
-    drifted = [
-        index
-        for index, tool_id in enumerate(ids)
-        if tool_id in served and not holds(served[tool_id], bodies[index]["tool_config"])
-    ]
-    return lost, drifted
+) -> bool:
+    """Whether the tools an agent already carries ARE the set LIA would send today.
+
+    The ElevenLabs reading of :func:`tool_sets.carries`: a sibling connector on
+    the same workspace created the very bodies this one would, and its tools
+    are adopted rather than copied.
+
+    Args:
+        attached: The tool ids the agent carries, in its order.
+        bodies: What LIA sends for each tool today, in the set's order.
+        served: The workspace's tools of the set's kind (:func:`read_workspace_tools`).
+    """
+    return tool_sets.carries(attached, bodies, served, vendor=_VENDOR)
 
 
-async def _rewrite_all(
-    client: ElevenLabsAgentsClient,
-    ids: Sequence[str],
-    bodies: Sequence[dict[str, Any]],
-    positions: Sequence[int],
-) -> None:
-    """Rewrite each tool at ``positions`` in place with LIA's body, under the bound."""
-
-    def _rewrite(index: int) -> Callable[[], Awaitable[None]]:
-        async def _call() -> None:
-            await client.update_tool(ids[index], bodies[index])
-
-        return _call
-
-    await _bounded_all([_rewrite(index) for index in positions])
-
-
-def _count_repair(surface: RepairSurface, *, lost: int, drifted: int, tool_count: int) -> None:
+def _count_repair(surface: RepairSurface, repair: SetRepair) -> None:
     """Count and log what a repair did; nothing for a set that held."""
+    lost, drifted = len(repair.recreated), len(repair.rewritten)
     if not (lost or drifted):
         return
     live_agent_tools_repaired_total.labels(surface=surface, reason="lost").inc(lost)
@@ -249,7 +148,7 @@ def _count_repair(surface: RepairSurface, *, lost: int, drifted: int, tool_count
         surface=surface,
         recreated=lost,
         rewritten=drifted,
-        tool_count=tool_count,
+        tool_count=len(repair.ids),
     )
 
 
@@ -285,25 +184,9 @@ async def repair_set(
         ElevenLabsAgentsError: The first refusal, once the re-created tools were removed.
         httpx.RequestError: The first request that got no answer, likewise.
     """
-    if len(ids) != len(bodies):
-        raise ValueError("a set's ids and bodies must be aligned")
-    lost, drifted = _triage(ids, bodies, served)
-    created = await create_tools(client, [bodies[index] for index in lost]) if lost else []
-    repaired = list(ids)
-    for index, tool_id in zip(lost, created, strict=True):
-        repaired[index] = tool_id
-    try:
-        await _rewrite_all(client, ids, bodies, drifted)
-    except VENDOR_FAILURES:
-        for tool_id in created:
-            await client.delete_tool(tool_id)
-        raise
-    _count_repair(surface, lost=len(lost), drifted=len(drifted), tool_count=len(ids))
-    return SetRepair(
-        ids=tuple(repaired),
-        recreated=tuple(created),
-        rewritten=tuple(ids[index] for index in drifted),
-    )
+    repair = await tool_sets.repair_set(client, ids, bodies, served, vendor=_VENDOR)
+    _count_repair(surface, repair)
+    return repair
 
 
 __all__ = [
@@ -311,6 +194,7 @@ __all__ = [
     "RepairSurface",
     "SetRepair",
     "agent_tool_ids",
+    "carries",
     "create_tools",
     "holds",
     "read_workspace_tools",

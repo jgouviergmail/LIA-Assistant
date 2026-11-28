@@ -76,28 +76,31 @@ export function useMailSources(spaceId: string) {
  * asks Gmail nothing. The automatic read and the retry share one generation
  * (`useEffectRequest`): closing the picker, or a newer read, aborts the one in
  * flight at its transport, and a retry of a closed picker sends nothing.
+ *
+ * A re-read — the picker opened again, a retry — keeps the labels, or their
+ * failure, on screen until its own answer lands (owner rule 2026-11-26):
+ * `loading` is a first read with nothing to show, `refreshing` the re-read.
  */
 export function useGmailLabels(spaceId: string, enabled: boolean) {
-  const [labels, setLabels] = useState<GmailLabel[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<{ spaceId: string; labels: GmailLabel[] } | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   const fetchLabels = useCallback(
     async (signal: AbortSignal) => {
-      setLoading(true);
-      setError(null);
+      setReading(true);
       try {
         const data = await apiClient.get<GmailLabel[]>(`/rag-spaces/${spaceId}/mail-labels`, {
           signal,
         });
         if (signal.aborted) return;
-        setLabels(data ?? []);
+        setAnswer({ spaceId, labels: data ?? [] });
+        setFailedFor(null);
       } catch {
         if (signal.aborted) return;
-        setError('failed');
-        setLabels([]);
+        setFailedFor(spaceId);
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal.aborted) setReading(false);
       }
     },
     [spaceId]
@@ -112,5 +115,14 @@ export function useGmailLabels(spaceId: string, enabled: boolean) {
   const rerun = useEffectRequest(readLabels);
 
   const refetch = useCallback(() => void rerun(), [rerun]);
-  return { labels, loading, error, refetch };
+  const answered = answer?.spaceId === spaceId;
+  const failed = failedFor === spaceId;
+  return {
+    // A failed read withdraws the labels it could not vouch for.
+    labels: answered && !failed ? answer.labels : [],
+    loading: enabled && !answered && !failed,
+    refreshing: reading && (answered || failed),
+    error: failed ? 'failed' : null,
+    refetch,
+  };
 }

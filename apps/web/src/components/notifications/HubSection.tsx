@@ -10,7 +10,7 @@
  * - the error is checked BEFORE emptiness: "nothing yet" on a failed fetch
  *   tells the reader LIA has been silent, which may be false;
  * - the first-load spinner is keyed on the absence of data, never on `error`
- *   (a refetch clears it and would unmount the list mid-refresh);
+ *   (an error says a read failed, not that nothing is on screen);
  * - the badge carries the EXACT total, so a folded section is choosable and a
  *   cap is stated rather than applied in silence (ADR-185).
  *
@@ -30,7 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Pagination } from '@/components/ui/pagination';
 import { Disclosure } from '@/components/ui/disclosure';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 
 export interface HubSectionProps {
   controls?: ReactNode;
@@ -129,9 +129,9 @@ export function HubSection({
     >
       {controls}
       {error && onRetry && (
-        <Button size="sm" variant="outline" onClick={onRetry} disabled={loading}>
+        <RetryButton size="sm" busy={loading} onRetry={onRetry}>
           {t('common.retry')}
-        </Button>
+        </RetryButton>
       )}
       {firstLoad ? (
         <div className="flex justify-center py-6">

@@ -30,7 +30,7 @@ export function BriefingTextRecovery({
   if (!show) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-sm"
+      className="flex flex-wrap items-center gap-2 rounded-surface border bg-card p-3 text-sm"
       role="status"
     >
       <p className="min-w-0 flex-1">{t('dashboard.briefing.text_unavailable')}</p>

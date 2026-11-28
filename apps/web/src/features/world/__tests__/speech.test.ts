@@ -318,3 +318,38 @@ it('public speech waits for ready translated text without an original fallback',
     [true, 'Same language'],
   ]);
 });
+
+it('lets a character of the quarter greet in a passing, unannounced line, never behind a panel', () => {
+  const sim = createSimulation(WORLD);
+  const speech = new WorldSpeech();
+  expect(speech.greet('keeper.cafe', 'Léa', 'Bonjour !', 0)).toBe(false);
+  speech.setActive(true);
+  speech.setProactivePaused(true);
+  expect(speech.greet('keeper.cafe', 'Léa', 'Bonjour !', 0)).toBe(false);
+  speech.setProactivePaused(false);
+  expect(speech.greet('keeper.cafe', 'Léa', '   ', 0)).toBe(false);
+  expect(speech.greet('keeper.cafe', 'Léa', 'Bonjour ! Qu’est-ce que je vous sers ?', 0)).toBe(
+    true
+  );
+  speech.advance(sim, 10, false);
+  const [line] = speech.getSnapshot();
+  expect(line).toMatchObject({
+    speaker: 'folk:keeper.cafe',
+    label: 'Léa',
+    kind: 'folk',
+    ambient: true,
+  });
+  // A passing line: long enough to read, gone after.
+  speech.advance(sim, line.until + 1, false);
+  expect(speech.getSnapshot()).toEqual([]);
+});
+
+it('drops a greeting in a World whose quarter holds nobody', () => {
+  const sim = createSimulation({ ...WORLD, props: [] });
+  expect(sim.folk).toEqual([]);
+  const speech = new WorldSpeech();
+  speech.setActive(true);
+  expect(speech.greet('keeper.cafe', 'Léa', 'Bonjour !', 0)).toBe(true);
+  speech.advance(sim, 10, false);
+  expect(speech.getSnapshot()).toEqual([]);
+});

@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-@cache_llm_response(ttl_seconds=300)
+@cache_llm_response()
 async def _cached_translate_llm_call(
     query: str,
     system_prompt: str,
@@ -59,7 +59,8 @@ async def _cached_translate_llm_call(
     Internal cached LLM call for semantic pivot translation.
 
     This function is decorated with @cache_llm_response to cache identical
-    query translations in Redis (TTL: 5 minutes).
+    query translations in Redis, for ``LLM_CACHE_TTL_SECONDS`` (default 5 minutes)
+    unless ``LLM_CACHE_ENABLED`` is off.
 
     Args:
         query: User query to translate

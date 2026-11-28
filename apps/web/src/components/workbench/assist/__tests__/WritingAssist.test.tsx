@@ -6,7 +6,7 @@
 import { MessageSquareReply, PenLine } from '@/lib/icons';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { ApiError } from '@/lib/api-client';
 
 const { post, hearing } = vi.hoisted(() => ({ post: vi.fn(), hearing: { dictates: false } }));
@@ -300,6 +300,34 @@ describe('WritingAssist', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Say yes');
   });
 
+  it('keeps the pressed Retry busy while it asks again, asks once, then hands the keyboard on', async () => {
+    let land: (answer: typeof WORDS) => void = () => {};
+    post.mockRejectedValueOnce(new ApiError('no', 502, { detail: { code: 'assist_failed' } }));
+    post.mockImplementationOnce(
+      () =>
+        new Promise<typeof WORDS>(resolve => {
+          land = resolve;
+        })
+    );
+    const { user } = draw();
+
+    await pick(user, 'Shorten');
+    const retry = await screen.findByRole('button', { name: 'workbench.states.retry' });
+    await user.click(retry);
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    await user.click(retry);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'workbench.states.retry' })).toBe(retry);
+    expect(retry).toHaveFocus();
+
+    await act(async () => land(WORDS));
+
+    expect(await screen.findByText('Dear Ana, yes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'workbench.states.retry' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('asks again from the same dialog, what was answered leaving with it', async () => {
     post.mockResolvedValueOnce(WORDS);
     post.mockResolvedValueOnce({ text: 'Dear Ana, no.', usage: null });
@@ -328,5 +356,34 @@ describe('WritingAssist', () => {
     expect(signal?.aborted).toBe(true);
     expect(onApply).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('WritingAssist — a line that cannot be asked now', () => {
+  const BLOCKED: WritingLine = {
+    ...REPLY,
+    blocked: <p>Allow LIA to read this first.</p>,
+  };
+
+  it('says why in place of asking, and sends nothing', async () => {
+    const { user, onApply } = draw({ lines: [BLOCKED] });
+
+    await pick(user, 'Propose a reply');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Allow LIA to read this first.');
+    // Nothing to say and nothing to use: the line asks nothing at all.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+    expect(screen.queryByRole('button', { name: USE })).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing either when the composer opens on it', async () => {
+    draw({ lines: [BLOCKED], startWith: 'reply' });
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Allow LIA to read this first.');
+    expect(post).not.toHaveBeenCalled();
   });
 });

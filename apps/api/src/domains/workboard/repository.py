@@ -60,6 +60,7 @@ from src.domains.workboard.board_queries import (
     priority_rank,
     visible_predicate,
 )
+from src.domains.workboard.comment_queries import latest_lia_comments
 from src.domains.workboard.constants import (
     CLOSED_STATUSES,
     RUN_ORIGIN_KIND,
@@ -68,6 +69,8 @@ from src.domains.workboard.constants import (
     AssigneeKind,
     TicketStatus,
 )
+from src.domains.workboard.link_history import record_departing_tickets
+from src.domains.workboard.link_queries import no_open_predecessor, read_handoff
 from src.domains.workboard.models import WorkboardComment, WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.mutation_fence import lock_mutation_ticket
 from src.domains.workboard.run_repository import WorkboardRunRepository
@@ -587,24 +590,28 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
             Ticket id -> the body of LIA's latest comment; absent when LIA
             never wrote on it.
         """
-        if not ticket_ids:
-            return {}
-        stmt = (
-            select(WorkboardComment)
-            .where(
-                WorkboardComment.ticket_id.in_(ticket_ids),
-                WorkboardComment.author_kind == ActorKind.LIA.value,
-            )
-            .order_by(
-                WorkboardComment.ticket_id,
-                WorkboardComment.created_at.desc(),
-                WorkboardComment.id.desc(),
-            )
-        )
-        latest: dict[UUID, str] = {}
-        for comment in (await self.db.execute(stmt)).scalars().all():
-            latest.setdefault(comment.ticket_id, comment.body)
-        return latest
+        return await latest_lia_comments(self.db, ticket_ids)
+
+    async def handoff_of(self, ticket_id: UUID, holder_id: UUID) -> list[tuple[str, str | None]]:
+        """What each ticket this one comes after delivered, as its holder sees them.
+
+        Args:
+            ticket_id: The ticket about to run.
+            holder_id: The account the run executes on.
+
+        Returns:
+            (title, LIA's last result on it or None), in the order they closed.
+        """
+        return await read_handoff(self.db, ticket_id, holder_id)
+
+    async def delete(self, instance: WorkboardTicket) -> None:
+        """Delete a ticket and its sub-tickets, after telling who came after them.
+
+        Args:
+            instance: The ticket; its sub-tickets and links go with it (CASCADE).
+        """
+        await record_departing_tickets(self.db, instance.id, owner_id=instance.owner_user_id)
+        await super().delete(instance)
 
     async def bump_nudged(self, ticket_ids: list[UUID], *, user_id: UUID) -> int:
         """Start the cooldown on the tickets a delivered notification named.
@@ -693,6 +700,9 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
                     WorkboardTicket.run_not_before.is_(None),
                     WorkboardTicket.run_not_before <= now,
                 ),
+                # A ticket that comes after an open one waits for it (lot 29a);
+                # the claim re-reads the same rule.
+                no_open_predecessor(),
             )
             # Ready longest goes first, and a ticket with no start date has
             # been ready since it was written. The primary key closes the
@@ -742,6 +752,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         usage: RunUsage | None = None,
         hand_back: bool = False,
         pending_action: dict[str, Any] | None | KeepPendingAction = KEEP_PENDING_ACTION,
+        contract_verdict: dict[str, Any] | None = None,
     ) -> bool:
         """Close a run on the ticket it belongs to.
 
@@ -775,6 +786,10 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
                 an approval is spent by the run that replayed it — or the
                 sentinel to leave the column alone, which is what a FAILED run
                 does so a retry can still replay what was approved.
+            contract_verdict: The check of the ticket's contract (lot 29b),
+                written in the SAME fenced statement, so a settle that lost the
+                row writes no verdict either; None leaves the column alone — a
+                run nobody checked judges nothing.
 
         Returns:
             True when the settle landed; False when the run lost the row.
@@ -831,6 +846,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
                     if isinstance(pending_action, KeepPendingAction)
                     else {"pending_action": pending_action}
                 ),
+                **({} if contract_verdict is None else {"contract_verdict": contract_verdict}),
             )
         )
         return bool(await self._rows_affected(stmt))
@@ -895,6 +911,29 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
             How many claims were retired.
         """
         return await WorkboardRunRepository(self.db).reap_stale_claims(older_than=older_than)
+
+    async def lock_contract_terms(self, ticket_id: UUID) -> tuple[str | None, bool] | None:
+        """The contract a ticket carries NOW, its row locked until the settle commits.
+
+        A person may rewrite « Terminé quand… » while a run is in flight, and the
+        check judged the words the claim carried. The lock is what makes « now »
+        mean something: an edit under way waits for the settle, or the settle waits
+        for it and reads the new words (lot 29b).
+
+        Args:
+            ticket_id: The ticket whose run is settling.
+
+        Returns:
+            ``(done_when, close_when_met)``, or None when the ticket is gone.
+        """
+        row = (
+            await self.db.execute(
+                select(WorkboardTicket.done_when, WorkboardTicket.close_when_met)
+                .where(WorkboardTicket.id == ticket_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        return None if row is None else (row.done_when, bool(row.close_when_met))
 
     async def run_usage(self, run_id: str) -> RunUsage:
         """What one run spent, in the vocabulary the chat already shows.

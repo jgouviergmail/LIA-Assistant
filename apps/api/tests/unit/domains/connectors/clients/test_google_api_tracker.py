@@ -91,3 +91,19 @@ async def test_a_billed_batch_is_filed_as_its_units() -> None:
             assert (record.cost_usd, record.cost_eur) == (Decimal("0.060"), Decimal("0.054"))
             assert tracker.get_summary()["google_api_requests"] == 6
             tracker._google_api_records.clear()  # nothing to persist at exit
+
+
+@pytest.mark.usefixtures("_no_tracker")
+def test_a_tracked_call_exports_its_unaccounted_series() -> None:
+    """``GoogleApiCallsUnaccounted`` reads ``increase()``: a series born with its first
+    unaccounted call would hide it. No list names every API a client calls, so the
+    first call of an API, accounted or not, exports its series at zero (ADR-119)."""
+    from prometheus_client import REGISTRY
+
+    api_name = f"proof_api_{uuid.uuid4().hex}"
+    series = ("google_api_calls_unaccounted_total", {"api_name": api_name})
+    assert REGISTRY.get_sample_value(*series) is None
+
+    track_google_api_call(api_name, "/proof", cached=True)  # served by Redis: nothing billed
+
+    assert REGISTRY.get_sample_value(*series) == 0.0

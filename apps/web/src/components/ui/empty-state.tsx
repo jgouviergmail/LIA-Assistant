@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 import { Button } from './button';
+import { EmptyStateButton } from './empty-state-button';
 
 /**
  * "There is nothing here" — said the same way everywhere, with a way out.
@@ -31,7 +32,7 @@ const emptyStateVariants = cva('flex flex-col items-center text-center', {
        * a page's ground is the cosmos (AppCosmos), which a bare frame would
        * let through.
        */
-      page: 'gap-3 rounded-lg border border-dashed bg-card p-12',
+      page: 'gap-3 rounded-surface border border-dashed bg-card p-12',
     },
   },
   defaultVariants: { variant: 'section' },
@@ -43,10 +44,13 @@ const ICON_SIZE: Record<'section' | 'page', string> = {
   page: 'h-12 w-12',
 };
 
-/** What the reader can do about the emptiness. */
+/**
+ * What the reader can do about the emptiness. `busy`: the act it started is on its way (a Retry
+ * reading again) — it says so and refuses another press.
+ */
 type EmptyStateAction = { label: string; icon?: LucideIcon } & (
-  | { onClick: () => void; href?: never }
-  | { href: string; onClick?: never }
+  | { onClick: () => void; href?: never; busy?: boolean }
+  | { href: string; onClick?: never; busy?: never }
 );
 
 interface EmptyStateBaseProps extends VariantProps<typeof emptyStateVariants> {
@@ -117,8 +121,8 @@ function EmptyStateActionButton({ action }: { action: EmptyStateAction }) {
       <Link href={action.href}>{content}</Link>
     </Button>
   ) : (
-    <Button className="mt-2" onClick={action.onClick}>
+    <EmptyStateButton onClick={action.onClick} busy={action.busy}>
       {content}
-    </Button>
+    </EmptyStateButton>
   );
 }

@@ -68,6 +68,11 @@ class TestRegistry:
                 # read my board » and « LIA may interrupt me about it » stay
                 # two switches.
                 "workboard",
+                # Owner rule 2026-11-18: what the person did in Focus and Theatre
+                # this week (counts, time, Focus titles) — two switches, so one
+                # workspace can be kept out of the notifications alone.
+                "focus",
+                "theatre",
             }
         )
 
@@ -222,4 +227,6 @@ class TestASwitchedOffSubsystemOpensNothing:
             "habits",
             "health_signals",
             "sms",
+            "focus",
+            "theatre",
         }

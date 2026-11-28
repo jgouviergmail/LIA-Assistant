@@ -291,23 +291,22 @@ describe('ElevenLabsLiveTransport', () => {
     expect(ev.onClosed).toHaveBeenCalledWith(1000, '');
   });
 
-  it('close() gives up on a provider that never answers the close, after a bound', async () => {
+  it('close() reports an unconfirmed join after its bound and can join a later real close', async () => {
     vi.useFakeTimers();
     try {
       const { transport, socket } = await connected();
       socket.close = () => {
         socket.readyState = FakeWebSocket.CLOSING;
       };
-      let resolved = false;
-      const closing = transport.close().then(() => {
-        resolved = true;
-      });
-      await vi.advanceTimersByTimeAsync(ELEVENLABS_CLOSE_WAIT_MS - 1);
-      expect(resolved).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      await closing;
-      expect(resolved).toBe(true);
+      const refused = expect(transport.close()).rejects.toThrow('live_socket_close_unconfirmed');
+      await vi.advanceTimersByTimeAsync(ELEVENLABS_CLOSE_WAIT_MS);
+      await refused;
       expect(transport.isOpen).toBe(false);
+      const joined = transport.close();
+      socket.readyState = FakeWebSocket.CLOSED;
+      socket.onclose?.({ code: 1000, reason: '' });
+      await joined;
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

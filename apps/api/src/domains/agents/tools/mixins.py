@@ -35,7 +35,6 @@ from src.core.time_utils import (
     convert_event_dates_in_payload,
     convert_file_dates_in_payload,
     convert_task_dates_in_payload,
-    convert_weather_dates_in_payload,
     parse_provider_datetime,
 )
 from src.domains.agents.constants import (
@@ -45,7 +44,6 @@ from src.domains.agents.constants import (
     CONTEXT_DOMAIN_FILES,
     CONTEXT_DOMAIN_PLACES,
     CONTEXT_DOMAIN_TASKS,
-    CONTEXT_DOMAIN_WEATHER,
 )
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.data_registry.card_payload import take_display_fields
@@ -975,74 +973,6 @@ class ToolOutputMixin:
                 "query": query,
                 "folder_id": folder_id,
                 "total_count": len(files),
-                "user_timezone": user_timezone,
-            },
-        )
-
-    def build_weather_output(
-        self,
-        weather_data: dict[str, Any],
-        location: str | None = None,
-        from_cache: bool = False,
-        user_timezone: str = "UTC",
-        locale: str | None = None,
-    ) -> UnifiedToolOutput:
-        """
-        Build UnifiedToolOutput for weather results.
-
-        TIMEZONE: Converts dt/sunrise/sunset timestamps to user's timezone.
-
-        Args:
-            weather_data: Weather data dict from OpenWeatherMap API
-            location: Location query (optional)
-            from_cache: Whether results came from cache
-            user_timezone: User's IANA timezone (e.g., "Europe/Paris")
-            locale: User's locale for date formatting (e.g., "fr", "en")
-
-        Returns:
-            UnifiedToolOutput with weather in registry and minimal summary for debug
-        """
-        registry_updates: dict[str, RegistryItem] = {}
-
-        # Convert dates to user's timezone
-        convert_weather_dates_in_payload(weather_data, user_timezone, locale or resolve_language())
-
-        # Generate unique key from location or coordinates
-        unique_key = location or f"{weather_data.get('coord', {})}"
-        item_id, registry_item = self.create_registry_item(
-            item_type=RegistryItemType.WEATHER,
-            unique_key=unique_key,
-            payload=weather_data,
-            source="openweathermap",
-            domain=CONTEXT_DOMAIN_WEATHER,  # "weathers" - matches result_key in domain_taxonomy
-        )
-        registry_updates[item_id] = registry_item
-
-        # Minimal summary for debug/logs only
-        city_name = weather_data.get("name", location or "Unknown")
-        summary = f"[weather] {city_name}: {item_id}"
-
-        logger.debug(
-            "build_weather_output",
-            location=location,
-            city_name=city_name,
-            user_timezone=user_timezone,
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=summary,
-            registry_updates=registry_updates,
-            structured_data=self._build_items_structured_data(
-                items=[weather_data],
-                plural_key="weathers",
-                location=location,
-                city_name=city_name,
-                from_cache=from_cache,
-                user_timezone=user_timezone,
-            ),
-            metadata={
-                "from_cache": from_cache,
-                "location": location,
                 "user_timezone": user_timezone,
             },
         )

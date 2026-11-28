@@ -33,7 +33,7 @@ References:
 """
 
 import time
-from typing import Any
+from typing import Any, Final
 
 import tiktoken
 from langchain_openai import OpenAIEmbeddings
@@ -66,6 +66,9 @@ embedding_call_outcomes_total = Counter(
     "Embedding operations by final outcome (retries collapsed into one row)",
     ["model", "outcome"],
 )
+#: The two final outcomes of an embedding operation.
+EMBEDDING_SUCCEEDED: Final[str] = "succeeded"
+EMBEDDING_FAILED: Final[str] = "failed"
 
 #: What the shaper actually did, per attempt (ADR-254).
 #:

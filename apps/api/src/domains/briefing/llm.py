@@ -84,6 +84,7 @@ async def generate_greeting(
     cards: CardsBundle,
     language: str,
     prompt_sms: PromptSms,
+    practice: str = "",
 ) -> tuple[str, LLMUsage | None]:
     """Generate the top-of-page greeting (single sentence, ~20 words).
 
@@ -110,6 +111,8 @@ async def generate_greeting(
             active_sections=_summarize_cards_for_llm(cards, verbose=False),
         )
         rendered += "\n" + prompt_sms.brief
+        if practice:
+            rendered += "\n" + practice
         if not await sms_signal_current(prompt_sms.signal):
             return fallback_greeting(user, user_tz, language), None
         text, usage = await _invoke_and_track(
@@ -141,6 +144,7 @@ async def generate_synthesis(
     cards: CardsBundle,
     language: str,
     prompt_sms: PromptSms,
+    practice: str = "",
 ) -> tuple[str | None, LLMUsage | None]:
     """Generate a 2-3 sentence synthesis. Returns (None, None) when too few cards have data.
 
@@ -175,6 +179,8 @@ async def generate_synthesis(
             health_window_days=app_settings.briefing_health_window_days,
         )
         rendered += "\n" + sms_text
+        if practice:
+            rendered += "\n" + practice
         if not await sms_signal_current(prompt_sms.signal):
             return None, None
         text, usage = await _invoke_and_track(
@@ -391,16 +397,18 @@ def _compute_time_of_day(user_tz: ZoneInfo) -> str:
     return TIME_OF_DAY_NIGHT
 
 
-async def person_inputs_digest(user: User) -> str:
+async def person_inputs_digest(user: User, practice: str = "") -> str:
     """What the greeting and synthesis prompts read of the person, as one digest.
 
     The display name, LIA's personality instruction and the user model block (portrait
     and rhythm) — part of the dashboard text's identity, so a change to any of them is
     a new text (fresh review B1: a personality changed was answered for five minutes
-    with the greeting written under the old one).
+    with the greeting written under the old one). The week in Focus and Theatre
+    is one of them: a new session is a new greeting.
 
     Args:
         user: The person the dashboard speaks to.
+        practice: The week in the private workspaces both prompts read.
 
     Returns:
         A short hex digest.
@@ -410,6 +418,7 @@ async def person_inputs_digest(user: User) -> str:
             _resolve_display_name(user),
             await _resolve_personality(user.id),
             await _resolve_user_model_block(user, counted=False),
+            practice,
         )
     )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]

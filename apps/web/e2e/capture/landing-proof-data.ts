@@ -3,6 +3,7 @@ import type { RAGSpaceDetail } from '../../src/types/rag-spaces';
 import type { AdminUserUsageLimitResponse } from '../../src/types/usage-limits';
 import type { MeetingDetail } from '../../src/types/meetings';
 import type { RadioArticle, RadioSessionState } from '../../src/lib/radio/types';
+import { NOTHING_WAITING_DATA } from '../fixtures/chat';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { messages, publicScreenshotRoutes } from './public-screenshot-data';
 
@@ -640,6 +641,8 @@ export function landingProofRoutes(): LandingProofRoute[] {
   );
   return [
     ...routes,
+    // A handler does not survive the serialization: the waiting door crosses as data.
+    NOTHING_WAITING_DATA,
     {
       url: '**/api/v1/config',
       json: {

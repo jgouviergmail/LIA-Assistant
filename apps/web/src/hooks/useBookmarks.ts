@@ -5,9 +5,9 @@
  *
  * The gallery hook's shape (`useGeneratedAssets`): the EXACT total behind the
  * page (ADR-185), a `firstLoad` derived from the absence of data rather than
- * from `error` (a refetch clears the error, and a spinner keyed on it
- * unmounts the list mid-refresh), and a page that resets to its start when
- * the search changes and follows the data when the set shrinks.
+ * from `error` (an error says a read failed, not that nothing is on screen),
+ * and a page that resets to its start when the search changes and follows the
+ * data when the set shrinks.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -51,6 +51,15 @@ export function bookmarksPath(query: string | undefined, offset: number): string
   return `/bookmarks?${params.toString()}`;
 }
 
+/** What a page of bookmarks says, or nothing yet. */
+function listed(data: BookmarkList | undefined) {
+  return {
+    items: data?.items ?? [],
+    total: data?.total ?? 0,
+    maxPerUser: data?.max_per_user ?? 0,
+  };
+}
+
 export function useBookmarks(query: string | undefined, enabled: boolean): UseBookmarksReturn {
   const { user } = useAuth();
   const accountId = user?.id;
@@ -67,28 +76,29 @@ export function useBookmarks(query: string | undefined, enabled: boolean): UseBo
     setPage(1);
   }
 
-  const { data, loading, error, refetch, ownerId } = useApplicationAccountQuery<BookmarkList>(
-    bookmarksPath(needle, (effectivePage - 1) * BOOKMARKS_PAGE_SIZE),
-    'BookmarkList',
-    enabled
-  );
+  const { data, loading, refreshing, error, refetch, ownerId } =
+    useApplicationAccountQuery<BookmarkList>(
+      bookmarksPath(needle, (effectivePage - 1) * BOOKMARKS_PAGE_SIZE),
+      'BookmarkList',
+      enabled
+    );
   useApplicationResourceSync(ownerId, 'generated_assets', refetch);
 
   // The page FOLLOWS the data: deleting the last bookmark of the last page
   // must not leave a blank list under « page 3 of 2 ».
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / BOOKMARKS_PAGE_SIZE));
+  const shown = listed(data);
+  const totalPages = Math.max(1, Math.ceil(shown.total / BOOKMARKS_PAGE_SIZE));
   const shownPage = Math.min(effectivePage, totalPages);
   if (shownPage !== page) setPage(shownPage);
 
   return {
-    items: data?.items ?? [],
-    total: data?.total ?? 0,
-    maxPerUser: data?.max_per_user ?? 0,
+    ...shown,
     page: shownPage,
     totalPages,
     setPage: useCallback((next: number) => setPage(Math.max(1, next)), []),
     firstLoad: loading && data == null,
-    loading,
+    // Any read in flight, a re-read of the shown list included (`aria-busy`).
+    loading: loading || refreshing,
     error,
     refetch,
   };

@@ -270,6 +270,29 @@ describe('form lifecycle', () => {
 });
 
 describe('buildConfigUpdate', () => {
+  it('can pin a writing budget equal to the environment and clear another override', () => {
+    const defaults = {
+      max_tokens: 3200,
+      writing_input_tokens: 8000,
+      writing_framing_tokens: 1024,
+    };
+    const config = typeConfig({ ...defaults, writing_input_tokens: 64000 }, defaults);
+    config.llm_type = 'writing_assist';
+    config.overrides = { writing_input_tokens: 64000 };
+    const form = formFromConfig(config);
+
+    expect(form.max_tokens).toBeNull();
+    expect(form.writing_input_tokens).toBe(64000);
+    expect(form.writing_framing_tokens).toBeNull();
+    expect(
+      buildConfigUpdate(
+        config,
+        { ...form, max_tokens: 3200, writing_input_tokens: null, writing_framing_tokens: 1024 },
+        {}
+      )
+    ).toEqual({ max_tokens: 3200, writing_framing_tokens: 1024 });
+  });
+
   it('returns an empty diff when the form matches the defaults', () => {
     const cfg = typeConfig();
     expect(buildConfigUpdate(cfg, formFromConfig(cfg), {})).toEqual({});

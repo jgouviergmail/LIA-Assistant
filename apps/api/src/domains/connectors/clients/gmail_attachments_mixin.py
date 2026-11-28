@@ -59,8 +59,22 @@ def _invalid_attachment() -> ConnectorAPIError:
     )
 
 
-def decode_gmail_part_body(body: dict[str, Any]) -> bytes:
-    """Read Gmail's base64url body and verify its published decoded size."""
+def decode_gmail_part_body(body: dict[str, Any], *, transcoded: bool = False) -> bytes:
+    """Read Gmail's base64url body and verify its published decoded size.
+
+    Args:
+        body: A part's ``body``, or the answer of an attachment download.
+        transcoded: The body is a text part's. Gmail serves it transcoded to
+            UTF-8 while ``size`` still counts the bytes of the charset the part
+            names, so the size proves nothing there and is not compared.
+
+    Returns:
+        The decoded bytes.
+
+    Raises:
+        ConnectorAPIError: The data is missing, is not base64, or is not the
+            size it publishes.
+    """
     encoded, size = body.get("data"), body.get("size")
     if not isinstance(encoded, str) or type(size) is not int or size < 0:
         raise _invalid_attachment()
@@ -68,7 +82,7 @@ def decode_gmail_part_body(body: dict[str, Any]) -> bytes:
         data = base64.b64decode(encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True)
     except binascii.Error, ValueError:
         raise _invalid_attachment() from None
-    if len(data) != size:
+    if not transcoded and len(data) != size:
         raise _invalid_attachment()
     return data
 

@@ -32,26 +32,24 @@ Two properties are load-bearing:
 from __future__ import annotations
 
 import asyncio
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import structlog
 
 from src.core.config import settings
 from src.core.constants import (
-    WORKBOARD_RUN_ERROR_MAX_CHARS,
     WORKBOARD_RUN_RETRY_DELAY_SECONDS,
     WORKBOARD_RUN_SESSION_PREFIX,
 )
 from src.core.conversation_execution import ExecutionRevoked
 from src.core.i18n import normalize_language
-from src.core.i18n_workboard import WorkboardMessages
 from src.core.time_utils import now_utc
 from src.domains.agents.api.run_origin import ApprovedDraft, RunOrigin
 from src.domains.agents.display.plain_text import markdown_to_plain_text
-from src.domains.agents.effects.confirmation import readable_tool_name
 from src.domains.agents.effects.digest import drafts_digest
 from src.domains.agents.utils.helpers import generate_run_id
 from src.domains.workboard.brief import build_ticket_brief
@@ -65,6 +63,7 @@ from src.domains.workboard.constants import (
     TicketEventKind,
     TicketStatus,
 )
+from src.domains.workboard.contract import ContractVerdict
 from src.domains.workboard.history import holder_fields
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.notifications import (
@@ -92,12 +91,27 @@ from src.infrastructure.scheduler.out_of_turn_run import (
 from src.infrastructure.scheduler.out_of_turn_run import (
     RunResult,
     StreamRequest,
-    TurnInterrupt,
     clear_question_of_run,
     resolve_run_context,
     stream_instruction,
     unattended_turn_seconds,
     worst_case_run_seconds,
+)
+from src.infrastructure.scheduler.workboard_contract import (
+    ContractRun,
+    agreed_contract,
+    check_contract,
+    contract_check_bound_seconds,
+    contract_history,
+    contract_run_of,
+    cut_check,
+    settle_with_contract,
+)
+from src.infrastructure.scheduler.workboard_settle_plan import (
+    HANDED_BACK_STATUSES,
+    STOPPED_ON_A_QUESTION,
+    SettlePlan,
+    plan_settle,
 )
 
 if TYPE_CHECKING:
@@ -146,153 +160,8 @@ class ClaimedRun:
     claimed_at: datetime
     execution_mode: str
     approved_draft: ApprovedDraft | None = None
-
-
-@dataclass(frozen=True)
-class SettlePlan:
-    """What a finished run writes on its ticket.
-
-    Attributes:
-        status: The column the ticket lands in.
-        outcome: A :class:`RunOutcome` value.
-        comment: What LIA says on the ticket, or None when there is nothing
-            honest to say.
-        error: A typed code and a bounded message, on failure.
-        pending_action: The draft the person must confirm on the ticket, when
-            the run stopped on one (lot 7); None clears whatever was there.
-    """
-
-    status: str
-    outcome: str
-    comment: str | None
-    error: str | None
-    pending_action: dict[str, Any] | None = None
-
-
-def plan_settle(result: RunResult, *, language: str, timezone: str) -> SettlePlan:
-    """Decide what a finished run writes, from what it actually produced.
-
-    PURE, and separated from the writing on purpose: this is the branch table
-    the whole feature is judged on, and a table you can call with a value is a
-    table you can enumerate in a test.
-
-    Five outcomes, and the third one is the reason this is not a two-line
-    function: **an answer with no text is not an answer.** A run that streamed
-    nothing would otherwise file an empty comment and move the ticket to « en
-    validation », telling the person something was done (ADR-275's doctrine —
-    a produced-nothing is a refusal, never a success with a shorter body).
-
-    Args:
-        result: What the pipeline returned.
-        language: The holder's language — the comment is theirs to read.
-        timezone: The holder's zone — a draft's dates are previewed in it.
-
-    Returns:
-        The status, the outcome, the comment and the error to store.
-    """
-    if result.interrupt is not None and result.interrupt.draft is not None:
-        return _confirming_plan(result.interrupt, language=language, timezone=timezone)
-    if result.outcome is StreamOutcome.WAITING:
-        capability = readable_tool_name(result.refusals[0][0]) if result.refusals else None
-        sentence = WorkboardMessages.waiting(language, capability)
-        # A question the turn asked (a clarification) is quoted after the
-        # sentence that says the run stopped: it is what the person must
-        # answer, in LIA's own words.
-        question = result.interrupt.question if result.interrupt is not None else ""
-        # What it managed before stopping is kept: the person reads ONE
-        # comment about this run, and dropping the work to keep the
-        # question would hide what was already done.
-        parts = [part for part in (result.text.strip(), sentence, question) if part]
-        return SettlePlan(
-            status=TicketStatus.WAITING.value,
-            outcome=RunOutcome.WAITING.value,
-            comment="\n\n".join(parts),
-            error=None,
-        )
-    if result.outcome is StreamOutcome.SUCCESS and result.text.strip():
-        return SettlePlan(
-            status=TicketStatus.VALIDATING.value,
-            outcome=RunOutcome.SUCCESS.value,
-            comment=result.text.strip(),
-            error=None,
-        )
-    # A failure leaves the ticket where the run found it — « en cours », with a
-    # code the board renders — and nothing retries it: the person decides, with
-    # « Lancer maintenant ». An automatic retry of a permanent failure is how a
-    # ticket burns its ten runs overnight.
-    code = RunError.EMPTY_ANSWER if result.outcome is StreamOutcome.SUCCESS else RunError.RUN_FAILED
-    detail = (result.error or "").strip()
-    message = f"{code.value}: {detail}" if detail else code.value
-    return SettlePlan(
-        status=TicketStatus.IN_PROGRESS.value,
-        outcome=RunOutcome.FAILED.value,
-        comment=None,
-        error=message[:WORKBOARD_RUN_ERROR_MAX_CHARS],
-    )
-
-
-def _confirming_plan(interrupt: TurnInterrupt, *, language: str, timezone: str) -> SettlePlan:
-    """What a run writes when it built an action the person must confirm.
-
-    The comment is EXACTLY what the chat showed — the card the renderer wrote
-    and the question the model asked, one stream (lot 14) — followed by how to
-    answer on the ticket. Nothing is rendered a second time here: until lot 14
-    the question already carried the model's card and this appended the
-    renderer's preview to it, so the e-mail was read twice on the ticket. The
-    draft itself travels on the row, so the answer can be matched to exactly
-    what was shown (ADR-092).
-
-    Args:
-        interrupt: The draft critique the turn stopped on.
-        language: The holder's language.
-        timezone: The holder's zone — unused since the card comes with the
-            question, kept so every settle plan takes the same arguments.
-
-    Returns:
-        The plan: « à confirmer », outcome ``confirming``, the draft stored.
-    """
-    del timezone
-    draft = interrupt.draft or {}
-    batch = draft.get("batch") or []
-    return SettlePlan(
-        status=TicketStatus.CONFIRMING.value,
-        outcome=RunOutcome.CONFIRMING.value,
-        comment=_bounded_confirming_comment(language, question=interrupt.question),
-        error=None,
-        pending_action={
-            "draft_id": draft.get("draft_id"),
-            "draft_type": draft.get("draft_type"),
-            "draft_content": draft.get("draft_content") or {},
-            "tool_name": draft.get("tool_name"),
-            "question": interrupt.question,
-            "approved": False,
-            **({"batch": batch} if batch else {}),
-        },
-    )
-
-
-def _bounded_confirming_comment(language: str, *, question: str) -> str:
-    """The confirmation comment, cut to the column's cap from the QUESTION.
-
-    The settle cuts every comment to ``workboard_comment_max_chars`` from the
-    end — and the end of this one is the sentence that says how to answer. A
-    long card (an email body) must therefore lose its tail, never the
-    instruction.
-
-    Args:
-        language: The holder's language.
-        question: What LIA asked — the card and the question, as streamed.
-
-    Returns:
-        A comment that fits the cap with the instruction in place.
-    """
-    cap = settings.workboard_comment_max_chars
-    comment = WorkboardMessages.confirming(language, question=question)
-    if len(comment) <= cap:
-        return comment
-    room = cap - len(WorkboardMessages.confirming(language, question="")) - 3
-    shortened = question[: room - 1].rstrip() + "…" if room > 1 else ""
-    return WorkboardMessages.confirming(language, question=shortened)
+    #: The ticket's contract « Terminé quand… », checked once the run ends (lot 29b).
+    contract: ContractRun | None = None
 
 
 def _approved_draft_of(ticket: WorkboardTicket) -> ApprovedDraft | None:
@@ -333,13 +202,14 @@ def _worst_case_seconds() -> int:
 
     Reads the attempt's bound and the retry pause through ONE derivation, so the
     reaper cannot free a ticket a live worker is still running — which would
-    put two runs on it, spending twice and possibly acting twice.
+    put two runs on it, spending twice and possibly acting twice. The check of a
+    contract runs inside the claim, after the turn (lot 29b): its bound is part of it.
     """
     return worst_case_run_seconds(
         _attempt_bound_seconds(),
         settings.workboard_run_max_attempts,
         WORKBOARD_RUN_RETRY_DELAY_SECONDS,
-    )
+    ) + math.ceil(contract_check_bound_seconds())
 
 
 async def _housekeeping(db: AsyncSession, now: datetime) -> None:
@@ -476,6 +346,7 @@ async def _prepare_claimed(
         claimed_at=now,
         execution_mode=ticket.execution_mode,
         approved_draft=_approved_draft_of(ticket),
+        contract=contract_run_of(ticket),
     )
 
 
@@ -563,7 +434,12 @@ async def _run(prepared: ClaimedRun) -> RunResult | None:
     )
 
 
-async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> SettlePlan | None:
+async def _settle(
+    db: AsyncSession,
+    prepared: ClaimedRun,
+    result: RunResult,
+    verdict: ContractVerdict | None = None,
+) -> SettlePlan | None:
     """Write what the run produced, on the ticket it belongs to.
 
     The comment and the event are written ONLY when the settle landed: a run
@@ -574,6 +450,7 @@ async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> 
         db: A fresh session — the run's own was closed before it started.
         prepared: The claimed run.
         result: What the turn produced.
+        verdict: The check of the ticket's contract, when the run was checked.
 
     Returns:
         What was written, for the caller to notify about once it is committed;
@@ -601,6 +478,12 @@ async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> 
     plan = plan_settle(result, language=prepared.language, timezone=prepared.timezone)
     if plan.outcome in STOPPED_ON_A_QUESTION:
         await clear_question_of_run(result.admission)
+    # After that Redis call, never before it: the contract's row is LOCKED until the
+    # settle commits, so nothing that waits on a network may follow (ADR-304).
+    contract = prepared.contract
+    if verdict is not None and contract is not None:
+        contract, verdict = await agreed_contract(repository, prepared.ticket_id, contract, verdict)
+    plan = settle_with_contract(plan, verdict, contract, language=prepared.language)
     usage = await repository.run_usage(prepared.run_id)
     # A run that stops on a QUESTION or delivers a result to validate has
     # passed the ball: the ticket goes back to its owner in the same statement
@@ -617,6 +500,7 @@ async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> 
         error=plan.error,
         usage=usage,
         hand_back=hand_back,
+        contract_verdict=plan.contract_verdict,
         # A run that stopped on a draft stores it; one that ran to its end or
         # to a plain question clears what it may have replayed; a FAILURE
         # leaves it alone, so « run now » can still replay the approval.
@@ -652,7 +536,7 @@ async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> 
         actor_kind=ActorKind.LIA.value,
         actor_user_id=None,
         kind=TicketEventKind.RUN_FINISHED.value,
-        payload={"run_id": prepared.run_id, "outcome": plan.outcome},
+        payload={"run_id": prepared.run_id, "outcome": plan.outcome, **contract_history(plan)},
     )
     if hand_back:
         # The history says WHY the ticket came back, so the panel can tell it
@@ -682,20 +566,6 @@ async def _settle(db: AsyncSession, prepared: ClaimedRun, result: RunResult) -> 
         tokens_out=usage.tokens_out,
     )
     return plan
-
-
-#: Columns a run lands in when the next move is the PERSON's. The ticket goes
-#: back to its owner there: a question nobody is holding is a question nobody
-#: answers.
-HANDED_BACK_STATUSES: frozenset[str] = frozenset(
-    {TicketStatus.WAITING.value, TicketStatus.CONFIRMING.value, TicketStatus.VALIDATING.value}
-)
-
-#: Outcomes of a run that stopped on a QUESTION the person answers on the
-#: ticket — the thread's own record of it is dropped, so the chat stays free.
-STOPPED_ON_A_QUESTION: frozenset[str] = frozenset(
-    {RunOutcome.WAITING.value, RunOutcome.CONFIRMING.value}
-)
 
 
 def _event_of(plan: SettlePlan) -> WorkboardEvent:
@@ -752,6 +622,10 @@ async def _announce_start(prepared: ClaimedRun) -> None:
     busy thread or a quota ceiling ran nothing, and a person following the
     ticket would have been told about work that did not happen.
 
+    The history keeps every run; the person is told ONCE per cycle of the
+    ticket's contract: an automatic pass is the same work going on, announced
+    when it began and again when the cycle ends (lot 29b).
+
     Args:
         prepared: The claimed run.
     """
@@ -767,8 +641,9 @@ async def _announce_start(prepared: ClaimedRun) -> None:
             payload={"run_id": prepared.run_id},
         )
         await db.commit()
-        await _notify(db, prepared, WorkboardEvent.RUN_STARTED, None)
-        await db.commit()
+        if prepared.contract is None or prepared.contract.passes == 0:
+            await _notify(db, prepared, WorkboardEvent.RUN_STARTED, None)
+            await db.commit()
 
 
 async def _notify_one(
@@ -916,6 +791,34 @@ async def _abandon_claim(ticket_id: uuid.UUID, run_id: str) -> None:
         )
 
 
+async def _settle_cut_check(prepared: ClaimedRun, result: RunResult) -> None:
+    """File a finished run whose contract check a cancellation cut.
+
+    The turn is over and what it produced is known. Left to the abandon path it
+    would read as a failed run with no answer — one a person runs again, acts
+    included. Nobody is notified: the worker is stopping, and the ticket holds
+    the answer. A write that fails here leaves the claim to that same path.
+    """
+    verdict = cut_check(
+        prepared.contract,
+        result,
+        run_id=prepared.run_id,
+        language=prepared.language,
+        timezone=prepared.timezone,
+    )
+    try:
+        async with get_db_context() as db:
+            await _settle(db, prepared, result, verdict)
+            await db.commit()
+    except Exception as settle_error:  # noqa: BLE001 — the abandon path closes the claim
+        logger.error(
+            "workboard_settle_failed",
+            ticket_id=str(prepared.ticket_id),
+            run_id=prepared.run_id,
+            error_type=type(settle_error).__name__,
+        )
+
+
 async def _serve_claim(prepared: ClaimedRun) -> None:
     """Run, settle and then notify for the one committed ticket claim."""
 
@@ -936,6 +839,26 @@ async def _serve_claim(prepared: ClaimedRun) -> None:
             error=f"{type(run_error).__name__}: {run_error}",
         )
 
+    # Before any session: the check reads the ticket's record on its own and asks
+    # a model, and nothing may be held across that wait (ADR-304).
+    try:
+        verdict = (
+            None
+            if result is None
+            else await check_contract(
+                prepared.contract,
+                result,
+                ticket_id=prepared.ticket_id,
+                run_id=prepared.run_id,
+                holder_id=prepared.holder_id,
+                language=prepared.language,
+                timezone=prepared.timezone,
+            )
+        )
+    except asyncio.CancelledError:
+        if result is not None:
+            await finish_owned_task(asyncio.create_task(_settle_cut_check(prepared, result)))
+        raise
     plan: SettlePlan | None = None
     try:
         async with get_db_context() as db:
@@ -949,7 +872,7 @@ async def _serve_claim(prepared: ClaimedRun) -> None:
                     now=now_utc(),
                 )
             else:
-                plan = await _settle(db, prepared, result)
+                plan = await _settle(db, prepared, result, verdict)
             await db.commit()
     except Exception as settle_error:  # noqa: BLE001 — the reaper covers the claim
         # The claim was committed and the turn has run; a database that goes
@@ -969,7 +892,7 @@ async def _serve_claim(prepared: ClaimedRun) -> None:
     # commits its own archived row rather than deciding when ours lands. It is
     # also the LAST thing a tick does, and the least durable: the ticket holds
     # the answer, so a channel that is down costs a log line and nothing else.
-    if plan is not None:
+    if plan is not None and plan.notify:
         try:
             async with get_db_context() as db:
                 await _notify(db, prepared, _event_of(plan), plan.comment)

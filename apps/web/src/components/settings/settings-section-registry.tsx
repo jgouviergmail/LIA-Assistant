@@ -176,6 +176,13 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <RadioSettings lng={lng} />;
     },
   },
+  media: {
+    feature: 'media',
+    render: async lng => {
+      const { MediaSettings } = await import('@/components/media/settings/MediaSettings');
+      return <MediaSettings lng={lng} />;
+    },
+  },
   'image-generation': {
     feature: 'image-generation',
     render: async lng => {
@@ -309,6 +316,20 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
     render: async lng => {
       const { HeartbeatSettings } = await import('./HeartbeatSettings');
       return <HeartbeatSettings lng={lng} />;
+    },
+  },
+  'weather-alerts': {
+    feature: 'weather-alerts',
+    render: async lng => {
+      const { WeatherAlertsSettings } = await import('./WeatherAlertsSettings');
+      return <WeatherAlertsSettings lng={lng} />;
+    },
+  },
+  'mail-analysis': {
+    feature: 'mail-analysis',
+    render: async lng => {
+      const { MailAnalysisSettings } = await import('./MailAnalysisSettings');
+      return <MailAnalysisSettings lng={lng} />;
     },
   },
   'proactive-discussions': {

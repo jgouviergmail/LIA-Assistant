@@ -133,6 +133,80 @@ describe('useWorkbenchItem', () => {
     expect(result.current.error).toBeInstanceOf(Error);
   });
 
+  it('says a retry is on its way while its failure stays, until the answer lands', async () => {
+    get.mockRejectedValueOnce(new Error('down'));
+    const { result } = renderHook(() =>
+      useWorkbenchItem<Item>('/workbench/mail/message', { id: 'm1' })
+    );
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.refreshing).toBe(false);
+    const pending = deferred();
+    get.mockReturnValueOnce(pending.promise);
+
+    let retried!: Promise<void>;
+    act(() => {
+      retried = result.current.refresh();
+    });
+
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeInstanceOf(Error);
+    await act(async () => {
+      pending.answer(item('m1'));
+      await retried;
+    });
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.item?.id).toBe('m1');
+  });
+
+  it('ends with the newest re-read, and never says one of another item', async () => {
+    const { result, rerender } = renderHook(
+      ({ id }) => useWorkbenchItem<Item>('/workbench/mail/message', { id }),
+      { initialProps: { id: 'm1' } }
+    );
+    await waitFor(() => expect(result.current.item?.id).toBe('m1'));
+    const older = deferred();
+    const newer = deferred();
+    get.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.refresh();
+    });
+    act(() => {
+      second = result.current.refresh();
+    });
+
+    await act(async () => {
+      older.answer(item('m1', 'older'));
+      await first;
+    });
+    expect(result.current.refreshing).toBe(true);
+    await act(async () => {
+      newer.answer(item('m1', 'newer'));
+      await second;
+    });
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.item?.subject).toBe('newer');
+
+    const late = deferred();
+    get.mockReturnValueOnce(late.promise);
+    let leftBehind!: Promise<void>;
+    act(() => {
+      leftBehind = result.current.refresh();
+    });
+    expect(result.current.refreshing).toBe(true);
+    rerender({ id: 'm2' });
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => {
+      late.answer(item('m1', 'late'));
+      await leftBehind;
+    });
+    await waitFor(() => expect(result.current.item?.id).toBe('m2'));
+    expect(result.current.refreshing).toBe(false);
+  });
+
   describe('a re-read nobody asked for', () => {
     const PATH = '/workbench/mail/message';
 

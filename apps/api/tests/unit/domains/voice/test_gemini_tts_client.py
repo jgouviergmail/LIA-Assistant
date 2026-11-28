@@ -90,6 +90,20 @@ class TestRequestShape:
         assert content["text"] == "Bonjour."
         assert content["annotations"] == [{"type": "speech_metadata", "style": "warm, lively"}]
 
+    async def test_the_vendor_keeps_no_copy_of_what_is_said(self) -> None:
+        """By default the Interactions API stores every interaction 55 days (paid
+        tier) for a server-side state a synthesis never reads back."""
+        seen: list[dict[str, Any]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(json.loads(request.content))
+            return httpx.Response(200, json=_answer())
+
+        client = client_with(handler, output_format="wav")
+        await client.synthesize("Bonjour.", "Puck")
+        await client.close()
+        assert seen[0]["store"] is False
+
     async def test_no_style_sends_no_annotation(self) -> None:
         seen: list[dict[str, Any]] = []
 

@@ -25,6 +25,10 @@ from src.core.constants import (
     WORLD_POLICY_TIMEOUT_DEFAULT,
     WORLD_QUEUE_SECONDS_DEFAULT,
     WORLD_QUEUE_SIZE_DEFAULT,
+    WORLD_REMARKS_ENABLED_DEFAULT,
+    WORLD_REMARKS_LOT_SIZE_DEFAULT,
+    WORLD_REMARKS_LOT_SIZE_MAX,
+    WORLD_REMARKS_LOTS_PER_DAY_DEFAULT,
     WORLD_SEND_TIMEOUT_DEFAULT,
     WORLD_SOCKET_LIMIT_DEFAULT,
     WORLD_STATE_SECONDS_DEFAULT,
@@ -85,6 +89,22 @@ class WorldSettings(BaseSettings):
         ge=0.1,
         le=3,
         description="Bounded off-thread computer preparation deadline; CPU work never runs inside CAS/SQL locks.",
+    )
+    world_remarks_enabled: bool = Field(
+        default=WORLD_REMARKS_ENABLED_DEFAULT,
+        description="Let the companion's remarks in the World be written by their own model slot; the authored lines speak when it is off, spent or unavailable.",
+    )
+    world_remarks_lot_size: int = Field(
+        default=WORLD_REMARKS_LOT_SIZE_DEFAULT,
+        ge=1,
+        le=WORLD_REMARKS_LOT_SIZE_MAX,
+        description="Most places one lot of written remarks may cover: the companion's next stops.",
+    )
+    world_remarks_lots_per_day: int = Field(
+        default=WORLD_REMARKS_LOTS_PER_DAY_DEFAULT,
+        ge=1,
+        le=96,
+        description="Lots of written remarks one account may ask for in a rolling day, besides its usage limits.",
     )
     world_enabled: bool = Field(
         default=WORLD_ENABLED_DEFAULT,

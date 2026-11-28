@@ -47,6 +47,7 @@ import {
 import type { Notification } from '@/hooks/useNotifications';
 import { logger } from '@/lib/logger';
 import { useCompanionEnvironmentStore } from '@/stores/companionEnvironmentStore';
+import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
 
 /** A controllable EventSource: the test decides when it opens, fails, emits. */
 class FakeEventSource {
@@ -399,6 +400,33 @@ describe('useNotifications — the companion weather (ADR-294, 2026-11-13)', () 
     act(() => live().onopen?.());
 
     expect(useCompanionEnvironmentStore.getState().refreshRequests).toBe(before + 1);
+  });
+});
+
+describe('useNotifications — the inbox analysis panel (ADR-320)', () => {
+  it('asks the panel to read itself again, and is no notification', () => {
+    const onNotification = vi.fn();
+    const before = useMailAnalysisSignalStore.getState().refreshRequests;
+    const { result } = connected({ onNotification });
+
+    act(() => live().emit({ type: 'mail_analysis' }));
+
+    expect(useMailAnalysisSignalStore.getState().refreshRequests).toBe(before + 1);
+    expect(onNotification).not.toHaveBeenCalled();
+    expect(result.current.notifications).toHaveLength(0);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('asks again when a dropped stream is open again: a change said meanwhile was lost', () => {
+    vi.useFakeTimers();
+    connected();
+    const before = useMailAnalysisSignalStore.getState().refreshRequests;
+
+    act(() => live().fail());
+    act(() => void vi.advanceTimersByTime(RECONNECT_DELAY_MS));
+    act(() => live().onopen?.());
+
+    expect(useMailAnalysisSignalStore.getState().refreshRequests).toBe(before + 1);
   });
 });
 

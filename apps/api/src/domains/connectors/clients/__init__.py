@@ -3,7 +3,7 @@ API clients for external connectors.
 
 LOT 5.4: Added GoogleCalendarClient for calendar operations.
 LOT 9: Added GoogleDriveClient, GoogleTasksClient for document and task management.
-LOT 10: Added OpenWeatherMapClient and WikipediaClient for weather and knowledge.
+LOT 10: Added WikipediaClient for knowledge (the weather client is Google Weather's).
 LOT 11: Added PerplexityClient for internet search and GooglePlacesClient for location services.
 LOT 12: Added GoogleRoutesClient for directions and route calculations.
 Sprint 14: Added BaseOAuthClient super-abstraction.
@@ -21,7 +21,6 @@ from src.domains.connectors.clients.google_people_client import GooglePeopleClie
 from src.domains.connectors.clients.google_places_client import GooglePlacesClient
 from src.domains.connectors.clients.google_routes_client import GoogleRoutesClient
 from src.domains.connectors.clients.google_tasks_client import GoogleTasksClient
-from src.domains.connectors.clients.openweathermap_client import OpenWeatherMapClient
 from src.domains.connectors.clients.perplexity_client import PerplexityClient
 from src.domains.connectors.clients.registry import (
     ClientRegistry,
@@ -46,7 +45,6 @@ __all__ = [
     "GoogleRoutesClient",
     # External API Key clients
     "BraveSearchClient",
-    "OpenWeatherMapClient",
     "PerplexityClient",
     "WikipediaClient",
 ]

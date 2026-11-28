@@ -18,6 +18,7 @@ from src.domains.rag_spaces.source_worker_lease import (
     NATIVE_SOURCE_WORKER_PREFIX,
     SourceLeaseLost,
     current_source_worker,
+    is_native_source_worker,
     require_source_worker,
 )
 
@@ -31,12 +32,19 @@ def is_native_source_job(worker_id: object) -> bool:
 async def record_source_failure(
     db: AsyncSession, source: RAGDriveSource | RAGMailSource, error: Exception
 ) -> None:
-    if current_source_worker() is not None:
+    await db.refresh(source)
+    await require_source_worker(
+        db, source_id=source.id, actor_id=source.user_id, space_id=source.space_id
+    )
+    if is_native_source_worker():
         await stop_abandoned_native_source(db, source, allow_live=True)
         return
     values: dict[str, object] = {
         "sync_status": RAGSourceSyncStatus.ERROR,
         "error_message": f"Sync failed: {error}",
+        "lease_expires_at": None,
+        "worker_id": None,
+        "heartbeat_at": None,
     }
     if isinstance(source, RAGDriveSource):
         await RAGDriveSourceRepository(db).update(source, values)

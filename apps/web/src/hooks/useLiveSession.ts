@@ -35,6 +35,7 @@ import { isSessionOpen } from '@/lib/live/session-machine';
 import { isAppleMobile, isLiveSupported } from '@/lib/live/support';
 import { createLiveTransport } from '@/lib/live/transports';
 import type { LiveOutcome, LiveSessionMode } from '@/lib/live/types';
+import type { TrainingLiveDestination } from '@/lib/live/training-destination';
 import { useLiveStore } from '@/stores/liveStore';
 
 export type { LiveChatBindings, LiveSpokenMeta };
@@ -42,6 +43,7 @@ export type { LiveChatBindings, LiveSpokenMeta };
 export interface UseLiveSessionReturn {
   /** Open a session, delegated unless said (ADR-300 wave 4: `direct`). */
   start: (mode?: LiveSessionMode) => Promise<void>;
+  startTraining: (destination: TrainingLiveDestination) => Promise<void>;
   end: (outcome?: LiveOutcome) => Promise<void>;
   toggleMute: () => void;
   /** Prolong the session on the person's explicit word; false when the API refused. */
@@ -68,8 +70,10 @@ export function useLiveSession(
         createTransport: createLiveTransport,
         // Give iOS PCM playback headroom for uneven WebSocket arrivals; WebRTC
         // transports own their audio and never use this player.
-        createPlayer: () =>
-          new RoutedLivePlayer(new PcmStreamPlayer(isAppleMobile() ? 120 : 0), avatarEngine),
+        createPlayer: purpose => {
+          const player = new PcmStreamPlayer(isAppleMobile() ? 120 : 0);
+          return purpose === 'training' ? player : new RoutedLivePlayer(player, avatarEngine);
+        },
         startMic: startMicCapture,
         isSupported: isLiveSupported,
         chat: null,
@@ -121,6 +125,10 @@ export function useLiveSession(
     [controller, readChat]
   );
   const end = useCallback((outcome?: LiveOutcome) => controller.end(outcome), [controller]);
+  const startTraining = useCallback(
+    (destination: TrainingLiveDestination) => controller.startTraining(destination),
+    [controller]
+  );
   const stopAll = useCallback(() => controller.stopAll(), [controller]);
   const toggleMute = useCallback(() => controller.toggleMute(), [controller]);
   const extend = useCallback(() => controller.extend(), [controller]);
@@ -128,5 +136,15 @@ export function useLiveSession(
   const standby = useCallback(() => controller.standby('manual'), [controller]);
   const wake = useCallback(() => controller.wake(), [controller]);
 
-  return { start, end, stopAll, toggleMute, extend, declineExtension, standby, wake };
+  return {
+    start,
+    startTraining,
+    end,
+    stopAll,
+    toggleMute,
+    extend,
+    declineExtension,
+    standby,
+    wake,
+  };
 }

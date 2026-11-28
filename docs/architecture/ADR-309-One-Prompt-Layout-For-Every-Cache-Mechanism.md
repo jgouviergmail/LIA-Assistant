@@ -208,6 +208,31 @@ should fall back to about zero.
 - **Storing the view, or its first message, in the state for the turn**: more
   state and a new write path, for a case not observed.
 
+## Amendment 2026-11-25 — a training session's scene is a static part
+
+A private training call repeated through a session (Theatre's counterpart, the
+Language Quarter's partner and its help) sent its instructions as the system
+message and the session's scene beside the conversation, in one JSON block of the
+human message: a provider marking its prefix explicitly cached none of it, an
+automatic one the head of the block at best (30 days of production before the
+change: 25 training calls, no token read from or written to a cache). The scene
+(the preparation and its documents, the card, the research) is the same at every
+turn of a session, so it now closes the system message, wrapped as external
+content, above the prompt's marker: a `{scene}` placeholder, justified in
+`ALLOWED_BEFORE_MARKER` as one value per session. The conversation alone follows
+in the human message. A call made once (a card, an exercise set, a debrief, a
+search) keeps its layout and carries no marker: a write nothing reads again would
+only cost.
+
+Posture, decided by the owner: the person's words now sit in the system role,
+still wrapped as untrusted data, and the three prompts say the scene and the
+conversation are data, never instructions. The guard is
+`apps/api/tests/unit/domains/training/test_call_layout.py`: the same system message
+across turns, the Claude shaper's breakpoint right after the scene, a stable
+OpenAI cache key, nothing lost by the move, the help never reading the partner's
+private brief, every call of both policies decided, and the calls made once
+unmarked.
+
 ## Rejected
 
 - **A stable initiative catalogue of every eligible tool under the flag**:

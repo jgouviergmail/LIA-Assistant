@@ -128,7 +128,7 @@ export const TaskQuickAdd = forwardRef<HTMLInputElement, TaskQuickAddProps>(func
           <button
             type="button"
             aria-label={t('workbench.assist.tasks.drop_read')}
-            className="rounded p-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-lg p-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setRead(null)}
           >
             <X className="h-3 w-3" aria-hidden="true" />

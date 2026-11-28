@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import apiClient from '@/lib/api-client';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { act, renderWithProviders, screen, within } from '@/__tests__/test-utils';
 import type { CardSection, SmsData } from '@/types/briefing';
 import { SmsCard } from '../SmsCard';
@@ -37,12 +39,14 @@ describe('SMS home card', () => {
       body_excerpt: `<script>private${index}</script>`,
       body_truncated: false,
     }));
-    const { user, container } = renderWithProviders(
-      <SmsCard
-        section={{ ...section, data: { ...section.data!, items } }}
-        isRefreshing={false}
-        onRefresh={vi.fn()}
-      />
+    const { user, container } = await act(async () =>
+      renderWithProviders(
+        <SmsCard
+          section={{ ...section, data: { ...section.data!, items } }}
+          isRefreshing={false}
+          onRefresh={vi.fn()}
+        />
+      )
     );
     expect(screen.getByText('137')).toBeInTheDocument();
     const rows = screen.getAllByRole('listitem');
@@ -62,14 +66,23 @@ describe('SMS home card', () => {
       '/dashboard/sms?message=10000000-0000-4000-8000-000000000001'
     );
   });
-  it('accepts an older server bundle with no SMS section', () => {
-    const { container } = renderWithProviders(<SmsCard isRefreshing={false} onRefresh={vi.fn()} />);
+  it('accepts an older server bundle with no SMS section', async () => {
+    const { container } = await act(async () =>
+      renderWithProviders(<SmsCard isRefreshing={false} onRefresh={vi.fn()} />)
+    );
     expect(container).toBeEmptyDOMElement();
   });
-  it('keeps a metadata-only server response usable during a rolling upgrade', () => {
-    renderWithProviders(<SmsCard section={section} isRefreshing={false} onRefresh={vi.fn()} />);
+  it('keeps a metadata-only server response usable during a rolling upgrade', async () => {
+    await act(async () =>
+      renderWithProviders(<SmsCard section={section} isRefreshing={false} onRefresh={vi.fn()} />)
+    );
     expect(screen.getByText('137')).toBeVisible();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
+
+beforeEach(() => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue(appConfigFixture());
+});
+afterEach(() => vi.restoreAllMocks());

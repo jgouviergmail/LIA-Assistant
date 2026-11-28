@@ -21,6 +21,7 @@ import { useDebugPanelEnabled } from '@/hooks/useDebugPanelEnabled';
 import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
 import { useHapticsSupported } from '@/lib/haptics';
 import { peersAvailable } from '@/lib/peers/image-share';
+import { mediaMounted } from '@/lib/media/availability';
 import { radioAvailable } from '@/lib/radio/availability';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import type { SettingsInstanceFlag, SettingsSearchAvailability } from '@/lib/settings-search';
@@ -42,6 +43,8 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     // The effective state (the operator's switch included), read like the
     // radio's other surfaces: a section whose routes refuse is not offered.
     radioEnabled: radioAvailable(config),
+    // The person's Media choices are a record: shown under the operator's switch (ADR-280).
+    mediaEnabled: mediaMounted(config),
     openLoopsEnabled: capabilityAvailable(config, 'open_loops'),
     peersEnabled: peersAvailable(config),
     liveEnabled: capabilityAvailable(config, 'live'),
@@ -50,6 +53,8 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     // number a person stored and the history of their calls — and stay under
     // the deployment flag whatever the switch says (ADR-280).
     habitsEnabled: capabilityMounted(config, 'habits'),
+    weatherAlertsEnabled: capabilityMounted(config, 'weather_alerts'),
+    mailAnalysisEnabled: capabilityMounted(config, 'mail_analysis'),
     sandboxEgressEnabled: capabilityMounted(config, 'python_sandbox_egress'),
     telephonyEnabled: capabilityMounted(config, 'telephony'),
     // The routes these sections read refuse under the operator's switch:

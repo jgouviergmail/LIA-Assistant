@@ -89,8 +89,11 @@ const find = (sheet: Rule[], selector: string, where: (rule: Rule) => boolean) =
   sheet.find(rule => where(rule) && rule.selectors.includes(selector));
 
 describe('chat bubbles on a phone', () => {
+  // A rule that only names the bubble to EXCLUDE it (`:not(.message-bubble *)`) styles no bubble.
   const bubbles = globals.filter(rule =>
-    rule.selectors.some(selector => selector.includes('.message-bubble'))
+    rule.selectors.some(selector =>
+      selector.replace(/:not\([^)]*\)/g, '').includes('.message-bubble')
+    )
   );
 
   it('never narrows a bubble below its column under the avatar breakpoint', () => {
@@ -104,10 +107,13 @@ describe('chat bubbles on a phone', () => {
     expect(narrowed).toEqual([]);
   });
 
-  it('gives a card or a table its whole column on a phone, 95 % beside the avatar', () => {
+  it('gives a card, a table or a composed page its whole column on a phone, 95 % beside the avatar', () => {
     for (const selector of [
       '.message-bubble:has(table)',
       '.message-bubble-assistant:has(.lia-card)',
+      // A composed HTML answer is a size container (lia-components.css): like a
+      // card, it lends a shrink-to-fit bubble no width of its own.
+      '.message-bubble-assistant:has(.lia-response > :not(p))',
     ]) {
       // A WIDTH on both sides: the bubble is a cross-axis flex item that would
       // otherwise follow its content (see globals.css).
@@ -120,7 +126,8 @@ describe('chat bubbles on a phone', () => {
 });
 
 describe('what a large screen opens', () => {
-  const READING_TEXT = '.markdown-content :is(p, li, blockquote):not(.lia-card *)';
+  const READING_TEXT =
+    '.markdown-content :is(p, li, blockquote):not(.lia-card *, .message-bubble *)';
 
   it('keeps the code block of a tablet, and gives it the composer from `lg`', () => {
     const code = '.message-bubble:has(pre)';
@@ -132,10 +139,21 @@ describe('what a large screen opens', () => {
     );
   });
 
-  it('holds the words of a rendered text at the reading width, its cards aside', () => {
+  it('holds the words of a rendered text at the reading width, a chat answer aside', () => {
+    // Owner decision 2026-11-24: in a chat bubble the words run the bubble, as
+    // tables, code and cards do; a Markdown document keeps the width of 2026-11-04.
     expect(find(globals, READING_TEXT, () => true)?.declarations.get('max-width')).toBe(
       'var(--container-reading)'
     );
+    const ceilings = globals.filter(
+      rule =>
+        rule.selectors.some(selector =>
+          /\.markdown-content\b.*\b(p|li|blockquote)\b/.test(selector)
+        ) && rule.declarations.has('max-width')
+    );
+    // The one ceiling on words, and it names the chat bubble as its exception.
+    expect(ceilings.map(rule => rule.selectors.join(', '))).toEqual([READING_TEXT]);
+    expect(READING_TEXT).toContain('.message-bubble *');
   });
 });
 

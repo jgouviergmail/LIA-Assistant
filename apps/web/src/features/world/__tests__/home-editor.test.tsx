@@ -26,6 +26,8 @@ const port = vi.hoisted(() => ({
   refresh: vi.fn(),
   value: null as HomeView | null,
   saving: false,
+  failed: false,
+  refreshing: false,
 }));
 vi.mock('../useWorldHome', () => ({
   useWorldHome: () => ({
@@ -33,8 +35,9 @@ vi.mock('../useWorldHome', () => ({
     save: port.save,
     refresh: port.refresh,
     loading: false,
+    refreshing: port.refreshing,
     saving: port.saving,
-    failed: false,
+    failed: port.failed,
   }),
 }));
 vi.mock('@/i18n/client', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -53,6 +56,8 @@ function homeFixture(): HomeView {
 beforeEach(() => {
   port.value = homeFixture();
   port.saving = false;
+  port.failed = false;
+  port.refreshing = false;
   port.save.mockReset();
   port.refresh.mockReset();
 });
@@ -152,6 +157,28 @@ describe('private home editor transactions', () => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+it('keeps a pressed Retry focused and busy while the home is read again', () => {
+  port.value = null;
+  port.failed = true;
+  const element = (
+    <WorldHomeControls lng="en" ownerId={owner} enabled onSkin={vi.fn()} onEditing={vi.fn()} />
+  );
+  const { rerender } = render(element);
+  const retry = screen.getByRole('button', { name: 'world.home.retry' });
+  fireEvent.click(retry);
+  expect(port.refresh).toHaveBeenCalledOnce();
+  retry.focus();
+  port.refreshing = true;
+  rerender(cloneElement(element));
+
+  // Busy, never disabled: a control disabled under the focus drops it to <body>.
+  expect(retry).toHaveAttribute('aria-busy', 'true');
+  expect(retry).not.toBeDisabled();
+  expect(retry).toHaveFocus();
+  fireEvent.click(retry);
+  expect(port.refresh).toHaveBeenCalledOnce();
+});
 
 it('returns to visible world controls when resizing folds the home editor opener', async () => {
   render(

@@ -147,7 +147,7 @@ export function SkillDetailModal({
         {/* Preview — only assets/preview.png is served; fallback icon. */}
         {previewFailed ? (
           <div
-            className="flex h-32 items-center justify-center rounded-md border border-border bg-muted/20"
+            className="flex h-32 items-center justify-center rounded-lg border border-border bg-muted/20"
             data-testid="skill-preview-fallback"
           >
             <Blocks className="h-10 w-10 text-muted-foreground/40" aria-hidden />
@@ -182,13 +182,13 @@ export function SkillDetailModal({
 
         {/* Provenance — every non-admin skill says what it may do here. */}
         {!isAdmin && !isThirdPartySkill(skill) && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+          <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />
             <p>{t('settings.skills.gallery.provenance_warning')}</p>
           </div>
         )}
         {isThirdPartySkill(skill) && (
-          <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+          <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning" aria-hidden />
             <p>{t('settings.skills.library.preview.third_party')}</p>
           </div>

@@ -23,6 +23,7 @@ from src.domains.radio.day_source import ListenerDay
 from src.domains.radio.facts import FactKind, Sensitivity
 from src.domains.radio.formats import Frequency
 from src.domains.radio.personal import JournalPart, PersonalDraft, PersonalFacts, PersonalSource
+from src.domains.shared.consultation_surfaces import SourceNotOpened
 
 pytestmark = pytest.mark.unit
 
@@ -253,6 +254,38 @@ async def test_a_blind_reader_is_silent_recorded_as_failed_and_the_others_speak(
     assert recorder.rows == [(frozenset({"tickets", "meetings"}), frozenset({"tickets"}))]
     assert [fact.key for fact in facts.corner] == ["meeting:1"]
     assert {fact.kind for fact in facts.day} == {FactKind.EVENT, FactKind.WEATHER}
+
+
+class SwitchedOffReader(Reader):
+    """A reader that finds its own gate closed: the operator switched its capability off."""
+
+    async def __call__(self, user_id: UUID, *, now: datetime, tz: tzinfo) -> list[PersonalDraft]:
+        self.calls += 1
+        raise SourceNotOpened("tickets")
+
+
+async def test_a_reader_that_finds_its_capability_switched_off_opened_nothing() -> None:
+    tickets, meetings, recorder = SwitchedOffReader([TICKET]), Reader([MEETING]), Recorder()
+    facts = await _day(tickets, meetings, recorder).day()
+    assert tickets.calls == 1
+    # Neither opened nor failed: the read never happened, and the others still speak.
+    assert recorder.rows == [(frozenset({"meetings"}), frozenset())]
+    assert [fact.key for fact in facts.corner] == ["meeting:1"]
+
+
+async def test_a_source_read_twice_is_filed_for_the_read_that_was_opened() -> None:
+    """One reader's closed gate says nothing of another read of the same source."""
+    tickets, meetings, recorder = SwitchedOffReader([TICKET]), Reader([MEETING]), Recorder()
+    done = Reader([])
+    await _day(
+        tickets,
+        meetings,
+        recorder,
+        done={PersonalSource.TICKETS: done},
+        now=_at(JOURNAL_NOON_FROM_HOUR),
+    ).day()
+    assert (tickets.calls, done.calls) == (1, 1)
+    assert recorder.rows == [(frozenset({"tickets", "meetings"}), frozenset())]
 
 
 async def test_a_briefing_cache_that_fails_leaves_the_readers_speaking() -> None:

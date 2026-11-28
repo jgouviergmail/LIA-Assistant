@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installScreenObserver, type ScreenObserverHandle } from '@/__tests__/screen-observer';
 import { renderWithProviders } from '@/__tests__/test-utils';
 import { makeUser } from '@/__tests__/factories';
 import { AppConfigSeedContext, type AppConfig } from '@/hooks/useAppConfig';
+import { PAID_MAP_DWELL_MS } from '@/hooks/usePaidMap';
 import { AuthContext } from '@/lib/auth';
 import { apiClient } from '@/lib/api-client';
 import { loadPlaceMaps, mountPlaceMap } from '@/lib/google-place-map';
@@ -101,9 +103,13 @@ async function setup(
   return { ...renderWithProviders(tree()), tree };
 }
 
+let onScreen: ScreenObserverHandle;
+/** The card comes on screen and stays: its map is asked for with nobody clicking. */
+const seen = () => onScreen.reveal(PAID_MAP_DWELL_MS);
 beforeEach(() => {
   viewport.narrow = false;
   vi.clearAllMocks();
+  onScreen = installScreenObserver();
   vi.mocked(loadPlaceMaps).mockResolvedValue({
     maps: {
       Map: vi.fn(),
@@ -123,6 +129,7 @@ beforeEach(() => {
   vi.mocked(reportRouteMapLoad).mockResolvedValue();
   vi.spyOn(apiClient, 'post').mockResolvedValue(grant);
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe('address map from sanitized archived HTML', () => {
   it.each([
@@ -133,18 +140,21 @@ describe('address map from sanitized archived HTML', () => {
       region: 'Carte interactive de l’adresse',
     },
   ])(
-    'names activation and the map in $language without fetching on mount',
+    'comes by itself in $language once on screen, fetching nothing on mount and offering nothing to click',
     async ({ language, activate, region }) => {
-      const view = await setup(language);
-      const button = await screen.findByRole('button', { name: activate });
+      await setup(language);
       expectLoadedImage('Static address map');
       expectLoadedImage('Street View');
       expect(screen.getByText(/0,?\.??006/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: activate })).toBeNull();
+      await onScreen.conceal();
       expect(apiClient.post).not.toHaveBeenCalled();
       expect(loadPlaceMaps).not.toHaveBeenCalled();
-      button.focus();
-      await view.user.keyboard('{Enter}');
+
+      await seen();
       expect(await screen.findByRole('region', { name: region })).toBeVisible();
+      expect(screen.queryByRole('button', { name: activate })).toBeNull();
+      expect(screen.getByText(/0,?\.??006/)).toBeVisible();
       expect(apiClient.post).toHaveBeenCalledExactlyOnceWith(
         '/connectors/google-maps/load-admissions?purpose=places',
         undefined,
@@ -160,10 +170,39 @@ describe('address map from sanitized archived HTML', () => {
     }
   );
 
+  it.each([
+    { language: 'en', activate: 'Explore this address', region: 'Interactive address map' },
+    {
+      language: 'fr',
+      activate: 'Explorer cette adresse',
+      region: 'Carte interactive de l’adresse',
+    },
+  ])(
+    'asks in $language, saying nothing, when its own load is refused, and answers the keyboard',
+    async ({ language, activate, region }) => {
+      vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('too many maps this minute'));
+      const view = await setup(language);
+      await seen();
+      const button = await screen.findByRole('button', { name: activate });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expectLoadedImage('Static address map');
+      expect(loadPlaceMaps).not.toHaveBeenCalled();
+      expect(onScreen.watched()).toBe(0);
+
+      button.focus();
+      await view.user.keyboard('{Enter}');
+      expect(await screen.findByRole('region', { name: region })).toBeVisible();
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(apiClient.post).toHaveBeenCalledTimes(2);
+      expect(reportRouteMapLoad).toHaveBeenCalledExactlyOnceWith('grant-one');
+    }
+  );
+
   it('opens phone details with keyboard, restores focus and never asks for a route', async () => {
     viewport.narrow = true;
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     const choice = await screen.findByRole('button', { name: 'Equator' });
     choice.focus();
     await view.user.keyboard('{Enter}');
@@ -186,7 +225,7 @@ describe('address map from sanitized archived HTML', () => {
   it('keeps the paid instance across wrapper refresh, palette changes and phone/desktop details', async () => {
     viewport.narrow = true;
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     await view.user.click(await screen.findByRole('button', { name: 'Equator' }));
     document.documentElement.dataset.theme = 'forest';
     view.rerender(view.tree('a', markup(), 'refreshed'));
@@ -196,6 +235,8 @@ describe('address map from sanitized archived HTML', () => {
     viewport.narrow = true;
     view.rerender(view.tree());
     expect(await screen.findByRole('dialog', { name: 'Equator' })).toBeVisible();
+    // Still on screen through every refresh: one admission, one map, one bill.
+    await seen();
     expect(apiClient.post).toHaveBeenCalledOnce();
     expect(mountPlaceMap).toHaveBeenCalledOnce();
     expect(reportRouteMapLoad).toHaveBeenCalledOnce();
@@ -211,34 +252,47 @@ describe('address map from sanitized archived HTML', () => {
     await setup('en', seed);
     expectLoadedImage('Static address map');
     expect(screen.queryByRole('button', { name: 'Explore this address' })).toBeNull();
+    expect(onScreen.watched()).toBe(0);
+    await seen();
     expect(apiClient.post).not.toHaveBeenCalled();
   });
 
   it('keeps an anonymous or malformed archive inert', async () => {
     const view = await setup('en', config, null);
     expect(screen.queryByRole('button')).toBeNull();
+    expect(onScreen.watched()).toBe(0);
     view.rerender(view.tree('a', markup({ ...source, position: { lat: 91, lng: 0 } })));
     expectLoadedImage('Static address map');
     expect(screen.queryByRole('button')).toBeNull();
+    expect(onScreen.watched()).toBe(0);
+    await seen();
     expect(apiClient.post).not.toHaveBeenCalled();
   });
 
-  it('retains static media on failed admission, then retries explicitly', async () => {
-    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('offline'));
+  it('retains static media on refused admissions, tells only the one the person asked for, then retries', async () => {
+    vi.mocked(apiClient.post)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'));
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
+    const activate = await screen.findByRole('button', { name: 'Explore this address' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expectLoadedImage('Static address map');
+
+    await view.user.click(activate);
     expect(await screen.findByRole('alert')).toHaveTextContent('The map is unavailable');
     expectLoadedImage('Static address map');
     expect(reportRouteMapLoad).not.toHaveBeenCalled();
     await view.user.click(screen.getByRole('button', { name: 'Explore this address' }));
     expect(await screen.findByRole('button', { name: 'Equator' })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(mountPlaceMap).toHaveBeenCalledOnce();
   });
 
   it('retries a failed report using its grant without constructing another map', async () => {
     vi.mocked(reportRouteMapLoad).mockRejectedValueOnce(new Error('offline'));
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     expect(await screen.findByRole('alert')).toHaveTextContent('Load reporting failed');
     await view.user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
@@ -247,29 +301,34 @@ describe('address map from sanitized archived HTML', () => {
     expect(mountPlaceMap).toHaveBeenCalledOnce();
   });
 
-  it('keeps the preview after SDK failure and admits a fresh explicit retry', async () => {
+  it('keeps the preview after SDK failure, saying nothing, and admits a fresh explicit retry', async () => {
     vi.mocked(loadPlaceMaps).mockRejectedValueOnce(new Error('SDK unavailable'));
     const view = await setup();
+    await seen();
     const activate = await screen.findByRole('button', { name: 'Explore this address' });
-    await view.user.click(activate);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The map is unavailable');
+    expect(screen.queryByRole('alert')).toBeNull();
     expectLoadedImage('Static address map');
-    expect(activate).toHaveFocus();
     expect(reportRouteMapLoad).not.toHaveBeenCalled();
+    activate.focus();
     await view.user.keyboard('{Enter}');
     expect(await screen.findByRole('button', { name: 'Equator' })).toBeVisible();
+    expect(activate).toHaveFocus();
     expect(apiClient.post).toHaveBeenCalledTimes(2);
     expect(mountPlaceMap).toHaveBeenCalledOnce();
   });
 
-  it('restores static media and disposes a constructed map when the SDK signals failure', async () => {
-    const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+  it('restores static media, disposes a constructed map and asks when the SDK signals failure', async () => {
+    await setup();
+    await seen();
     await screen.findByRole('button', { name: 'Equator' });
     act(() => vi.mocked(mountPlaceMap).mock.calls[0][6]());
     expect(await screen.findByRole('alert')).toHaveTextContent('The map is unavailable');
     expectLoadedImage('Static address map');
     expect(controller.destroy).toHaveBeenCalledOnce();
+    // The next map is the person's to ask for: nothing reloads by itself.
+    expect(screen.getByRole('button', { name: 'Explore this address' })).toBeVisible();
+    expect(onScreen.watched()).toBe(0);
+    await seen();
     expect(apiClient.post).toHaveBeenCalledOnce();
   });
 
@@ -281,7 +340,7 @@ describe('address map from sanitized archived HTML', () => {
       })
     );
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     const signal = vi.mocked(apiClient.post).mock.calls[0][2]?.signal;
     view.rerender(view.tree('b'));
     expect(signal?.aborted).toBe(true);
@@ -300,13 +359,13 @@ describe('address map from sanitized archived HTML', () => {
       })
     );
     const view = await setup();
-    await view.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     await waitFor(() => expect(loadPlaceMaps).toHaveBeenCalledTimes(2));
     view.unmount();
     await act(async () => finish(loaded));
     expect(mountPlaceMap).not.toHaveBeenCalled();
     const next = await setup();
-    await next.user.click(await screen.findByRole('button', { name: 'Explore this address' }));
+    await seen();
     await screen.findByRole('button', { name: 'Equator' });
     next.rerender(next.tree('a', markup({ ...source, position: { lat: 1, lng: 0 } })));
     expect(controller.destroy).toHaveBeenCalledOnce();

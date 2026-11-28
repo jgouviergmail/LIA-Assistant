@@ -25,6 +25,7 @@ class TestWhatStays:
             "<u>under</u>",
             "<s>gone</s>",
             "<p>para</p>",
+            "<h1>Report</h1><h2>Exchange</h2><p><strong>Candidate</strong><br>Words</p>",
             "<div>line</div>",
             "<ul><li>one</li></ul>",
             "<ol><li>one</li></ol>",
@@ -54,6 +55,7 @@ class TestWhatGoes:
         [
             ("<script>alert(1)</script>after", "after"),
             ("<style>p{color:red}</style>after", "after"),
+            ('<h2 style="color:red">Exchange</h2>', "<h2>Exchange</h2>"),
             ("<iframe src='https://x'>in</iframe>after", "after"),
             ("<object data='x'>in</object>after", "after"),
             ("<svg><script>alert(1)</script></svg>after", "after"),
@@ -68,7 +70,7 @@ class TestWhatGoes:
     @pytest.mark.parametrize(
         ("html", "kept"),
         [
-            ("<h1>title</h1>", "title"),
+            ("<h3>title</h3>", "title"),
             ("<table><tr><td>cell</td></tr></table>", "cell"),
             ("<font color=red>word</font>", "word"),
             ("<span>word</span>", "word"),

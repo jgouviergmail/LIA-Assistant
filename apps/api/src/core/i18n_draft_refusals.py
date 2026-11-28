@@ -260,6 +260,38 @@ _MESSAGES: dict[str, dict[Language, str]] = {
         "it": "Non è stato possibile annullare questa azione: potrebbe essere già iniziata. Verificane lo stato.",
         "zh-CN": "无法取消此操作，它可能已经开始执行。请查看其当前状态。",
     },
+    "SMS_SENDING_NOT_READY": {
+        "fr": "L’envoi de SMS n’est pas prêt : vérifie Réglages › SMS (l’interrupteur, ta boîte mail, l’adresse que reçoit ton iPhone), puis redemande. Rien n’est parti.",
+        "en": "Sending SMS is not ready: check Settings › SMS (the switch, your mailbox, the address your iPhone receives), then ask again. Nothing left.",
+        "de": "Das Senden von SMS ist nicht bereit: Prüfe Einstellungen › SMS (den Schalter, dein Postfach, die Adresse, die dein iPhone empfängt) und frage dann erneut. Es wurde nichts gesendet.",
+        "es": "El envío de SMS no está listo: revisa Ajustes › SMS (el interruptor, tu buzón, la dirección que recibe tu iPhone) y vuelve a pedirlo. No ha salido nada.",
+        "it": "L’invio di SMS non è pronto: controlla Impostazioni › SMS (l’interruttore, la tua casella, l’indirizzo che riceve il tuo iPhone), poi chiedi di nuovo. Non è partito nulla.",
+        "zh-CN": "短信发送尚未就绪：请检查“设置 › 短信”（开关、你的邮箱、iPhone 接收的地址），然后再试。没有发出任何内容。",
+    },
+    "SMS_SEND_CAP": {
+        "fr": "Une limite d’envoi de SMS est atteinte : réessaie plus tard. Rien n’est parti.",
+        "en": "A sending limit for SMS is reached: try again later. Nothing left.",
+        "de": "Ein Sendelimit für SMS ist erreicht: Versuche es später erneut. Es wurde nichts gesendet.",
+        "es": "Se ha alcanzado un límite de envío de SMS: inténtalo más tarde. No ha salido nada.",
+        "it": "È stato raggiunto un limite di invio di SMS: riprova più tardi. Non è partito nulla.",
+        "zh-CN": "已达到短信发送上限：请稍后再试。没有发出任何内容。",
+    },
+    "SMS_HAND_OFF_UNKNOWN": {
+        "fr": "La réponse s’est perdue après le départ de l’e-mail : le SMS est peut-être parti. Vérifie Messages sur ton iPhone avant de recommencer.",
+        "en": "The answer was lost after the e-mail left: the SMS may have gone. Check Messages on your iPhone before trying again.",
+        "de": "Die Antwort ging verloren, nachdem die E-Mail abgeschickt war: Die SMS ist vielleicht gesendet. Prüfe Nachrichten auf deinem iPhone, bevor du es erneut versuchst.",
+        "es": "La respuesta se perdió después de salir el correo: puede que el SMS se haya enviado. Revisa Mensajes en tu iPhone antes de volver a intentarlo.",
+        "it": "La risposta è andata persa dopo la partenza dell’e-mail: l’SMS potrebbe essere partito. Controlla Messaggi sul tuo iPhone prima di riprovare.",
+        "zh-CN": "邮件发出后回复丢失：短信可能已经发出。请先在 iPhone 的“信息”中查看，再决定是否重试。",
+    },
+    "SMS_NOT_HANDED_OVER": {
+        "fr": "Le SMS n’a pas été remis à ton iPhone : relance-le depuis Mes SMS.",
+        "en": "The SMS was not handed to your iPhone: retry it from My SMS.",
+        "de": "Die SMS wurde nicht an dein iPhone übergeben: Versuche es über Meine SMS erneut.",
+        "es": "El SMS no se entregó a tu iPhone: vuelve a intentarlo desde Mis SMS.",
+        "it": "L’SMS non è stato consegnato al tuo iPhone: riprova da I miei SMS.",
+        "zh-CN": "短信未交给你的 iPhone：请在“我的短信”中重试。",
+    },
 }
 
 #: Codes that name the same cause as another: one cause, one wording.
@@ -301,6 +333,10 @@ GENERIC_REFUSAL_CODES: Mapping[str, str] = MappingProxyType(
         "SESSION_UNAVAILABLE": (
             "A secure continuation's routing condition (ADR-339); no wording verified against "
             "its producers yet."
+        ),
+        "SMS_DRAFT_REFUSED": (
+            "A recipient or the words, checked when the SMS draft is built, refused after the person "
+            "edited the card: the card they edited is the finite cause, no sentence names more."
         ),
     }
 )

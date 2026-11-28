@@ -31,6 +31,10 @@ function isRed(color: string): boolean {
 // A related illustration is not an equivalent action. The colored complement
 // retains its meaningful source geometry, independently of the manifest.
 const EXACT_COMPLEMENTS = [
+  ['fluent', 'CloudSun'],
+  ['flex', 'CloudSun'],
+  ['fluent', 'Leaf'],
+  ['flex', 'Leaf'],
   ['fluent', 'ThumbsUp'],
   ['fluent', 'ThumbsDown'],
   ['fluent', 'Bookmark'],

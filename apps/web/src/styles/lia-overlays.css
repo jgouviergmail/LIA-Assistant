@@ -88,39 +88,52 @@
     height: 1.25rem;
   }
 
-  /* Actions get their own row; only the title reserves the close control's corner. */
-  .lia-notification:has(> [data-button]) {
+  /* Actions get their own row; only the title reserves the close control's corner.
+     A notice offering more than Sonner's two buttons brings that row (`ToastActions`). */
+  .lia-notification:has(> [data-button], > .lia-notification-actions) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     padding: 1rem;
   }
-  .lia-notification:has(> [data-button]) > [data-content] {
+  .lia-notification:has(> [data-button], > .lia-notification-actions) > [data-content] {
     grid-column: 1 / -1;
     grid-row: 1;
   }
-  .lia-notification:has(> [data-button]):has(> [data-icon]) {
+  .lia-notification:has(> [data-button], > .lia-notification-actions):has(> [data-icon]) {
     grid-template-columns: 1.25rem minmax(0, 1fr);
   }
-  .lia-notification:has(> [data-button]) > [data-icon] {
+  .lia-notification:has(> [data-button], > .lia-notification-actions) > [data-icon] {
     grid-column: 1;
     grid-row: 1;
   }
-  .lia-notification:has(> [data-button]):has(> [data-icon]) > [data-content] {
+  .lia-notification:has(> [data-button], > .lia-notification-actions):has(> [data-icon])
+    > [data-content] {
     grid-column: 2 / -1;
   }
-  .lia-notification:has(> [data-button]) > [data-button] {
+  .lia-notification:has(> [data-button], > .lia-notification-actions) > [data-button] {
     grid-column: 1 / -1;
     justify-self: center;
     min-width: 0;
     max-width: 100%;
     white-space: normal;
   }
-  .lia-notification:has(> [data-button]):has(> [data-close-button]) [data-title] {
+  /* The notice's own row: its buttons side by side, centred, wrapping together. */
+  .lia-notification > .lia-notification-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .lia-notification:has(> [data-button], > .lia-notification-actions):has(> [data-close-button])
+    [data-title] {
     min-height: 2rem;
     padding-inline-end: 2rem;
   }
-  .lia-notification:has(> [data-button]) > [data-close-button] {
+  .lia-notification:has(> [data-button], > .lia-notification-actions) > [data-close-button] {
     top: 0.25rem;
     transform: none;
   }
@@ -155,5 +168,33 @@
     .lia-overlay-backdrop {
       background: transparent;
     }
+  }
+}
+
+/*
+ * A detail that rises from the bottom of a phone (the Media section's sheets, 2026-11-27):
+ * it answers the tap that opened it, once, and is still for whoever asks for less motion.
+ */
+@layer components {
+  @media (max-width: 39.99rem) {
+    .lia-sheet[data-state='open'] {
+      animation: lia-sheet-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lia-sheet[data-state='open'] {
+      animation: none;
+    }
+  }
+}
+
+@keyframes lia-sheet-rise {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
   }
 }

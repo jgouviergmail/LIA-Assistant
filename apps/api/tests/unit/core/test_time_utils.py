@@ -27,7 +27,6 @@ from src.core.time_utils import (
     convert_file_dates_in_payload,
     convert_task_dates_in_payload,
     convert_to_user_timezone,
-    convert_weather_dates_in_payload,
     format_date_only,
     format_datetime_for_display,
     format_datetime_iso,
@@ -965,43 +964,6 @@ class TestConvertFileDatesInPayload:
         assert "modifiedTime_formatted" in result
         assert "createdTime_formatted" in result
         assert result["viewedByMeTime"] is not None
-
-
-@pytest.mark.unit
-class TestConvertWeatherDatesInPayload:
-    """Tests for convert_weather_dates_in_payload helper."""
-
-    def test_convert_weather_timestamp(self) -> None:
-        """Test converting weather dt timestamp."""
-        weather = {
-            "dt": 1733149800,  # Unix timestamp in seconds
-        }
-        result = convert_weather_dates_in_payload(weather, "Europe/Paris", "fr")
-
-        assert "dt_formatted" in result
-
-    def test_convert_weather_sunrise_sunset(self) -> None:
-        """Test converting sunrise/sunset times."""
-        weather = {
-            "dt": 1733149800,
-            "sys": {
-                "sunrise": 1733123400,
-                "sunset": 1733156400,
-            },
-        }
-        result = convert_weather_dates_in_payload(weather, "Europe/Paris", "fr")
-
-        assert "sunrise_formatted" in result["sys"]
-        assert "sunset_formatted" in result["sys"]
-
-    def test_convert_weather_without_sys(self) -> None:
-        """Test converting weather without sys object."""
-        weather = {
-            "dt": 1733149800,
-        }
-        result = convert_weather_dates_in_payload(weather, "UTC", "en")
-
-        assert "dt_formatted" in result
 
 
 @pytest.mark.unit

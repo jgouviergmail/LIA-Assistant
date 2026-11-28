@@ -37,6 +37,38 @@ DRIVE_SOURCE_TABLE = "rag_drive_sources"
 MAIL_SOURCE_TABLE = "rag_mail_sources"
 _SOURCE_TABLES: frozenset[str] = frozenset({DRIVE_SOURCE_TABLE, MAIL_SOURCE_TABLE})
 
+# The scan and the mutation must judge exactly the same live state. A scan's row
+# locks end before a reaper worker starts, so only the UPDATE can grant recovery.
+_RECOVERABLE_DOCUMENT = """
+    (status IN (:proc, :reindexing)
+     AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()))
+    OR (status = :pending
+        AND (worker_id IS NULL OR lease_expires_at <= clock_timestamp())
+        AND COALESCE(heartbeat_at, created_at)
+            < clock_timestamp() - (:grace * interval '1 second')
+        AND NOT EXISTS (
+            SELECT 1 FROM rag_drive_sources s
+            WHERE s.id = rag_documents.drive_source_id AND s.sync_status = :syncing
+            AND s.lease_expires_at > clock_timestamp()
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM rag_mail_sources m
+            WHERE m.id = rag_documents.mail_source_id AND m.sync_status = :syncing
+            AND m.lease_expires_at > clock_timestamp()
+        ))
+"""
+
+
+def _recovery_parameters(grace_s: int) -> dict[str, object]:
+    """One status vocabulary and grace window for discovery and admission."""
+    return {
+        "proc": RAGDocumentStatus.PROCESSING,
+        "reindexing": RAGDocumentStatus.REINDEXING,
+        "pending": RAGDocumentStatus.PENDING,
+        "syncing": RAGDriveSyncStatus.SYNCING,
+        "grace": grace_s,
+    }
+
 
 def source_table(table: str) -> str:
     """The synced-source table name, or ``ValueError`` — never an arbitrary string."""
@@ -69,7 +101,7 @@ class RAGJobsRepository:
                 "UPDATE rag_documents SET status = :proc, "
                 "lease_expires_at = now() + (:ttl * interval '1 second'), "
                 "heartbeat_at = now(), attempts = attempts + 1, worker_id = :wid "
-                "WHERE id = :id AND status = :pending"
+                "WHERE id = :id AND status = :pending AND worker_id IS NULL"
             ),
             {
                 "proc": RAGDocumentStatus.PROCESSING,
@@ -83,13 +115,14 @@ class RAGJobsRepository:
         return (getattr(res, "rowcount", 0) or 0) > 0
 
     async def heartbeat_document(self, document_id: UUID, worker_id: str, lease_ttl_s: int) -> bool:
-        """Renew the lease if this worker still holds it. True iff renewed."""
+        """Renew only this live owner; an expired owner cannot revive its claim."""
         res = await self.db.execute(
             text(
                 "UPDATE rag_documents SET "
-                "lease_expires_at = now() + (:ttl * interval '1 second'), "
-                "heartbeat_at = now() "
-                "WHERE id = :id AND worker_id = :wid AND status = :proc"
+                "lease_expires_at = clock_timestamp() + (:ttl * interval '1 second'), "
+                "heartbeat_at = clock_timestamp() "
+                "WHERE id = :id AND worker_id = :wid AND status = :proc "
+                "AND lease_expires_at > clock_timestamp()"
             ),
             {
                 "ttl": lease_ttl_s,
@@ -101,34 +134,102 @@ class RAGJobsRepository:
         await self.db.commit()
         return (getattr(res, "rowcount", 0) or 0) > 0
 
-    async def complete_document(self, document_id: UUID) -> None:
-        """Mark the document READY, clear the lease and reset the retry budget."""
-        await self.db.execute(
+    async def defer_document(self, document_id: UUID, worker_id: str) -> bool:
+        """Release this live owner without consuming a retry for a quota refusal.
+
+        The existing pending grace window bounds recovery. Serving chunks and
+        the durable rebuild target remain intact; a successor cannot be released.
+        """
+        result = await self.db.execute(
             text(
-                "UPDATE rag_documents SET status = :ready, attempts = 0, "
-                "lease_expires_at = NULL, worker_id = NULL, heartbeat_at = NULL "
-                "WHERE id = :id"
+                "UPDATE rag_documents SET status = :pending, "
+                "attempts = GREATEST(attempts - 1, 0), worker_id = NULL, "
+                "lease_expires_at = NULL, heartbeat_at = clock_timestamp(), "
+                "error_message = NULL, error_code = NULL "
+                "WHERE id = :id AND worker_id = :wid AND status = :proc "
+                "AND lease_expires_at > clock_timestamp()"
             ),
-            {"ready": RAGDocumentStatus.READY, "id": str(document_id)},
+            {
+                "id": document_id,
+                "wid": worker_id,
+                "pending": RAGDocumentStatus.PENDING,
+                "proc": RAGDocumentStatus.PROCESSING,
+            },
         )
         await self.db.commit()
+        return (getattr(result, "rowcount", 0) or 0) > 0
 
-    async def fail_or_retry_document(self, document_id: UUID, error: str, max_attempts: int) -> str:
+    async def fail_or_retry_document(
+        self, document_id: UUID, error: str, max_attempts: int, *, worker_id: str
+    ) -> str | None:
         """ERROR once attempts reach ``max_attempts``, else back to PENDING.
 
-        Returns the resulting status. ``attempts`` was already incremented by the
+        Returns the resulting status, or None if this live owner no longer holds
+        the document. ``attempts`` was already incremented by the
         claim, so a document that has been claimed ``max_attempts`` times is
         dead-lettered to ERROR — named ``retries_exhausted`` for the person, the
         technical message kept beside it; otherwise it returns to PENDING for
         another try, with no code, since it is not in error.
         """
+        status = await self._settle_document_failure(
+            document_id,
+            error,
+            max_attempts,
+            "worker_id = :wid AND status = :proc AND lease_expires_at > clock_timestamp()",
+            {"wid": worker_id, "proc": RAGDocumentStatus.PROCESSING},
+        )
+        await self.db.commit()
+        return status
+
+    async def recover_document(
+        self, document_id: UUID, max_attempts: int, grace_s: int
+    ) -> str | None:
+        """Requeue a still-recoverable job, retaining its lock in the caller's transaction.
+
+        A caller snapshots the locked document's current arguments before commit.
+        A fresh owner, terminal result or live source refuses recovery with None.
+        """
+        return await self._settle_document_failure(
+            document_id,
+            "recovered from stuck lease (worker crash)",
+            max_attempts,
+            _RECOVERABLE_DOCUMENT,
+            _recovery_parameters(grace_s),
+        )
+
+    async def abandon_document(
+        self, document_id: UUID, max_attempts: int, *, worker_id: str
+    ) -> str | None:
+        """A joined worker closes its own unfinished attempt, even if its lease just expired.
+
+        Unlike crash recovery this caller knows its work has stopped. The exact
+        token still fences a successor; a published or failed row is untouched.
+        """
+        return await self._settle_document_failure(
+            document_id,
+            "Processing owner stopped before publication",
+            max_attempts,
+            "worker_id = :wid AND status = :proc",
+            {"wid": worker_id, "proc": RAGDocumentStatus.PROCESSING},
+        )
+
+    async def _settle_document_failure(
+        self,
+        document_id: UUID,
+        error: str,
+        max_attempts: int,
+        predicate: str,
+        parameters: dict[str, object],
+    ) -> str | None:
+        """Apply a bounded retry only under the caller's internal SQL predicate."""
         res = await self.db.execute(
             text(
                 "UPDATE rag_documents SET "
                 "status = CASE WHEN attempts >= :max THEN :error ELSE :pending END, "
                 "error_code = CASE WHEN attempts >= :max THEN :code ELSE NULL END, "
-                "error_message = :msg, lease_expires_at = NULL, worker_id = NULL "
-                "WHERE id = :id "
+                "error_message = :msg, lease_expires_at = NULL, worker_id = NULL, "
+                "heartbeat_at = clock_timestamp() "
+                f"WHERE id = :id AND ({predicate}) "
                 "RETURNING status"
             ),
             {
@@ -138,11 +239,11 @@ class RAGJobsRepository:
                 "code": RAGDocumentErrorCode.RETRIES_EXHAUSTED.value,
                 "msg": error,
                 "id": str(document_id),
+                **parameters,
             },
         )
         row = res.first()
-        await self.db.commit()
-        return str(row[0]) if row else RAGDocumentStatus.ERROR
+        return str(row[0]) if row else None
 
     async def fetch_recoverable_documents(self, grace_s: int, limit: int) -> list[UUID]:
         """IDs the reaper must requeue: stuck PROCESSING/REINDEXING + stale PENDING.
@@ -160,6 +261,7 @@ class RAGJobsRepository:
           flow stranded documents in that transient status on crash; the
           rewritten flow never writes it, so any such row is recoverable debt.
 
+        A live document revision retains its status and is never recoverable.
         A PENDING document whose Drive source is actively SYNCING under a live
         lease is a *live* job — its sync created it and will claim it once the
         remaining downloads finish (which can take longer than the grace window
@@ -169,45 +271,24 @@ class RAGJobsRepository:
         stranded PENDING documents become recoverable within one lease TTL.
         Upload documents (``drive_source_id IS NULL``) are unaffected.
 
-        Uses ``FOR UPDATE SKIP LOCKED`` so multiple reaper instances never contend
-        for the same rows.
+        Uses ``FOR UPDATE SKIP LOCKED`` to avoid contention during discovery.
+        ``recover_document`` must recheck this predicate when acting on an ID.
         """
         res = await self.db.execute(
             text(
-                "SELECT id FROM rag_documents WHERE "
-                "(status = :proc AND (lease_expires_at IS NULL OR lease_expires_at < now())) "
-                "OR (status = :reindexing "
-                "AND (lease_expires_at IS NULL OR lease_expires_at < now())) "
-                "OR (status = :pending "
-                "AND COALESCE(heartbeat_at, created_at) < now() - (:grace * interval '1 second') "
-                "AND NOT EXISTS ("
-                "    SELECT 1 FROM rag_drive_sources s "
-                "    WHERE s.id = rag_documents.drive_source_id "
-                "    AND s.sync_status = :syncing "
-                "    AND s.lease_expires_at IS NOT NULL AND s.lease_expires_at > now()"
-                ") "
-                # Same rule for a label sync (ADR-262): its PENDING documents are
-                # live until the source lease expires.
-                "AND NOT EXISTS ("
-                "    SELECT 1 FROM rag_mail_sources m "
-                "    WHERE m.id = rag_documents.mail_source_id "
-                "    AND m.sync_status = :syncing "
-                "    AND m.lease_expires_at IS NOT NULL AND m.lease_expires_at > now()"
-                ")) "
-                "ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED"
+                f"SELECT id FROM rag_documents WHERE {_RECOVERABLE_DOCUMENT} "
+                "ORDER BY created_at, id LIMIT :limit FOR UPDATE SKIP LOCKED"
             ),
             {
-                "proc": RAGDocumentStatus.PROCESSING,
-                "reindexing": RAGDocumentStatus.REINDEXING,
-                "pending": RAGDocumentStatus.PENDING,
-                "syncing": RAGDriveSyncStatus.SYNCING,
-                "grace": grace_s,
+                **_recovery_parameters(grace_s),
                 "limit": limit,
             },
         )
         return [row[0] for row in res.fetchall()]
 
-    async def requeue_documents_for_reindex(self, document_ids: list[UUID]) -> int:
+    async def requeue_documents_for_reindex(
+        self, document_ids: list[UUID], *, include_errors: bool = True
+    ) -> int:
         """Durably mark documents as reindex work: ``READY``/``ERROR`` → ``PENDING``.
 
         This UPDATE **is** the persistent reindex job state (audit F001): once
@@ -216,8 +297,8 @@ class RAGJobsRepository:
         reaper, both through the same atomic claim. Stamps ``heartbeat_at`` so
         a healthy reindex has one grace window to reach each document before
         the reaper may take over (claim exclusivity keeps that takeover safe).
-        Only READY/ERROR rows are flipped: a document currently
-        PENDING/PROCESSING already has an owner. Returns the requeued count.
+        Only READY/ERROR rows without a live revision owner are flipped; a
+        PENDING/PROCESSING document already has durable work. Returns the requeued count.
 
         Runs in the CALLER's transaction and never commits (audit F001, V8):
         the requeue must land in the same commit as the destructive
@@ -230,12 +311,13 @@ class RAGJobsRepository:
                 "UPDATE rag_documents SET status = :pending, heartbeat_at = now(), "
                 "lease_expires_at = NULL, worker_id = NULL, attempts = 0, "
                 "error_message = NULL, error_code = NULL "
-                "WHERE id = ANY(:ids) AND status IN (:ready, :error)"
+                "WHERE id = ANY(:ids) AND status IN (:ready, :error) "
+                "AND (worker_id IS NULL OR lease_expires_at <= clock_timestamp())"
             ),
             {
                 "pending": RAGDocumentStatus.PENDING,
                 "ready": RAGDocumentStatus.READY,
-                "error": RAGDocumentStatus.ERROR,
+                "error": RAGDocumentStatus.ERROR if include_errors else RAGDocumentStatus.READY,
                 # UUID objects, not strings: asyncpg encodes the list as a
                 # uuid[] array for the ANY() comparison against the uuid column.
                 "ids": list(document_ids),
@@ -258,7 +340,7 @@ class RAGJobsRepository:
         table: str = DRIVE_SOURCE_TABLE,
         worker_id: str | None = None,
     ) -> bool:
-        """Renew a syncing source's lease (the SYNCING status is the single-sync guard)."""
+        """Renew only a live claimant; an anonymous or expired owner has no authority."""
         scope = current_source_worker()
         if scope is not None:
             expected_table = DRIVE_SOURCE_TABLE if scope.kind == "drive" else MAIL_SOURCE_TABLE
@@ -266,24 +348,22 @@ class RAGJobsRepository:
                 raise SourceLeaseLost("Native heartbeat targets a different owner or source kind")
             await require_source_worker(self.db, source_id=source_id)
             worker_id = scope.worker_id
-        owner_clause = ""
-        if worker_id is not None:
-            validate_source_worker_id(worker_id)
-            owner_clause = " AND worker_id = :wid AND lease_expires_at > clock_timestamp()"
+        if worker_id is None:
+            raise SourceLeaseLost("Source renewal requires its execution identity")
+        validate_source_worker_id(worker_id)
         parameters: dict[str, object] = {
             "ttl": lease_ttl_s,
             "id": str(source_id),
             "syncing": RAGDriveSyncStatus.SYNCING,
+            "wid": worker_id,
         }
-        if worker_id is not None:
-            parameters["wid"] = worker_id
-        clock = "clock_timestamp()" if worker_id is not None else "now()"
         res = await self.db.execute(
             text(
                 f"UPDATE {source_table(table)} SET "
-                f"lease_expires_at = {clock} + (:ttl * interval '1 second'), "
-                f"heartbeat_at = {clock} "
-                "WHERE id = :id AND sync_status = :syncing" + owner_clause
+                "lease_expires_at = clock_timestamp() + (:ttl * interval '1 second'), "
+                "heartbeat_at = clock_timestamp() "
+                "WHERE id = :id AND sync_status = :syncing AND worker_id = :wid "
+                "AND lease_expires_at > clock_timestamp()"
             ),
             parameters,
         )
@@ -300,8 +380,8 @@ class RAGJobsRepository:
         max_attempts: int,
         *,
         table: str = DRIVE_SOURCE_TABLE,
-        expected_worker_id: str | None = None,
-        worker_id: str | None = None,
+        expected_worker_id: str | None,
+        worker_id: str,
     ) -> str:
         """Re-lease a stuck sync for another attempt, or ERROR once exhausted.
 
@@ -311,15 +391,11 @@ class RAGJobsRepository:
         expressions read the pre-update ``attempts``, so the decision and the
         increment are consistent. Returns the resulting status.
         """
-        native = expected_worker_id is not None or worker_id is not None
-        if native:
-            if expected_worker_id is None or worker_id is None or expected_worker_id == worker_id:
-                raise ValueError("Native recovery requires distinct old and new worker identities")
+        if expected_worker_id == worker_id:
+            raise ValueError("Recovery requires distinct old and new worker identities")
+        if expected_worker_id is not None:
             validate_source_worker_id(expected_worker_id)
-            validate_source_worker_id(worker_id)
-        clock = "clock_timestamp()" if native else "now()"
-        owner_value = ":wid" if native else "worker_id"
-        owner_clause = " AND worker_id = :expected" if native else ""
+        validate_source_worker_id(worker_id)
         parameters: dict[str, object] = {
             "max": max_attempts,
             "error": RAGDriveSyncStatus.ERROR,
@@ -327,22 +403,21 @@ class RAGJobsRepository:
             "ttl": lease_ttl_s,
             "msg": "recovered from stuck sync lease (worker crash)",
             "id": str(source_id),
+            "wid": worker_id,
+            "expected": expected_worker_id,
         }
-        if native:
-            parameters.update(wid=worker_id, expected=expected_worker_id)
         res = await self.db.execute(
             text(
                 f"UPDATE {source_table(table)} SET "
                 "sync_status = CASE WHEN attempts >= :max THEN :error ELSE :syncing END, "
                 "lease_expires_at = CASE WHEN attempts >= :max THEN NULL "
-                f"  ELSE {clock} + (:ttl * interval '1 second') END, "
-                f"worker_id = CASE WHEN attempts >= :max THEN NULL ELSE {owner_value} END, "
-                f"heartbeat_at = {clock}, attempts = attempts + 1, "
+                "  ELSE clock_timestamp() + (:ttl * interval '1 second') END, "
+                "worker_id = CASE WHEN attempts >= :max THEN NULL ELSE :wid END, "
+                "heartbeat_at = clock_timestamp(), attempts = attempts + 1, "
                 "error_message = :msg "
                 "WHERE id = :id AND sync_status = :syncing "
-                f"AND (lease_expires_at IS NULL OR lease_expires_at <= {clock})"
-                + owner_clause
-                + " "
+                "AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()) "
+                "AND worker_id IS NOT DISTINCT FROM :expected "
                 "RETURNING sync_status"
             ),
             parameters,
@@ -358,8 +433,8 @@ class RAGJobsRepository:
         res = await self.db.execute(
             text(
                 f"SELECT id FROM {source_table(table)} WHERE sync_status = :syncing "
-                "AND (lease_expires_at IS NULL OR lease_expires_at < now()) "
-                "ORDER BY last_sync_at NULLS FIRST LIMIT :limit FOR UPDATE SKIP LOCKED"
+                "AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()) "
+                "ORDER BY last_sync_at NULLS FIRST, id LIMIT :limit FOR UPDATE SKIP LOCKED"
             ),
             {"syncing": RAGDriveSyncStatus.SYNCING, "limit": limit},
         )

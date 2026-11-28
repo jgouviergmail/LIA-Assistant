@@ -202,10 +202,12 @@ Thumbnails are displayed in the conversation. Click a thumbnail to enlarge it. L
 
 Yes. The **+** button of the composer opens a menu when your knowledge spaces are on: **Attach a file** (the classic picker) and **Document from a knowledge space**.
 
-**What the picker lists:**
-- every document already indexed in your spaces — **a paused space included**, named and badged, never hidden
-- a search by name, the space beside each document, its size
-- a selection bounded by the room left in the message
+**What the picker shows:**
+- first **your spaces**, each with the number of its indexed documents — **a paused space included**, named and badged, never hidden
+- choose a space to list **its documents** and search them by name; **All spaces** goes back
+- or type a name right away to search **every space at once**, the space beside each document
+- a selection kept from one space to the next, bounded by the room left in the message
+- a document whose **original is lost** is shown with its reason, but cannot be ticked (see « Original lost » in the knowledge spaces questions)
 
 **What happens when you attach:**
 - a **copy** of the document joins the message, exactly like an upload — the space, its index and its file are never touched
@@ -478,11 +480,11 @@ Only requests addressed to LIA become buttons — ordinary emphasis in an answer
 
 ## On my phone, how do I get from the chat to the settings?
 
-Tap the **LIA** button at the top left: on a phone, a tablet or a narrow window it carries a small menu icon. The navigation bar does not fit there, so this button opens a menu with every destination — **Home**, **Chat**, **Relations**, **Meetings** (when your instance offers them), **Alerts**, **Settings** and **Help**. The page you are on is highlighted.
+Tap the **LIA** button at the top left: on a phone, a tablet or a narrow window it carries a small menu icon. The navigation bar does not fit there, so this button opens a menu with every destination — **Home**, **Chat**, **Relations**, **Meetings** (when your instance offers them), the **Personal growth** section (**Focus**, **Theatre**, **Language Quarter**, **Health data**, **Habits**, as your instance offers them), **Alerts**, **Settings** and **Help**. The page you are on is highlighted.
 
 Below them come the header's actions that have no room on a small screen: **Record a meeting** and **Start the radio**, when available. While a recording runs, the button pulses red.
 
-On a wider screen the navigation bar is visible, and the LIA logo simply takes you back Home.
+On a wider screen the navigation bar is visible and its **Personal growth** icon opens the same section; the LIA logo simply takes you back Home.
 
 ## What happens when LIA cannot carry out my request?
 
@@ -502,7 +504,7 @@ You can answer, rephrase, or drop it: nothing is sent until you decide.
 
 ## In rich HTML, what does an answer look like?
 
-Like a composed page, not text with tags. As soon as an answer carries data — dates, figures, people, results — LIA lays it out: a **lead sentence** with the key fact in bold, then **one section per facet** in the component that fits it (figures as tiles, statuses as badges, a procedure as steps, a comparison as columns or a table, metadata as a key-value list), and a **closing callout** when there is advice, a caveat or a next step. A greeting or a one-sentence answer stays one line.
+Like a composed page, not text with tags. As soon as an answer carries data — dates, figures, people, results — LIA lays it out: a **lead sentence** with the key fact in bold, then **one section per facet**, under a title with its icon, in the component that fits it (figures as tiles, tinted when one is good or worrying, statuses as badges, a day's schedule as a timeline, a list of messages or items as rows, a procedure as steps, a comparison as columns or a table, metadata as a key-value list), and a **closing callout** when there is advice, a caveat or a next step. A greeting or a one-sentence answer stays one line.
 
 The layout follows the answer's own data, never the shape of the conversation's earlier answers. It applies to conversational turns without tools too — unless LIA's voice reads your replies aloud: such a reply stays formatted text, or the voice would read tags; an answer built from tools keeps its layout. Pick **HTML** or **HTML + cards** under **Settings › Preferences › Personalization › Display Mode**.
 
@@ -544,7 +546,7 @@ Wait for that work to finish, then send your message again. The stop button neve
 
 ## Can I see all returned places on one map?
 
-When a new answer contains selected Google Places, a **Position** card appears before the place cards, in Cards, HTML cards, HTML and Markdown modes. Each usable location has a marker. The card appears automatically; a click activates the interactive map after its cost is shown. If the administrator has not configured Maps, or the map cannot load, the place list stays available. Old answers are not rewritten. With unchanged content, an activated map stays active during automatic display updates.
+When a new answer contains selected Google Places, a **Position** card appears before the place cards, in Cards, HTML cards, HTML and Markdown modes. Each usable location has a marker. The card appears automatically, and its interactive map loads by itself once the card is on screen, its cost shown beside it; until you scroll to it, nothing is loaded. If the load is refused, an **Explore map** button lets you ask for it again. If the administrator has not configured Maps, or the map cannot load, the place list stays available. Old answers are not rewritten. With unchanged content, a loaded map stays loaded during automatic display updates.
 
 Each place carries a number, the same in the list and on its pin. Selecting a place, in the list or on the map, shows the details already gathered for the answer — address, rating and number of reviews, phone, website and opening hours — with no new search. The selection also calculates one route to the place: walking for a short distance, otherwise driving. It starts from your current location when your location preference and your browser already allow it (no permission prompt appears), otherwise from your last known location, whose age is shown, otherwise from your home. Each route is a billed Google request, counted in your usage and subject to your quotas; without a starting point, the details stay available. On a phone, the details open in a panel at the bottom of the screen. On a wide enough screen, the list of places sits to the right of the map once the map is switched on.
 
@@ -557,3 +559,10 @@ joins as a document (your request, then the answer); a generated image joins as 
 image, a document with its text. Nothing is sent until you send your message, and the
 original stays where it was — a conversation reset removes the copy only.
 
+## Why does LIA sometimes say it couldn't write its answer?
+
+Every answer is written by an AI model. Sometimes that model declines to write it (its provider applies its own rules), returns nothing, or runs out of time. Rather than leave you an empty bubble, LIA tells you so in one sentence.
+
+• **What to do**: try again, or rephrase your request.
+• **If it keeps happening**: your instance's administrator can choose another response model in **Settings › Administration › LLM Configuration**.
+• **For a routine**: the run counts as a failure, and LIA tells you as it does for any failure (see **What happens in case of error?** in Scheduled Actions); the sentence stays in your conversation.

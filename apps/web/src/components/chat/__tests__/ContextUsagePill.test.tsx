@@ -15,6 +15,8 @@ vi.mock('react-i18next', () => ({
             .map(([k, v]) => `${k}=${v}`)
             .join('|')}`
         : key,
+    // The hook's public shape: the language the pill formats its counts in.
+    i18n: { language: 'fr' },
   }),
 }));
 
@@ -32,7 +34,7 @@ describe('ContextUsagePill', () => {
   // conversation grows reads as an alert; the gauge already says the same thing
   // with far less noise, so the colour lives there and nowhere else.
   describe('the chrome stays neutral, like the knowledge badge next to it', () => {
-    const NEUTRAL = ['bg-muted/50', 'border-border/60', 'text-muted-foreground'];
+    const NEUTRAL = ['bg-muted/50', 'border-border', 'text-muted-foreground'];
 
     it.each([
       ['under 50 %', 0.25],
@@ -44,7 +46,9 @@ describe('ContextUsagePill', () => {
 
       const pill = screen.getByTestId('context-usage-pill');
 
-      for (const token of NEUTRAL) expect(pill.className).toContain(token);
+      // Whole classes: `border-border` must not pass for a dimmed `border-border/60`.
+      const classes = pill.className.split(/\s+/);
+      for (const token of NEUTRAL) expect(classes).toContain(token);
       expect(pill.className).not.toMatch(/bg-(green|amber|orange|rose)-/);
       expect(pill.className).not.toMatch(/border-(green|amber|orange|rose)-/);
     });
@@ -100,10 +104,10 @@ describe('ContextUsagePill', () => {
     const pill = screen.getByTestId('context-usage-pill');
     const label = pill.getAttribute('aria-label') ?? '';
     expect(label).toContain('chat.context_usage.tooltip');
-    // `toLocaleString` separator is locale-dependent (comma/space/NBSP). Just
-    // assert the digits show up so the test passes across CI locales.
-    expect(label).toMatch(/12.?800/);
-    expect(label).toMatch(/51.?200/);
+    // Written in the app's language (French here), never the machine's: the
+    // separator no longer depends on where the test runs.
+    expect(label).toContain('tokens=12 800');
+    expect(label).toContain('threshold=51 200');
     expect(label).toContain('percent=25');
   });
 

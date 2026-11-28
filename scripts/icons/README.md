@@ -83,6 +83,10 @@ Original multicolor Fluent artwork keeps its palette. Colors remain explicit
 and legible in both themes without CSS color-function compatibility requirements.
 The runtime renderer namespaces SVG paint-server IDs for each instance.
 
+The Brain complement paints two filled hemispheres beneath the original
+contours and folds: soft pink/violet shading in Fluent and solid surfaces in
+Flex. The Lucide style retains its original line geometry.
+
 ## Verification
 
 The catalogue tests validate reachable chromatic paints, self-contained SVG,

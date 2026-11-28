@@ -29,6 +29,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useRegistryItem } from '@/lib/registry-context';
 import { useMcpAppBridge } from '@/hooks/useMcpAppBridge';
 import { useFrameLoadWatchdog } from '@/hooks/useFrameLoadWatchdog';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { useTranslation } from 'react-i18next';
 import { WIDGET_FRAME_PATH } from '@/lib/csp';
 import type { McpAppRegistryPayload } from '@/types/mcp-apps';
@@ -53,6 +54,25 @@ export function McpAppWidget({ registryId }: McpAppWidgetProps) {
   const payload = item.payload as unknown as McpAppRegistryPayload;
 
   return <McpAppWidgetInner iframeRef={iframeRef} payload={payload} />;
+}
+
+/**
+ * The notice's Retry. Pressed, the notice leaves while the frame loads again: the keyboard it
+ * held goes on to what follows it (`useHandOnLeave`), never to the page.
+ */
+function FrameRetryButton({ label, onRetry }: { label: string; onRetry: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(button);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="lia-skill-app-widget__fallback-retry"
+      onClick={onRetry}
+    >
+      {label}
+    </button>
+  );
 }
 
 /**
@@ -128,17 +148,14 @@ function McpAppWidgetInner({
             </p>
           ) : null}
           <div className="lia-skill-app-widget__fallback-actions">
-            <button
-              type="button"
-              className="lia-skill-app-widget__fallback-retry"
-              onClick={() => {
+            <FrameRetryButton
+              label={t('mcp_apps.frame_retry')}
+              onRetry={() => {
                 setReady(false);
                 setBootError(null);
                 setAttempt(n => n + 1);
               }}
-            >
-              {t('mcp_apps.frame_retry')}
-            </button>
+            />
           </div>
         </div>
       ) : null}

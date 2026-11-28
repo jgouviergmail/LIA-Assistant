@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
  * - the error is checked BEFORE emptiness — "nothing yet" on a failed fetch
  *   tells the reader their assistant has been silent, which may be false;
  * - the first-load spinner is keyed on the absence of data, never on `error`
- *   (a refetch clears it and would unmount the list mid-refresh);
+ *   (an error says a read failed, not that nothing is on screen);
  * - the count states the whole set next to the page, so a cap is stated rather
  *   than applied in silence (ADR-185).
  */

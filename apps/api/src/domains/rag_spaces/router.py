@@ -36,6 +36,7 @@ from src.domains.rag_spaces.document_ops import (
 from src.domains.rag_spaces.documents_router import router as documents_router
 from src.domains.rag_spaces.drive_sync import RAGDriveSyncService, sync_folder_background
 from src.domains.rag_spaces.mail_router import router as mail_router
+from src.domains.rag_spaces.originals_router import router as originals_router
 from src.domains.rag_spaces.processing import process_document
 from src.domains.rag_spaces.reindex import get_reindex_status as _get_reindex_status
 from src.domains.rag_spaces.reindex import start_reindexation
@@ -65,6 +66,8 @@ from src.domains.rag_spaces.schemas import (
     SystemSpaceStalenessResponse,
 )
 from src.domains.rag_spaces.service import RAGSpaceService
+from src.domains.rag_spaces.source_worker_lease import background_source_lease
+from src.domains.rag_spaces.source_worker_runtime import run_source_worker
 from src.domains.users.models import User
 from src.infrastructure.async_utils import safe_fire_and_forget
 
@@ -76,9 +79,11 @@ router = APIRouter(
     dependencies=capability_dependencies(PlatformCapability.RAG_SPACES),
 )
 
-# The cross-space documents listing (`/documents`) is mounted FIRST: declared
-# after `/{space_id}` the literal would be read as a space id.
+# The cross-space documents listing (`/documents`) and the lost-originals admin
+# doors (`/admin/originals`) are mounted FIRST: declared after `/{space_id}`
+# the literals would be read as a space id.
 router.include_router(documents_router)
+router.include_router(originals_router)
 
 
 # ============================================================================
@@ -382,7 +387,6 @@ async def upload_document(
             filename=document.filename,
             original_filename=document.original_filename,
             content_type=document.content_type,
-            durable_upload=True,
         ),
         name=f"rag_process_{document.id}",
     )
@@ -631,7 +635,8 @@ async def sync_drive_folder(
     await service.require_live_source(space_id, source_id, user.id)
 
     # Atomic lock
-    acquired = await service.try_acquire_sync_lock(source_id)
+    lease = background_source_lease("drive", source_id, space_id, user.id)
+    acquired = await service.try_acquire_sync_lock(source_id, worker_id=lease.worker_id)
     if not acquired:
         raise BaseAPIException(
             status_code=status.HTTP_409_CONFLICT,
@@ -642,7 +647,7 @@ async def sync_drive_folder(
 
     # Launch background sync
     safe_fire_and_forget(
-        sync_folder_background(space_id, source_id, user.id),
+        run_source_worker(lease, lambda: sync_folder_background(space_id, source_id, user.id)),
         name=f"drive_sync_{source_id}",
     )
 

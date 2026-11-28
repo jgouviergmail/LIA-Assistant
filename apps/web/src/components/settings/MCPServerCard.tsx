@@ -21,6 +21,7 @@ import { ExpandableDescription } from '@/components/ui/expandable-description';
 import type { TFunction } from 'i18next';
 import {
   AlertTriangle,
+  Info,
   Pencil,
   Plug,
   ScanSearch,
@@ -228,7 +229,7 @@ export function MCPServerCard(props: MCPServerCardProps) {
     });
 
   return (
-    <li className="flex h-full min-w-0 flex-col gap-3 rounded-[var(--lia-radius-lg)] border bg-background p-4">
+    <li className="flex h-full min-w-0 flex-col gap-3 rounded-surface border bg-background p-4">
       <div className="flex items-start gap-3">
         <div className="shrink-0 rounded-lg bg-primary/10 p-2">
           <Server className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -269,6 +270,23 @@ export function MCPServerCard(props: MCPServerCardProps) {
           </span>
         </p>
       )}
+      {/* An authorization server that answers on another host is followed, and said
+          (owner request 2026-11-18): the person reads which host their sign-in goes through. */}
+      {(server.oauth_redirections ?? []).map(redirection => (
+        <p
+          key={`${redirection.asked_host}>${redirection.contacted_host}`}
+          role="note"
+          className="flex items-start gap-1.5 text-xs text-foreground/80"
+        >
+          <Info className="mt-0.5 h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 break-words">
+            {t('settings.mcp.oauth_redirection', {
+              asked: redirection.asked_host,
+              contacted: redirection.contacted_host,
+            })}
+          </span>
+        </p>
+      ))}
       {receivedAndOff && <MCPServerBehaviorView serverId={server.id} t={t} />}
 
       {/* `mt-auto`: in a grid row the footers line up whatever each card holds. */}

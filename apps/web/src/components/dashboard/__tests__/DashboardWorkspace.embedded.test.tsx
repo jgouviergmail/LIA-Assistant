@@ -14,7 +14,11 @@ const { get, post, auth } = vi.hoisted(() => ({
   auth: { id: 'owner-one', is_active: true, full_name: 'Owner one' },
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: auth }) }));
-vi.mock('@/hooks/useAppConfig', () => ({ useAppConfig: () => ({ config: null }) }));
+vi.mock('@/hooks/useAppConfig', async original => ({
+  // The module's public surface stays whole (the layout's seed context included).
+  ...(await original<typeof import('@/hooks/useAppConfig')>()),
+  useAppConfig: () => ({ config: null }),
+}));
 vi.mock('@/hooks/useBriefingPreferences', () => ({
   useBriefingPreferences: () => ({ preferences: null }),
 }));

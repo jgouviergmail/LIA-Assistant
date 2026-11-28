@@ -14,6 +14,7 @@ import {
   personalMCPOAuthSelection,
   personalMCPOAuthURL,
 } from '@/lib/application-personal-mcp-oauth';
+import { mcpOAuthFailureOf, type MCPOAuthFailure } from '@/lib/mcp-oauth-failure';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 
 /** Private navigation and finalization stay bound to one actual account/command lifetime. */
@@ -25,8 +26,11 @@ export function useApplicationPersonalMCPOAuth(
   const scope = user?.id ? `${user.id}:${status.command_id}` : undefined;
   const { lifetime, isCurrent } = useApplicationAccountLifetime(scope);
   const [mode, setMode] = useApplicationAccountState<
-    'idle' | 'busy' | 'uncertain' | 'done' | 'pending' | 'started'
+    'idle' | 'busy' | 'uncertain' | 'refused' | 'done' | 'pending' | 'started'
   >(scope, 'idle');
+  // Why the server refused to start, when it said so: the authorization never began, and
+  // the person reads the same sentence as on the server's card in the settings.
+  const [refusal, setRefusal] = useApplicationAccountState<MCPOAuthFailure | null>(scope, null);
   const sent = useRef({ start: false, complete: false });
   const transport = useRef<AbortController | null>(null);
   const expired = useApplicationCommandDeadline(status.expires_at, scope);
@@ -57,6 +61,7 @@ export function useApplicationPersonalMCPOAuth(
       isCurrent() &&
       mode !== 'busy' &&
       mode !== 'uncertain' &&
+      mode !== 'refused' &&
       mode !== 'done' &&
       !sent.current[stage] &&
       Date.parse(status.expires_at) > Date.now() &&
@@ -81,8 +86,14 @@ export function useApplicationPersonalMCPOAuth(
       if (!url) throw new Error('Unusable private authorization response');
       setMode('started');
       navigateToAuthorizationUrl(url, 'application-personal-mcp-oauth');
-    } catch {
-      if (isCurrent()) setMode('uncertain');
+    } catch (error) {
+      if (!isCurrent()) return;
+      // A named refusal is certain: nothing started. Anything else keeps « not yet confirmed ».
+      const failure = mcpOAuthFailureOf(error);
+      if (failure) {
+        setRefusal(failure);
+        setMode('refused');
+      } else setMode('uncertain');
     } finally {
       if (transport.current === request) transport.current = null;
     }
@@ -117,5 +128,5 @@ export function useApplicationPersonalMCPOAuth(
     }
   }
 
-  return { mode, expired, waiting, resuming, start, complete };
+  return { mode, refusal, expired, waiting, resuming, start, complete };
 }

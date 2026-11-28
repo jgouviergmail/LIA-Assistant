@@ -34,7 +34,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 INSTANCE_OWNER = uuid.UUID(int=0)
 
 
-async def hold_owner_lock(db: AsyncSession, scope: str, owner_id: uuid.UUID) -> None:
+async def hold_owner_lock(
+    db: AsyncSession, scope: str, owner_id: uuid.UUID, *, shared: bool = False
+) -> None:
     """Hold ``scope``'s lock for ``owner_id`` until the current transaction ends.
 
     A second transaction asking for the same scope and owner waits here until
@@ -44,8 +46,11 @@ async def hold_owner_lock(db: AsyncSession, scope: str, owner_id: uuid.UUID) -> 
         db: Session whose CURRENT transaction holds the lock.
         scope: Stable name of what is serialised (``"peer_image_share"``).
         owner_id: The account the scope is serialised for.
+        shared: Admit concurrent readers while fencing exclusive writers of the same key.
     """
-    await db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"{scope}:{owner_id}"},
+    statement = (
+        text("SELECT pg_advisory_xact_lock_shared(hashtextextended(:key, 0))")
+        if shared
+        else text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
     )
+    await db.execute(statement, {"key": f"{scope}:{owner_id}"})

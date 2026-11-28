@@ -54,7 +54,9 @@ from src.core.config import settings
 from src.core.i18n import normalize_language
 from src.core.time_utils import now_utc, resolve_user_timezone
 from src.domains.briefing.exceptions import ConnectorNotConfiguredError
-from src.domains.briefing.formatters import ForecastAlertRule
+from src.domains.briefing.forecast_alert import (
+    ForecastAlertRule,
+)
 from src.domains.briefing.schemas import ForecastAlert, ForecastAlertKind
 from src.domains.scheduled_actions.condition_ledger import ConditionCheckError
 from src.domains.scheduled_actions.models import (
@@ -246,7 +248,7 @@ async def _eval_weather_change(user: User, params: dict[str, Any]) -> ConditionV
     local day of the change: a forecast moving from 15:00 to 16:00 is the same
     rain, tomorrow's rain at the same hour is not.
     """
-    from src.domains.briefing.fetchers import fetch_forecast_alert
+    from src.domains.briefing.weather_fetchers import fetch_forecast_alert
 
     tz = _user_tz(user)
     rule = _weather_rule(params)

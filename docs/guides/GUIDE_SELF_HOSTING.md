@@ -231,11 +231,15 @@ anything sensitive. Each prompt is prefixed with its key (for example
 | `personal_radio`       | always                | `yes` / `no` — on-demand personal radio (ADR-324); uses the instance's writing and voice providers and charges its cost to the listener | `no`    |
 | `speaking_avatar`      | always                | `yes` / `no` — offer a speaking avatar; each person connects their own Simli key and opts in in Settings | `no`    |
 | `world`               | always                | `yes` / `no` — offer LIA World, its shared presence and written exchanges; native activities remain private | `no`    |
+| `writing`              | always                | `yes` / `no` — offer Writing (ADR-398): text, Markdown and Word documents with LIA's proposals as tracked changes; each request is charged to its person, and Word editing uses SuperDoc's DOCX engine, a proprietary component with its own licence | `no`    |
+| `personal_growth`      | always                | `yes` / `no` — offer Focus, the Theatre and the Language Quarter (ADR-392, ADR-396): private sessions out of memory and journals, their coaching charged to each person, their voice on each person's own Live key | `no`    |
+| `media`                | always                | `yes` / `no` — offer Media (ADR-401): each person's TV guide from declared public sources, and the cinema when a TMDB key is set | `no`    |
 | `web_search`           | always                | `yes` / `no` — the instance's web search (SearXNG, ADR-382) for every person with no search key of their own; a person's own Brave key always wins | `yes`   |
 | `ntfy_server`          | always                | `yes` / `no` — the instance's own ntfy server (ADR-391): people receive LIA's notifications in the ntfy app (Android or iPhone, no Google account); without it a person can still subscribe through a public server such as ntfy.sh | `no`    |
 | `ntfy_domain`          | `ntfy_server` = `yes`, exposure = `proxy`/`caddy` | the ntfy server's own public domain (ntfy serves no sub-path), different from the web and API domains | — |
 | `ntfy_ios_relay`       | `ntfy_server` = `yes` | `yes` / `no` — wake iPhones at once through ntfy.sh, which then receives each message's id and a hash of its topic's address, never its text; without it an iPhone may receive them hours late | `no`    |
 | `admin_password`       | always *(hidden)*     | 10+ chars, 2 uppercase, 2 digits, 2 specials   | —       |
+| `tmdb_api_key`         | `media` = `yes` *(hidden, optional)* | the instance's TMDB API key for Media's cinema; Enter keeps the TV guide alone; written to the private `.env` only | —       |
 | `provider_key_anthropic`| always *(hidden)*    | your Anthropic API key                         | —       |
 | `provider_key_deepseek`| always *(hidden)*     | your DeepSeek API key                          | —       |
 | `provider_key_gemini`  | always *(hidden, optional)* | your Google Gemini API key — memory recall and searches by meaning; an empty answer skips it | — |
@@ -321,6 +325,9 @@ when needed.
 | `DIAGNOSTICS_ENABLED`, `LIVE_ENABLED`, `RADIO_ENABLED` | Your `self_diagnostics` / `live_mode` / `personal_radio` answers |
 | `AVATAR_ENABLED`        | Your `speaking_avatar` answer; each account still needs its own opt-in and Simli connector |
 | `WORLD_ENABLED`         | Your `world` answer; the administrator capability switch and each participant's presence consent remain effective |
+| `WRITING_ENABLED`, `WRITING_DOCX_ENABLED` | Your `writing` answer; Writing's own request and budget ceilings keep their defaults |
+| `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED`, `LANGUAGE_QUARTER_ENABLED` | Your `personal_growth` answer; the administrator capability switches remain effective |
+| `MEDIA_ENABLED`, `MEDIA_AI_ENABLED` | Your `media` answer; `TMDB_API_KEY` comes from the private `tmdb_api_key` answer and is kept as configured when skipped |
 | `SEARXNG_URL`, `SEARXNG_SECRET` | Your `web_search` answer: `http://searxng:8080` and a generated 64-hex secret, kept across reconfigurations (an empty URL when `no`); the `searxng` Compose profile follows the same answer |
 | `NTFY_SERVER_URL`, `NTFY_PUBLIC_URL`, `NTFY_BEHIND_PROXY`, `NTFY_UPSTREAM_BASE_URL` | Your `ntfy_server`, `ntfy_domain` and `ntfy_ios_relay` answers: `http://ntfy:80` where LIA publishes, `http://<server_host>:2586` (LAN) or `https://<ntfy_domain>` where phones subscribe, `true` behind a proxy, `https://ntfy.sh` when iPhones are relayed; empty URLs when `no`. The `ntfy` Compose profile follows the same answer |
 | `NTFY_PUBLISH_TOKEN`, `NTFY_ACCOUNT_HASH` | Generated when the ntfy server runs, kept across reconfigurations (and while it is off, for a re-enable), replaced only when the server could not start on them: LIA's access token, and its account's hash — random characters no password matches, so the token is the account's only key |
@@ -361,6 +368,31 @@ appearance; accepted peers can see coarse connection/home status, while native
 activities and home contents stay private. Human voice remains a proposal. See
 [the World guide](../technical/WORLD_PROTOTYPE.md) for settings and hardware or
 supplier qualification limits.
+
+**Writing** (`writing = yes`) offers a workshop for text, Markdown and Word
+documents in the application's menu. LIA's proposals arrive as tracked changes
+the person accepts, modifies or dismisses; each request runs on the
+`writing_assist` slot, is reserved before it is sent and charged to its person,
+under Writing's own ceilings (`WRITING_ASSIST_*`). Word editing self-hosts
+SuperDoc's DOCX engine, a separately licensed proprietary component fetched from
+npm at build time and never modified; review its licence before offering Word
+editing. See [Writing](../technical/WRITING_WORKSPACE.md).
+
+**Personal growth** (`personal_growth = yes`) offers Focus, the Theatre and the
+Language Quarter. A session is not a conversation: it feeds no memory or
+journal. Their paid calls run on native slots (`focus_coach`, `theatre_actor`,
+`theatre_feedback`, `theatre_research`, `language_partner`, `language_coach`)
+and are charged to each person; a spoken session runs on each person's own Live
+connector, never on an instance key. See [Focus](../technical/FOCUS.md),
+[Theatre](../technical/THEATRE.md) and [Language Quarter](../technical/LANGUAGE_QUARTER.md).
+
+**Media** (`media = yes`) offers the TV guide of each person's country, read from
+the public XMLTV sources declared per country, and the films in cinemas when the
+instance's TMDB key is set (`tmdb_api_key`, written only to the private `.env`).
+Without the key, the guide works and the cinema says it is not configured. Its
+four AI buttons run on the `media_curator` and `media_translation` slots only when a
+person clicks them. See
+[Media](../technical/MEDIA.md).
 
 **Speaking avatar** (`speaking_avatar = yes`) makes the option available on the
 instance. Each person connects their own **Simli** key and enables the avatar
@@ -854,6 +886,27 @@ data: the dump of step 1 is the way back
 - The reference seeds are not replayed: your slots keep the models you chose, and the new
   installer requirement (an Anthropic and a DeepSeek key) concerns new installations only.
 
+**From 5.1.0 or an earlier release:** three directories the API writes had no volume in
+`docker-compose.prod.yml` — the originals of the knowledge-space documents
+(`/app/data/rag_uploads`), the installed plugins (`/app/data/plugins/users`) and the account
+exports (`/app/data/exports`) — so every update erased them with the container
+([ADR-395](../architecture/ADR-395-Storage-Roots-Declared-And-Mounted.md)). The new release
+mounts a volume on each, and the API now **refuses to start** when a durable directory lies in
+the container's own filesystem (it names the variable and the path). What the stopped
+container still holds since your previous update is carried across by the shared transfer
+library in step 6, **before the new API starts**. Do not remove the old container beforehand.
+If restoration fails, keep the API stopped and resume `restore_unmounted_data` with the same
+Compose files; `../lia-data/storage-carry` retains the archives until the whole batch has
+been restored. Do not rerun capture over an unfinished batch or start the API on its partial
+files. A document whose original an EARLIER update erased stays
+searchable; LIA says it can no longer attach or download it. Most of them can come back:
+as an administrator, open **Settings → System RAG admin → Lost originals**, select **Check**,
+then **Restore from sources** — each lost Drive file and Gmail thread is asked again of its
+source (an unchanged one only gets its file back; one that changed is re-embedded at its
+account's cost) and the meeting minutes and kept answers are written again. An uploaded file only comes back when its owner adds it
+again. Do this before any reindex that changes the embedding dimension: that reindex is
+refused while a document has lost its original.
+
 #### 1. Back up — before anything else
 
 ```bash
@@ -904,6 +957,7 @@ infrastructure/caddy/Caddyfile.ntfy.template
 infrastructure/docker/postgres-init.sql
 infrastructure/searxng/settings.yml infrastructure/sandbox-egress/
 scripts/install/                    infrastructure/observability/
+scripts/deploy/lib/deploy_volume_carry.sh
 infrastructure/database/seeds/      data/skills/system/
 docs/knowledge/                     docs/runbooks/
 ```
@@ -959,13 +1013,23 @@ more. The command refuses a manifest that is not
 #### 6. Start, and let the migrations run
 
 ```bash
-liac -f docker-compose.images.yml pull
+(
+set -e
+export COMPOSE_FILE=docker-compose.prod.yml:docker-compose.install.yml:docker-compose.images.yml
+docker compose pull
 # Your settings, judged by the NEW image before anything starts: it builds the
 # real configuration (no database, no network) and names a refused field, never
 # its value. A refusal here costs nothing: fix `.env`, then run it again.
-liac -f docker-compose.images.yml run --rm --no-deps -T --entrypoint "" api \
+docker compose run --rm --no-deps -T --entrypoint "" api \
   python -m scripts.validate_settings
-liac -f docker-compose.images.yml up -d --no-build --wait
+# The shared transfer discovers durable roots in that same NEW image. It
+# verifies that the old API is stopped and restores through a one-shot
+# container; neither migrations nor API startup run on partial files.
+. ./scripts/deploy/lib/deploy_volume_carry.sh
+capture_unmounted_data
+restore_unmounted_data
+docker compose up -d --no-build --wait
+)
 ```
 
 `--wait` blocks until the health checks pass. Migrations happen during that

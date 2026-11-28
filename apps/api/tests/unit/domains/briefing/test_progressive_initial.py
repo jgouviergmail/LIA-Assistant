@@ -17,7 +17,17 @@ from tests.unit.domains.briefing.progressive_harness import MORNING, progressive
 pytestmark = pytest.mark.unit
 
 #: The sections read from their cache or left pending; the others are read live.
-SLOW = ("weather", "agenda", "mails", "birthdays", "health", "for_you", "tasks", "documents")
+SLOW = (
+    "weather",
+    "agenda",
+    "mails",
+    "birthdays",
+    "health",
+    "for_you",
+    "tasks",
+    "documents",
+    "media",
+)
 
 
 async def test_initial_returns_cached_local_and_pending() -> None:
@@ -77,8 +87,9 @@ async def test_the_act_is_signed_for_the_caller_and_the_current_context() -> Non
         seconds=settings.briefing_act_token_ttl_seconds
     )
     assert initial.section_concurrency == settings.briefing_section_concurrency
-    # The local reads are this act's: consultations, spend and decision under its id.
-    assert sorted(register.opened(str(verdict.act_id))) == ["reminders", "sms", "workboard"]
+    # The local reads are this act's: consultations, spend and decision under its id. The SMS
+    # section is not configured here: it opened nothing, neither a read nor a failure.
+    assert sorted(register.opened(str(verdict.act_id))) == ["reminders", "workboard"]
     assert register.spend_runs == [verdict.act_id]
     assert register.decisions == [(verdict.act_id, "briefing_cards", True)]
 

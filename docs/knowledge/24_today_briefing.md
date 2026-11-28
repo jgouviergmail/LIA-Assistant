@@ -7,7 +7,7 @@ The Home page opens on **your day**, from top to bottom:
 • a welcome card with **LIA's living face** (the small portrait switches to the other avatar in one click), a greeting LIA writes for you with its cost, and **Open Chat** and **Services**
 • the **radio**, when your instance offers it
 • a few hints you can dismiss — the getting-started checklist, installing the app
-• **My shortcuts**: Help, Capabilities, Workboard, Registers, Settings
+• **My shortcuts**: Help, Capabilities, LIA World (when your instance offers it), Registers, Settings
 • **My dashboard**: **LIA's briefing**, then the cards of your day
 • **What LIA achieved** this billing period: useful results confirmed, successful actions, successful routines, commitments closed
 • **Usage Statistics**: your usage limits, if any, and a **Consumption** table — messages, tokens (input, output, cached), Google API calls and cost, for the period and in total

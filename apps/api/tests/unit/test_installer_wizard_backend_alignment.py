@@ -26,10 +26,19 @@ from tests._repo_paths import repo_root_or_skip
 pytestmark = pytest.mark.unit
 
 
-def _wizard_modules():
+def _repository_on_path() -> None:
+    """Make the repository's ``scripts`` importable (``apps/api`` has a ``scripts`` of its own).
+
+    Every test reaching ``scripts.install`` calls it: one that relied on a sibling having
+    run first failed alone, or first on an xdist worker.
+    """
     root = repo_root_or_skip()
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
+
+
+def _wizard_modules():
+    _repository_on_path()
     from scripts.install import answers, model, verify
 
     return model, verify, answers
@@ -101,6 +110,7 @@ def test_new_capability_defaults_boot_the_real_settings() -> None:
     Radio, avatars and World are deliberate installer opt-ins. Their finite limits
     and the other capability defaults must remain bootable together.
     """
+    _repository_on_path()
     from scripts.install.envgen import generate_secrets
 
     from src.core.config import Settings

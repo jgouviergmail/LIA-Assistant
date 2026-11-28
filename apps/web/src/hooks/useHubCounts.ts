@@ -37,6 +37,8 @@ export interface HubCounts {
   discussions?: number | null;
   /** null is a source failure; absence supports older APIs. */
   sms?: number | null;
+  /** Recorded weather firings, independent of the Heartbeat history. */
+  weather_alerts?: number | null;
 }
 
 export interface UseHubCountsResult {
@@ -47,6 +49,7 @@ export interface UseHubCountsResult {
    */
   counts: HubCounts | undefined;
   error: Error | null;
+  /** Any read of the totals in flight, a re-read of the shown ones included. */
   loading: boolean;
   refetch: () => Promise<void>;
   /**
@@ -58,11 +61,9 @@ export interface UseHubCountsResult {
 }
 
 export function useHubCounts(): UseHubCountsResult {
-  const { data, error, loading, refetch, ownerId } = useApplicationAccountQuery<HubCounts>(
-    '/notifications/hub-counts',
-    'useHubCounts'
-  );
+  const { data, error, loading, refreshing, refetch, ownerId } =
+    useApplicationAccountQuery<HubCounts>('/notifications/hub-counts', 'useHubCounts');
   useApplicationResourceSync(ownerId, 'sms', refetch);
 
-  return { counts: data, error, loading, refetch, ownerId };
+  return { counts: data, error, loading: loading || refreshing, refetch, ownerId };
 }

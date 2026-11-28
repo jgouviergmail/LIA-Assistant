@@ -76,7 +76,7 @@
       "priority": "P1",
       "effort": "E4",
       "horizon": "H1",
-      "status": "open",
+      "status": "remediated",
       "opened_on": "2026-08-02",
       "appearances": [
         {
@@ -106,9 +106,21 @@
       ],
       "aliases": [],
       "closure": null,
-      "remediation": null,
+      "remediation": {
+        "on": "2026-11-22",
+        "report": null,
+        "proof": [
+          "apps/api/src/domains/rag_spaces/jobs_repository.py",
+          "apps/api/src/domains/rag_spaces/processing.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_document_recovery_fencing.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_processing_durable.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_source_owner_fencing.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_reaper_recovery.py",
+          "docs/architecture/ADR-150-RAG-Generational-Continuity.md"
+        ]
+      },
       "deferral": null,
-      "note": "Outside the 2026-10-23 remediation wave (owner decision)."
+      "note": "Remediated by the November RAG ownership and continuity work, requalified on disposable PostgreSQL in the 2026-11-22 funnel review. Claims, renewal, publication, failure and recovery are conditioned on the live document/source owner and durable rebuild attempt. Native proofs exercise expiry, takeover, stale settlement, cancellation and recovery while retaining the last serving corpus. Pending independent verification in the next formal audit; not declared closed."
     },
     {
       "id": "AC-003",
@@ -207,7 +219,7 @@
       "priority": "P1",
       "effort": "E2",
       "horizon": "H1",
-      "status": "open",
+      "status": "remediated",
       "opened_on": "2026-08-02",
       "appearances": [
         {
@@ -237,9 +249,21 @@
       ],
       "aliases": [],
       "closure": null,
-      "remediation": null,
+      "remediation": {
+        "on": "2026-11-22",
+        "report": null,
+        "proof": [
+          "apps/api/src/domains/rag_spaces/reindex.py",
+          "apps/api/src/domains/rag_spaces/generation_repository.py",
+          "apps/api/src/infrastructure/locks/redis_claim.py",
+          "apps/api/tests/unit/domains/rag_spaces/test_reindex_lock_renewal.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_generation_rebuild_journey.py",
+          "apps/api/tests/integration/domains/rag_spaces/test_reindex_generational.py",
+          "docs/architecture/ADR-150-RAG-Generational-Continuity.md"
+        ]
+      },
       "deferral": null,
-      "note": "Outside the 2026-10-23 remediation wave (owner decision)."
+      "note": "Remediated by the owner-approved generation coexistence work, requalified in the 2026-11-22 funnel review. The Redis drainer claim carries a unique token, renewal/release/progress compare that token, and durable SQL attempts fence publication and serving-generation flips independently of Redis availability. Native and unit proofs cover lost ownership, successor progress, recovery and serving continuity. Pending independent verification in the next formal audit; not declared closed."
     },
     {
       "id": "AC-006",
@@ -1093,7 +1117,7 @@
       "priority": "P1",
       "effort": "E2",
       "horizon": "H1",
-      "status": "reopened",
+      "status": "remediated",
       "opened_on": "2026-10-22",
       "appearances": [
         {
@@ -1112,7 +1136,7 @@
       "aliases": [],
       "closure": null,
       "remediation": {
-        "on": "2026-10-23",
+        "on": "2026-11-22",
         "report": null,
         "proof": [
           "apps/api/src/domains/connectors/oauth_refresh.py",
@@ -1120,6 +1144,8 @@
           "apps/api/src/domains/connectors/oauth_refresh_targets.py",
           "apps/api/tests/unit/domains/connectors/test_oauth_refresh.py",
           "apps/api/tests/unit/domains/connectors/test_oauth_refresh_exchange.py",
+          "apps/api/tests/unit/domains/connectors/test_oauth_refresh_deadline.py",
+          "apps/api/tests/helpers/oauth_token_server.py",
           "apps/api/tests/integration/domains/connectors/test_oauth_refresh_pg.py",
           "apps/api/tests/integration/domains/connectors/test_client_session_ownership.py",
           "apps/api/tests/unit/test_refresh_grant_single_sender_guard.py",
@@ -1127,7 +1153,7 @@
         ]
       },
       "deferral": null,
-      "note": "The lock is not made an owner: it is gone. One refresh door for legacy connectors, shared grants and Hue Remote: one exchange per token (single flight in a worker, an owner-token claim across workers, a published verdict), no transaction across the provider call, a write conditioned on the token it started from and bounded in its wait for the row, invalid_grant re-verified before a disconnection. Residual, written in the ADR-302 amendment: callers reading through get_connector_credentials on a session they hold keep their read transaction during a rare refresh. Reopened by V15: the lease is derived from a per-phase HTTP timeout, and a response delivered in small fragments outlived it (17 s against a 13 s lease, local probe, no real OAuth server). The 2026-10-23 remediation (one refresh door, conditional writes, short sessions) stands; the total duration is not bounded yet."
+      "note": "The 2026-10-23 remediation remains: one refresh door, owner-token coordination, conditional writes, verified revocation and short owned sessions. V15 reopened AC-029 because a fragmented response outlived the claim (17 s against 13 s). On 2026-11-22, exchange_refresh_token enforces worst_case_refresh_seconds with one asyncio deadline around all HTTP attempts and backoffs. Expiry is transient, closes the client and is never retried within that exchange; credentials and consent remain unchanged. Red/green tests use real fragmented HTTP responses. PostgreSQL/Redis tests cover independent actors, legacy connectors and shared grants, one attempt and the normal retry policy, no open transaction during the provider wait, failed verdict publication, claim release and later successful rotation. External cancellation and protected token persistence retain their contracts. ADR-302 records cooperative timeout and unknown provider-side rotation limits. Deployed through task deploy:prod on 2026-11-22 (exit 0); the deployed implementation stopped a synthetic fragmented response after 34.001 s, before its configured 41 s claim, and passed retry-success and cancellation probes. Post-readiness observation exceeded fifteen minutes without an observed HTTP 5xx or active alert at completion; the first scheduler cycle reported 20 skipped and zero errors. Skip reasons are not recorded individually. In the following cycle the scheduler reported 11 refreshed and zero errors. The deployed API exposed 8 successful connector refreshes and 3 successful shared-grant refreshes. Remediated pending independent audit."
     },
     {
       "id": "AC-030",

@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import httpx
+import httpx2
 import pytest
+import structlog
 
 from src.infrastructure.mcp.auth import (
     MCPNoAuth,
@@ -207,6 +209,18 @@ class TestRefreshTokens:
     Era: every first refresh succeeded, every second one failed).
     """
 
+    @pytest.fixture(autouse=True)
+    def _permissive_address_check(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The refresh re-checks its token endpoint where it uses it (SEC-008).
+
+        ``auth.example.com`` does not resolve, and the real check resolves it. The check is
+        held on address literals in ``test_auth_refresh_redirects.py``.
+        """
+        monkeypatch.setattr(
+            "src.infrastructure.mcp.oauth_flow.validate_http_endpoint",
+            AsyncMock(return_value=(True, None)),
+        )
+
     def _auth(self, client_id: str | None = "client-123") -> MCPOAuth2Auth:
         return MCPOAuth2Auth(
             server_id=uuid4(),
@@ -224,13 +238,13 @@ class TestRefreshTokens:
         return resp
 
     def _patch_post(self, resp: MagicMock):
-        """Patch httpx.AsyncClient used inside _refresh_tokens; capture POSTs."""
+        """Replace the HTTP boundary used inside _refresh_tokens; capture POSTs."""
         client = AsyncMock()
         client.post.return_value = resp
         cm = MagicMock()
         cm.__aenter__ = AsyncMock(return_value=client)
         cm.__aexit__ = AsyncMock(return_value=False)
-        return patch("src.infrastructure.mcp.auth.httpx.AsyncClient", return_value=cm), client
+        return patch("src.infrastructure.mcp.auth.PinnedOAuthClient", return_value=cm), client
 
     def _patch_no_redis(self):
         """Make the best-effort Redis lock deterministically unavailable."""
@@ -415,6 +429,108 @@ class TestRefreshTokens:
             await flow.asend(httpx.Response(401, request=outgoing))
 
         auth._mark_auth_required_fn.assert_awaited_once()
+
+    @staticmethod
+    def _unrenewable(creds: dict[str, object]) -> tuple[MCPOAuth2Auth, AsyncMock]:
+        """An OAuth bearer with nothing to renew it, and its « auth required » door."""
+        mark_auth_required = AsyncMock()
+        auth = MCPOAuth2Auth(
+            server_id=uuid4(),
+            get_creds_fn=AsyncMock(return_value={"client_id": "client-123", **creds}),
+            update_creds_fn=AsyncMock(),
+            mark_auth_required_fn=mark_auth_required,
+            token_endpoint="https://auth.example.com/token",
+            client_id="client-123",
+        )
+        return auth, mark_auth_required
+
+    @pytest.mark.parametrize("refresh_token", [None, ""], ids=["absent", "empty"])
+    async def test_an_expired_bearer_nothing_can_renew_requires_reauthorization(
+        self, refresh_token: str | None
+    ) -> None:
+        """Production, 2026-11-17 → 20: Dropbox granted no refresh token, every request
+        after the access token expired was answered 401 (106 in 7 days) and the server
+        stayed « active » — failing each revalidation, offered to every turn, the
+        person never asked to reconnect it."""
+        auth, mark_auth_required = self._unrenewable(
+            {"access_token": "expired", "refresh_token": refresh_token, "expires_at": 1}
+        )
+        post_patch, client = self._patch_post(self._http_response(200, {}))
+        flow = auth.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+        outgoing = await flow.__anext__()
+
+        with post_patch, structlog.testing.capture_logs() as captured:
+            with pytest.raises(StopAsyncIteration):
+                await flow.asend(httpx2.Response(401, request=outgoing))
+
+        mark_auth_required.assert_awaited_once()
+        client.post.assert_not_awaited()  # nothing to exchange: no token endpoint is called
+        said = [
+            entry
+            for entry in captured
+            if entry["event"] == "mcp_oauth_bearer_refused_without_refresh_token"
+        ]
+        assert [
+            (entry["log_level"], entry["server_id"], entry["requires_person"]) for entry in said
+        ] == [("warning", str(auth.server_id), True)]
+
+    async def test_a_bearer_the_server_names_invalid_requires_reauthorization(self) -> None:
+        """RFC 6750 §3.1: ``invalid_token`` is expired, revoked or malformed."""
+        auth, mark_auth_required = self._unrenewable(
+            {"access_token": "revoked", "expires_at": 4_102_444_800}  # still within its lifetime
+        )
+        flow = auth.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+        outgoing = await flow.__anext__()
+        refusal = httpx2.Response(
+            401,
+            headers={"WWW-Authenticate": 'Bearer realm="mcp", error="invalid_token"'},
+            request=outgoing,
+        )
+
+        with pytest.raises(StopAsyncIteration):
+            await flow.asend(refusal)
+
+        mark_auth_required.assert_awaited_once()
+
+    @pytest.mark.parametrize(
+        "creds",
+        [
+            {"access_token": "valid", "expires_at": 4_102_444_800},
+            {"access_token": "never-expires"},
+        ],
+        ids=["within-its-lifetime", "no-expiry-known"],
+    )
+    async def test_a_bare_401_on_a_live_bearer_is_said_and_never_disconnects(
+        self, creds: dict[str, object]
+    ) -> None:
+        """A server's passing fault must not cost the person a reconnection (cold review,
+        2026-11-20): without either fact, the refusal is logged and nothing is marked."""
+        auth, mark_auth_required = self._unrenewable(creds)
+        flow = auth.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+        outgoing = await flow.__anext__()
+
+        with structlog.testing.capture_logs() as captured:
+            with pytest.raises(StopAsyncIteration):
+                await flow.asend(httpx2.Response(401, request=outgoing))
+
+        mark_auth_required.assert_not_awaited()
+        said = [
+            entry["requires_person"]
+            for entry in captured
+            if entry["event"] == "mcp_oauth_bearer_refused_without_refresh_token"
+        ]
+        assert said == [False]
+
+    async def test_an_answer_other_than_401_never_requires_reauthorization(self) -> None:
+        auth, mark_auth_required = self._unrenewable(
+            {"access_token": "expired", "refresh_token": None, "expires_at": 1}
+        )
+        for status in (200, 403, 500):
+            flow = auth.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+            outgoing = await flow.__anext__()
+            with pytest.raises(StopAsyncIteration):
+                await flow.asend(httpx2.Response(status, request=outgoing))
+        mark_auth_required.assert_not_awaited()
 
     async def test_a_refused_refresh_token_is_never_replayed(self) -> None:
         """The SDK's dual-era handshake sends two requests: the dead token went out twice."""

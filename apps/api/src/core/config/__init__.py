@@ -49,7 +49,9 @@ from .demo import DemoSettings
 from .devops import DevOpsSettings
 from .diagnostics import DiagnosticsSettings
 from .document_generation import DocumentGenerationSettings
+from .document_ocr import DocumentOcrSettings
 from .email_share import EmailShareSettings
+from .focus import FocusSettings
 from .habits import HabitsSettings
 from .health_metrics import HealthMetricsSettings
 from .image_generation import ImageGenerationSettings
@@ -63,7 +65,9 @@ from .llm import (
     get_model_context_window,
 )
 from .locks import LocksSettings
+from .mail_analysis import MailAnalysisSettings
 from .mcp import MCPSettings
+from .media import MediaSettings
 from .meetings import MeetingsSettings
 from .mfa import MFASettings
 from .notifications import NotificationSettings
@@ -85,11 +89,14 @@ from .security import SecuritySettings
 from .skill_library import SkillLibrarySettings
 from .skills import SkillsSettings
 from .telephony import TelephonySettings
+from .training import TrainingSettings
 from .usage_limits import UsageLimitsSettings
 from .voice import VoiceSettings
+from .weather_alerts import WeatherAlertsSettings
 from .workbench import WorkbenchSettings
 from .workboard import WorkboardSettings
 from .world import WorldSettings
+from .writing import WritingSettings
 
 
 class SupportedCurrency(str, Enum):
@@ -133,6 +140,7 @@ class Settings(
     BriefingSettings,
     ActivitySettings,
     RAGSpacesSettings,
+    DocumentOcrSettings,
     RelationsSettings,
     SkillsSettings,
     PluginsSettings,
@@ -163,7 +171,10 @@ class Settings(
     EmailShareSettings,
     RadioSettings,
     SkillLibrarySettings,
+    WeatherAlertsSettings,
     WorkbenchSettings,
+    MailAnalysisSettings,
+    MediaSettings,
     CalculationSettings,
     MFASettings,
     AccountExportSettings,
@@ -174,6 +185,9 @@ class Settings(
     PushRelaySettings,
     NtfySettings,
     WorldSettings,
+    FocusSettings,
+    WritingSettings,
+    TrainingSettings,
     BaseSettings,
 ):
     """
@@ -195,6 +209,7 @@ class Settings(
         11. ChannelsSettings (multi-channel messaging: Telegram, etc.)
         12. AttachmentsSettings (file uploads in chat: images, PDF)
         13. RAGSpacesSettings (user knowledge spaces: upload, embed, retrieve)
+        13b. DocumentOcrSettings (documents with no text read by OCR: spaces, drive, attachments)
         14. SkillsSettings (Agent Skills: agentskills.io standard)
         14b. PluginsSettings (Agent Plugins: agent-plugins.org standard, ADR-225)
         15. BrowserSettings (Browser automation: Playwright/Chromium)
@@ -213,6 +228,7 @@ class Settings(
         24e. RadioSettings (the personal radio: newsroom and antennas, ADR-324)
         24f. SkillLibrarySettings (skills installed from a portal, ADR-327)
         24g. WorkbenchSettings (the « Tools » section, the person's own door, ADR-369)
+        24h. MailAnalysisSettings (the inbox analysis of « Tools › Mail »)
         25. BaseSettings (Pydantic base class)
 
     All settings can be overridden via .env file or environment variables.
@@ -412,6 +428,7 @@ class Settings(
             FISHAUDIO_CLONE_TOTAL_MAX_BYTES,
             self.meetings_import_chunk_max_bytes,
             self.workbench_upload_max_bytes,
+            self.writing_max_import_bytes,
         )
         required = largest_upload + MULTIPART_ENVELOPE_OVERHEAD_BYTES
         if self.max_request_body_bytes < required:
@@ -543,6 +560,7 @@ __all__ = [
     "SkillsSettings",
     "ActivitySettings",
     "RAGSpacesSettings",
+    "DocumentOcrSettings",
     "BrowserSettings",
     "JournalsSettings",
     "UsageLimitsSettings",
@@ -561,6 +579,7 @@ __all__ = [
     "RadioSettings",
     "SkillLibrarySettings",
     "WorkbenchSettings",
+    "MailAnalysisSettings",
     "PushRelaySettings",
     "NtfySettings",
     "PushSettings",

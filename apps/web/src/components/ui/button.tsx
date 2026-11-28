@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import type { VariantProps } from 'class-variance-authority';
 import { buttonVariants } from './button-variants';
+import { useHeldPressable } from './held-disabled';
 
 import { cn } from '@/lib/utils';
 import { Loader2 } from '@/lib/icons';
@@ -41,19 +42,38 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       disabled,
       onClick,
       onClickCapture,
+      onFocus,
+      onBlur,
+      onPointerDown,
+      onKeyDown,
       ...props
     },
     ref
   ) => {
     const Comp = asChild ? Slot : 'button';
+    // Disabled while it holds the keyboard, it keeps it, refusing, until the focus moves on
+    // (`useHeldPressable`). A slotted child is never held: it already says it with
+    // `aria-disabled`.
+    const pressable = useHeldPressable<HTMLButtonElement>({
+      disabled,
+      busy: Boolean(isLoading),
+      holds: !asChild,
+      opensLayer: Boolean(props['aria-haspopup']),
+      onFocus,
+      onBlur,
+      onPointerDown,
+      onKeyDown,
+    });
     const button = (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-        disabled={disabled}
+        {...pressable.props}
         aria-disabled={
-          isLoading ? true : (props['aria-disabled'] ?? (asChild && disabled ? true : undefined))
+          pressable.refusing
+            ? true
+            : (props['aria-disabled'] ?? (asChild && disabled ? true : undefined))
         }
         aria-busy={isLoading ? true : props['aria-busy']}
         aria-description={isLoading && loadingText ? loadingText : props['aria-description']}

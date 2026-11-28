@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
-import type { MailDensity, MailLine } from '@/lib/workbench/mail';
+import type { MailDensity, MailLine, MailWhen } from '@/lib/workbench/mail';
 import type { MailSummary } from '@/lib/workbench/types';
 
 import { MessageRow, type MessageRowProps } from './MessageRow';
@@ -41,7 +41,8 @@ export interface MessageListProps {
   density: MailDensity;
   /** Something narrows the listing (words or chips): an empty answer is « no match ». */
   searching: boolean;
-  whenOf: (message: MailSummary) => string | null;
+  /** When a message arrived, as the list tells it (`receivedWhen`). */
+  whenOf: (message: MailSummary) => MailWhen | null;
   labelName: MessageRowProps['labelName'];
   /** Where a row stands in its conversation, once read (ADR-379). */
   replyMarkOf?: (message: MailSummary) => MessageRowProps['replyMark'];
@@ -118,7 +119,11 @@ export function MessageList({
       return (
         <EmptyState
           description={t('workbench.mail.failed')}
-          action={{ label: t('workbench.states.retry'), onClick: () => void messages.refresh() }}
+          action={{
+            label: t('workbench.states.retry'),
+            onClick: () => void messages.refresh(),
+            busy: messages.refreshing,
+          }}
         />
       );
     }
@@ -135,15 +140,16 @@ export function MessageList({
   return (
     <div aria-busy={messages.loadingMore || undefined} className="min-h-0 flex-1 overflow-y-auto">
       <ul aria-label={t('workbench.mail.messages_title')} onKeyDown={moveFocus}>
-        {lines.map(({ message, members }) => (
+        {lines.map(({ key, message, members }) => (
           <MessageRow
-            key={message.id}
+            // The line's own name: a reply arriving in a conversation keeps its row mounted.
+            key={key}
             lng={lng}
             message={message}
             note={noteOf?.(message)}
             when={whenOf(message)}
             open={members.some(member => member.id === openId)}
-            selected={selected.has(message.id)}
+            selected={selected.has(key)}
             selectable={selectable}
             density={density}
             narrow={openId !== null}

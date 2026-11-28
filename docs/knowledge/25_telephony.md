@@ -295,3 +295,18 @@ given call, that call runs direct and the notification says so.
 On a call with you, yes: after the opening sentence that checks it is really you, the voice speaks with the personality chosen in **LIA Style** — its words, its manner, its humour — as in a Live session, facts unchanged. On a call to someone else (a restaurant, a garage, an office), never: LIA calls on your behalf and speaks with a cordial, plain and efficient manner, the same for every account.
 
 When your ElevenLabs agent's voice performs expression tags, LIA writes on the agent, before each call, the tags that fit that call: the whole palette for a call with you, the cordial ones only for a third party.
+
+## Can LIA place its calls through Fish Audio instead of ElevenLabs?
+
+Yes: the telephony connector lets you choose between **ElevenLabs** and **Fish Audio**. One service at a time: activating one switches the other off. Everything LIA does around a call stays the same — the confirmation before calling someone, the report in the chat, calls with you in Live or Live direct.
+
+**🔧 Setting it up**
+In **Settings > Connectors > Telephony**, choose Fish Audio, paste your Fish Audio API key, pick the number LIA calls from, and activate. There is no webhook step: LIA creates the voice agent in your Fish Audio account and writes on it, itself, the address each call reports its end to. For that, your LIA server must be reachable from the internet.
+
+**📌 What differs**
+• **Publishing** — at Fish Audio an agent runs the last version you published. After changing its voice, language or model on the Fish Audio site, publish it. LIA never publishes your changes for you: when a call needs it to and changes of yours are waiting, the call is not placed and LIA tells you what to do.
+• **Answering machines** — Fish Audio does not detect them: when the agent recognises a voicemail, it hangs up and leaves no message.
+• **Numbers** — the numbers Fish Audio sells are American and Canadian; for another country you bring your own line into your Fish Audio account.
+
+**⚠️ Good to know**
+This path was checked against the real Fish Audio service for everything except an actual phone call: no real call has been placed through it yet. Have LIA call you once as a test before relying on it.

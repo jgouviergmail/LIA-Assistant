@@ -349,6 +349,16 @@ describe('OpenAiLiveTransport', () => {
     });
     expect(onInterrupted).toHaveBeenCalledTimes(1);
     expect(onTurnComplete).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(OPENAI_SPEAKING_QUIET_MS / 2);
+    channel.emit({
+      type: 'session.input_transcript.delta',
+      delta: ' please',
+      start_ms: 400,
+      end_ms: 900,
+    });
+    expect(onInterrupted).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(OPENAI_SPEAKING_QUIET_MS / 2);
+    expect(onTurnComplete).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(OPENAI_SPEAKING_QUIET_MS);
     expect(onSpeakingChange).toHaveBeenLastCalledWith(false);
     expect(onTurnComplete).toHaveBeenCalledTimes(1);

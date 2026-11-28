@@ -336,8 +336,20 @@ async function assertGeometry(page: Page, rows: readonly MeetingSummary[], width
           endFor(row, meeting),
           clock(meeting.stopped_at, MEETING_BROWSER_ZONE)
         );
-        expect(Math.abs(start.y - end.y), 'mobile hours remain on one line').toBeLessThanOrEqual(1);
-        expect(end.x).toBeGreaterThan(start.x + start.width);
+        // As on a desk, only an hour a clock change made ambiguous (« 02:45 UTC+2 ») is too
+        // long to share the line with the status: its end wraps, whole, under the start.
+        if (/UTC/.test(await startFor(row, meeting).innerText())) {
+          expect(
+            Math.abs(start.y - end.y) <= 1 || end.y >= start.y + start.height - 1,
+            `the offset end of « ${title(meeting)} » stays on the line or wraps whole`
+          ).toBe(true);
+        } else {
+          expect(
+            Math.abs(start.y - end.y),
+            `mobile hours of « ${title(meeting)} » remain on one line`
+          ).toBeLessThanOrEqual(1);
+          expect(end.x).toBeGreaterThan(start.x + start.width);
+        }
         const details = summaryFor(row);
         const caption = await textBox(details, translated('common.details'));
         expect(caption.x, 'the short mobile Details label is right-aligned').toBeGreaterThan(
@@ -375,10 +387,32 @@ async function assertGeometry(page: Page, rows: readonly MeetingSummary[], width
           endFor(row, meeting),
           clock(meeting.stopped_at, MEETING_BROWSER_ZONE)
         );
-        expect(Math.abs(start.x - end.x)).toBeLessThanOrEqual(2);
-        expect(end.y).toBeGreaterThanOrEqual(start.y + start.height);
+        // One line at every width (owner request 2026-11-24): the end follows the start. Only
+        // an hour a clock change made ambiguous carries its offset (« 02:45 UTC+2 »), too long
+        // for the desktop column: its end wraps, whole, under the start.
+        const zoned = /UTC/.test(await startFor(row, meeting).innerText());
+        if (zoned) {
+          expect(
+            Math.abs(start.y - end.y) <= 1 || end.y >= start.y + start.height - 1,
+            'an end with its offset stays on the line or wraps whole'
+          ).toBe(true);
+        } else {
+          expect(Math.abs(start.y - end.y), 'desktop hours remain on one line').toBeLessThanOrEqual(
+            1
+          );
+          expect(end.x).toBeGreaterThan(start.x + start.width);
+        }
       }
     }
+    // The status badge is centred on the line of the hours, at every width.
+    const state = translated(
+      meeting.stage ? `meetings.stage.${meeting.stage}` : `meetings.status.${meeting.status}`
+    );
+    const badge = await box(row.getByText(state, { exact: true }).filter({ visible: true }));
+    expect(
+      Math.abs(badge.y + badge.height / 2 - (start.y + start.height / 2)),
+      `the status badge is centred on the hours of « ${title(meeting)} »: badge ${JSON.stringify(badge)}, start ${JSON.stringify(start)}`
+    ).toBeLessThanOrEqual(1.5);
   }
   if (width >= 768) {
     await assertMetadata(page, rows);

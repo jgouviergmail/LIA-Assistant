@@ -232,7 +232,7 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
       if (writing.current) return;
       writing.current = true;
       setSaving(true);
-      setSaveError(false);
+      // A failure stays said until a write's answer lands: the Retry pressed stays, busy.
       try {
         while (desired.current && isCurrentOwner(desired.current.ownerId)) {
           const pending = desired.current;

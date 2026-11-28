@@ -106,7 +106,8 @@ async def attach_knowledge_document(
 
     The document may belong to a paused space: attaching it copies its file
     and its text for THIS turn and activates nothing. 404 when the space or
-    the document is not the caller's; 409 (`document_not_ready`) when the
+    the document is not the caller's; 404 (`document_file_missing`) when its
+    stored original is gone (ADR-395); 409 (`document_not_ready`) when the
     document's extraction is not proven.
     """
     target = await resolve_conversation_source(db, user.id, body)

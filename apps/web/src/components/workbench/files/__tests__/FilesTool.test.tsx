@@ -2049,6 +2049,25 @@ describe('FilesTool — a text changed by hand', () => {
     expect(screen.getByRole('button', { name: 'workbench.files.text_save' })).toBeDisabled();
   });
 
+  it('keeps the focus on « Save » while the words are written, and writes them once', async () => {
+    const written = Promise.withResolvers<WorkbenchDriveItem>();
+    api.put.mockReturnValueOnce(written.promise);
+    const { user, field } = await open();
+    await user.type(field, '!');
+    const save = screen.getByRole('button', { name: 'workbench.files.text_save' });
+
+    await user.click(save);
+
+    await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'));
+    // Busy, never disabled: a control disabled under the focus drops it to <body>.
+    expect(save).not.toBeDisabled();
+    expect(save).toHaveFocus();
+    await user.click(save);
+    expect(api.put).toHaveBeenCalledOnce();
+    await act(async () => written.resolve(item({})));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('keeps the words typed when the file changed meanwhile, and offers the current one', async () => {
     api.put.mockRejectedValue(new ApiError('refused', 409, { detail: { code: 'conflict' } }));
     const { user, field } = await open();

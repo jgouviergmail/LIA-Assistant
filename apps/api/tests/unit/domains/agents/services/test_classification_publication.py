@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 
 from src.core.content_classification import EmailClassification
+from src.core.i18n_classification import classification_label
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
@@ -130,20 +131,18 @@ def test_server_badges_are_closed_and_model_cannot_forge_host_container():
 
 
 @pytest.mark.parametrize(
-    ("reply_expected", "language", "label"),
-    [
-        (True, "fr", "Réponse attendue"),
-        (True, "zh-CN", "需要回复"),
-        (False, "en", "Reply expected"),
-        (None, "en", "Reply expected"),
-    ],
+    ("reply_expected", "language"),
+    [(True, "fr"), (True, "zh-CN"), (False, "en"), (None, "en")],
 )
 def test_a_reply_badge_shows_only_when_a_reply_is_expected(
-    reply_expected: bool | None, language: str, label: str
+    reply_expected: bool | None, language: str
 ) -> None:
     from src.domains.agents.display.components.classification_badges import (
         classification_badges,
     )
+
+    # The wording is the table's (it changed on 2026-11-24); what is held here is WHEN it shows.
+    label = classification_label("reply_expected", language)
 
     now = datetime.now(UTC)
     annotation = EmailClassification(

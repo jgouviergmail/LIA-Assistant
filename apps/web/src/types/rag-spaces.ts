@@ -41,11 +41,25 @@ export interface RAGDocument {
   embedding_model: string | null;
   embedding_tokens: number;
   embedding_cost_eur: number;
+  /** Pages (or embedded pictures) read by OCR: the words of a scan or a photo (2026-11-26). */
+  ocr_pages?: number;
+  /** Pages of pictures left unread: a call failed, an answer was cut, or OCR is off. */
+  ocr_unread_pages?: number;
+  /** Tokens billed to read the pictures by OCR. */
+  ocr_tokens?: number;
+  /** Cost in EUR of reading the pictures by OCR. */
+  ocr_cost_eur?: number;
   source_type: RAGDocumentSourceType;
   drive_file_id: string | null;
   /** The Gmail thread this document renders, when it came from a label (ADR-262). */
   mail_thread_id?: string | null;
   created_at: string;
+  /**
+   * Whether the stored original is still there (ADR-395): `false`, the document
+   * is still searched but can no longer be downloaded or attached; `null` or
+   * absent, the answer did not look.
+   */
+  original_available?: boolean | null;
 }
 
 /** Linked Google Drive folder source. */
@@ -123,6 +137,8 @@ export interface AttachableDocument {
   content_type: string;
   file_size: number;
   created_at: string;
+  /** Whether the stored original is still there — `false`: searched, never attachable (ADR-395). */
+  original_available: boolean;
 }
 
 /** A page of attachable documents and the exact total of the set. */
@@ -225,6 +241,29 @@ export interface RAGReindexResponse {
   total_documents: number;
   model_from: string | null;
   model_to: string;
+}
+
+/**
+ * What a scan of the personal documents found about their stored originals
+ * (ADR-395 §7). Mirrors the API's `LostOriginalsSurveyResponse`.
+ */
+export interface LostOriginalsSurvey {
+  checked: number;
+  /** Lost originals per source type; a type with none is absent. */
+  lost_by_source: Partial<Record<RAGDocumentSourceType, number>>;
+  accounts: number;
+  restorable: number;
+  left_to_person: number;
+  running: boolean;
+}
+
+/** What a started restoration will attempt. Mirrors `LostOriginalsRestorationResponse`. */
+export interface LostOriginalsRestoration {
+  /** Lost originals asked again, by id, of the Drive or Gmail source holding them. */
+  from_sources: number;
+  /** Renderings (minutes, kept answers) written again from their record. */
+  from_records: number;
+  left_to_person: number;
 }
 
 /** API response for admin reindex status. */

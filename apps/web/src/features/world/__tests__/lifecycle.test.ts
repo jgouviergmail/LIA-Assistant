@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRuntime } from '../runtime';
 import { WORLD } from '../definition';
 import type { Camera, Quality, WorldDefinition } from '../types';
-import type { Simulation } from '../simulation';
+import { stepSimulation, type Simulation } from '../simulation';
 import type { WorldDriver } from '../shared-simulation';
 import { project, worldToScreen } from '../geometry';
 import type { WorldRenderer } from '../renderer';
 import type { SceneTarget } from '../scene-interactions';
+import { WorldSpeech } from '../speech';
+import { NEUTRAL_AMBIENCE } from '../lia-life';
+import { remarkScene, type RemarkWriter } from '../lia-remarks';
 
 const graphics = vi.hoisted(() => ({
   destroy: vi.fn(),
@@ -41,10 +44,15 @@ vi.mock('../renderer', () => ({
     setHome() {}
     setAtmosphere() {}
     setSeason() {}
+    setQuarter() {}
     cosmeticTarget(id: string) {
       const prop = WORLD.props.find(item => item.id === id);
       return prop ? cosmeticPropTarget(prop) : null;
     }
+    cosmeticResponse(id: string) {
+      return this.cosmeticTarget(id)?.action ?? null;
+    }
+    feelLia() {}
     cancelCosmetic() {}
     activateCosmetic() {
       return graphics.cosmetic();
@@ -188,6 +196,42 @@ describe('world resource ownership', () => {
   function advance(count: number, start = 100) {
     for (let i = 0; i < count; i++) frames.shift()?.(start + i * (1000 / 60));
   }
+  it('has the quarter greet in the language it speaks, never before its words nor behind a panel', () => {
+    const onGreeting = vi.fn();
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const runtime = createRuntime(canvas, WORLD, {
+      labels: { player: 'You', bip: 'BIP' },
+      reducedMotion: false,
+      onSnapshot: vi.fn(),
+      onGreeting,
+      // The person stands by the café's keeper, wherever her round about her shop takes her,
+      // whatever the input says.
+      driver: {
+        step: (sim, dt, direction) => {
+          const barista = sim.folk.find(person => person.id === 'keeper.cafe');
+          if (!barista) throw new Error('the café has its keeper');
+          sim.player.position = { x: barista.position.x + 1.2, y: barista.position.y + 0.4 };
+          stepSimulation(sim, dt, direction);
+        },
+      },
+    });
+    advance(30, 100);
+    expect(onGreeting).not.toHaveBeenCalled();
+    runtime.setQuarter({
+      language: 'fr',
+      signs: {},
+      people: { 'keeper.cafe': { name: 'Léa', greeting: 'Bonjour !' } },
+    });
+    runtime.setPaused(true);
+    advance(30, 700);
+    expect(onGreeting).not.toHaveBeenCalled();
+    runtime.setPaused(false);
+    advance(30, 1300);
+    // Who greeted, for its cue: the words show in a bubble and are never read aloud.
+    expect(onGreeting).toHaveBeenCalledExactlyOnceWith('keeper.cafe');
+    runtime.destroy();
+  });
   it('keeps visible shared animation fluid while private panels block local input', () => {
     const step = vi.fn<WorldDriver['step']>();
     const { runtime } = mount(vi.fn(), { step });
@@ -339,5 +383,59 @@ describe('world resource ownership', () => {
     runtime.zoom(1.2);
     expect(runtime.snapshot()).toEqual(before);
     expect(notify).not.toHaveBeenCalled();
+  });
+  it('asks once for the lines of its next stops and says a written line before an authored one', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 1280, 800)
+    );
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const speech = new WorldSpeech();
+    speech.setActive(true);
+    const ask = vi.fn<RemarkWriter['ask']>();
+    const authored = vi.fn((_key: string) => 'An authored line.');
+    const runtime = createRuntime(canvas, WORLD, {
+      labels: { player: 'You', bip: 'LIA' },
+      reducedMotion: false,
+      onSnapshot: vi.fn(),
+      speech,
+      seed: 3,
+      quip: authored,
+      writer: { lotSize: 3, ask },
+    });
+    let now = 100;
+    const scene = () => {
+      const call = graphics.render.mock.lastCall;
+      if (!call) throw new Error('No frame was rendered');
+      return call[1];
+    };
+    /** Run frames with the camera on LIA: a remark is only made where it can be seen. */
+    const run = (count: number, until: () => boolean = () => false) => {
+      for (let frame = 0; frame < count && !until(); frame++) {
+        advance(1, (now += 1000 / 60));
+        runtime.explore(scene().bip.position);
+      }
+    };
+    run(180, () => ask.mock.calls.length > 0);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const [places, words] = ask.mock.calls[0];
+    const plan = scene().life.plan;
+    expect(places).toEqual([plan[0], plan[2], plan[4]]);
+    expect(words).toEqual(remarkScene(NEUTRAL_AMBIENCE, 'neutral'));
+    // The lot is on its way: the scene does not ask twice.
+    run(240);
+    expect(ask).toHaveBeenCalledTimes(1);
+    runtime.offerRemarks({ [places[0]]: 'A written line.', [places[1]]: 'Another one.' });
+    expect([...scene().life.scripted].sort()).toEqual([places[0], places[1]].sort());
+    const said = () => speech.getSnapshot().some(line => line.text === 'A written line.');
+    run(60 * 240, said);
+    expect(said()).toBe(true);
+    expect(speech.getSnapshot().find(line => line.text === 'A written line.')?.ambient).toBe(true);
+    // Said once: the stop is no longer scripted, and no authored line spoke of a place meanwhile.
+    expect(scene().life.scripted.has(places[0])).toBe(false);
+    expect(authored.mock.calls.filter(([key]) => key.startsWith('haunts.'))).toEqual([]);
+    // Something written still waits ahead, so nothing more was asked.
+    expect(ask).toHaveBeenCalledTimes(1);
+    runtime.destroy();
   });
 });

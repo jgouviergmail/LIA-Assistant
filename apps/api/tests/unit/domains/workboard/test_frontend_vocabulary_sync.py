@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER, TicketPriority
+from src.domains.workboard.contract import ContractOutcome, CriterionStatus, UnverifiedReason
 from tests._repo_paths import repo_root_or_skip
 
 pytestmark = pytest.mark.unit
@@ -47,6 +48,27 @@ def _tuple_values(source: str, name: str) -> list[str]:
     match = re.search(rf"export const {name} = \[(.*?)\] as const", source, re.S)
     assert match, f"{name} is not declared as an `as const` tuple"
     return re.findall(r"'([a-z_]+)'", match.group(1))
+
+
+class TestTheContractSpeaksOneVocabulary:
+    """The panel words each decision of a contract's check, each point's status
+    and each reason nothing was judged (lot 29b): a member added to the rule
+    alone would reach the screen as a raw key, in six languages."""
+
+    def test_the_decisions_match_the_rule(self) -> None:
+        assert _tuple_values(_vocabulary_source(), "CONTRACT_OUTCOMES") == [
+            outcome.value for outcome in ContractOutcome
+        ]
+
+    def test_the_statuses_of_a_point_match_the_rule(self) -> None:
+        assert _tuple_values(_vocabulary_source(), "CRITERION_STATUSES") == [
+            status.value for status in CriterionStatus
+        ]
+
+    def test_the_reasons_nothing_was_judged_match_the_rule(self) -> None:
+        assert _tuple_values(_vocabulary_source(), "UNVERIFIED_REASONS") == [
+            reason.value for reason in UnverifiedReason
+        ]
 
 
 class TestTheColumnsAreOrderedTheSameWayOnBothSides:

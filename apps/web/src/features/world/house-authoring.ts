@@ -112,6 +112,10 @@ export function furnish(
       blocking: ![
         'pond',
         'rug',
+        'theatreCarpet',
+        'flamingo',
+        'molehill',
+        'nomolesign',
         'flowers',
         'mosaic',
         'lamp',
@@ -128,6 +132,14 @@ export function furnish(
         'wallphone',
         'smartphone',
         'waterlily',
+        'tallgrass',
+        'steppingstone',
+        'pier',
+        'rowboat',
+        'pathlight',
+        'garland',
+        'mushrooms',
+        'pinwheel',
       ].includes(kind),
     };
   });

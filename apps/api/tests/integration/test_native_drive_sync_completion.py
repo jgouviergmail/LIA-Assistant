@@ -24,7 +24,9 @@ from tests.unit.domains.rag_spaces.drive_fakes import FakeDetachedConnectors
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("scenario", ["unchanged_ready", "retry_error", "embedding_failed"])
+@pytest.mark.parametrize(
+    "scenario", ["unchanged_ready", "retry_error", "embedding_failed", "revision_failed"]
+)
 async def test_native_drive_completion_agrees_with_persisted_document_results(
     async_session: AsyncSession,
     test_user: User,
@@ -70,7 +72,7 @@ async def test_native_drive_completion_agrees_with_persisted_document_results(
                 original_filename="old.pdf",
                 content_type="application/pdf",
                 file_size=3,
-                status="ready" if scenario == "unchanged_ready" else "error",
+                status="ready" if scenario in {"unchanged_ready", "revision_failed"} else "error",
             )
         )
         path = stored_file_path(owner, space_id, "old.pdf")
@@ -108,7 +110,11 @@ async def test_native_drive_completion_agrees_with_persisted_document_results(
                         "id": "remote",
                         "name": "Document",
                         "mimeType": "application/pdf",
-                        "modifiedTime": stamp.isoformat(),
+                        "modifiedTime": (
+                            "2026-10-02T00:00:00+00:00"
+                            if scenario == "revision_failed"
+                            else stamp.isoformat()
+                        ),
                     }
                 ],
                 folder_ids=["root"],
@@ -121,7 +127,7 @@ async def test_native_drive_completion_agrees_with_persisted_document_results(
         assert document is not None
         document.status = "error" if scenario == "embedding_failed" else "ready"
         await async_session.commit()
-        return scenario != "embedding_failed"
+        return scenario not in {"embedding_failed", "revision_failed"}
 
     monkeypatch.setattr(drive_sync, "process_document", processing)
     await source_worker_runtime.run_native_source_worker(
@@ -133,7 +139,9 @@ async def test_native_drive_completion_agrees_with_persisted_document_results(
         .execution_options(populate_existing=True)
     )
     assert current is not None
-    assert current.sync_status == ("error" if scenario == "embedding_failed" else "completed")
+    assert current.sync_status == (
+        "error" if scenario in {"embedding_failed", "revision_failed"} else "completed"
+    )
     assert current.synced_file_count == int(scenario != "embedding_failed")
     if scenario == "retry_error":
         client.get_file_content.assert_awaited_once()

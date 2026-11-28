@@ -17,7 +17,7 @@ OWNER = UUID(int=1)
 
 
 class KeyClient(BaseAPIKeyClient):
-    connector_type = ConnectorType.OPENWEATHERMAP
+    connector_type = ConnectorType.BRAVE_SEARCH
     api_base_url = "https://fictional.example.test"
 
 

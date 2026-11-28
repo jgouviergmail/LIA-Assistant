@@ -64,7 +64,7 @@ function LandingVideoSlot({
       className="landing-section relative scroll-mt-24 py-10 sm:py-14"
       data-testid="landing-video"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl gutter-page">
         {/* The slot only reserves the clip's room: the player framed over it
             draws everything, edges faded and haloed (globals.css, effect C) —
             a box of its own here would show the rectangle the fade erases. */}

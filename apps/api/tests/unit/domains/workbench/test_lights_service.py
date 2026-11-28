@@ -203,7 +203,7 @@ class TestAChange:
             "color_temperature_mirek": None,
             "group": "room",
         }
-        bridge.activate_scene.assert_awaited_once_with(SCENE, action="active")
+        bridge.activate_scene.assert_awaited_once_with(SCENE)
 
 
 class TestAZone:
@@ -332,53 +332,28 @@ class TestARoomsTone:
             RoomChange(room_id=ROOM, color_hex="#ff0000", mirek=300)
 
 
-class TestASceneInMotion:
+class TestAScene:
     @pytest.mark.parametrize(
-        ("palette", "offered"),
-        [
-            ({"color": [{"color": {"xy": {"x": 0.3, "y": 0.3}}}]}, True),
-            ({"color_temperature": [{"color_temperature": {"mirek": 300}}]}, True),
-            ({"color": [], "color_temperature": [], "dimming": [{"brightness": 50}]}, False),
-            ({}, False),
-            (None, False),
-        ],
+        ("status", "active"),
+        [("inactive", False), ("static", True), ("dynamic_palette", True)],
     )
-    async def test_it_is_offered_where_a_palette_has_something_to_play(
-        self, palette: dict[str, Any] | None, offered: bool
-    ) -> None:
-        with _door(_bridge(list_scenes=[{**_SCENE, "palette": palette}])):
-            scene = (await lights_service.read_lights(USER)).scenes[0]
-
-        assert scene.dynamic is offered
-
-    @pytest.mark.parametrize(
-        ("status", "active", "playing"),
-        [
-            ("inactive", False, False),
-            ("static", True, False),
-            ("dynamic_palette", True, True),
-        ],
-    )
-    async def test_the_bridge_says_what_it_shows(
-        self, status: str, active: bool, playing: bool
-    ) -> None:
+    async def test_the_bridge_says_whether_it_is_shown(self, status: str, active: bool) -> None:
         with _door(_bridge(list_scenes=[{**_SCENE, "status": {"active": status}}])):
             scene = (await lights_service.read_lights(USER)).scenes[0]
 
-        assert (scene.active, scene.playing) == (active, playing)
+        assert scene.active is active
 
-    @pytest.mark.parametrize(
-        ("play", "action"),
-        [(None, "active"), (True, "dynamic_palette"), (False, "static")],
-    )
-    async def test_a_recall_asks_what_the_person_chose(
-        self, play: bool | None, action: str
-    ) -> None:
+    async def test_a_recall_shows_it_as_it_stands(self) -> None:
         bridge = _bridge()
         with _door(bridge):
-            await lights_service.recall_scene(USER, SceneRecall(scene_id=SCENE, play=play))
+            await lights_service.recall_scene(USER, SceneRecall(scene_id=SCENE))
 
-        bridge.activate_scene.assert_awaited_once_with(SCENE, action=action)
+        bridge.activate_scene.assert_awaited_once_with(SCENE)
+
+    def test_a_recall_takes_no_motion(self) -> None:
+        # The motion of a scene is the assistant's to start (hue_tools), never the screen's.
+        with pytest.raises(ValidationError):
+            SceneRecall.model_validate({"scene_id": SCENE, "play": True})
 
 
 class TestWhatTheBridgeSays:

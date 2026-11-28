@@ -77,6 +77,27 @@ let loading: { key: string; promise: Promise<MapsLibrary> } | null = null;
 export const mapFailures = new Set<() => void>();
 let attempt = 0;
 
+/**
+ * The language the map's own labels speak: the page's (`<html lang>`, the app's
+ * language, never the browser's). Chinese is `zh` in the app's URLs and `zh-CN`
+ * for the Maps API; an unset page lets the SDK choose.
+ */
+export function mapsLanguage(): string | null {
+  const lang = document.documentElement.lang.trim();
+  if (!lang) return null;
+  return lang === 'zh' ? 'zh-CN' : lang;
+}
+
+/**
+ * How a map takes gestures (owner request 2026-11-20, as in the weather POC): with
+ * a mouse or a trackpad (a FINE pointer) the wheel zooms and a drag pans at once;
+ * on a touch screen one finger keeps scrolling the conversation and two move the
+ * map, or a map the size of the screen would trap the thread.
+ */
+export function mapGestureHandling(): 'greedy' | 'cooperative' {
+  return window.matchMedia?.('(pointer: fine)').matches ? 'greedy' : 'cooperative';
+}
+
 export function loadMapsSdk(key: string): Promise<MapsLibrary> {
   if (loading)
     return loading.key === key
@@ -122,11 +143,14 @@ export function loadMapsSdk(key: string): Promise<MapsLibrary> {
       resolve(maps);
     };
     const url = new URL('https://maps.googleapis.com/maps/api/js');
+    const language = mapsLanguage();
     url.search = new URLSearchParams({
       key,
       callback: `liaRouteMapsCallbacks.${callback}`,
       loading: 'async',
       v: 'quarterly',
+      // The SDK loads once per page: its labels keep the language they started in.
+      ...(language ? { language } : {}),
     }).toString();
     script.src = url.toString();
     script.async = true;

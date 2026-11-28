@@ -1,0 +1,145 @@
+{
+  "places": {
+    "declared_required": [],
+    "callable_required": [],
+    "graph_path_without_seed": [
+      "get_places_tool"
+    ],
+    "place_id_providers": [
+      "get_places_tool"
+    ],
+    "business_error_without_criterion": "search_criteria_required",
+    "business_error_with_only_open_now": "search_criteria_required",
+    "provider_calls_without_criterion": 0,
+    "provider_searches_with_literal_query": 1,
+    "items_returned_by_literal_query": 1
+  },
+  "sms": {
+    "native_hints_for_leaf": [],
+    "explicit_second_choice_reached_callable_schema": true,
+    "preserved_body_offset": 2,
+    "empty_list": "KeyError",
+    "failed_source": "StepDependencyError",
+    "malformed_id": "ValidationError",
+    "well_formed_owner_uuid_accepted_by_message_schema": true
+  },
+  "planner": {
+    "encoding": "o200k_base",
+    "cases": {
+      "contact_mail": {
+        "without_scores": {
+          "selected_by_normal_strategy": [
+            "get_contacts_tool",
+            "get_mailbox_settings_tool",
+            "create_contact_tool",
+            "update_contact_tool",
+            "delete_contact_tool",
+            "list_contact_groups_tool",
+            "get_contact_group_members_tool",
+            "search_other_contacts_tool",
+            "get_person_overview_tool",
+            "set_vacation_responder_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [
+            "send_email_tool"
+          ],
+          "dependencies_requested": true,
+          "current_rendered_prompt_tokens": 7922,
+          "scoped_rendered_prompt_tokens": 7425
+        },
+        "expected_tools_scored": {
+          "selected_by_normal_strategy": [
+            "get_contacts_tool",
+            "send_email_tool",
+            "create_contact_tool",
+            "update_contact_tool",
+            "delete_contact_tool",
+            "list_contact_groups_tool",
+            "get_contact_group_members_tool",
+            "search_other_contacts_tool",
+            "get_person_overview_tool",
+            "get_mailbox_settings_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [],
+          "dependencies_requested": true,
+          "current_rendered_prompt_tokens": 8060,
+          "scoped_rendered_prompt_tokens": 7529
+        }
+      },
+      "event_weather": {
+        "without_scores": {
+          "selected_by_normal_strategy": [
+            "respond_to_event_tool",
+            "get_air_quality_tool",
+            "get_events_tool",
+            "find_availability_tool",
+            "create_event_tool",
+            "update_event_tool",
+            "delete_event_tool",
+            "list_calendars_tool",
+            "get_pollen_forecast_tool",
+            "get_current_weather_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [
+            "get_weather_forecast_tool"
+          ],
+          "dependencies_requested": true,
+          "current_rendered_prompt_tokens": 8358,
+          "scoped_rendered_prompt_tokens": 8260
+        },
+        "expected_tools_scored": {
+          "selected_by_normal_strategy": [
+            "get_events_tool",
+            "get_weather_forecast_tool",
+            "respond_to_event_tool",
+            "find_availability_tool",
+            "create_event_tool",
+            "update_event_tool",
+            "delete_event_tool",
+            "list_calendars_tool",
+            "get_air_quality_tool",
+            "get_pollen_forecast_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [],
+          "dependencies_requested": true,
+          "current_rendered_prompt_tokens": 8488,
+          "scoped_rendered_prompt_tokens": 8395
+        }
+      },
+      "sms_read": {
+        "without_scores": {
+          "selected_by_normal_strategy": [
+            "list_sms_tool",
+            "search_sms_tool",
+            "get_sms_tool",
+            "send_sms_tool",
+            "reply_sms_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [],
+          "dependencies_requested": false,
+          "current_rendered_prompt_tokens": 5999,
+          "scoped_rendered_prompt_tokens": 5999
+        },
+        "expected_tools_scored": {
+          "selected_by_normal_strategy": [
+            "search_sms_tool",
+            "list_sms_tool",
+            "get_sms_tool",
+            "send_sms_tool",
+            "reply_sms_tool",
+            "delegate_to_sub_agent_tool"
+          ],
+          "expected_tools_missing": [],
+          "dependencies_requested": false,
+          "current_rendered_prompt_tokens": 5999,
+          "scoped_rendered_prompt_tokens": 5999
+        }
+      }
+    }
+  }
+}

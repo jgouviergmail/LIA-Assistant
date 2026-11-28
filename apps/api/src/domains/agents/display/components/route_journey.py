@@ -10,8 +10,6 @@ from src.core.time_utils import format_datetime_for_display
 from src.domains.agents.display.components.base import (
     RenderContext,
     escape_html,
-    render_chip,
-    render_chip_row,
     render_collapsible,
 )
 from src.domains.agents.display.icons import Icons, get_travel_mode_icon, icon
@@ -95,8 +93,19 @@ def _clock_text(
     )
 
 
-def render_route_clocks(data: Mapping[str, object], ctx: RenderContext) -> str:
-    """Show the known departure and arrival while preserving arrival-target semantics."""
+def route_clocks(data: Mapping[str, object], ctx: RenderContext) -> tuple[str, str, str]:
+    """The departure's label and clock and the arrival's clock, as received.
+
+    A departure an arrival target computed is said to be suggested; a clock the
+    route did not carry is empty, never reconstructed.
+
+    Args:
+        data: The route's card payload.
+        ctx: The rendering context (language, timezone).
+
+    Returns:
+        The departure label, the departure clock and the arrival clock.
+    """
     suggested = data.get("is_arrival_based") is True
     departure_key = "suggested_departure" if suggested else "departure"
     departure = _clock_text(data, f"{departure_key}_formatted", f"{departure_key}_time", ctx)
@@ -104,17 +113,52 @@ def render_route_clocks(data: Mapping[str, object], ctx: RenderContext) -> str:
     departure_label = (
         V3Messages.get_suggested_departure(ctx.language)
         if suggested
-        else card_label("route_departure", ctx.language)
+        else V3Messages.get_origin(ctx.language)
     )
-    chips = [
-        render_chip(f"{label} {clock}", variant, Icons.SCHEDULE)
-        for label, clock, variant in (
-            (departure_label, departure, "amber"),
-            (V3Messages.get_arrival_time(ctx.language), arrival, "indigo"),
-        )
-        if clock
-    ]
-    return render_chip_row(" ".join(chips)) if chips else ""
+    return departure_label, departure, arrival
+
+
+def _route_end(symbol: str, label: str, clock: str, place: str) -> str:
+    """One end of a route: its flag, its label, its place and its clock when known."""
+    value = f'<span class="lia-route__endpoint-value">{escape_html(place)}</span>' if place else ""
+    clock_html = (
+        f'<span class="lia-route__endpoint-clock">{escape_html(clock)}</span>' if clock else ""
+    )
+    return (
+        '<div class="lia-route__endpoint">'
+        f'<span class="lia-route__endpoint-icon">{icon(symbol, size="sm", domain="route")}</span>'
+        '<div class="lia-route__endpoint-content">'
+        f'<span class="lia-route__endpoint-label">{escape_html(label)}</span>{value}{clock_html}'
+        "</div></div>"
+    )
+
+
+def render_route_ends(
+    data: Mapping[str, object], origin: str, between: str, ctx: RenderContext
+) -> str:
+    """The route's two ends, each saying its clock beside its label.
+
+    The departure gives its label and clock over its place. The destination is
+    the card's title, so the arrival line holds its clock alone and goes when
+    the route carried none (owner request 2026-11-24: two clock chips stood
+    apart from the places they timed, the arrival repeated the title).
+
+    Args:
+        data: The route's card payload, for its clocks.
+        origin: The received origin; empty draws « my position ».
+        between: HTML of what stands between the two ends (the waypoints).
+        ctx: The rendering context (language, timezone).
+
+    Returns:
+        The ends' block.
+    """
+    label, departure, arrival = route_clocks(data, ctx)
+    place = origin or V3Messages.get_my_location(ctx.language)
+    ends = [_route_end(Icons.FLAG_START, label, departure, place), between]
+    if arrival:
+        destination = V3Messages.get_destination_label(ctx.language)
+        ends.append(_route_end(Icons.FLAG_END, destination, arrival, ""))
+    return f'<div class="lia-route__endpoints">{"".join(ends)}</div>'
 
 
 def _step(value: object) -> Mapping[str, object]:

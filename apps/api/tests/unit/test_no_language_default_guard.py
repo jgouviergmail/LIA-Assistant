@@ -253,6 +253,18 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
         "the language the prompt FILES are written in — the model reads English, so "
         "the domains they name are rendered in English whoever calls",
     ),
+    ("domains/media/cinema.py", 'TMDB_FALLBACK_LANGUAGE: Final = "en"'): (
+        1,
+        "a third-party CATALOGUE's fallback, never a language anybody is written to: the "
+        "person's language is always passed, and a film TMDB describes in no such language "
+        "shows its English synopsis or trailer with that language stated (design 2026-11-26)",
+    ),
+    ("domains/media/cinema_origins.py", '_QUEBEC_LANGUAGE: Final = "fr"'): (
+        1,
+        "a FACT of a third-party catalogue, never a language anybody is written to: TMDB "
+        "holds no province, so a Québec film is read as a Canadian one whose ORIGINAL "
+        "language is French — compared with a film's own record, and with nothing else",
+    ),
 }
 
 

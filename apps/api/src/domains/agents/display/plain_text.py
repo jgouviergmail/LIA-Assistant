@@ -31,32 +31,13 @@ order, and is the ONE door for such a surface — a ticket comment, where
 import re
 
 from src.core.constants import MARKDOWN_SPAN_MAX_CHARS
+from src.core.markup_detection import ICON_SPAN_RE
 from src.core.markup_detection import looks_like_html as looks_like_html
 from src.domains.shared.markdown_literal import read_as_markdown
 
-# Material Symbols icons render as <span class="material-symbols-outlined">NAME
-# </span>, where NAME is a LIGATURE IDENTIFIER ("event", "mail", "star") that the
-# font turns into a glyph — it is never prose. ``html_to_text`` keeps element
-# text, so without this the icon name leaks into the flattened output: a data
-# card became "event Déjeuner avec Marie 12:30" on a lock screen, and the TTS
-# engine read "event" aloud before the sentence. Dropped whole, content included.
-#
-# The body is ``[^<]*``, not ``.*?``: an icon's text is a bare ligature name and
-# cannot contain '<', so this is both exact and unable to swallow neighbouring
-# markup when a span is left unclosed. Either quote style is accepted — the
-# server renders double quotes, but the pattern must not silently miss an icon
-# over a quoting detail.
-#
-# Linear by construction (ADR-326): the class value is read up to the FIRST
-# occurrence of the ligature family (a tempered ``[^"']``), and every run after
-# it is possessive (``*+``) — a run that can never be handed back is never
-# rescanned. The former ``[^"']*`` on both sides of the keyword split a value
-# holding the keyword n times in n ways (quadratic, measured 4.9 s on 208 KB).
-_ICON_SPAN_RE = re.compile(
-    r"""<span[^<>]*?class=["'](?:(?!material-symbols-outlined)[^"'])*+"""
-    r"""material-symbols-outlined[^"']*+["'][^<>]*+>[^<]*+</span\s*+>""",
-    re.IGNORECASE,
-)
+#: The icon-span rule, read through its one home (``core/markup_detection``)
+#: under the name this module's readers and its differential test know.
+_ICON_SPAN_RE = ICON_SPAN_RE
 
 
 def strip_html_if_markup(text: str) -> str:

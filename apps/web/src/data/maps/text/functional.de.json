@@ -233,6 +233,12 @@
       "goal": "Aus einer Recherche ein sauberes Ergebnis machen.",
       "src": "f712529a36af"
     },
+    "f.writing": {
+      "name": "Schreibwerkstatt",
+      "role": "Dokumente mit optionaler Hilfe von LIA verfassen und jeden Vorschlag prüfen.",
+      "goal": "Den gespeicherten Text im Griff behalten und das Ziel einer Kopie wählen.",
+      "src": "d98c2bbb56fc"
+    },
     "f.images": {
       "name": "Erzeugte Bilder",
       "role": "Ein Bild bei mehreren Anbietern erstellen oder bearbeiten, jeder mit seinen Formaten und seinem angezeigten Preis; die Beschreibung auf Wunsch anreichern, ein Bild durch Fragen wiederfinden, es mit einer Verbindung teilen.",
@@ -289,9 +295,9 @@
     },
     "f.workboard": {
       "name": "Workboard",
-      "role": "Tickets, die LIA oder einem Peer anvertraut werden: Lebenszyklus, am Ticket gestellte Fragen, Ergebnis und Kosten.",
+      "role": "Tickets, die LIA oder einem Peer übergeben werden: Lebenszyklus, Verkettung, ein „Erledigt, wenn …“-Vertrag, der anhand des tatsächlich Getanen geprüft wird, Fragen im Ticket, Ergebnis und Kosten.",
       "goal": "Eine Arbeit übergeben, die über ein Gespräch hinausgeht.",
-      "src": "b6502c335d28"
+      "src": "6c3199a9dcdd"
     },
     "f.notifications": {
       "name": "Benachrichtigungen und Kanäle",
@@ -383,6 +389,12 @@
       "goal": "LIA verwalten, ohne jeden Bildschirm suchen zu müssen, und dabei Änderung und Ergebnis kontrollieren.",
       "src": "c02744de2ba8"
     },
+    "f.media": {
+      "name": "Medien",
+      "role": "Das TV-Programm deines Landes und die Filme im Kino, in deiner Sprache: heute Abend, das Raster, eine ganze Sendung, ein Film und sein Trailer. Dich erinnern lassen, es in deinen Kalender eintragen, es auf deiner Liste behalten; LIA sagt dir Bescheid, wenn ein Film deiner Liste im Fernsehen läuft.",
+      "goal": "Auswählen, was du heute Abend oder im Kino schaust – nie mit einer falschen Uhrzeit oder einer erfundenen Angabe.",
+      "src": "b9bf52ea077c"
+    },
     "f.nativeavatar": {
       "name": "Animierte native Begleiter",
       "role": "Du wählst einen Stil und seine angebotenen Varianten im nativen Katalog. Emotionen, Blick und Accessoires folgen der Aktivität und dem verfügbaren Kontext. Das Volumen ist ein angenähertes Relief der Frontalzeichnung; wenn Darstellung oder Ressourcen keine Animation zulassen, übernimmt die feste Zeichnung.",
@@ -391,15 +403,33 @@
     },
     "f.sms": {
       "name": "Meine SMS",
-      "role": "Archiviert vom Telefon gesendete Texte, löst Absender auf und zeigt sie mit ausdrücklicher Freigabe für den Assistenten in Chat, Beziehungen und Startseite.",
-      "goal": "Ein durchsuchbares persönliches Archiv mit getrennten Rechten für Empfang, Push und Modellzugriff.",
-      "src": "4972a13608d3"
+      "role": "Archiviert die Texte, die das Telefon empfängt, und die, die du über dein iPhone sendest, löst Absender auf und zeigt sie als Unterhaltungen im Chat, in den Beziehungen und auf der Startseite, mit ausdrücklichem Assistentenzugriff.",
+      "goal": "Ein durchsuchbares persönliches Archiv führen und aus LIA ohne SMS-Anbieter antworten, ohne Empfang, Senden, Push und Modellzugriff zu vermischen.",
+      "src": "75f5eb0bbcc1"
     },
     "f.world": {
       "name": "Die LIA-Welt",
       "role": "Ein gemeinsamer isometrischer Campus mit Bewegung, Karte, LIA, öffentlichen oder direkten Textnachrichten, Gesten, Arcade-Automaten und privaten Fotos. Dein Kontoname und dein Aussehen sind mit deiner Zustimmung sichtbar; Funktionen und Zuhause bleiben privat, genehmigte Übersetzungen unterliegen den üblichen Kontingenten.",
       "goal": "Andere treffen und das eigene LIA in einer angenehmen Umgebung nutzen, ohne persönliche Daten zu teilen.",
       "src": "96725650a718"
+    },
+    "f.focus": {
+      "name": "Konzentration",
+      "role": "Eine Aufgabe, eine gewählte Dauer und ein privater Rückblick; LIA-Hilfe und gemeinsame Sitzungen auf Wunsch.",
+      "goal": "Im eigenen Tempo vorankommen, ohne verstrichene Zeit mit erledigter Arbeit gleichzusetzen.",
+      "src": "6c94397e9d15"
+    },
+    "f.languages": {
+      "name": "Sprachenviertel",
+      "role": "Ausgewählte Situationen üben, Wörter in einem privaten Notizbuch speichern und nach einem Wiederholungsplan lernen.",
+      "goal": "Eine Sprache auf dem eigenen Niveau üben und Fortschritte anhand von Sitzungen und Wiederholungen verfolgen.",
+      "src": "165aaac3b6c4"
+    },
+    "f.theatre": {
+      "name": "Theater",
+      "role": "Ein schwieriges Gespräch üben, eine Gesamtbewertung und konkrete Beobachtungen lesen und auswählen, was aufbewahrt wird.",
+      "goal": "Formulierungen und einen nächsten Schritt vor einem echten Gespräch vorbereiten.",
+      "src": "7ab091d76731"
     }
   },
   "flows": {

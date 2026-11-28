@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
+from src.core.config import settings
 from src.infrastructure.store.bm25_index import BM25IndexManager
 
 pytestmark = pytest.mark.unit
 
 
 def _manager(max_users: int = 3) -> BM25IndexManager:
-    return BM25IndexManager(SimpleNamespace(memory_bm25_cache_max_users=max_users))  # type: ignore[arg-type]
+    return BM25IndexManager(settings.model_copy(update={"memory_bm25_cache_max_users": max_users}))
 
 
 CORPUS = ["the quick brown fox", "jumps over the lazy dog", "a fox in the box"]
@@ -94,6 +93,34 @@ class TestInvalidation:
         manager.invalidate_user_cache("u1")
 
         assert set(manager._local_cache) == {"bm25:u10"}
+
+
+class TestRevisionAuthority:
+    def test_exact_revision_and_scope_are_required_and_versions_do_not_accumulate(self) -> None:
+        manager = _manager(max_users=2)
+        first = manager.get_or_build_index(
+            "owner:generation", CORPUS, IDS, corpus_revision="space:1"
+        )
+        assert manager.get_cached_revision("owner:generation", "space:1") == first
+        assert manager.get_cached_revision("stranger:generation", "space:1") is None
+        assert manager.get_cached_revision("owner:generation", "another-space:1") is None
+        for revision in range(2, 20):
+            manager.get_or_build_index(
+                "owner:generation", CORPUS, IDS, corpus_revision=f"space:{revision}"
+            )
+        assert manager.get_cached_revision("owner:generation", "space:1") is None
+        assert manager.get_cached_revision("owner:generation", "space:19") is not None
+        assert len(manager._local_cache) == 1
+
+    def test_revision_hits_touch_the_same_bounded_lru_as_legacy_readers(self) -> None:
+        manager = _manager(max_users=2)
+        manager.get_or_build_index("revision-owner", CORPUS, IDS, corpus_revision="space:1")
+        manager.get_or_build_index("legacy-owner", CORPUS, IDS)
+        assert manager.get_cached_revision("revision-owner", "space:1") is not None
+        manager.get_or_build_index("another-owner", CORPUS, IDS, corpus_revision="space:2")
+        assert set(manager._local_cache) == {"bm25:revision-owner", "bm25:another-owner"}
+        manager.invalidate_user_cache("revision-owner")
+        assert manager.get_cached_revision("revision-owner", "space:1") is None
 
 
 class TestTheHash:

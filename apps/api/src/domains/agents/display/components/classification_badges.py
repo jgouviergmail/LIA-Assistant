@@ -6,7 +6,13 @@ from src.core.i18n_classification import ClassificationLabel, classification_lab
 from src.domains.agents.display.components.base import escape_html
 
 
-def classification_badges(value: object, language: str, *, answered: bool = False) -> str:
+def classification_badges(
+    value: object,
+    language: str,
+    *,
+    answered: bool = False,
+    without: frozenset[ClassificationLabel] = frozenset(),
+) -> str:
     """Render the badge row of an accepted annotation, or nothing.
 
     Args:
@@ -14,6 +20,8 @@ def classification_badges(value: object, language: str, *, answered: bool = Fals
         language: The reader's language for the labels.
         answered: The mailbox said the person answered this message (ADR-379): the
             reply it asked for was given, so « reply expected » is not shown.
+        without: Labels the caller draws in a shape of its own (an e-mail card's
+            urgency is a signal of its head, owner request 2026-11-24).
 
     Returns:
         The badge row's HTML, or an empty string when nothing is shown.
@@ -25,9 +33,22 @@ def classification_badges(value: object, language: str, *, answered: bool = Fals
     parts = [
         _badge(key, classified_at, language)
         for key in _shown_labels(annotation)
-        if not (answered and key == "reply_expected")
+        if not (answered and key == "reply_expected") and key not in without
     ]
     return '<div class="lia-classification">' + " ".join(parts) + "</div>" if parts else ""
+
+
+def is_urgent(value: object) -> bool:
+    """Whether an accepted annotation says the mail is urgent (its priority).
+
+    Args:
+        value: The stored annotation, read through the one projection.
+
+    Returns:
+        True for an e-mail annotation of urgent priority, False otherwise.
+    """
+    annotation = read_classification(value)
+    return isinstance(annotation, EmailClassification) and annotation.priority == "urgent"
 
 
 def _shown_labels(annotation: ContentClassification) -> list[ClassificationLabel]:

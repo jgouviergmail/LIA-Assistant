@@ -21,6 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { OutboundLink } from '@/components/ui/linked-text';
 import { Textarea } from '@/components/ui/textarea';
+import { useRecordSources } from '@/hooks/useRecordSources';
 import type { TaskChangeBody } from '@/hooks/useWorkbenchTasks';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -38,6 +39,7 @@ import {
   type TaskOrderActs,
   type TaskStepActs,
 } from './TaskDetailFields';
+import { RecordSourceBadges } from '../RecordSourceBadges';
 import { TaskDueField } from './TaskDueField';
 import { TaskQuickAdd } from './TaskQuickAdd';
 import { useToolConfirm } from '../ToolForm';
@@ -45,6 +47,8 @@ import { useToolConfirm } from '../ToolForm';
 export interface TaskEditorProps {
   lng: Language;
   task: WorkbenchTask;
+  /** The list it is in: where its sources are named (the « Source » badge). */
+  listId: string | null;
   /** Its subtasks on screen. */
   subtasks: readonly WorkbenchTask[];
   /** The tasks tool's provider: its gestures and bounds. */
@@ -103,6 +107,7 @@ function sameForm(one: TaskForm, other: TaskForm): boolean {
 export function TaskEditor({
   lng,
   task,
+  listId,
   subtasks,
   tool,
   pending,
@@ -206,6 +211,8 @@ export function TaskEditor({
         acts={[
           { label: t('common.save'), icon: Save, form: formId, busy },
           {
+            // One act whichever way it reads: the focused button stays when it flips.
+            id: 'completion',
             label: t(
               task.completed ? 'workbench.tasks.reopen_action' : 'workbench.tasks.mark_done'
             ),
@@ -262,6 +269,7 @@ export function TaskEditor({
               ))}
             </ul>
           )}
+          {listId && <TaskSources lng={lng} listId={listId} task={task} />}
           <TaskDueField
             lng={lng}
             value={form.due}
@@ -329,4 +337,18 @@ export function TaskEditor({
       {confirmDialog}
     </aside>
   );
+}
+
+/** The mails the task was created or changed from: a way back to each, wherever it went. */
+function TaskSources({
+  lng,
+  listId,
+  task,
+}: {
+  lng: Language;
+  listId: string;
+  task: WorkbenchTask;
+}) {
+  const sources = useRecordSources('task', listId, [task.id]);
+  return <RecordSourceBadges lng={lng} sources={sources.get(task.id) ?? []} />;
 }

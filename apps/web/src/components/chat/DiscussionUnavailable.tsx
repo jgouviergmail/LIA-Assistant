@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Textarea } from '@/components/ui/textarea';
 import { readDiscussionDraft } from '@/hooks/useInputDraft';
 
@@ -19,11 +20,14 @@ export function DiscussionUnavailable({
   id: string | null;
   refused: boolean;
   onMain: () => void;
-  onRetry: () => void;
+  /** Reads the discussion again; settles once that read has landed or failed. */
+  onRetry: () => Promise<void>;
   readReleasedDraft: () => string | undefined;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string>();
+  // The failure stays said while its read is on its way: the Retry says so and refuses another.
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     // The composer releases its text during passive unmount, before this read.
     const frame = requestAnimationFrame(() =>
@@ -40,6 +44,15 @@ export function DiscussionUnavailable({
     } catch {
       // Plain HTTP installations can still select and copy the field by hand.
       toast.error(t('chat.discussions.draft_copy_failed'));
+    }
+  }
+
+  async function retry() {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -63,9 +76,9 @@ export function DiscussionUnavailable({
           </Button>
         )}
         {!refused && (
-          <Button type="button" variant="outline" onClick={onRetry}>
+          <RetryButton type="button" busy={retrying} onRetry={() => void retry()}>
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         )}
       </div>
     </div>

@@ -7,6 +7,7 @@ import { JevGateThresholds } from '@/components/settings/JevGateThresholds';
 import { JevUsageStatisticsPanel } from '@/components/settings/JevUsageStatisticsPanel';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Badge } from '@/components/ui/badge';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { InfoBox } from '@/components/ui/info-box';
@@ -147,9 +148,12 @@ function JevUsageBlock({
 
 export default function AdminJevSection({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng, 'translation');
-  const { data, loading, error, setData, refetch } = useApiQuery<JevSettings>(ENDPOINT, {
-    componentName: 'AdminJevSection',
-  });
+  const { data, loading, refreshing, error, setData, refetch } = useApiQuery<JevSettings>(
+    ENDPOINT,
+    {
+      componentName: 'AdminJevSection',
+    }
+  );
   const { mutate, loading: saving } = useApiMutation<JevToggleUpdate, JevSettings>({
     method: 'PATCH',
     componentName: 'AdminJevSection',
@@ -162,7 +166,8 @@ export default function AdminJevSection({ lng }: BaseSettingsProps) {
   const inFlight = useRef(false);
   const [saveError, setSaveError] = useState(false);
   const [saved, setSaved] = useState(false);
-  const busy = saving || savingThresholds || loading;
+  // A change waits for any read in flight: one decided on a re-read's stale answer would be undone.
+  const busy = saving || savingThresholds || loading || refreshing;
 
   /** One write at a time, whichever control asked: the server serializes them too. */
   const save = async (send: () => Promise<JevSettings | undefined>) => {
@@ -197,11 +202,7 @@ export default function AdminJevSection({ lng }: BaseSettingsProps) {
       icon={Workflow}
     >
       <div className="space-y-4" aria-busy={busy}>
-        {!data && loading && (
-          <p role="status" className="animate-pulse text-sm text-muted-foreground">
-            {t('common.loading')}
-          </p>
-        )}
+        {!data && loading && <ListSkeleton rows={3} label={t('common.loading')} />}
         {error && (
           <InfoBox role="alert" variant="error">
             {t(`${PREFIX}.loadError`)}

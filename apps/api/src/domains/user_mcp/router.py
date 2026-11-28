@@ -69,11 +69,8 @@ from src.infrastructure.mcp.known_servers import KNOWN_MCP_SERVERS
 from src.infrastructure.mcp.oauth_application_guard import (
     application_command_from_state,
 )
-from src.infrastructure.mcp.oauth_flow import (
-    MCPOAuthFlowHandler,
-    oauth_redirect_uri,
-    safe_oauth_error_code_value,
-)
+from src.infrastructure.mcp.oauth_error_codes import safe_oauth_error_code_value
+from src.infrastructure.mcp.oauth_flow import MCPOAuthFlowHandler, oauth_redirect_uri
 from src.infrastructure.mcp.personal_oauth_contract import (
     check_application_mcp_oauth,
     get_application_mcp_oauth,

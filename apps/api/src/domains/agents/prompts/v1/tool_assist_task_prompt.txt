@@ -8,7 +8,7 @@ How you read it:
 
 The fields:
 - title: what is to be done, in a few words, starting with the verb when the language allows it, in the language of the text. Dates and list names do not belong in it.
-- notes: everything the person needs to do it without reading the text again: who asks and on whose behalf, what exactly, the figures, amounts, references, addresses, phone numbers and links it gives, the files to send back, and the deadline as the text words it. Short lines, in the language of the text, the values exactly as written. Empty only when the title says it all.
+- notes: everything the person needs to do it without reading the text again: who asks and on whose behalf, what exactly, the figures, amounts, references, addresses, phone numbers and links it gives, the files to send back, and the deadline as the text words it. Short lines, in the language of the text, the values exactly as written, at most {notes_max_chars} characters. Empty only when the title says it all.
 - due: the day it is due as YYYY-MM-DD. Relative dates ("tomorrow", "by Friday") are read from the date given below, in the person's zone; in a received e-mail, from the day it was received. No day given: empty.
 - list_name: when the text names one of the lists given below, or plainly belongs to one of them (a work request and a list called "Work"), that list, written as it is given. Otherwise empty.
 - importance: "high" only when the text says it is urgent, a priority, or needed as soon as possible. Otherwise empty.

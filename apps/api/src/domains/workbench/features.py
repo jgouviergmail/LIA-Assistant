@@ -18,6 +18,7 @@ from typing import Final
 
 from src.core.constants import (
     APPLE_MAIL_MESSAGE_MAX_BYTES,
+    CONTACT_GROUPS_PER_SAVE_MAX,
     EMAIL_SHARE_RECIPIENT_QUERY_MIN_CHARS,
     GMAIL_SEND_MESSAGE_MAX_BYTES,
     MAIL_SIGNATURE_MAX_CHARS,
@@ -270,6 +271,7 @@ _CONTACT_BOUNDS: Final = {
     "value_max_chars": WORKBENCH_CONTACT_VALUE_MAX_CHARS,
     "address_max_chars": WORKBENCH_CONTACT_ADDRESS_MAX_CHARS,
     "values_max": WORKBENCH_CONTACT_VALUES_MAX,
+    "groups_max": CONTACT_GROUPS_PER_SAVE_MAX,
     "photo_max_bytes": WORKBENCH_CONTACT_PHOTO_MAX_BYTES,
     "export_max_contacts": WORKBENCH_CONTACTS_EXPORT_MAX,
     "import_max_cards": WORKBENCH_CONTACTS_IMPORT_MAX_CARDS,

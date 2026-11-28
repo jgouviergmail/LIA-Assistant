@@ -48,7 +48,7 @@ function ExportJobStatus({ job, locale }: { job: ExportJob | null | undefined; l
         <p className="text-xs text-muted-foreground">
           {job.download_available
             ? t('settings.security.export.ready_hint', {
-                size: job.file_size_bytes != null ? formatFileSize(job.file_size_bytes) : '—',
+                size: job.file_size_bytes != null ? formatFileSize(job.file_size_bytes, locale) : '—',
                 date: job.expires_at ? formatInstant(job.expires_at, locale) : '—',
               })
             : t('settings.security.export.archive_unavailable')}

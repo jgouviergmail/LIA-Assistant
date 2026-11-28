@@ -4,6 +4,7 @@ import pytest
 
 from src.core.config import settings
 from src.core.session_dependencies import get_current_active_session
+from src.domains.shared.discussion_sources import SourceKey
 from src.main import app
 
 pytestmark = pytest.mark.integration
@@ -31,7 +32,8 @@ async def test_settings_and_context_are_visible_while_producer_is_off(
     value = response.json()
     assert value["policy"]["enabled"] is False
     assert value["policy"]["sources"] == []
-    assert len(value["sources"]) == 22
+    # Every source of the vocabulary is offered, each its own consent.
+    assert {source["key"] for source in value["sources"]} == {key.value for key in SourceKey}
     assert value["producer_enabled"] is False
     context = await async_client.get("/api/v1/proactive-discussions/context")
     assert context.status_code == 200, context.text

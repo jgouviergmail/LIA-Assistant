@@ -3,7 +3,7 @@ import { installApiCatchAll, registerRoutes } from '../fixtures/api-mock';
 import { dashboardShellMocks } from '../fixtures/dashboard-shell';
 import { makeTestUser } from '../fixtures/test-user';
 import { installInertWorldAdmission } from '../fixtures/world-session';
-import { enterWorld } from '../fixtures/world-admission';
+import { enterWorld, revealWorldActions } from '../fixtures/world-admission';
 import { installAudioProbe } from '../fixtures/world-sound';
 import { WORLD } from '../../src/features/world/definition';
 import type { WorldMessage } from '../../src/features/world/message-protocol';
@@ -46,8 +46,7 @@ for (const width of [390, 1440])
       await expect(page.locator('canvas.world-canvas')).toBeVisible();
       await expect.poll(() => reads).toBeGreaterThan(0);
       expect(requests).toEqual([]);
-      if (width === 390)
-        await page.getByRole('button', { name: 'Commandes du monde', exact: true }).click();
+      await revealWorldActions(page);
       await page
         .getByRole('button', { name: 'Sons du monde', exact: true })
         [width === 390 ? 'tap' : 'click']();

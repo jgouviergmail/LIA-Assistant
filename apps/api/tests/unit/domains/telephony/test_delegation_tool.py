@@ -23,11 +23,13 @@ from src.domains.telephony.delegation_tool import (
     delegation_wait_seconds,
     ensure_vendor_delegation_tool,
 )
+from src.domains.telephony.elevenlabs_vendor import ElevenLabsTelephony
 from src.domains.telephony.live_tools import live_tool_token
 from src.domains.voice_sessions.mandate import (
     delegation_request_schema,
     delegation_tool_description,
 )
+from tests.helpers.telephony_vendors import elevenlabs_connector, elevenlabs_vendor_of
 
 pytestmark = pytest.mark.unit
 
@@ -88,7 +90,7 @@ def _public_api(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_body_is_the_async_shape_with_the_shared_name_and_description() -> None:
-    body = delegation_tool_body(token="tok", user_name="Alex")
+    body = delegation_tool_body(token="tok", user_name="Alex", vendor=ElevenLabsTelephony())
     config = body["tool_config"]
     assert config["name"] == LIVE_DELEGATION_TOOL_NAME
     assert config["description"] == delegation_tool_description("Alex")
@@ -119,7 +121,7 @@ def test_the_bridge_waits_the_inner_margin_under_the_vendor_timeout() -> None:
 async def test_provisioned_once_then_remembered_by_fingerprint() -> None:
     client = _Client()
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
 
     first = await ensure_vendor_delegation_tool(
         db,
@@ -127,7 +129,7 @@ async def test_provisioned_once_then_remembered_by_fingerprint() -> None:
         api_key="k",
         api_secret="whsec",
         user_name="Alex",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert first == "tool_1"
     assert client.created[0]["tool_config"]["api_schema"]["request_headers"] == {
@@ -145,7 +147,7 @@ async def test_provisioned_once_then_remembered_by_fingerprint() -> None:
         api_key="k",
         api_secret="whsec",
         user_name="Alex",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert again == "tool_1"
     assert len(client.created) == 1 and db.commits == 1
@@ -154,14 +156,14 @@ async def test_provisioned_once_then_remembered_by_fingerprint() -> None:
 async def test_a_drift_re_creates_the_tool_and_deletes_the_old_one() -> None:
     client = _Client()
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
     await ensure_vendor_delegation_tool(
         db,
         connector=connector,
         api_key="k",
         api_secret="whsec",
         user_name="Alex",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     # The person renamed themselves: the description drifts.
     renamed = await ensure_vendor_delegation_tool(
@@ -170,7 +172,7 @@ async def test_a_drift_re_creates_the_tool_and_deletes_the_old_one() -> None:
         api_key="k",
         api_secret="whsec",
         user_name="Alexandra",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert renamed == "tool_2"
     assert client.deleted == ["tool_1"]
@@ -181,14 +183,14 @@ async def test_a_drift_re_creates_the_tool_and_deletes_the_old_one() -> None:
 async def test_a_vendor_refusal_leaves_no_tool_and_no_write() -> None:
     client = _Client(fail_create=True)
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
     tool_id = await ensure_vendor_delegation_tool(
         db,
         connector=connector,
         api_key="k",
         api_secret="whsec",
         user_name="Alex",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
     assert tool_id is None
     assert METADATA_DELEGATION_ID not in connector.connector_metadata
@@ -202,7 +204,7 @@ async def _ensure(client: _Client, db: _DB, connector: SimpleNamespace) -> str |
         api_key="k",
         api_secret="whsec",
         user_name="Alex",
-        client_factory=lambda _k: client,
+        vendor_of=elevenlabs_vendor_of(lambda _k: client),
     )
 
 
@@ -212,13 +214,18 @@ async def test_a_delegation_tool_edited_on_the_portal_is_rewritten_before_the_di
     the portal, it is rewritten in place under its id — nothing to record anew."""
     client = _Client()
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
     assert await _ensure(client, db, connector) == "tool_1"
     client.tools["tool_1"]["description"] = "Edited by hand on the portal."
 
     assert await _ensure(client, db, connector) == "tool_1"
     assert client.rewritten == [
-        ("tool_1", delegation_tool_body(token=live_tool_token("whsec"), user_name="Alex"))
+        (
+            "tool_1",
+            delegation_tool_body(
+                token=live_tool_token("whsec"), user_name="Alex", vendor=ElevenLabsTelephony()
+            ),
+        )
     ]
     assert len(client.created) == 1 and db.commits == 1
 
@@ -226,7 +233,7 @@ async def test_a_delegation_tool_edited_on_the_portal_is_rewritten_before_the_di
 async def test_a_delegation_tool_the_workspace_lost_is_re_created_and_recorded() -> None:
     client = _Client()
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
     assert await _ensure(client, db, connector) == "tool_1"
     del client.tools["tool_1"]  # deleted on the portal
 
@@ -240,7 +247,7 @@ async def test_a_workspace_that_cannot_be_read_leaves_the_call_without_its_tool(
     decides what a call without it may be."""
     client = _Client()
     db = _DB()
-    connector = SimpleNamespace(connector_metadata={"agent_id": "ag"})
+    connector = elevenlabs_connector(agent_id="ag")
     assert await _ensure(client, db, connector) == "tool_1"
     client.fail_listing = True
 

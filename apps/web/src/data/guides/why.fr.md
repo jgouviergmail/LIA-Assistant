@@ -4,7 +4,7 @@
 
 **Version** : 7.0
 **Date** : 2026-11-14
-**Application** : LIA v5.1.0
+**Application** : LIA v6.0.0
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -55,7 +55,7 @@ Le **mode Live** ouvre une conversation vocale en temps réel avec ta propre cl�
 
 ### Créer et garder
 
-LIA crée et retouche des images avec le modèle choisi par l'administrateur, sans passer à une option plus chère que tes préférences. Sur option, elle enrichit ta description, et une image se retrouve en la lui demandant ([images](/faq#faq-image_generation)). Elle produit de vrais fichiers (CSV, Excel, Word, PowerPoint, PDF) — formules vivantes, graphiques modifiables et, si tu les autorises, illustrations — qu'un moteur local construit et qui arrivent avec leur date d'expiration, des schémas Excalidraw, et lit les photos et les documents que tu joins. Les applications MCP affichent leurs formulaires directement dans le chat, et un jeu, un quiz ou une calculatrice demandés y tournent aussi, dans un cadre scellé.
+LIA crée et retouche des images avec le modèle choisi par l'administrateur, sans passer à une option plus chère que tes préférences. Sur option, elle enrichit ta description, et une image se retrouve en la lui demandant ([images](/faq#faq-image_generation)). Elle produit de vrais fichiers (CSV, Excel, Word, PowerPoint, PDF) aux formules vivantes, graphiques modifiables et illustrations, des schémas Excalidraw, lit tes pièces jointes et, dans Rédaction, propose ses changements en modifications suivies. Les applications MCP affichent leurs formulaires directement dans le chat, et un jeu, un quiz ou une calculatrice demandés y tournent aussi, dans un cadre scellé.
 
 Ce qu'elle produit, tu le gardes, tu l'envoies par e-mail en un clic, tu partages une image avec une personne connectée à ton instance, ou tu le laisses expirer. Une réponse gardée quitte la conversation avec ta demande et sa date, et rejoint un espace de connaissances où LIA la retrouvera des semaines plus tard.
 
@@ -75,7 +75,7 @@ Ton téléphone devient aussi un enregistreur de réunion. À l'arrêt, LIA tran
 
 ### Et encore
 
-Une radio personnelle, lancée quand tu veux, mêle ta journée à des actualités sourcées et affiche sa dépense ([radio](/faq#faq-radio)).
+Une radio personnelle mêle ta journée à des actualités sourcées ([radio](/faq#faq-radio)), Média t'apporte la télé du soir et le cinéma, et des espaces privés t'aident à répéter, pratiquer une langue ou te concentrer.
 
 Ton téléphone, iPhone ou Android, ou tout système capable d'envoyer des données en JSON peut aussi transmettre à LIA tes SMS, ton nombre de pas et ta fréquence cardiaque, chacun par un jeton dédié et révocable. Les SMS rejoignent une archive privée et chiffrée qu'elle ne lit qu'avec une autorisation à part, sans jamais garder les codes d'accès. Les mesures de santé restent chez toi, où tu les effaces quand tu veux ; leur usage par l'assistant est désactivé par défaut et, activé, ne lui transmet qu'un résumé factuel, sans aucun diagnostic médical.
 

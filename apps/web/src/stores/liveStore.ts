@@ -51,6 +51,7 @@ export interface LiveStore {
   lastActivity: ActivityRecord | null;
   recordActivity: (event: Activity) => void;
   status: LiveStatus;
+  purpose: 'ordinary' | 'training';
   voiceState: VoiceModeState;
   sessionId: string | null;
   startNoticeShown: boolean;
@@ -119,7 +120,8 @@ export interface LiveStore {
   begin: (
     sessionId: string | null,
     mode?: LiveSessionMode,
-    discussion?: ConversationSelection
+    discussion?: ConversationSelection,
+    purpose?: 'ordinary' | 'training'
   ) => void;
   apply: (event: LiveEvent) => void;
   claimStartNotice: (sessionId: string) => boolean;
@@ -165,6 +167,7 @@ export interface LiveStore {
 const INITIAL = {
   lastActivity: null as ActivityRecord | null,
   status: 'idle' as LiveStatus,
+  purpose: 'ordinary' as const,
   voiceState: 'idle' as VoiceModeState,
   sessionId: null,
   startNoticeShown: false,
@@ -210,8 +213,15 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
     return owner !== null && owner !== ownerId ? null : mode;
   },
   recordActivity: event => set({ lastActivity: { event, at: Date.now() } }),
-  begin: (sessionId, mode = 'delegated', discussion) =>
-    set({ ...INITIAL, sessionId, mode, discussion: discussion ?? null, status: 'minting' }),
+  begin: (sessionId, mode = 'delegated', discussion, purpose = 'ordinary') =>
+    set({
+      ...INITIAL,
+      sessionId,
+      mode,
+      purpose,
+      discussion: discussion ?? null,
+      status: 'minting',
+    }),
   apply: event => set(state => ({ status: transition(state.status, event) })),
   claimStartNotice: sessionId => {
     const state = get();

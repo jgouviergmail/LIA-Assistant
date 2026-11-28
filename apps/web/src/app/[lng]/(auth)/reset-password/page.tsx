@@ -46,6 +46,9 @@ function ResetPasswordForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // The busy submit button refuses Enter's implicit submission itself; a submit that reaches
+    // the form all the same (`requestSubmit`) is refused here.
+    if (status === 'loading') return;
 
     // Validate passwords match
     if (password !== confirmPassword) {
@@ -177,7 +180,7 @@ function ResetPasswordForm() {
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={status === 'loading'}>
+        <Button type="submit" className="w-full" isLoading={status === 'loading'}>
           {status === 'loading'
             ? t('auth.reset_password.submitting')
             : t('auth.reset_password.submit')}

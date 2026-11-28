@@ -2,11 +2,13 @@ import { DEFAULT_AVATAR } from '../../src/features/world/avatar-catalogue';
 import type { HomeView } from '../../src/features/world/home-protocol';
 import { MOVEMENT } from '../../src/features/world/movement';
 import { WORLD } from '../../src/features/world/definition';
+import { compilePoseSlots } from '../../src/features/world/pose-slots';
 /** Inert admission for shell/scene ownership tests, never the multiplayer proof. */
 import type { PublicActor, WorldView } from '../../src/features/world/protocol';
 import type { CabinetView, GameView, GameWaiting } from '../../src/features/world/game-protocol';
 import { expect, type Page } from '@playwright/test';
 import { idleNotificationStream, registerRoutes } from './api-mock';
+import { isPracticeLanguage, quarterFromCast } from './language';
 import { appConfig } from './dashboard-shell';
 
 /** One command receipt, exactly as the strict wire contract carries it. */
@@ -50,6 +52,32 @@ export interface WorldCommandAuthority {
   answer(
     command: WorldCommand
   ): WorldCommandOutcome | undefined | Promise<WorldCommandOutcome | undefined>;
+}
+
+/** The server's seating rule for this journey: any authored slot is free. */
+export function allowAuthoredSeats() {
+  const slots = new Map(compilePoseSlots(WORLD).map(slot => [slot.id, slot]));
+  const poses: (string | null)[] = [];
+  let seated: string | null = null;
+  const authority: WorldCommandAuthority = {
+    answer({ type, seq, frame }) {
+      if (type !== 'pose' || seq === null) return undefined;
+      const slot = typeof frame.slot === 'string' ? slots.get(frame.slot) : undefined;
+      if (frame.slot !== null && !slot)
+        return { receipt: { seq, kind: 'pose', result: 'invalid' }, pose_result: 'invalid' };
+      poses.push(slot?.id ?? null);
+      const left = seated ? slots.get(seated) : undefined;
+      seated = slot?.id ?? null;
+      return {
+        receipt: { seq, kind: 'pose', result: 'accepted' },
+        pose_result: 'accepted',
+        you: slot
+          ? { pose: slot.id, position: slot.position, facing: slot.facing }
+          : { pose: null, ...(left ? { position: left.approach } : {}) },
+      };
+    },
+  };
+  return { authority, poses: () => [...poses], seated: () => seated };
 }
 
 /** The server's `RECEIPT_LIMIT`; the strict client schema refuses a longer list. */
@@ -138,6 +166,19 @@ export async function installInertWorldAdmission(
     // These account-shell calls stay inert; specific journeys may override
     // them after admission. Keep the notification stream genuinely pending.
     { url: '**/api/v1/agents/runs/active', method: 'GET', json: { active: false } },
+    // The language quarter's words: nobody here learns a language, so the quarter speaks the
+    // interface's, in the very cast the server would answer.
+    { url: '**/api/v1/language/learners', method: 'GET', json: { learners: [], goals_chars: 600 } },
+    {
+      url: /\/api\/v1\/language\/quarter\?/,
+      method: 'GET',
+      handler: route => {
+        const language = new URL(route.request().url()).searchParams.get('language');
+        return isPracticeLanguage(language)
+          ? route.fulfill({ json: quarterFromCast(language) })
+          : route.fulfill({ status: 422, json: { detail: 'unknown_language' } });
+      },
+    },
     { url: '**/api/v1/notifications/broadcasts/unread', method: 'GET', json: { broadcasts: [] } },
     { url: '**/api/v1/habits/presence', method: 'POST', status: 204 },
     {
@@ -292,10 +333,14 @@ export async function installInertWorldAdmission(
       if (pulse) clearInterval(pulse);
       pulse = setInterval(project, 100);
     });
-    socket.onClose(() => {
+    const stop = () => {
       open = false;
       if (pulse) clearInterval(pulse);
-    });
+    };
+    socket.onClose(stop);
+    // The page owns the pulse: a page that goes without a close frame (its browser shut
+    // down) would otherwise leave the interval holding the process open.
+    page.once('close', stop);
   });
   return {
     async afterSnapshots(count) {

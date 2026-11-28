@@ -6,9 +6,9 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import { formatDate } from '@/lib/format';
 import { Clock, Unplug } from '@/lib/icons';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { ConnectorIcon } from './ConnectorIcon';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
 import { CONNECTORS_WITH_PREFERENCES, PREFERENCE_FIELDS } from './constants';
@@ -20,7 +20,10 @@ interface ConnectedConnectorCardProps {
   connector: Connector;
   lng: Language;
   t: (key: string) => string;
+  /** This connector's disconnection is on its way: its button says so. */
   deleteLoading: boolean;
+  /** Another connector's disconnection is on its way: the button refuses, focusable. */
+  disconnectRefused?: boolean;
   onDisconnect: (connectorId: string) => void;
   // Preferences props (optional)
   savedPrefs?: ConnectorPreferences;
@@ -43,6 +46,7 @@ export function ConnectedConnectorCard({
   lng,
   t,
   deleteLoading,
+  disconnectRefused = false,
   onDisconnect,
   savedPrefs = {},
   savingPreference,
@@ -53,7 +57,7 @@ export function ConnectedConnectorCard({
   const isSaving = savingPreference === connector.id;
 
   return (
-    <div className="p-4 bg-card [--lia-field-background:var(--color-background)] rounded-lg border">
+    <div className="p-4 bg-card [--lia-field-background:var(--color-background)] rounded-surface border">
       <div className="flex items-center justify-between gap-2">
         {/* min-w-0 keeps long labels wrapping inside the row on narrow phones
             (flex min-width:auto otherwise inflates the track past the
@@ -72,15 +76,22 @@ export function ConnectedConnectorCard({
             </div>
           </div>
         </div>
+        {/* Busy, never disabled, while a disconnection runs: the confirmation closing on the
+            press that starts it hands the focus back to this button. Keyed: the list's keeper
+            gives the focus on when the disconnected card leaves. */}
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => onDisconnect(connector.id)}
-          disabled={deleteLoading}
-          className="shrink-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+          onClick={() => {
+            if (!disconnectRefused) onDisconnect(connector.id);
+          }}
+          isLoading={deleteLoading}
+          aria-disabled={disconnectRefused || undefined}
+          {...focusKeyProps('disconnect', connector.id)}
+          className="shrink-0 text-destructive hover:text-destructive hover:bg-destructive/10"
           title={t('settings.connectors.google.disconnect')}
         >
-          {deleteLoading ? <LoadingSpinner size="default" /> : <Unplug className="h-4 w-4" />}
+          <Unplug className="h-4 w-4" />
         </Button>
       </div>
 

@@ -3,16 +3,30 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
+from uuid import UUID
 
-from src.core.conversation_execution import ExecutionKind, ExecutionRevoked, ReservedWork, RunBusy
+from src.core.config import settings
+from src.core.conversation_execution import (
+    ExecutionKind,
+    ExecutionRevoked,
+    LiveCapacityFull,
+    LiveOccupied,
+    ReservedWork,
+    RunBusy,
+)
 from src.core.conversation_selection import ConversationSelection
 from src.core.reservation_work import current_reserved_work
 from src.core.worker_identity import WORKER_BOOT_ID
 from src.domains.conversations.catalogue_service import ConversationCatalogueService
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
+from src.domains.conversations.live_authority import hold_live_admission, require_free_live
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
-from src.domains.live.errors import raise_live_session_in_progress, raise_live_session_not_found
+from src.domains.live.errors import (
+    raise_live_instance_busy,
+    raise_live_session_in_progress,
+    raise_live_session_not_found,
+)
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.streaming.live_binding import bind_record
 from src.infrastructure.streaming.reservation_work import (
@@ -30,11 +44,17 @@ if TYPE_CHECKING:
 
 @asynccontextmanager
 async def session_work(
-    service: LiveService, user: User, session_id: str, *, language: str, closing: bool = False
+    service: LiveService,
+    user: User,
+    session_id: str,
+    *,
+    language: str,
+    closing: bool = False,
+    purpose: Literal["ordinary", "training"] = "ordinary",
 ) -> AsyncIterator[ReservedWork]:
     """Commit a request's claim before work; closing excludes subsequent requests."""
     await service.db.commit()
-    record = await service._owned_record(user, session_id, language=language)
+    record = await service._owned_record(user, session_id, language=language, purpose=purpose)
     try:
         _, admission = await bind_record(
             service.db, await service._store(), record, language=language
@@ -76,6 +96,11 @@ async def opening_work(
     language: str,
 ) -> AsyncIterator[ReservedWork]:
     """Reserve before provider setup or mint; only an unused failed start can be released."""
+    await hold_live_admission(service.db, user.id)
+    try:
+        await require_free_live(service.db, user.id)
+    except LiveOccupied:
+        raise_live_session_in_progress(language)
     target = await ConversationCatalogueService(service.db).resolve_target(
         user.id, selection, create_primary=True
     )
@@ -92,6 +117,10 @@ async def opening_work(
         raise_live_session_in_progress(language)
     repo = ConversationReservationRepository(service.db)
     work = await repo.begin(admission, worker_id=WORKER_BOOT_ID, purpose="opening")
+    try:
+        await repo.claim_capacity(work, maximum=settings.live_max_concurrent_sessions)
+    except LiveCapacityFull:
+        raise_live_instance_busy(language)
     await commit_work(service.db, work)
     async with owned_work(work):
         try:
@@ -107,3 +136,39 @@ async def quarantine_uncertain(error: BaseException) -> None:
         work = current_reserved_work()
         if work is not None:
             await unknown_work(work)
+
+
+@asynccontextmanager
+async def training_opening_work(
+    service: LiveService,
+    user: User,
+    attempt: UUID,
+    revision: int,
+    *,
+    session_id: str,
+    run_id: str,
+    language: str,
+) -> AsyncIterator[ReservedWork]:
+    """Use the native reservation and capacity; never resolve a discussion target."""
+    repo = ConversationReservationRepository(service.db)
+    try:
+        work = await repo.open_training(
+            user.id,
+            attempt,
+            revision,
+            session_id=session_id,
+            run_id=run_id,
+            worker_id=WORKER_BOOT_ID,
+        )
+        await repo.claim_capacity(work, maximum=settings.live_max_concurrent_sessions)
+    except LiveOccupied:
+        raise_live_session_in_progress(language)
+    except LiveCapacityFull:
+        raise_live_instance_busy(language)
+    await commit_work(service.db, work)
+    async with owned_work(work):
+        try:
+            yield work
+        except BaseException:
+            await close_failed_opening(service.db, work)
+            raise

@@ -2917,7 +2917,7 @@ Transitive dependency vulnerabilities are managed through a layered approach:
 3. **pnpm overrides** — Force safe versions of transitive dependencies when direct parents haven't updated yet. Overrides are defined in the root `package.json`. See `docs/technical/CI_CD.md` for the full override table and process. Two rules learned the hard way: an **exact** pin becomes a liability once upstream patches again (our own `brace-expansion: 2.0.2` was pinning a version vulnerable to a later advisory fixed in 2.0.3), and an override key must be **scoped to the affected major** when other majors are in use (`minimatch@9` leaves ESLint's `3.1.5` alone).
 4. **pip-audit + pnpm audit** — Automated scans in the `security.yml` CI workflow; `pip-audit` reads the Python lockfile, so transitive pins are audited too. **Both steps are blocking.** `pnpm audit` ran with `continue-on-error: true` for a long time, which is how a CRITICAL advisory (`websocket-driver`, GHSA-xv26-6w52-cph6) survived on `main` under a green pipeline — the step reported it and the job passed anyway. Targeted fixes land via `task deps:upgrade -- <pkg>` plus a manifest line: a pin bump for a direct dependency, a **floor naming its advisory** for a transitive one — a fix in a lockfile alone is undone by the next resolution that does not read it (ADR-331).
 5. **CodeQL** — Static analysis for Python and JavaScript (`security-and-quality` + `security-extended`).
-6. **The dependency watch** (`task deps:watch`, ADR-331) — what the five above cannot see: the advisories each dependency's own repository publishes (twenty were invisible to GitHub's global database on 2026-09-30), end-of-life lines, registry facts and the browser engine. Weekly, as ONE issue, and at every release; every finding fixed or accepted in writing with a review date.
+6. **The dependency watch** (`task deps:watch`, ADR-331) — what the five above cannot see: the advisories each dependency's own repository publishes (twenty were invisible to GitHub's global database on 2026-09-30), end-of-life lines, registry facts, the browser engine, and what the repository itself mutes (an ignored advisory, an allowed peer range, a held update, a dismissed alert, an advisory accepted from the global catalogue alone). Weekly, as ONE issue, and at every release; every finding fixed or accepted in writing with a review date, and an exception that mutes nothing removed.
 
 ### When no compatible patched version exists (`auditConfig.ignoreGhsas`)
 
@@ -2941,14 +2941,27 @@ so the exception stays visible instead of disappearing.
    running the toolchain, not by reading version ranges.
 2. **No production path.** `pnpm why <pkg> --prod` from `apps/web/` returns
    nothing, and `pnpm audit --prod --audit-level=high` is clean.
-3. **A removal trigger**, stated below.
-4. **The entry is dated**, so a stale exception is obvious on review.
+3. **A removal trigger**, stated in the reason of its acceptance.
+4. **A review date**, in the same acceptance: an entry of
+   [`dependency_watch_accepted.json`](../../scripts/audit/dependency_watch_accepted.json)
+   (kind `advisory`, subject `npm:<package>@<locked version>`, the GHSA as `ref`). The pull
+   request fails without it (`test_dependency_watch.py`), and the watch fails once the date
+   is past.
 
 #### Active exceptions
 
-| Advisory | Package | Why | Removal trigger |
-| --- | --- | --- | --- |
-| [GHSA-mh99-v99m-4gvg](https://github.com/advisories/GHSA-mh99-v99m-4gvg) (2026-07-25) | `brace-expansion` — DoS via unbounded expansion | Only `5.0.8` carries the fix (`1.1.16`/`2.1.2` predate the advisory, so they are not backports). Forcing `5.0.8` breaks the linter: `minimatch@3.1.5` does `require('brace-expansion')` and v5 changed its export shape. Raising `minimatch` does not help either — v9 and v10 drop the default export that `eslint-plugin-jsx-a11y` imports. Reached **only** through `eslint`/`eslint-config-next` (dev), never bundled: the vulnerable code parses glob patterns that we write, at lint time. | A backport on the 2.x line, or `eslint-plugin-jsx-a11y` moving off the default `minimatch` import. Re-test by removing the entry and running `pnpm lint` + `pnpm a11y:ratchet`. |
+Every muted gate has ONE register, that file: the ignored advisories, the allowed peer
+ranges, the updates Dependabot holds back, the alerts dismissed on GitHub and the advisories
+accepted from the global catalogue alone. This document restates none of them; the mechanism is described in
+[CI_CD.md](CI_CD.md#dependency-vulnerability-remediation-pnpm-overrides) (« Muted gates »).
+
+An exception ends the day it mutes nothing — a fix made installable (the `brace-expansion`
+one left through the patched copy of
+[ADR-157](../architecture/ADR-157-Patched-Brace-Expansion.md)), an advisory withdrawn, or a
+range corrected so the lockfile is outside it. Nobody has to remember to look: `task
+deps:watch` reads each ignored advisory in the global database weekly and at every release,
+and reports the one that mutes nothing as to remove. Remove the entry and its acceptance
+together, then run `task security:scan:frontend`.
 
 ### Reading an advisory's real severity
 

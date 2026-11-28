@@ -8,6 +8,12 @@ export function nightStrength(phase: Atmosphere['phase']): number {
   if (phase === 'dawn') return 0.18;
   return 0;
 }
+
+/** Untinted phases share the same baked colour. Tinted phases use different paints. */
+export function bakedLight(phase: Atmosphere['phase']): Atmosphere['phase'] | 'unlit' {
+  return nightStrength(phase) ? phase : 'unlit';
+}
+
 /** Gentle interior dusk keeps furniture legible while warm fixtures stand out. */
 export function ambientStrength(phase: Atmosphere['phase'], indoors: boolean): number {
   return nightStrength(phase) * (indoors ? 0.3 : 1);

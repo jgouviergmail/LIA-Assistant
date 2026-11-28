@@ -7,6 +7,15 @@ import {
   type ExtendedName,
 } from './extended-screenshot-data';
 import { MEETING_ID, PROOF_TIME } from './landing-proof-data';
+import {
+  FOCUS_INTENTION,
+  MEDIA_FILM_TITLE,
+  MEDIA_PICTURES,
+  THEATRE_TITLE,
+  WRITING_DOCUMENT_ID,
+  WRITING_PROPOSAL_NOTE,
+  WRITING_TITLE,
+} from './spaces-screenshot-data';
 
 interface CaptureInput {
   baseUrl: string;
@@ -16,6 +25,17 @@ interface CaptureInput {
   copy: Record<string, string>;
   ticketId: string;
   meetingId: string;
+  /** The v6.0.0 spaces' names on screen: the capture body runs serialized, without imports. */
+  spaces: {
+    writingId: string;
+    writingTitle: string;
+    proposalNote: string;
+    mediaFilmTitle: string;
+    /** Base64 PNG stills the Media pictures are answered with. */
+    mediaPictures: string[];
+    theatreTitle: string;
+    focusIntention: string;
+  };
   onlyNames?: ExtendedName[];
 }
 
@@ -50,6 +70,7 @@ async function capture(page: Page, input: CaptureInput) {
       await route.abort();
     } else await route.continue();
   });
+  // A data route is JSON: Playwright types `json` only when it is truthy, so `null` would arrive as text.
   for (const fixture of input.routes) {
     const pattern = typeof fixture.url === 'string' ? fixture.url : new RegExp(fixture.url.regex);
     await page.route(pattern, route => {
@@ -57,7 +78,7 @@ async function capture(page: Page, input: CaptureInput) {
       return route.fulfill(
         fixture.status === 204
           ? { status: 204, body: '' }
-          : { status: fixture.status ?? 200, json: fixture.json }
+          : { status: fixture.status ?? 200, contentType: 'application/json', json: fixture.json }
       );
     });
   }
@@ -178,14 +199,29 @@ async function capture(page: Page, input: CaptureInput) {
         'portrait',
         'connections',
         'avatar-picker',
+        // The proposal's controls hold the right column; the editor's foot is empty.
+        'writing',
       ].includes(name) || name.startsWith('tools');
+    // A meeting's page ends on its own actions at both corners: its free room is the
+    // band under the transcript, in the middle.
+    const centred = name === 'meeting-transcript';
     const target = {
-      x: leftSide ? 18 : viewport.width - box.width - 18,
-      y: name.startsWith('tools')
-        ? viewport.height - 400
-        : name === 'consumption'
-          ? 100
-          : viewport.height - box.height - 68,
+      x: centred
+        ? (viewport.width - box.width) / 2
+        : leftSide
+          ? 18
+          : viewport.width - box.width - 18,
+      // The files list runs lower than the other tools' side columns: its free room is
+      // under the list, above the storage gauge.
+      y: centred
+        ? viewport.height - box.height - 8
+        : name === 'tools-files'
+          ? viewport.height - box.height - 110
+          : name.startsWith('tools')
+            ? viewport.height - 400
+            : name === 'consumption'
+              ? 100
+              : viewport.height - box.height - 68,
     };
     const start = { x: box.x + box.width / 2, y: box.y + box.height * 0.7 };
     await page.mouse.move(start.x, start.y);
@@ -201,11 +237,28 @@ async function capture(page: Page, input: CaptureInput) {
     await page.evaluate(() => {
       for (const image of document.images) image.loading = 'eager';
     });
-    await page.waitForFunction(() =>
-      [...document.images]
-        .filter(image => image.getBoundingClientRect().height > 0)
-        .every(image => image.complete && image.naturalWidth > 0)
-    );
+    // A picture is an image that asks for a source: CodeMirror's `img.cm-widgetBuffer`
+    // spacers ask for none and can never load.
+    await page
+      .waitForFunction(() =>
+        [...document.images]
+          .filter(image => image.hasAttribute('src') || image.hasAttribute('srcset'))
+          .filter(image => image.getBoundingClientRect().height > 0)
+          .every(image => image.complete && image.naturalWidth > 0)
+      )
+      .catch(async (error: unknown) => {
+        // Say which picture never arrived, rather than a bare timeout.
+        const pending = await page.evaluate(() =>
+          [...document.images]
+            .filter(image => image.hasAttribute('src') || image.hasAttribute('srcset'))
+            .filter(image => image.getBoundingClientRect().height > 0)
+            .filter(image => !(image.complete && image.naturalWidth > 0))
+            .map(image => image.currentSrc || image.src)
+        );
+        throw new Error(`Images never loaded in ${name}: ${JSON.stringify(pending)}`, {
+          cause: error,
+        });
+      });
     await page.evaluate(async () => {
       await Promise.all(
         [...document.images].filter(image => image.naturalWidth > 0).map(image => image.decode())
@@ -219,11 +272,13 @@ async function capture(page: Page, input: CaptureInput) {
     const headBox = await head.boundingBox();
     const viewport = page.viewportSize();
     if (!headBox || !viewport) throw new Error(`Missing XL BIP in ${name}`);
+    // A companion centred under the page looks ahead: the screen's centre is above it.
     const towardCentre = ![
       'portrait',
       'routine-studio',
       'connections',
       'meeting-templates',
+      'meeting-transcript',
     ].includes(name);
     const pointer = towardCentre
       ? { x: viewport.width * 0.5, y: viewport.height * 0.46 }
@@ -238,7 +293,7 @@ async function capture(page: Page, input: CaptureInput) {
     if (/\bsk-[\w-]{16,}|\bAIza[\w-]{20,}/.test(text))
       throw new Error(`Credential-like text in ${name}`);
     if (
-      /Something went wrong|Error in (?:chat|dashboard)|Failed to load|No index yet|No evidence yet|\bNaN\b|\b(?:settings|capabilities|psyche)\.[\w.]+/.test(
+      /Something went wrong(?:\.|$| while)|Error in (?:chat|dashboard)|Failed to load|No index yet|No evidence yet|\bNaN\b|\b(?:settings|capabilities|psyche)\.[\w.]+/m.test(
         text
       )
     )
@@ -389,6 +444,61 @@ async function capture(page: Page, input: CaptureInput) {
       'native appointment menu, directions, reminder and preparation actions; no action submitted',
     ]);
     await page.keyboard.press('Escape');
+
+    await ready(`/en/dashboard/writing/${input.spaces.writingId}`, input.spaces.writingTitle);
+    await page
+      .getByText(input.copy['writing.proposalHistory'], { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page.getByText(input.spaces.proposalNote, { exact: true }).first().waitFor();
+    await page.getByRole('region', { name: input.copy['writing.review.region'] }).waitFor();
+    await save(
+      'writing',
+      [
+        'native Markdown editor, a pending proposal opened from its history in the reader',
+        'removed words struck and added words marked as tracked changes; nothing accepted',
+      ],
+      ['the proposal and its note are fictional; no model called']
+    );
+    // A Media still is a picture the server composes: answered here with a drawn gradient.
+    await page.route(/\/api\/v1\/media\/images\/demo-\d+(\?.*)?$/, route => {
+      const reference = new URL(route.request().url()).pathname.split('demo-').pop();
+      const index = Number(reference) % input.spaces.mediaPictures.length;
+      return route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(input.spaces.mediaPictures[index], 'base64'),
+      });
+    });
+    await ready('/en/dashboard/media', input.spaces.mediaFilmTitle);
+    await save(
+      'media',
+      [
+        'native Media page, the evening guide of six channels with their stills',
+        'a film of the list marked; the guide source credited',
+      ],
+      ['programmes and stills are fictional; no guide or TMDB request made']
+    );
+    await ready('/en/dashboard/theatre', input.copy['theatre.review']);
+    await page.getByText(input.spaces.theatreTitle, { exact: true }).first().waitFor();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await save(
+      'theatre',
+      ['native Theatre page, a finished written rehearsal and its feedback quoting each line'],
+      ['the rehearsal, its counterpart and its feedback are fictional; no model called']
+    );
+    await ready('/en/dashboard/language', input.copy['languageQuarter.catalogue.title']);
+    await save(
+      'language-quarter',
+      ['native Language Quarter, an Italian learner, the venues and three notebook words due'],
+      ['the profile and the notebook are fictional; no model called']
+    );
+    await ready('/en/dashboard/focus', input.spaces.focusIntention);
+    await save(
+      'focus',
+      ['native Focus page, a session under way with twenty minutes left'],
+      ['the session is fictional; the clock is the campaign’s fixed instant']
+    );
   }
 
   if (!input.onlyNames) {
@@ -686,6 +796,15 @@ export function createExtendedCaptureCode(
     copy,
     ticketId: TICKET_ID,
     meetingId: MEETING_ID,
+    spaces: {
+      writingId: WRITING_DOCUMENT_ID,
+      writingTitle: WRITING_TITLE,
+      proposalNote: WRITING_PROPOSAL_NOTE,
+      mediaFilmTitle: MEDIA_FILM_TITLE,
+      mediaPictures: MEDIA_PICTURES,
+      theatreTitle: THEATRE_TITLE,
+      focusIntention: FOCUS_INTENTION,
+    },
     onlyNames,
   };
   if (new Set(EXTENDED_NAMES).size !== EXTENDED_NAMES.length)

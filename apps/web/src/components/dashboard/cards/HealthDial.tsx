@@ -80,7 +80,7 @@ export function HealthDial({ kind, today, average, children }: HealthDialProps) 
   const notchFrom = position === null ? null : pointAt(position, NOTCH_FROM);
   const notchTo = position === null ? null : pointAt(position, NOTCH_TO);
   return (
-    <div className="@container relative w-full max-w-44">
+    <div className="@container relative w-full max-w-52">
       <svg
         viewBox="0 0 120 104"
         className="block h-auto w-full"

@@ -78,6 +78,8 @@ from src.domains.agents.drafts.models import (
     LabelDeleteDraftInput,
     PhoneCallDraftInput,
     ReminderDeleteDraftInput,
+    SmsDraftInput,
+    SmsDraftRecipient,
     TaskDeleteDraftInput,
     TaskDraftInput,
     TaskUpdateDraftInput,
@@ -126,6 +128,8 @@ __all__ = [
     "FileDeleteDraftInput",
     "LabelDeleteDraftInput",
     "PhoneCallDraftInput",
+    "SmsDraftInput",
+    "SmsDraftRecipient",
     "ReminderDeleteDraftInput",
     # Models - Request/Result
     "DraftActionRequest",

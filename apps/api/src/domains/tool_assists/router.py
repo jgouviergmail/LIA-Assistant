@@ -32,6 +32,7 @@ from src.domains.tool_assists import (
     mail_words,
     passage,
     selection_routes,
+    sms,
     speech,
     text,
 )
@@ -60,6 +61,7 @@ from src.domains.tool_assists.schemas import (
     RewriteAssist,
     SearchAnswer,
     SentenceAssist,
+    SmsReplyAssist,
     StepsAnswer,
     StepsAssist,
     SubjectAssist,
@@ -534,6 +536,26 @@ async def post_text_write(body: WriteAssist, user: Person) -> TextAnswer:
         user.id,
         _language(user),
         lambda run: text.write_text(run, body.kind, body.instruction),
+    )
+    return TextAnswer(text=done.value, usage=done.usage)
+
+
+@router.post(
+    "/sms/reply",
+    response_model=TextAnswer,
+    summary="An answer to a received SMS, proposed: nothing is sent",
+    dependencies=capability_dependencies(PlatformCapability.SMS),
+)
+async def post_sms_reply(body: SmsReplyAssist, user: Person) -> TextAnswer:
+    """Write the answer the person will read, edit and send themselves (spec 2026-11-18, § 5.9).
+
+    Served from the SMS page, never the Tools: the SMS capability guards it, not the Tools'.
+    """
+    done = await run_assist(
+        ToolAssist.SMS_REPLY,
+        user.id,
+        _language(user),
+        lambda run: sms.propose_sms_reply(run, body.message_id, body.instruction),
     )
     return TextAnswer(text=done.value, usage=done.usage)
 

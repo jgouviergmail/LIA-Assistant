@@ -160,8 +160,9 @@ describe('activity feed', () => {
     const refreshed = Promise.withResolvers<ActivityTimelineResponse>();
     get.mockReturnValueOnce(refreshed.promise);
     act(() => result.current.refetch());
-    // Starting a retry clears its error before the replacement page arrives.
-    expect(result.current.error).toBeNull();
+    // A retry keeps its failure said until the replacement page arrives: the alert
+    // holding the focused retry stays on screen (ADR-206 amendment 2026-11-26).
+    expect(result.current.error).toBeInstanceOf(Error);
     expect(result.current.loading).toBe(true);
     expect(result.current.events?.[0].ref_id).toBe('a');
     expect(result.current.failedKinds).toEqual([]);

@@ -43,6 +43,7 @@ const page = (name: string): AttachableDocumentsResponse => ({
       content_type: 'application/pdf',
       file_size: 12,
       created_at: '2026-01-01T00:00:00Z',
+      original_available: true,
     },
   ],
   total: 1,
@@ -98,5 +99,33 @@ describe('useAttachableDocuments', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/rag-spaces/documents', {
       params: { q: undefined, limit: ATTACHABLE_PAGE_SIZE, offset: 0 },
     });
+  });
+
+  it("narrows to one space, and never shows another space's page under it", async () => {
+    const first = deferred();
+    const second = deferred();
+    mockApi.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result, rerender } = renderHook(
+      ({ spaceId }: { spaceId: string | null }) => useAttachableDocuments('', true, spaceId),
+      { initialProps: { spaceId: 'space-a' as string | null } }
+    );
+    expect(mockApi.get).toHaveBeenCalledWith('/rag-spaces/documents', {
+      params: { space_id: 'space-a', q: undefined, limit: ATTACHABLE_PAGE_SIZE, offset: 0 },
+    });
+
+    rerender({ spaceId: 'space-b' });
+    expect(result.current.loading).toBe(true);
+    second.resolve(page('in-b.pdf'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    first.resolve(page('in-a.pdf'));
+    await Promise.resolve();
+    expect(result.current.items.map(item => item.original_filename)).toEqual(['in-b.pdf']);
+
+    rerender({ spaceId: null });
+    await waitFor(() =>
+      expect(mockApi.get).toHaveBeenLastCalledWith('/rag-spaces/documents', {
+        params: { q: undefined, limit: ATTACHABLE_PAGE_SIZE, offset: 0 },
+      })
+    );
   });
 });

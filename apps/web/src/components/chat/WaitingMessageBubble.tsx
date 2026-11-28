@@ -15,14 +15,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Clock, MessageSquarePlus, Pencil, Send, Trash2 } from '@/lib/icons';
 import { CHAT_INPUT_MAX_LENGTH } from '@/lib/constants';
 import { MonochromeIcons } from '@/lib/icon-style-context';
-import {
-  waitingActions,
-  waitingLineKey,
-  type WaitingMessage,
-} from '@/lib/waiting-message';
+import { waitingActions, waitingLineKey, type WaitingMessage } from '@/lib/waiting-message';
 
 export interface WaitingMessageBubbleProps {
   message: WaitingMessage;
@@ -105,7 +102,7 @@ export function WaitingMessageBubble({
       <div className="flex flex-col flex-1 items-start gap-1.5 min-w-0">
         {editing ? (
           <div className="w-full max-w-full space-y-2">
-            <textarea
+            <Textarea
               ref={field}
               value={draft.text}
               maxLength={CHAT_INPUT_MAX_LENGTH}
@@ -113,7 +110,6 @@ export function WaitingMessageBubble({
               onKeyDown={onFieldKey}
               aria-label={t('chat.waiting.edit_label')}
               rows={3}
-              className="block w-full resize-y rounded-lg border bg-background px-3 py-2 text-base mobile:text-sm"
             />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" isLoading={pending} onClick={() => void save()}>

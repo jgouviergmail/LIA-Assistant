@@ -1,7 +1,7 @@
 /** The backend reference contract survives the real Markdown sanitizer. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, fireEvent, render } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MarkdownContent } from '../MarkdownContent';
 
@@ -41,9 +41,16 @@ const domainFacts: Record<string, string[]> = {
   perplexity: ['RECEIVED_QUESTION', 'RESEARCH_LAST_FACT', 'source8.example.test'],
   braves: ['LAST_NEWS_FACT', '2 hours ago'],
   web_search: ['LAST_UNIFIED_FACT_7', 'Related question 6'],
+  // The Media section's cards (lots F-K): a broadcast and the guide's night news; four films.
+  broadcasts: ['Le Bureau des légendes', 'Journal de la nuit', 'Guide public'],
+  films: ['Matrix', 'Keanu Reeves', 'Les Enfants du paradis', 'TMDB'],
 };
 
 function expectedDomains(id: string): string[] {
+  // One card per item: the guide's two broadcasts, and the cinema's four films (listed, read
+  // whole, unrated, kept).
+  if (id === 'broadcasts') return ['broadcasts', 'broadcasts'];
+  if (id === 'films') return ['films', 'films', 'films', 'films'];
   if (id === 'native_details') return ['hues', 'contacts', 'calendars', 'events', 'tickets'];
   if (id === 'microsoft') return ['tasks', 'events', 'calendars'];
   if (id === 'mcp_details') return ['mcps'];
@@ -59,20 +66,26 @@ function expectedDomains(id: string): string[] {
 }
 
 function assertEnvelopeFacts(container: HTMLElement) {
-  expect(container.querySelectorAll('.lia-email')).toHaveLength(3);
-  const collection = container.querySelector('details.lia-card-collection');
-  if (!(collection instanceof HTMLDetailsElement)) throw new Error('Missing email disclosure');
-  expect(collection.querySelector('summary')).toHaveTextContent('(7)');
-  act(() => {
-    collection.open = true;
-    fireEvent(collection, new Event('toggle'));
-  });
+  // Every selected mail is in view: no « See more (n) » fold (owner request 2026-11-25).
+  expect(container.querySelector('details.lia-card-collection')).toBeNull();
   expect(container.querySelectorAll('.lia-email')).toHaveLength(10);
   for (let index = 1; index <= 10; index++) {
     expect(container).toHaveTextContent(`EMAIL_COMPLETE_BODY_${index}`);
   }
   expect(container.querySelectorAll('.lia-event__participant')).toHaveLength(7);
   expect(container).toHaveTextContent('EVENT_COMPLETE_DESCRIPTION');
+}
+
+/**
+ * A film's reading keeps its language through the sanitizer, so that a voice reads it in it; the
+ * note saying it is in another language is kept for every reader but the French one.
+ */
+function assertFilmReading(reference: Reference, container: HTMLElement) {
+  if (reference.id !== 'films') return;
+  expect(container.querySelector('.lia-film__synopsis')).toHaveAttribute('lang', 'fr');
+  expect(container.querySelectorAll('.lia-film__overview-note')).toHaveLength(
+    reference.language === 'fr' ? 0 : 1
+  );
 }
 
 function assertDomainFacts(reference: Reference, container: HTMLElement) {
@@ -129,12 +142,13 @@ function assertDomainFacts(reference: Reference, container: HTMLElement) {
   for (const domain of domains) {
     const facts =
       reference.id === 'weather_details'
-        ? ['0°C', '2.4 m/s', '1008 hPa', '1.5 mm / 3 h']
+        ? ['0°C', '9 km/h', '1008 hPa', '1.5 mm / 3 h']
         : reference.id === 'route_details'
           ? ['Place Bellecour', 'Gare de Vaise', 'M D', 'OTHER_RECEIVED_JOURNEY']
           : domainFacts[domain];
     for (const fact of facts) expect(text).toContain(fact);
   }
+  assertFilmReading(reference, container);
   const progress = container.querySelector('progress');
   if (domains.includes('tasks')) {
     expect(progress).toHaveAttribute('value', '6');

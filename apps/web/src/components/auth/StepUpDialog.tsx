@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, ShieldAlert } from '@/lib/icons';
+import { KeyRound, ShieldAlert, ShieldOff } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import apiClient from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ import {
   serializeAuthenticationCredential,
 } from '@/lib/webauthn';
 import { logger } from '@/lib/logger';
+import { isNativeShell } from '@/lib/native/shell';
 
 interface StepUpStatus {
   methods: string[];
@@ -32,6 +34,23 @@ interface StepUpDialogProps {
   open: boolean;
   onVerified: () => void;
   onCancel: () => void;
+}
+
+/** A way to re-authenticate, spelled as the status endpoint names it. */
+type StepUpMethod = 'passkey' | 'password' | 'totp' | 'oauth_google';
+
+/**
+ * `aria-disabled` for a method's button while ANOTHER method is being verified.
+ *
+ * Busy, never disabled: the button keeps its place in the tab order, and the
+ * verification handlers refuse to start while one runs.
+ *
+ * @param pending - The method being verified, or null.
+ * @param method - The method this button verifies.
+ * @returns `true` while another method runs, else `undefined` (no attribute at all).
+ */
+function waitsForAnother(pending: StepUpMethod | null, method: StepUpMethod): true | undefined {
+  return pending !== null && pending !== method ? true : undefined;
 }
 
 /**
@@ -67,7 +86,10 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
   const [methods, setMethods] = useState<string[]>([]);
   const { loaded, setLoaded, password, setPassword, code, setCode, error, setError } =
     useStepUpFields(open);
-  const [busy, setBusy] = useState(false);
+  // The method being verified: its button is busy (`isLoading`), the other
+  // methods' buttons refuse (`waitsForAnother`); none of them is disabled.
+  const [pending, setPending] = useState<StepUpMethod | null>(null);
+  const busy = pending !== null;
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +117,8 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
   }, [onVerified, setError]);
 
   const verifyPassword = async () => {
-    setBusy(true);
+    if (busy) return;
+    setPending('password');
     setError(false);
     try {
       await apiClient.post('/auth/step-up/password', { password });
@@ -103,12 +126,13 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
   const verifyTotp = async () => {
-    setBusy(true);
+    if (busy) return;
+    setPending('totp');
     setError(false);
     try {
       await apiClient.post('/auth/step-up/totp', { code: code.trim() });
@@ -116,12 +140,13 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
   const verifyPasskey = async () => {
-    setBusy(true);
+    if (busy) return;
+    setPending('passkey');
     setError(false);
     try {
       const { options } = await apiClient.post<{ options: string }>(
@@ -138,7 +163,7 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -146,13 +171,17 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
   // OAuth account: the fresh session opens the sudo window server-side.
   // Full-page redirect — the parked action is lost, the hint says to retry.
   const verifyWithGoogle = async () => {
-    setBusy(true);
+    if (busy) return;
+    setPending('oauth_google');
     setError(false);
     try {
       await initiateGoogleOAuth();
+      // A browser leaves the page for the provider; a native shell hands the address to the
+      // system browser and stays: the dialog is the person's again, Cancel and Escape included.
+      if (isNativeShell()) setPending(null);
     } catch {
       setError(true);
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -174,7 +203,7 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
         </DialogHeader>
 
         {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-destructive">
             {t('auth.stepUp.error')}
           </p>
         )}
@@ -186,7 +215,8 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
               variant="outline"
               className="w-full gap-2"
               onClick={verifyPasskey}
-              disabled={busy}
+              isLoading={pending === 'passkey'}
+              aria-disabled={waitsForAnother(pending, 'passkey')}
             >
               <KeyRound className="h-4 w-4" aria-hidden="true" />
               {t('auth.stepUp.passkey_button')}
@@ -201,13 +231,17 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 autoComplete="current-password"
-                disabled={busy}
+                // Read-only while a method is verified, never disabled: a field disabled under
+                // the focus throws it to the page.
+                readOnly={busy}
               />
               <Button
                 type="button"
                 className="w-full"
                 onClick={verifyPassword}
-                disabled={busy || password.length === 0}
+                isLoading={pending === 'password'}
+                aria-disabled={waitsForAnother(pending, 'password')}
+                disabled={password.length === 0}
               >
                 {t('auth.stepUp.password_submit')}
               </Button>
@@ -223,14 +257,16 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
                 value={code}
                 onChange={e => setCode(e.target.value)}
                 autoComplete="one-time-code"
-                disabled={busy}
+                readOnly={busy}
               />
               <Button
                 type="button"
                 variant="outline"
                 className="w-full"
                 onClick={verifyTotp}
-                disabled={busy || code.trim().length < 6}
+                isLoading={pending === 'totp'}
+                aria-disabled={waitsForAnother(pending, 'totp')}
+                disabled={code.trim().length < 6}
               >
                 {t('auth.stepUp.totp_submit')}
               </Button>
@@ -244,7 +280,8 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
                 variant="outline"
                 className="w-full gap-2"
                 onClick={verifyWithGoogle}
-                disabled={busy}
+                isLoading={pending === 'oauth_google'}
+                aria-disabled={waitsForAnother(pending, 'oauth_google')}
               >
                 <svg
                   className="h-4 w-4"
@@ -277,9 +314,7 @@ export function StepUpDialog({ open, onVerified, onCancel }: StepUpDialogProps) 
           )}
 
           {nothingAvailable && (
-            <p className="text-sm text-muted-foreground rounded-lg border border-dashed border-border px-4 py-4 text-center">
-              {t('auth.stepUp.no_methods')}
-            </p>
+            <EmptyState icon={ShieldOff} description={t('auth.stepUp.no_methods')} />
           )}
         </div>
 

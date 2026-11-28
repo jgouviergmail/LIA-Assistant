@@ -33,6 +33,7 @@ from src.core.time_utils import resolve_zone
 from src.domains.agents.context.extraction_revision import capture_run_extraction_revision
 from src.domains.users.extraction_consent import snapshot_extraction_revision
 from src.infrastructure.llm.message_view import present_label, written_prefix
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
 if TYPE_CHECKING:
@@ -123,7 +124,7 @@ class OpenLoopItem(BaseModel):
     )
 
 
-class OpenLoopExtraction(BaseModel):
+class OpenLoopExtraction(OutputSchema):
     """Structured output of the extraction LLM call."""
 
     model_config = ConfigDict(extra="ignore")

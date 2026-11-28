@@ -1,8 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Map as MapIcon, UsersRound } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useArrivalFocus } from '@/hooks/useArrivalFocus';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { useWorldAvatar } from './useWorldAvatar';
@@ -18,6 +19,8 @@ interface Props {
 export function WorldAdmission({ lng, ownerId, onEnter }: Props) {
   const { t } = useTranslation(lng);
   const profile = useWorldAvatar(ownerId, true);
+  // A Retry the person pressed: what replaces it takes the focus.
+  const [asked, setAsked] = useState(false);
   return (
     <section
       className="world-gateway border border-border bg-background"
@@ -36,7 +39,16 @@ export function WorldAdmission({ lng, ownerId, onEnter }: Props) {
         {profile.failed ? (
           <div role="alert" className="space-y-3">
             <p>{t('world.avatar.failed')}</p>
-            <Button onClick={() => void profile.refresh()}>{t('world.retry')}</Button>
+            {/* The failure stays said while its read is on its way: the Retry says so. */}
+            <Button
+              isLoading={profile.refreshing}
+              onClick={() => {
+                setAsked(true);
+                void profile.refresh();
+              }}
+            >
+              {t('world.retry')}
+            </Button>
           </div>
         ) : profile.avatar ? (
           <AdmissionReady
@@ -44,6 +56,7 @@ export function WorldAdmission({ lng, ownerId, onEnter }: Props) {
             lng={lng}
             value={profile.avatar}
             profile={profile}
+            asked={asked}
             onEnter={onEnter}
           />
         ) : (
@@ -57,16 +70,21 @@ function AdmissionReady({
   lng,
   value,
   profile,
+  asked,
   onEnter,
 }: {
   lng: Language;
   value: AvatarView;
   profile: ReturnType<typeof useWorldAvatar>;
+  /** Drawn in place of a Retry the person pressed. */
+  asked: boolean;
   onEnter(name: string): void;
 }) {
-  const { t } = useTranslation(lng);
   const [editing, setEditing] = useState(value.needs_setup);
   const [editor, setEditor] = useState(0);
+  // What the person pressed is replaced by what it opens (a Retry, Change, Cancel, a Reload):
+  // from then on, what arrives takes the focus — never at the first sight of the page.
+  const [handed, setHanded] = useState(asked);
   if (editing)
     return (
       <WorldAvatarEditor
@@ -79,19 +97,58 @@ function AdmissionReady({
         refresh={async () => {
           if (await profile.reload()) setEditor(current => current + 1);
         }}
+        takeFocus={handed || editor > 0}
         onSaved={saved => onEnter(saved.public_name)}
-        onCancel={value.needs_setup ? undefined : () => setEditing(false)}
+        onCancel={
+          value.needs_setup
+            ? undefined
+            : () => {
+                setHanded(true);
+                setEditing(false);
+              }
+        }
       />
     );
   return (
-    <div className="space-y-4">
+    <AdmissionSummary
+      lng={lng}
+      value={value}
+      takeFocus={handed}
+      onChange={() => {
+        setHanded(true);
+        setEditing(true);
+      }}
+      onEnter={onEnter}
+    />
+  );
+}
+
+/** Who enters, as the world will show them, and the two ways on. */
+function AdmissionSummary({
+  lng,
+  value,
+  takeFocus,
+  onChange,
+  onEnter,
+}: {
+  lng: Language;
+  value: AvatarView;
+  takeFocus: boolean;
+  onChange(): void;
+  onEnter(name: string): void;
+}) {
+  const { t } = useTranslation(lng);
+  const summary = useRef<HTMLDivElement>(null);
+  useArrivalFocus(summary, takeFocus);
+  return (
+    <div ref={summary} className="space-y-4">
       <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border bg-muted/20 p-3">
         <WorldAvatarPreview lng={lng} appearance={value.preferences.appearance} />
         <div className="min-w-0">
           <p data-world-public-name className="break-words text-lg font-semibold">
             {value.public_name}
           </p>
-          <Button variant="ghost" className="min-h-11" onClick={() => setEditing(true)}>
+          <Button variant="ghost" className="min-h-11" onClick={onChange}>
             {t('world.avatar.change')}
           </Button>
         </div>

@@ -189,6 +189,21 @@ class Icons:
     # Visibility
     VISIBILITY = "visibility"
 
+    # Confirmation cards: what a draft is about to do, and how it ended
+    # (``drafts/display.py`` declares one per draft type).
+    EVENT_ANSWER = "event_available"
+    SMS = "sms"
+    PUBLIC = "public"
+    FLIGHT = "flight"
+    BLOCK = "block"
+
+    # The Media section's cards (2026-11-27): a broadcast of the TV guide, a film's
+    # trailer, the guide's marks. The web maps each to the account's icon style.
+    TV_BROADCAST = "live_tv"
+    SUBTITLES = "subtitles"
+    AUDIO_DESCRIPTION = "audio_description"
+    TRAILER = "smart_display"
+
 
 # =============================================================================
 # Emoji to Material Symbols Mapping

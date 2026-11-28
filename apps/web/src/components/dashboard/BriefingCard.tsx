@@ -144,6 +144,8 @@ export interface BriefingCardProps<T extends SectionData> {
   onErrorCta?: () => void;
   staggerIndex?: number;
   className?: string;
+  /** Optional layout constraints owned by the card's scroll viewport. */
+  bodyClassName?: string;
   /** When true, the OK content is vertically + horizontally centered inside the body. */
   centerContent?: boolean;
 }
@@ -174,6 +176,7 @@ export function BriefingCard<T extends SectionData>({
   onErrorCta,
   staggerIndex,
   className,
+  bodyClassName,
   centerContent = false,
 }: BriefingCardProps<T>) {
   const { t } = useTranslation();
@@ -284,7 +287,7 @@ export function BriefingCard<T extends SectionData>({
               aria-busy={isRefreshing}
               aria-label={t('dashboard.briefing.refresh_section', { section: titleLabel })}
               className={cn(
-                'flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card transition-colors duration-150 active:scale-[0.98]',
+                'flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card transition-colors duration-150 active:scale-[0.98]',
                 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
                 DARK_ICON_BUTTON_HOVER_CLASS,
@@ -300,12 +303,17 @@ export function BriefingCard<T extends SectionData>({
         </div>
 
         {/* A named focus stop lets keyboard readers scroll even cards with no actions.
-            Native scrolling preserves every item and its position during refresh. */}
+            Native scrolling preserves every item and its position during refresh. A scroller
+            clips both axes: the room on its left (`-ml-2 pl-2`, the content where it was) keeps
+            a row's hover surface and focus ring (`CardItemRow` bleeds 6 px) from being cut. */}
         <div
           role="group"
           aria-labelledby={titleId}
           tabIndex={0}
-          className="chat-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto rounded-md pb-1 pr-2 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+          className={cn(
+            'chat-scrollbar -ml-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-md pb-1 pl-2 pr-2 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
+            bodyClassName
+          )}
         >
           <CardBody
             section={section}

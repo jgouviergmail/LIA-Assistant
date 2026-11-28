@@ -35,6 +35,9 @@ class AccountExportProjection(BaseModel):
 
 
 class AccountExportGateway(Protocol):
+    async def invalidate(self, db: AsyncSession, actor_id: UUID) -> None:
+        """Withdraw archives in the caller's fenced privacy transaction, even after deactivation."""
+
     async def archive_snapshot(
         self, db: AsyncSession, actor_id: UUID, job_id: UUID
     ) -> ExportArchiveSnapshot: ...

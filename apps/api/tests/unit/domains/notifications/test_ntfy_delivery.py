@@ -24,6 +24,7 @@ from src.domains.notifications.ntfy import NtfyContent, NtfyServerKind
 from src.domains.notifications.ntfy_delivery import (
     NtfyBatch,
     NtfyTargetsUnreadable,
+    NtfyViewAction,
     click_url,
     push_to_ntfy,
 )
@@ -170,6 +171,24 @@ class TestTheDoor:
         assert (road, base, token) == ("trusted", "http://ntfy:80", "tk_operator")
         assert sent["message"] == "Appeler Marie"
         assert world.recorded == [(target.id, NtfyOutcome.SENT)]
+
+    async def test_an_action_opens_lia_s_own_page_on_its_public_origin(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        world = _World([_target()])
+        world.install(monkeypatch)
+
+        await _push(actions=(NtfyViewAction(label="Répondre", path="/fr/dashboard/sms?reply=1"),))
+
+        ((_, _, sent, _, _),) = world.calls
+        assert sent["actions"] == [
+            {
+                "action": "view",
+                "label": "Répondre",
+                "url": "https://lia.example.org/fr/dashboard/sms?reply=1",
+                "clear": True,
+            }
+        ]
 
     async def test_an_instance_with_no_server_left_says_so_and_sends_nothing(
         self, monkeypatch: pytest.MonkeyPatch

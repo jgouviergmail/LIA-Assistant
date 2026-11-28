@@ -19,11 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from src.domains.connectors.clients.philips_hue_client import (
-    HUE_SCENE_IN_MOTION,
-    reached_devices,
-    scene_action,
-)
+from src.domains.connectors.clients.philips_hue_client import reached_devices
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import NOT_SUPPORTED_BY_PROVIDER, refuse
@@ -106,11 +102,11 @@ async def change_room(user_id: UUID, change: RoomChange) -> None:
 
 
 async def recall_scene(user_id: UUID, recall: SceneRecall) -> None:
-    """Show one scene: as it stands, in motion, or held still."""
+    """Show one scene as it stands (its motion is the assistant's, ``hue_tools``)."""
     async with open_tool_client(_TOOL, user_id) as opened:
         bridge = opened.client
         async with provider_call(_TOOL, "scene", act=False):
-            await bridge.activate_scene(recall.scene_id, action=scene_action(recall.play))
+            await bridge.activate_scene(recall.scene_id)
 
 
 def _within_reach(lamp: LightView, change: LightChange) -> int | None:
@@ -210,12 +206,9 @@ def _scene(scene: Mapping[str, Any]) -> SceneView:
     group = scene.get("group") or {}
     status = scene.get("status") or {}
     shown = status.get("active", "inactive") if isinstance(status, Mapping) else "inactive"
-    palette = scene.get("palette") or {}
     return SceneView(
         id=str(scene.get("id") or ""),
         name=_name(scene),
         room_id=group.get("rid") if isinstance(group, Mapping) else None,
         active=shown != "inactive",
-        dynamic=bool(palette.get("color") or palette.get("color_temperature")),
-        playing=shown == HUE_SCENE_IN_MOTION,
     )

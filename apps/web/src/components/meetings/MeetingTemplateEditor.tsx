@@ -87,7 +87,7 @@ function SectionCard({
   const missing = !section.instruction.trim();
   const preview = section.instruction.split('\n').find(line => line.trim()) ?? '';
   return (
-    <li className="space-y-3 rounded-md border border-border bg-card p-3 [--lia-field-background:var(--color-background)]">
+    <li className="space-y-3 rounded-lg border border-border bg-card p-3 [--lia-field-background:var(--color-background)]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t('meetings.settings.section_position', { position: index + 1 })}
@@ -163,7 +163,7 @@ function SectionCard({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={onToggle}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight
             className={cn(

@@ -25,6 +25,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { LIVE_GO_AWAY_MARGIN_MS } from '@/lib/constants';
 import { useLiveStore } from '@/stores/liveStore';
+import { ApiError } from '@/lib/api-client';
+import { TrainingVoiceSession } from '../training-session';
 
 import {
   LiveSessionController,
@@ -33,9 +35,11 @@ import {
 } from '../session-controller';
 import type { LiveWakeListener, LiveWakeListenerOptions } from '../standby';
 import type { LiveTransport } from '../transport';
+import type { TrainingLiveDestination } from '../training-destination';
 import type {
   LiveConnectOptions,
   LiveSessionStart,
+  TrainingLiveStart,
   LiveTransportAudio,
   LiveTransportEvents,
 } from '../types';
@@ -314,6 +318,340 @@ class FakeWakeListener implements LiveWakeListener {
 }
 
 describe('LiveSessionController', () => {
+  function trainingDestination() {
+    const { conversation_id, conversation_revision, ...ordinary } = START;
+    expect(conversation_id).toBeDefined();
+    expect(conversation_revision).toBeDefined();
+    const session: TrainingLiveStart = {
+      ...ordinary,
+      usd_eur_rate: 0.9,
+      purpose: 'training',
+      mode: 'direct',
+      attempt_id: 'private-attempt',
+      revision: 3,
+      generation: 1,
+      tool_names: [],
+    };
+    const destination = {
+      purpose: 'training' as const,
+      open: vi.fn(async () => session),
+      ready: vi.fn(),
+      transcript: vi.fn(),
+      audio: vi.fn(),
+      played: vi.fn(),
+      playbackDrained: vi.fn(),
+      turn: vi.fn(),
+      interrupt: vi.fn(),
+      close: vi.fn(async () => {}),
+      recover: vi.fn(async () => {}),
+      closeUnconfirmed: vi.fn(),
+    } satisfies TrainingLiveDestination;
+    return { destination, session };
+  }
+
+  it('the private HTTP destination acknowledges in order and cannot bypass an unjoined transport', async () => {
+    const h = build();
+    const { session } = trainingDestination();
+    const state = vi.fn();
+    const acknowledged = vi.fn();
+    const destination = new TrainingVoiceSession({
+      attemptId: session.attempt_id,
+      revision: 2,
+      isCurrent: () => true,
+      onState: state,
+      onAcknowledged: acknowledged,
+      onEvidenceFailure: vi.fn(),
+    });
+    h.post.mockImplementation(async (url, body): Promise<unknown> => {
+      if (url.endsWith('/live')) {
+        if (
+          !body ||
+          typeof body !== 'object' ||
+          !('command_id' in body) ||
+          typeof body.command_id !== 'string'
+        )
+          throw new Error('Missing command');
+        return { ...session, session_id: body.command_id };
+      }
+      if (url.endsWith('/evidence')) return { revision: 4 };
+      if (url.endsWith('/close')) return { phase: 'closed' };
+      throw new Error('Unexpected route');
+    });
+    await h.controller.startTraining(destination);
+    h.transport.events.onTranscript?.('user', 'I need more time.');
+    h.transport.events.onTurnComplete?.('provider_turn_complete');
+    vi.spyOn(h.transport, 'close').mockRejectedValueOnce(new Error('Still open'));
+    await h.controller.end();
+    expect(acknowledged).toHaveBeenCalledWith(4);
+    await destination.recover();
+    expect(h.post.mock.calls.filter(([url]) => url.endsWith('/close'))).toHaveLength(0);
+    expect(state).toHaveBeenLastCalledWith('uncertain', expect.any(Error));
+    await h.controller.end();
+    expect(h.post.mock.calls.filter(([url]) => url.endsWith('/live'))).toHaveLength(1);
+    expect(h.post.mock.calls.filter(([url]) => url.endsWith('/close'))).toHaveLength(1);
+    expect(state).toHaveBeenLastCalledWith('closed', null);
+    expect(h.post.mock.calls.find(([url]) => url.endsWith('/evidence'))?.[1]).toMatchObject({
+      revision: 3,
+      generation: 1,
+      segments: [{ speaker: 'person', text: 'I need more time.', status: 'complete' }],
+    });
+  });
+
+  it('opens an actor-first private rehearsal once without inventing personal evidence', async () => {
+    const h = build();
+    const { destination, session } = trainingDestination();
+    session.opening_text = 'Inert interface start signal';
+    const send = vi.spyOn(h.transport, 'sendText');
+    await h.controller.startTraining(destination);
+    h.transport.events.onReady?.();
+    expect(send).toHaveBeenCalledExactlyOnceWith(session.opening_text);
+    expect(destination.transcript).not.toHaveBeenCalled();
+    expect(h.chat.appendMessage).not.toHaveBeenCalled();
+    expect(h.chat.sendMessage).not.toHaveBeenCalled();
+    await h.controller.end();
+  });
+
+  it('a failed personal readout does not interrupt voice and the close saves cumulative usage', async () => {
+    const h = build();
+    const { session } = trainingDestination();
+    const onUsage = vi.fn();
+    const destination = new TrainingVoiceSession({
+      attemptId: session.attempt_id,
+      revision: 2,
+      isCurrent: () => true,
+      onState: vi.fn(),
+      onAcknowledged: vi.fn(),
+      onEvidenceFailure: vi.fn(),
+      onUsage,
+    });
+    h.post.mockImplementation(async (url, body): Promise<unknown> => {
+      if (url.endsWith('/live')) {
+        if (!body || typeof body !== 'object' || !('command_id' in body))
+          throw new Error('Missing command');
+        return { ...session, session_id: body.command_id };
+      }
+      if (url.endsWith('/usage')) throw new Error('Temporary readout failure');
+      if (url.endsWith('/close'))
+        return {
+          phase: 'closed',
+          personal_usage: {
+            session_id: 'saved-connection',
+            provider: 'gemini',
+            tokens: 140,
+            cost_eur: '0.0003',
+            seconds: 45,
+            finalized: true,
+          },
+        };
+      throw new Error('Unexpected route');
+    });
+    await h.controller.startTraining(destination);
+    const observation = {
+      meter: { ...useLiveStore.getState().meter, reports: 1, textIn: 100, textOut: 40 },
+      rates: session.rates,
+      seconds: 45,
+      conversationId: null,
+    };
+    await destination.reportUsage(observation);
+    expect(h.transport.isOpen).toBe(true);
+    useLiveStore.setState({ meter: observation.meter, awakeMs: 45_000, liveSince: null });
+    await h.controller.end();
+    expect(h.post.mock.calls.find(([url]) => url.endsWith('/close'))?.[1]).toMatchObject({
+      usage: { reports: 1, text_in: 100, text_out: 40, seconds: 45 },
+    });
+    expect(onUsage).toHaveBeenCalledExactlyOnceWith({
+      sessionId: 'saved-connection',
+      provider: 'gemini',
+      tokens: 140,
+      euros: 0.0003,
+      partial: false,
+      seconds: 45,
+      finalized: true,
+    });
+    await destination.reportUsage(observation);
+    expect(h.post.mock.calls.filter(([url]) => url.endsWith('/usage'))).toHaveLength(1);
+    await h.controller.end();
+  });
+
+  it('exchanges a private WebRTC offer only through the private nonce door', async () => {
+    const h = build();
+    const { destination, session } = trainingDestination();
+    session.provider = 'openai';
+    session.connection = 'offer';
+    h.post.mockResolvedValue({ sdp: 'private-answer' });
+    await h.controller.startTraining(destination);
+    expect(await h.transport.exchange?.('private-nonce', 'private-offer')).toBe('private-answer');
+    expect(h.post).toHaveBeenCalledExactlyOnceWith(`/training/live/${session.session_id}/offer`, {
+      credential: 'private-nonce',
+      sdp: 'private-offer',
+    });
+    await h.controller.end();
+  });
+
+  it.each([true, false])(
+    'a lost private opening is read once, never minted again (known refusal: %s)',
+    async known => {
+      const post = vi.fn(async (): Promise<unknown> => {
+        throw known ? new ApiError('Refused', 409) : new Error('Lost response');
+      });
+      const get = vi.fn(async (): Promise<unknown> => {
+        throw new ApiError('Absent', 404);
+      });
+      const state = vi.fn();
+      const destination = new TrainingVoiceSession({
+        attemptId: 'private',
+        revision: 2,
+        isCurrent: () => true,
+        onState: state,
+        onAcknowledged: vi.fn(),
+        onEvidenceFailure: vi.fn(),
+      });
+      const api = fakeApi(post, get);
+      await expect(destination.open(api)).rejects.toThrow();
+      await destination.recover();
+      expect(state).toHaveBeenLastCalledWith(known ? 'refused' : 'uncertain', expect.any(ApiError));
+      await expect(destination.open(api)).rejects.toThrow('training_live_connection_spent');
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('private native Live offers no chat, tool, archive, standby, renewal or reconnect door', async () => {
+    const h = build();
+    const { destination, session } = trainingDestination();
+    await h.controller.startTraining(destination);
+    expect(useLiveStore.getState().purpose).toBe('training');
+    h.transport.events.onTranscript?.('user', 'Private words');
+    expect(useLiveStore.getState().captions).toEqual([]);
+    expect(useLiveStore.getState().discussion).toBeNull();
+    h.transport.events.onTranscript?.('user', 'Private rehearsal');
+    h.transport.events.onAudio?.(new ArrayBuffer(8));
+    h.transport.events.onTurnComplete?.('client_quiet');
+    expect(destination.transcript).toHaveBeenCalledWith('user', 'Private rehearsal');
+    expect(destination.turn).toHaveBeenCalledWith('client_quiet');
+    expect(await h.controller.extend()).toBe(false);
+    h.transport.events.onResumption?.('not-for-reuse', true);
+    await h.controller.standby();
+    await h.controller.wake();
+    expect(destination.close).toHaveBeenCalledWith(
+      'pause',
+      expect.objectContaining({ conversationId: null, rates: session.rates })
+    );
+    expect(h.post).not.toHaveBeenCalled();
+    expect(h.chat.sendMessage).not.toHaveBeenCalled();
+    expect(h.chat.appendMessage).not.toHaveBeenCalled();
+    expect(h.wakeWord()).toBeNull();
+    expect(h.transport.connects).toHaveLength(1);
+  });
+
+  it.each([
+    // Production 2026-11-20: every refused language start read « could not start ».
+    [{ error_code: 'language_live_agent_language' }, 'language_live_agent_language'],
+    [{ error_code: 'training_live_unavailable' }, 'training_live_unavailable'],
+    // A Live refusal raised inside the training door keeps its own envelope.
+    [{ code: 'provider_refused', message: 'Refused' }, 'provider_refused'],
+  ])('a refused private start keeps the code its door names (%o)', async (detail, code) => {
+    const h = build();
+    const { destination } = trainingDestination();
+    destination.open.mockRejectedValueOnce(new ApiError('Refused', 409, { detail }));
+    await h.controller.startTraining(destination);
+    expect(useLiveStore.getState().error).toBe(code);
+    expect(useLiveStore.getState().status).toBe('ended');
+    expect(h.transport.connects).toHaveLength(0);
+  });
+
+  it('an ordinary start reads the Live envelope alone', async () => {
+    const h = build();
+    h.post.mockRejectedValueOnce(
+      new ApiError('Refused', 409, { detail: { error_code: 'instance_budget_exhausted' } })
+    );
+    await h.controller.start();
+    expect(useLiveStore.getState().error).toBe('Refused');
+  });
+
+  it('a forged private tool call closes without a lookup or delegation', async () => {
+    const h = build();
+    const { destination } = trainingDestination();
+    await h.controller.startTraining(destination);
+    h.transport.events.onDelegation?.([
+      { id: 'forged', request: 'Send', call: { name: 'send_email_tool', args: {} } },
+    ]);
+    await h.controller.end();
+    expect(h.post).not.toHaveBeenCalled();
+    expect(h.chat.sendMessage).not.toHaveBeenCalled();
+    expect(destination.close).toHaveBeenCalledOnce();
+    expect(useLiveStore.getState().error).toBe('training_live_tool_refused');
+  });
+
+  it('private Stop joins pending microphone approval before reporting transport closure', async () => {
+    const h = build();
+    const { destination } = trainingDestination();
+    let approve: (capture: typeof h.mic) => void = () => {};
+    h.deps.startMic = vi.fn(
+      () =>
+        new Promise<typeof h.mic>(resolve => {
+          approve = resolve;
+        })
+    );
+    const starting = h.controller.startTraining(destination);
+    await vi.waitFor(() => expect(h.deps.startMic).toHaveBeenCalledOnce());
+    let joined = false;
+    const stopping = h.controller.end().then(() => {
+      joined = true;
+    });
+    await Promise.resolve();
+    expect(joined).toBe(false);
+    expect(destination.close).not.toHaveBeenCalled();
+    approve(h.mic);
+    await Promise.all([starting, stopping]);
+    expect(h.mic.stop).toHaveBeenCalled();
+    expect(h.transport.connects).toHaveLength(0);
+    expect(destination.close).toHaveBeenCalledOnce();
+  });
+
+  it('private Stop cannot acknowledge an unjoined transport and can retry the local close', async () => {
+    const h = build();
+    const { destination } = trainingDestination();
+    await h.controller.startTraining(destination);
+    const close = vi.spyOn(h.transport, 'close').mockRejectedValueOnce(new Error('still open'));
+    await h.controller.end();
+    expect(destination.close).not.toHaveBeenCalled();
+    expect(destination.closeUnconfirmed).toHaveBeenCalledOnce();
+    close.mockRestore();
+    await h.controller.end();
+    expect(destination.close).toHaveBeenCalledOnce();
+  });
+
+  it('private provider disconnect never obtains a replacement credential', async () => {
+    const h = build();
+    const { destination } = trainingDestination();
+    await h.controller.startTraining(destination);
+    h.transport.events.onResumption?.('handle', true);
+    h.transport.events.onClosed?.(1006, 'interrupted');
+    await h.controller.end();
+    expect(h.transport.connects).toHaveLength(1);
+    expect(h.post).not.toHaveBeenCalled();
+    expect(destination.close).toHaveBeenCalledOnce();
+  });
+
+  it('a connection the provider closed pauses the rehearsal, where only the person Stop finishes it', async () => {
+    // Measured in production 2026-11-18: an agent that never joined its room
+    // closed three connections, and each one FINISHED its exercise before a word.
+    const lost = build();
+    const first = trainingDestination();
+    await lost.controller.startTraining(first.destination);
+    lost.transport.events.onClosed?.(1006, 'connection_lost');
+    await lost.controller.end();
+    expect(first.destination.close).toHaveBeenCalledExactlyOnceWith('pause', expect.anything());
+    expect(useLiveStore.getState().outcome).toBe('provider_closed');
+
+    const stopped = build();
+    const second = trainingDestination();
+    await stopped.controller.startTraining(second.destination);
+    await stopped.controller.end('ended');
+    expect(second.destination.close).toHaveBeenCalledExactlyOnceWith('stop', expect.anything());
+  });
+
   it('declares activation before audio warmup and prevents another start during the pending mint', async () => {
     const h = build();
     let complete = () => {};
@@ -1545,6 +1883,8 @@ describe('LiveSessionController', () => {
       cost_usd: 0.1234,
       credits: 12,
       llm_credits: 4,
+      llm_tokens: null,
+      llm_cost_usd: null,
       call_credits: 8,
       platform_credits: 0,
       llm_model: 'gemini-3.6-flash',

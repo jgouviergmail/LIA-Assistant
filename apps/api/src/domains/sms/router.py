@@ -27,6 +27,7 @@ from src.domains.sms.management_read_schemas import (
 from src.domains.sms.management_reads import SmsManagementReader
 from src.domains.sms.preferences import SmsPreferences, SmsPreferenceUpdate
 from src.domains.sms.read_schemas import SmsPage, SmsQuery, SmsSenderPage, SmsView
+from src.domains.sms.thread_reads import SmsThreadReader
 from src.domains.users.models import User
 
 router = APIRouter(
@@ -45,7 +46,7 @@ async def search_sms(
     db: AsyncSession = Depends(get_db),
 ) -> SmsPage:
     response.headers["Cache-Control"] = "no-store"
-    return await SmsFacade(db).list(actor.id, query, assistant=False)
+    return await SmsFacade(db).list(actor.id, query, assistant=False, direction="conversation")
 
 
 @router.post("/display-search", response_model=SmsPage)
@@ -69,7 +70,7 @@ async def sender_groups(
     db: AsyncSession = Depends(get_db),
 ) -> SmsSenderPage:
     response.headers["Cache-Control"] = "no-store"
-    return await SmsFacade(db).senders(actor.id, limit=limit, cursor=cursor, assistant=False)
+    return await SmsThreadReader(db).threads(actor.id, limit=limit, cursor=cursor)
 
 
 def management_page_query(
@@ -144,4 +145,4 @@ async def sms_detail(
     db: AsyncSession = Depends(get_db),
 ) -> SmsView:
     response.headers["Cache-Control"] = "no-store"
-    return await SmsFacade(db).get(actor.id, message_id, assistant=False)
+    return await SmsFacade(db).get(actor.id, message_id, assistant=False, direction="conversation")

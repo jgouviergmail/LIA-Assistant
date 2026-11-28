@@ -74,7 +74,7 @@ function highlightTextContent(text: string, normalizedQuery: string): string {
 
   for (const m of matches) {
     result += text.slice(lastEnd, m.start);
-    result += `<mark class="bg-yellow-200 dark:bg-yellow-800 rounded px-0.5">${text.slice(m.start, m.end)}</mark>`;
+    result += `<mark class="lia-search-mark">${text.slice(m.start, m.end)}</mark>`;
     lastEnd = m.end;
   }
   result += text.slice(lastEnd);

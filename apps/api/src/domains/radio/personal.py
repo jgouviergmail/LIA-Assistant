@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, NamedTuple
 
+from src.core.time_utils import now_utc
 from src.domains.briefing.constants import SECTION_FOR_YOU
 from src.domains.briefing.schemas import (
     AgendaData,
@@ -83,6 +84,9 @@ class PersonalSource(StrEnum):
     SPACES = "spaces"
     BOOKMARKS = "bookmarks"
     CONVERSATION = "conversation"
+    #: The week in the private workspaces (owner rule 2026-11-18): counts, time, titles.
+    FOCUS = "focus"
+    THEATRE = "theatre"
 
 
 #: The sources of the personal corner (the things to note); every other one makes the day.
@@ -95,6 +99,8 @@ CORNER_SOURCES: Final[frozenset[PersonalSource]] = frozenset(
         PersonalSource.SPACES,
         PersonalSource.BOOKMARKS,
         PersonalSource.CONVERSATION,
+        PersonalSource.FOCUS,
+        PersonalSource.THEATRE,
     }
 )
 
@@ -141,6 +147,9 @@ MAX_PER_SOURCE: Final[dict[PersonalSource, int]] = {
     PersonalSource.SPACES: 2,
     PersonalSource.BOOKMARKS: 2,
     PersonalSource.CONVERSATION: 1,
+    # One summary each: the week, its identical titles told once.
+    PersonalSource.FOCUS: 1,
+    PersonalSource.THEATRE: 1,
 }
 
 
@@ -252,6 +261,30 @@ def _health(data: HealthData) -> Iterator[PersonalDraft]:
         yield PersonalDraft(FactKind.HEALTH, text, key, Sensitivity.SENSITIVE)
 
 
+def _weather_warnings(data: WeatherData) -> str:
+    """The most severe unexpired warnings from the weather section's own read."""
+    if data.official_alerts is None:
+        return ""
+    now = now_utc()
+    warnings = [
+        alert
+        for alert in data.official_alerts.alerts
+        if alert.title and (alert.ends_at is None or alert.ends_at > now)
+    ]
+    if not warnings:
+        return ""
+    alert = warnings[0]
+    authority = f" from {alert.source_name}" if alert.source_name else ""
+    validity = (
+        "in force"
+        if alert.starts_at <= now
+        else f"from {alert.starts_date_iso} {alert.starts_local}"
+    )
+    return (
+        f'Official weather warning{authority}: "{alert.title}" ({alert.severity.value}, {validity})'
+    )
+
+
 def _weather(data: WeatherData) -> Iterator[PersonalDraft]:
     place = f" in {data.location_city}" if data.location_city else ""
     text = f"Weather{place}: {data.description}, {round(data.temperature_c)} °C now"
@@ -262,6 +295,9 @@ def _weather(data: WeatherData) -> Iterator[PersonalDraft]:
         )
     if data.precipitation_probability is not None:
         text += f", {round(data.precipitation_probability * 100)} % chance of rain in 3 hours"
+    warning = _weather_warnings(data)
+    if warning:
+        text = f"{warning}. {text}"
     yield PersonalDraft(
         FactKind.WEATHER, text, f"weather:{data.location_city or 'here'}", Sensitivity.PUBLIC
     )

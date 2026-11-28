@@ -43,6 +43,17 @@ def test_full_source_update_schema_is_reviewed_and_bound_to_both_modes():
         # alone refile, and only under one of their own categories.
         "category_id",
         "clear_category",
+        # Reviewed 2026-11-25 (lot 29b): the contract and the owner's choice
+        # for a kept one — the owner's alone, a holder refused or ignored; a
+        # rewritten contract drops the verdict that judged the old words.
+        "done_when",
+        "close_when_met",
+        # Reviewed 2026-11-25 (lot 29c): the WHOLE list of tickets it comes
+        # after — the owner's alone, a holder refused; an empty list clears it.
+        # The card names the order before and after by TITLE (`comes_after`),
+        # the named tickets are part of the proposal's state, and the links
+        # are verified once written.
+        "after",
     }
     assert set(WorkboardUpdateInput.model_fields) == set(TicketUpdate.model_fields) | {
         "ticket_id",
@@ -135,6 +146,61 @@ def test_update_preview_and_edit_prompt_boundaries(language):
         and "pending_preview" not in str(prompt)
         and "expected_events" not in str(prompt)
     )
+
+
+def _selection(request: WorkboardUpdateInput, **order: object) -> WorkboardUpdateSelection:
+    return WorkboardUpdateSelection(
+        request=request,
+        before={"title": "Send the report"},
+        after={"title": "Send the report"},
+        pending_preview=[],
+        answer_note=None,
+        answer=None,
+        pending_before=False,
+        pending_after=False,
+        pending_approved=False,
+        holder_name=None,
+        owner_id=uuid4(),
+        requires_peers=False,
+        statuses=("todo",),
+        events_before=1,
+        expected_events=[],
+        state_digest="e" * 64,
+        result_digest="f" * 64,
+        **order,
+    )
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "zh-CN"])
+def test_the_update_confirmation_names_the_order_before_and_after(language):
+    """A ticket row holds no order: the card says, by TITLE, what the ticket
+    came after and what it will come after — somebody's own text, escaped."""
+    selected = _selection(
+        WorkboardUpdateInput(ticket_id=uuid4(), after=[uuid4()]),
+        order_before=["<i>Write</i> the report"],
+        order_after=["Review the report"],
+    )
+    assert selected.public_scope()["comes_after"] == ["<i>Write</i> the report"]
+    assert selected.public_scope(after=True)["comes_after"] == ["Review the report"]
+    draft = build_action_content(
+        selected.owner_id,
+        WORKBOARD_UPDATE_OPERATION,
+        WorkboardUpdatePatch(workboard_update=selected),
+        {"workboard_update": selected.public_scope()},
+        {"workboard_update": selected.public_scope(after=True)},
+    )
+    lines = render_application_preview(
+        draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
+    )
+    html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
+    assert "&lt;i&gt;Write&lt;/i&gt; the report" in html and "<i>Write</i>" not in html
+    assert "Review the report" in html
+
+
+def test_an_update_that_leaves_the_order_alone_names_none():
+    selected = _selection(WorkboardUpdateInput(ticket_id=uuid4(), priority="high"))
+    assert selected.public_scope()["comes_after"] is None
+    assert selected.public_scope(after=True)["comes_after"] is None
 
 
 def test_the_update_confirmation_names_the_category_it_files_under():

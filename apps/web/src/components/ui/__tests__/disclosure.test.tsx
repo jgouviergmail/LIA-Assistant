@@ -107,6 +107,22 @@ describe('Disclosure', () => {
     rerender(content(false));
     expect(screen.queryByText('Matching records')).not.toBeInTheDocument();
   });
+
+  it('stays open when its owner refuses the reader closing it', async () => {
+    const onOpenChange = vi.fn();
+    const { user } = renderWithProviders(
+      <Disclosure icon={Bell} title="Proposals" open onOpenChange={onOpenChange}>
+        <p>Work in progress</p>
+      </Disclosure>
+    );
+
+    await user.click(screen.getByText('Proposals'));
+
+    // The owner was asked, did not change its state: the content is still shown.
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole('group')).toHaveAttribute('open');
+    expect(screen.getByText('Work in progress')).toBeVisible();
+  });
 });
 
 describe('a parent re-render must not shut it under the reader', () => {

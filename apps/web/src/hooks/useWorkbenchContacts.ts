@@ -7,10 +7,10 @@
  * the account's contacts, a search, a group, or Google's « other contacts » —
  * so a new search never answers with the previous one, and a search or a
  * group the provider answers in one go says when it may hold more. The groups
- * are read only where the provider has them. An act goes through
- * `useApiMutation`, its error rethrown for the screen to say; a new contact
- * carries its submission's key (a second click creates nothing); a contact
- * gone is a deletion done.
+ * are read only where the provider has them, and read again after a save that
+ * named some (their counts moved). An act goes through `useApiMutation`, its
+ * error rethrown for the screen to say; a new contact carries its submission's
+ * key (a second click creates nothing); a contact gone is a deletion done.
  */
 import { useCallback, useMemo } from 'react';
 
@@ -20,6 +20,7 @@ import { useWorkbenchPage, type WorkbenchPageState } from '@/hooks/useWorkbenchP
 import type { ContactChangeBody, NewContactBody } from '@/lib/workbench/contacts';
 import { workbenchRefusal } from '@/lib/workbench/errors';
 import type {
+  SavedWorkbenchContact,
   WorkbenchContact,
   WorkbenchContactGroup,
   WorkbenchContactSummary,
@@ -38,8 +39,8 @@ export type ContactsListing =
 export interface WorkbenchContactsState {
   list: WorkbenchPageState<WorkbenchContactSummary>;
   groups: WorkbenchItemState<{ groups: WorkbenchContactGroup[] }>;
-  create: (body: NewContactBody) => Promise<WorkbenchContact | undefined>;
-  update: (body: ContactChangeBody) => Promise<WorkbenchContact | undefined>;
+  create: (body: NewContactBody) => Promise<SavedWorkbenchContact | undefined>;
+  update: (body: ContactChangeBody) => Promise<SavedWorkbenchContact | undefined>;
   remove: (id: string) => Promise<void>;
   /** Keeps a contact met in mail among the person's own; its key makes a retry the same act. */
   saveOther: (id: string, idempotencyKey: string) => Promise<WorkbenchContact | undefined>;
@@ -77,7 +78,7 @@ export function useWorkbenchContacts(
     NO_PARAMS
   );
   const { refresh } = list;
-  const { mutate: post } = useApiMutation<NewContactBody, WorkbenchContact>({
+  const { mutate: post } = useApiMutation<NewContactBody, SavedWorkbenchContact>({
     method: 'POST',
     componentName: 'WorkbenchContacts',
   });
@@ -85,7 +86,7 @@ export function useWorkbenchContacts(
     method: 'POST',
     componentName: 'WorkbenchContacts',
   });
-  const { mutate: patch } = useApiMutation<ContactChangeBody, WorkbenchContact>({
+  const { mutate: patch } = useApiMutation<ContactChangeBody, SavedWorkbenchContact>({
     method: 'PATCH',
     componentName: 'WorkbenchContacts',
   });
@@ -98,21 +99,22 @@ export function useWorkbenchContacts(
     componentName: 'WorkbenchContacts',
   });
 
+  const { refresh: refreshGroups } = groups;
   const create = useCallback(
     async (body: NewContactBody) => {
       const made = await post(CONTACTS_PATH, body);
-      await refresh();
+      await Promise.all([refresh(), body.groups?.length ? refreshGroups() : undefined]);
       return made;
     },
-    [post, refresh]
+    [post, refresh, refreshGroups]
   );
   const update = useCallback(
     async (body: ContactChangeBody) => {
       const changed = await patch(CONTACTS_PATH, body);
-      await refresh();
+      await Promise.all([refresh(), body.groups ? refreshGroups() : undefined]);
       return changed;
     },
-    [patch, refresh]
+    [patch, refresh, refreshGroups]
   );
   const remove = useCallback(
     async (id: string) => {

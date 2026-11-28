@@ -10,7 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import ResourceConflictError
 from src.domains.rag_spaces import ui_queries
-from src.domains.rag_spaces.document_access import document_file_path, raise_document_not_found
+from src.domains.rag_spaces.document_access import (
+    document_file_path,
+    raise_document_file_missing,
+    raise_document_not_found,
+)
 from src.domains.rag_spaces.download_schemas import DocumentDownloadSnapshot
 from src.domains.rag_spaces.models import RAGDocument
 from src.infrastructure.file_transfer import LocalFileRead
@@ -42,6 +46,9 @@ async def _snapshot(
     )
     try:
         reader = LocalFileRead.open(document_file_path(document))
+    except FileNotFoundError:
+        # The row is sound, its original is gone (ADR-395): said by its code.
+        raise_document_file_missing(document_id)
     except OSError, ValueError, RuntimeError:
         raise_document_not_found(document_id)
     try:

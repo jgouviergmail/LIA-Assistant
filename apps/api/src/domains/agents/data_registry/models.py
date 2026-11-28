@@ -62,7 +62,7 @@ class RegistryItemType(str, Enum):
     PLACE = "PLACE"  # Google Places
     LOCATION = "LOCATION"  # Reverse geocoding result (current position)
     ROUTE = "ROUTE"  # Google Routes (directions/itinerary)
-    WEATHER = "WEATHER"  # OpenWeatherMap
+    WEATHER = "WEATHER"  # Google Weather
     WIKIPEDIA_ARTICLE = "WIKIPEDIA_ARTICLE"  # Wikipedia
     SEARCH_RESULT = "SEARCH_RESULT"  # Perplexity search
     WEB_SEARCH = "WEB_SEARCH"  # Unified web search (Perplexity + Brave + Wikipedia)
@@ -90,6 +90,10 @@ class RegistryItemType(str, Enum):
     CALENDAR_SLOT = "CALENDAR_SLOT"
     TICKET = "TICKET"  # Workboard ticket (ADR-276): the person's own, or one a peer handed over
 
+    # Media section types (the TV guide, the cinema)
+    BROADCAST = "BROADCAST"  # One broadcast of a channel's guide
+    FILM = "FILM"  # A film TMDB knows (at the cinema, or matched to a broadcast)
+
 
 # Interactive widget registry types.
 #
@@ -113,6 +117,14 @@ INTERACTIVE_WIDGET_TYPES: frozenset[RegistryItemType] = frozenset(
         RegistryItemType.DRAFT,
     }
 )
+
+# --- Reading types ---
+#
+# What a tool READ, the very thing the person asked for — never a candidate the
+# answer picks among. Search results are drawn as cards only when the answer
+# declared it retained them; a reading is also drawn when the answer declared
+# nothing at all (ADR-332 amendment 2026-11-25). A declaration is always obeyed.
+READING_TYPES: frozenset[RegistryItemType] = frozenset({RegistryItemType.WEATHER})
 
 
 class RegistryItemMeta(BaseModel):

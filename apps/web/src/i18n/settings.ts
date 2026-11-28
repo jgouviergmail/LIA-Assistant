@@ -25,6 +25,23 @@ export function isLanguage(value: string): value is Language {
 }
 
 /**
+ * The app language a raw locale reads as, for whatever formats a value.
+ *
+ * Itself when supported, its base language for a regional tag (« fr-FR »),
+ * the default otherwise — so a formatter never throws on, nor guesses at, what
+ * i18next reports (an empty language, `cimode`).
+ *
+ * @param value - A locale as i18next or a route reports it.
+ * @returns The {@link Language} to format in.
+ */
+export function languageOf(value: string | null | undefined): Language {
+  if (!value) return fallbackLng;
+  if (isLanguage(value)) return value;
+  const base = value.split('-')[0];
+  return isLanguage(base) ? base : fallbackLng;
+}
+
+/**
  * Language display names (native and English)
  * Centralized to avoid duplication across components
  */

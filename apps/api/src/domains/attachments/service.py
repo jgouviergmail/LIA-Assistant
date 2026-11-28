@@ -48,6 +48,7 @@ from src.domains.attachments.file_contracts import FileWriteResult, UploadMetada
 from src.domains.attachments.file_publication import publish_file
 from src.domains.attachments.file_repository import AttachmentFileRepository
 from src.domains.attachments.origin import GENERATED_ORIGINS
+from src.domains.attachments.picture_text import read_pictures
 from src.domains.attachments.publication_errors import raise_retired_file_source
 from src.domains.attachments.selection import validate_upload_filename
 from src.infrastructure.async_utils import finish_owned_task
@@ -229,6 +230,9 @@ class AttachmentService:
                 target=target,
                 write=write,
             )
+            if content_type_category == AttachmentContentType.DOCUMENT:
+                # Its pages of pictures, read by OCR now that it is stored (2026-11-26).
+                await read_pictures(self.db, attachment, file_bytes, detected_mime)
 
             # Metrics
             attachments_uploaded_total.labels(

@@ -80,8 +80,8 @@ class TestTheDerivation:
             "Authorization",
             "Bearer",
         )
-        owm = hosts["api.openweathermap.org"]
-        assert (owm.auth_method, owm.auth_name, owm.auth_prefix) == ("query", "appid", "")
+        # OpenWeatherMap (retired 2026-11-20) brings no credential host any more.
+        assert "api.openweathermap.org" not in hosts
 
     def test_hosts_are_bare_lowercase_names(self) -> None:
         for host in derive_connector_hosts():

@@ -11,10 +11,9 @@
  * shown as nothing found. Meetings whose organiser nobody named stand in one list rather than in a
  * guessed one, and how far back the calendar was read is said: a window is not the whole calendar.
  *
- * Since 2026-11-07 the contact's numbers are asked too: the calls LIA placed to them open in the
- * calls list, saying how each went, and the texts they sent open on the SMS page, each showing how
- * it begins. A contact with numbers alone has exchanges; a source the contact gave nothing to look
- * under, or that nothing feeds, leaves its column out, and a bound that hid older records is said.
+ * Calls use the contact's saved numbers and open in the calls list. SMS use those numbers and
+ * the contact's relationship identity. Each SMS shows an excerpt and opens the archived message.
+ * A source without a lookup identifier or whose archive is empty leaves its column out.
  */
 import {
   ArrowDownLeft,
@@ -32,7 +31,7 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useWorkbenchItem } from '@/hooks/useWorkbenchItem';
@@ -63,6 +62,8 @@ export interface ContactHistoryProps {
   lng: Language;
   /** How the contact is named; empty when it has no name. */
   name: string;
+  /** The stored name used to resolve the relationship for SMS. */
+  relationName?: string;
   /** Its addresses, within the published bound. */
   addresses: readonly string[];
   /** Its numbers, within the published bound. */
@@ -112,7 +113,7 @@ function Lines({
               <Link
                 href={line.href}
                 title={line.label}
-                className="-mx-1 flex min-h-9 items-center gap-3 rounded-md px-1 text-sm transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="-mx-1 flex min-h-9 items-center gap-3 rounded-lg px-1 text-sm transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="min-w-0 flex-1 truncate">{line.label}</span>
                 {line.note && (
@@ -311,14 +312,20 @@ function TextsColumn({
   );
 }
 
-export function ContactHistory({ lng, name, addresses, phones }: ContactHistoryProps) {
+export function ContactHistory({
+  lng,
+  name,
+  relationName,
+  addresses,
+  phones,
+}: ContactHistoryProps) {
   const { t } = useTranslation(lng);
   const { user } = useAuth();
   const zone = user?.timezone;
-  const asked = addresses.length > 0 || phones.length > 0;
-  const { item, loading, refresh } = useWorkbenchItem<WorkbenchContactHistory>(
+  const asked = Boolean(relationName) || addresses.length > 0 || phones.length > 0;
+  const { item, loading, refreshing, refresh } = useWorkbenchItem<WorkbenchContactHistory>(
     asked ? HISTORY_PATH : null,
-    { address: addresses, phone: phones }
+    { address: addresses, phone: phones, name: relationName }
   );
   const word: TextTranslator = (key: string, values: TextTranslationOptions = {}) =>
     t(`workbench.contacts.history.${key}`, values);
@@ -329,9 +336,16 @@ export function ContactHistory({ lng, name, addresses, phones }: ContactHistoryP
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         {word('failed')}
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void refresh()}>
+        {/* Room on the right for the spinner its read shows. */}
+        <RetryButton
+          variant="link"
+          size="sm"
+          className="h-auto p-0 pr-3"
+          busy={refreshing}
+          onRetry={() => void refresh()}
+        >
           {t('workbench.states.retry')}
-        </Button>
+        </RetryButton>
       </p>
     );
   }

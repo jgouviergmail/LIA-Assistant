@@ -29,9 +29,18 @@ beforeEach(() => {
 });
 
 describe('AppleCredentialForm — credential gate', () => {
-  it('keeps connect disabled until both fields are well-formed', () => {
-    renderWithProviders(<AppleCredentialForm lng="en" services={['apple_calendar']} />);
-    expect(screen.getByRole('button', { name: CONNECT })).toBeDisabled();
+  it('keeps connect refused, focusable, until both fields are well-formed', async () => {
+    const connect = vi.fn();
+    useAppleConnect.mockReturnValue({ connect, connecting: false });
+    const { user } = renderWithProviders(
+      <AppleCredentialForm lng="en" services={['apple_calendar']} />
+    );
+    const button = screen.getByRole('button', { name: CONNECT });
+    // Refused, never disabled: a connection that empties the fields would blur the button pressed.
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    await user.click(button);
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('rejects an app password that does not match the required shape', async () => {
@@ -40,7 +49,7 @@ describe('AppleCredentialForm — credential gate', () => {
     );
     await user.type(screen.getByPlaceholderText(APPLE_ID), VALID_ID);
     await user.type(screen.getByPlaceholderText(APP_PASSWORD_KEY), 'not-a-valid-pass');
-    expect(screen.getByRole('button', { name: CONNECT })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CONNECT })).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -72,6 +81,29 @@ describe('AppleCredentialForm — connect', () => {
     await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(screen.getByPlaceholderText(APPLE_ID)).toHaveValue('');
+  });
+
+  it('keeps Connect focused while the credentials are checked: busy, never disabled', async () => {
+    const connect = vi.fn();
+    useAppleConnect.mockReturnValue({ connect, connecting: false });
+    const { user, rerender } = renderWithProviders(
+      <AppleCredentialForm lng="en" services={['apple_calendar']} />
+    );
+    await user.type(screen.getByPlaceholderText(APPLE_ID), VALID_ID);
+    await user.type(screen.getByPlaceholderText(APP_PASSWORD_KEY), VALID_PASSWORD_VALUE);
+    const button = screen.getByRole('button', { name: CONNECT });
+    button.focus();
+
+    useAppleConnect.mockReturnValue({ connect, connecting: true });
+    rerender(<AppleCredentialForm lng="en" services={['apple_calendar']} />);
+
+    // The same control, its words saying it is connecting.
+    expect(button).toHaveTextContent('settings.connectors.apple.connecting');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    await user.click(button);
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('lists every service to activate in bulk mode', () => {

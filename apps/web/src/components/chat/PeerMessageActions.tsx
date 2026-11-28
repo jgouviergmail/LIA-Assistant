@@ -18,13 +18,14 @@
  * Errors surface through the shared `peers_*` code→toast mapping.
  */
 
-import { useState } from 'react';
+import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { Check, Reply, ShieldOff, X } from '@/lib/icons';
 import { toast } from 'sonner';
 
 import { useConfirm } from '@/components/ui/use-confirm';
 import { peersErrorCode, toastPeersError } from '@/components/settings/peers/peers-error-messages';
 import { useApiMutation } from '@/hooks/useApiMutation';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { useTranslation } from 'react-i18next';
 
 export interface PeerMessageActionsProps {
@@ -76,10 +77,13 @@ function parsePeerActionContext(
   return null;
 }
 
+// A chip waiting on its request is `aria-disabled`, never `disabled`: the chip the
+// click landed on keeps the keyboard focus. Its handler refuses the second click.
 const CHIP =
-  'inline-flex items-center gap-1.5 rounded-md border border-border/30 bg-background/80 ' +
+  'inline-flex items-center gap-1.5 rounded-lg border border-border/30 bg-background/80 ' +
   'px-2 py-1 text-xs font-medium text-foreground/90 hover:bg-background transition-colors ' +
-  'disabled:opacity-50 disabled:cursor-not-allowed';
+  'disabled:opacity-50 disabled:cursor-not-allowed ' +
+  'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 /** Reply (composer prefill) + Block (confirmed) under a relayed message. */
 function RelayedMessageActions({
@@ -99,7 +103,7 @@ function RelayedMessageActions({
   };
 
   const handleBlock = async () => {
-    if (!context.peerId) return;
+    if (!context.peerId || post.loading) return;
     const accepted = await confirm({
       title: t('settings.peers.connections.block_confirm_title'),
       description: t('settings.peers.connections.block_confirm_description'),
@@ -122,18 +126,27 @@ function RelayedMessageActions({
         {t('chat.peer.reply')}
       </button>
       {context.peerId && !blocked && (
-        <button
-          type="button"
+        <HandingChip
           onClick={() => void handleBlock()}
-          disabled={post.loading}
-          className={CHIP}
+          aria-disabled={post.loading || undefined}
+          aria-busy={post.loading || undefined}
         >
           <ShieldOff className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
           {t('chat.peer.block')}
-        </button>
+        </HandingChip>
       )}
     </>
   );
+}
+
+/**
+ * A chip that leaves with the act it settled (the person blocked, a request answered): it hands
+ * the keyboard it held to its row, never to the page (owner rule 2026-11-26).
+ */
+function HandingChip(props: Omit<ComponentPropsWithoutRef<'button'>, 'type' | 'className'>) {
+  const chip = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(chip);
+  return <button ref={chip} type="button" className={CHIP} {...props} />;
 }
 
 /** Accept/Decline chips under an incoming connection request. */
@@ -145,9 +158,12 @@ function ConnectionRequestActions({
   const { t } = useTranslation();
   const post = useApiMutation({ method: 'POST', componentName: 'PeerMessageActions' });
   const [responded, setResponded] = useState<'accepted' | 'declined' | null>(null);
+  // The answer on its way: only its chip says so, the other refuses meanwhile.
+  const [answering, setAnswering] = useState<boolean | null>(null);
 
   const handleRespond = async (accept: boolean) => {
-    if (!context.connectionId) return;
+    if (!context.connectionId || post.loading) return;
+    setAnswering(accept);
     try {
       await post.mutate(`/peers/requests/${context.connectionId}/respond`, { accept });
       setResponded(accept ? 'accepted' : 'declined');
@@ -163,7 +179,7 @@ function ConnectionRequestActions({
     return (
       <span className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground">
         {responded === 'accepted' ? (
-          <Check className="h-3.5 w-3.5 text-green-600" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
         ) : (
           <X className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
         )}
@@ -175,24 +191,24 @@ function ConnectionRequestActions({
   }
   return (
     <>
-      <button
-        type="button"
+      <HandingChip
         onClick={() => void handleRespond(true)}
-        disabled={post.loading || !context.connectionId}
-        className={CHIP}
+        disabled={!context.connectionId}
+        aria-disabled={post.loading || undefined}
+        aria-busy={(post.loading && answering === true) || undefined}
       >
-        <Check className="h-3.5 w-3.5 text-green-600" aria-hidden="true" />
+        <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
         {t('settings.peers.requests.accept')}
-      </button>
-      <button
-        type="button"
+      </HandingChip>
+      <HandingChip
         onClick={() => void handleRespond(false)}
-        disabled={post.loading || !context.connectionId}
-        className={CHIP}
+        disabled={!context.connectionId}
+        aria-disabled={post.loading || undefined}
+        aria-busy={(post.loading && answering === false) || undefined}
       >
         <X className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
         {t('settings.peers.requests.decline')}
-      </button>
+      </HandingChip>
     </>
   );
 }

@@ -56,6 +56,9 @@ pytestmark = pytest.mark.unit
 
 _MODULE = "src.infrastructure.scheduler.condition_evaluators"
 _FETCHERS = "src.domains.briefing.fetchers"
+_WEATHER_FETCHERS = "src.domains.briefing.weather_fetchers"
+#: The weather readers moved to their own module; every other source stays in ``fetchers``.
+_WEATHER_TARGETS = frozenset({"fetch_forecast_alert", "fetch_weather"})
 NOW = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
 
 
@@ -108,7 +111,8 @@ async def _evaluate(config: dict[str, Any], **patches: Any) -> tuple[ConditionVe
         patch(f"{_MODULE}.now_utc", return_value=NOW),
     ):
         for target, value in patches.items():
-            patch(f"{_FETCHERS}.{target}", value).start()
+            module = _WEATHER_FETCHERS if target in _WEATHER_TARGETS else _FETCHERS
+            patch(f"{module}.{target}", value).start()
         try:
             verdict = await evaluate_condition(
                 _user(), config, run_id="routine_condition_test", session_id="scheduled_action_x"

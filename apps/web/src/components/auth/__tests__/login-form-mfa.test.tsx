@@ -73,6 +73,32 @@ describe('LoginForm — two-step login', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
   });
 
+  it('keeps the code field focused and read-only while the code is checked', async () => {
+    login.mockResolvedValue({ user: null, mfaRequired: true, mfaToken: 'tok-1' });
+    let answer: (value: unknown) => void = () => {};
+    verifyMfa.mockImplementation(() => new Promise(resolve => (answer = resolve)));
+    const user = userEvent.setup();
+    renderWithProviders(<LoginForm />);
+
+    await submitCredentials(user);
+    const code = await screen.findByLabelText('auth.mfa.code_label');
+    await user.type(code, '123456{Enter}');
+
+    // Read-only, never disabled: Enter in the field sent the code, and it keeps the keyboard.
+    await waitFor(() => expect(code).toHaveAttribute('readonly'));
+    expect(code).not.toBeDisabled();
+    expect(code).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'auth.mfa.verify_button' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await user.keyboard('{Enter}');
+    expect(verifyMfa).toHaveBeenCalledTimes(1);
+
+    answer({ id: 'u1' });
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+  });
+
   it('returns to the credential form with an error when the code fails', async () => {
     login.mockResolvedValue({ user: null, mfaRequired: true, mfaToken: 'tok-1' });
     verifyMfa.mockRejectedValue(new Error('401'));

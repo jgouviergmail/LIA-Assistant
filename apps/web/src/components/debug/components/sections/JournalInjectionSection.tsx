@@ -11,7 +11,10 @@
  */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { NotebookPen } from '@/lib/icons';
+import { languageOf } from '@/i18n/settings';
+import { formatNumber } from '@/lib/format';
 import {
   DebugChip,
   DebugSection,
@@ -58,6 +61,8 @@ function InjectionSubSection({
   data: JournalInjectionMetrics;
   showBorderTop: boolean;
 }) {
+  const { i18n } = useTranslation();
+  const lng = languageOf(i18n.language);
   const hasInjected = data.entries_injected > 0;
 
   return (
@@ -75,8 +80,8 @@ function InjectionSubSection({
           <MetricRow label="Recent injected" value={data.entries_recent!} />
         )}
         <MetricRow label="Entries injected" value={data.entries_injected} highlight={hasInjected} />
-        <MetricRow label="Chars injected" value={data.total_chars_injected.toLocaleString()} />
-        <MetricRow label="Chars budget" value={data.max_chars_budget.toLocaleString()} />
+        <MetricRow label="Chars injected" value={formatNumber(data.total_chars_injected, lng)} />
+        <MetricRow label="Chars budget" value={formatNumber(data.max_chars_budget, lng)} />
         <MetricRow label="Max results" value={data.max_results_setting} />
       </div>
 

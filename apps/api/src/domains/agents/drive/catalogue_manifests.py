@@ -23,6 +23,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 
 # ============================================================================
 # 1. GET FILES (Unified - replaces search + list + details)
@@ -300,15 +301,19 @@ read_document_catalogue_manifest = ToolManifest(
     agent="file_agent",
     description=(
         "**Tool: read_document_tool** - Read a document's CONTENT as "
-        "structured text (headings, lists, tables): a Google Doc, a .docx "
-        "Word file on OneDrive, or a plain text file (.txt, .md, .csv) on either "
-        "drive. Chain from "
-        "get_files_tool: pass files[].id as file_id. Use to answer about, "
-        "summarize or compare a document's content."
+        "text: a Google Doc, a Word file, a PDF, a presentation, an "
+        "OpenDocument, a picture of a page or a plain text file (.txt, .md, "
+        ".csv) on either drive. Pages whose words are pictures (a scan) are "
+        "read by OCR: the first ones per call, the others named in the text. "
+        "Chain from get_files_tool: pass files[].id as file_id. Use to answer "
+        "about, summarize or compare a document's content. A long document "
+        "comes in windows: read on with offset=next_offset until next_offset "
+        "is null."
     ),
     semantic_keywords=[
         "read the content of my google doc",
         "read my word document",
+        "read this scanned pdf from my drive",
         "summarize this document from drive",
         "what does the meeting notes doc say",
         "compare information inside a document",
@@ -320,6 +325,13 @@ read_document_catalogue_manifest = ToolManifest(
             required=True,
             description="File id of the document (from get_files_tool)",
             semantic_type="file_id",
+        ),
+        ParameterSchema(
+            name="offset",
+            type="integer",
+            required=False,
+            description=READ_OFFSET_DESCRIPTION,
+            constraints=[ParameterConstraint(kind="minimum", value=0)],
         ),
     ],
     outputs=[
@@ -333,7 +345,12 @@ read_document_catalogue_manifest = ToolManifest(
             semantic_type="file_content",
         ),
         OutputFieldSchema(
-            path="truncated", type="boolean", description="True when the content was cut"
+            path="total_chars", type="integer", description="Length of the whole text"
+        ),
+        OutputFieldSchema(
+            path="next_offset",
+            type="integer",
+            description="Where the next window starts; null once the end is read",
         ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=800, est_cost_usd=0.003, est_latency_ms=700),

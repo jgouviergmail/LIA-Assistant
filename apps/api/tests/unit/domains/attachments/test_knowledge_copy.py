@@ -141,12 +141,25 @@ async def test_a_document_not_ready_is_refused_with_a_code(storage) -> None:
     assert exc_info.value.detail == {"code": knowledge_copy.DOCUMENT_NOT_READY_CODE}
 
 
-async def test_a_missing_stored_file_is_told_not_found(storage) -> None:
+async def test_a_missing_stored_file_is_told_by_its_code(storage) -> None:
+    """The production refusal of 2026-11-19: a sound row whose original was erased."""
     user_id, space_id = uuid.uuid4(), uuid.uuid4()
     doc = _document(user_id=user_id, space_id=space_id, path=storage["rag"] / "gone.docx")
     with pytest.raises(BaseAPIException) as exc_info:
         await _copy(storage, doc)
     assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+    assert exc_info.value.detail == {"code": "document_file_missing"}
+
+
+async def test_a_path_that_escapes_its_space_stays_not_found(storage) -> None:
+    """A refused path is never described: only an absent original is named."""
+    user_id, space_id = uuid.uuid4(), uuid.uuid4()
+    doc = _document(user_id=user_id, space_id=space_id, path=storage["rag"] / "x.docx")
+    doc.filename = "../escape.docx"
+    with pytest.raises(BaseAPIException) as exc_info:
+        await _copy(storage, doc)
+    assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+    assert exc_info.value.detail == "Document not found"
 
 
 async def test_a_row_that_fails_leaves_no_orphan_copy_on_disk(storage) -> None:

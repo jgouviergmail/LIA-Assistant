@@ -70,7 +70,7 @@ export function CollapsibleSection({
               }}
               aria-expanded={open}
               aria-controls={panelId}
-              className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1 break-words">{title}</span>
@@ -184,7 +184,7 @@ export function RefreshButton({
       aria-label={label}
       title={label}
       className={cn(
-        'shrink-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'shrink-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         busy && 'cursor-not-allowed opacity-50'
       )}
     >

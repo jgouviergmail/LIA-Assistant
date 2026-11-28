@@ -94,12 +94,19 @@ describe('ProactiveFeedbackButtons', () => {
     expect(like).toHaveClass('border-primary', 'bg-primary/10', 'dark:bg-primary/15');
     expect(dislike).toHaveAttribute('aria-pressed', 'false');
     expect(dislike).not.toHaveClass('border-primary', 'bg-primary/10');
-    expect(like).toBeDisabled();
-    expect(dislike).toBeDisabled();
+    // Locked without `disabled`: the chip the verdict was given on keeps the keyboard.
+    expect(like).not.toBeDisabled();
+    expect(like).toHaveAttribute('aria-disabled', 'true');
+    expect(dislike).toHaveAttribute('aria-disabled', 'true');
+    expect(like).toHaveFocus();
+    await keyboard.tab();
+    expect(dislike).toHaveFocus();
+    await keyboard.keyboard('{Enter}');
     await keyboard.tab();
     expect(screen.getByRole('button', { name: 'Next action' })).toHaveFocus();
     fireEvent.click(dislike);
     expect(mutateMock).toHaveBeenCalledOnce();
+    expect(dislike).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('acknowledges the vote optimistically and submits it', async () => {

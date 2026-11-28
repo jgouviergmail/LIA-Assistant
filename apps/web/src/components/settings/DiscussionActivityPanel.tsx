@@ -132,7 +132,7 @@ function LastRunDetails({ lng, run }: { lng: Language; run: Run }) {
             // draws its border like every panel (owner rule 2026-10-21).
             <div
               key={key}
-              className="flex min-w-0 flex-col-reverse justify-end gap-0.5 rounded-md border bg-background px-2.5 py-2"
+              className="flex min-w-0 flex-col-reverse justify-end gap-0.5 rounded-lg border bg-background px-2.5 py-2"
             >
               <dt className="break-words text-xs leading-tight text-muted-foreground">
                 {t(`discussions.activity.figures.${key}`)}

@@ -12,6 +12,7 @@ Extracted verbatim from ``src.main.lifespan`` (ADR-123): same structlog
 events, same exception handling, same feature-flag guards.
 """
 
+import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -297,6 +298,17 @@ async def init_agent_registry(
             except RuntimeError as exc:
                 logger.error("telephony_mandates_incomplete", error=str(exc), exc_info=True)
                 raise StartupCompletenessError(f"Telephony mandates incomplete: {exc}") from exc
+            # One seam, a vendor per connector type of the category (ADR-393):
+            # the dial path indexes the vendor table without a fallback, so a
+            # telephony connector no vendor answers for refuses the boot rather
+            # than phoning through another vendor's API.
+            try:
+                from src.domains.telephony.vendors import assert_telephony_vendor_completeness
+
+                assert_telephony_vendor_completeness()
+            except RuntimeError as exc:
+                logger.error("telephony_vendors_incomplete", error=str(exc), exc_info=True)
+                raise StartupCompletenessError(f"Telephony vendors incomplete: {exc}") from exc
 
             # Live read-only tools of an owner call (lot 7): every allow-listed
             # tool must be a catalogue tool that only reads, exposing only
@@ -376,44 +388,81 @@ async def init_agent_registry(
     return registry
 
 
-async def init_semantic_services(registry: AgentRegistry | None) -> None:
+async def init_semantic_services(registry: AgentRegistry | None) -> asyncio.Task[None] | None:
     """Initialize v3.1 Semantic Services (Architecture v3.1 - LLM-Based Intelligence).
 
     Note: SemanticIntentDetector and SemanticDomainSelector removed in v3.1.
     Intent and domain detection now handled by QueryAnalyzerService (LLM-based).
     SemanticToolSelector still used for tool selection within domains.
 
+    A failed attempt never stops the boot, and never leaves the worker without its
+    selector for good: it starts a background recovery (ADR-163 amendment
+    2026-11-26), which the lifespan owns and the shutdown stops.
+
     Args:
         registry: The agent registry (its catalogue must already include MCP
             tools so the selector's embeddings cover them); may be None.
+
+    Returns:
+        The recovery task when the attempt failed, else None.
     """
     if registry is None:
         logger.error("semantic_services_skipped_no_registry")
-    else:
-        try:
-            # Initialize SemanticToolSelector via registry (requires tool manifests)
-            # This uses the manifests already registered in the catalogue
-            await registry.initialize_semantic_tool_selector()
+        return None
+    try:
+        # Initialize SemanticToolSelector via registry (requires tool manifests)
+        # This uses the manifests already registered in the catalogue
+        await registry.initialize_semantic_tool_selector()
+    except Exception as exc:
+        # Resilience boundary: semantic tool selection is an optimization
+        # and its failure degrades to full-catalogue selection — it must
+        # never kill the boot. The previous narrow tuple missed the
+        # selector's FIRST real failure mode, the embeddings provider
+        # refusing the call (GoogleGenerativeAIError extends Exception, not
+        # RuntimeError): a depleted Gemini quota turned into "Application
+        # startup failed" on every worker (demonstrator, 2026-08-15).
+        # CancelledError is a BaseException and still propagates.
+        logger.error(
+            "v3_semantic_services_initialization_failed",
+            error=str(exc),
+            exc_info=True,
+        )
+        return _start_tool_selector_recovery(registry)
+    logger.info(
+        "v3_semantic_services_initialized",
+        services=["SemanticToolSelector"],
+        note="Intent/domain detection now LLM-based (QueryAnalyzerService)",
+    )
+    return None
 
-            logger.info(
-                "v3_semantic_services_initialized",
-                services=["SemanticToolSelector"],
-                note="Intent/domain detection now LLM-based (QueryAnalyzerService)",
-            )
-        except Exception as exc:
-            # Resilience boundary: semantic tool selection is an optimization
-            # and its failure degrades to full-catalogue selection — it must
-            # never kill the boot. The previous narrow tuple missed the
-            # selector's FIRST real failure mode, the embeddings provider
-            # refusing the call (GoogleGenerativeAIError extends Exception, not
-            # RuntimeError): a depleted Gemini quota turned into "Application
-            # startup failed" on every worker (demonstrator, 2026-08-15).
-            # CancelledError is a BaseException and still propagates.
-            logger.error(
-                "v3_semantic_services_initialization_failed",
-                error=str(exc),
-                exc_info=True,
-            )
+
+def _start_tool_selector_recovery(registry: AgentRegistry) -> asyncio.Task[None]:
+    """Start the background recovery of a selector the boot could not make ready.
+
+    Args:
+        registry: The agent registry whose catalogue the selector embeds.
+
+    Returns:
+        The running recovery, for the lifespan to own.
+    """
+    from src.domains.agents.services.tool_selector import get_tool_selector
+    from src.domains.agents.services.tool_selector_recovery import recover_tool_selector
+
+    async def attempt() -> bool:
+        await registry.initialize_semantic_tool_selector()
+        return (await get_tool_selector()).is_initialized()
+
+    first_wait = settings.semantic_tool_selector_retry_first_seconds
+    task = asyncio.create_task(
+        recover_tool_selector(
+            attempt,
+            first_wait_seconds=first_wait,
+            max_wait_seconds=settings.semantic_tool_selector_retry_max_seconds,
+        ),
+        name="semantic-tool-selector-recovery",
+    )
+    logger.info("semantic_tool_selector_recovery_started", first_wait_seconds=first_wait)
+    return task
 
 
 async def init_agent_graph() -> None:

@@ -128,11 +128,27 @@ indexes, the sectioned content the PDF renderer (ADR-226) turns into a file,
 and the HTML body the email carries. The « Réunions » space is found by
 **role** (`rag_spaces.kind = 'meetings'`, unique per user), created in the
 user's language on first use, exempt from the per-user space cap, and each
-meeting owns one RAG document rewritten in place on edit (the durable
-reindex requeues it — nothing is deleted first) and deleted with the meeting
+meeting owns one RAG document. A replacement is staged beside its serving copy;
+its metadata and passages change together only after successful indexing. The
+document is deleted with the meeting
 (chunks, row and file: the space is a projection of the minutes, never a copy
 that outlives them — the third runtime proof found three orphaned projections
 behind three deleted meetings).
+
+Publication also revalidates the current rendering, including its header and
+language. The minutes domain installs this validator into the shared RAG
+processing door at startup; recovery and general reindexing cannot bypass it.
+The document's passages and `index_state=indexed` commit together. An edit
+during embedding refuses the old candidate while the last complete version
+remains searchable. The edit records a pending projection in its own transaction,
+and the meeting reaper re-drives pending sources without a live document worker.
+A late preparation error is conditional on the source version it observed.
+Each paid batch revalidates that rendering before sending it. A refused commit
+publishes neither passages nor an indexed verdict; a lost acknowledgement cannot
+replace a committed verdict with a later failure. If an already-published original
+is missing, ordinary reindexing captures the authoritative minutes as text and
+holds their publication to the same source-version check. A missing staged
+replacement is refused before spending, preserving its last serving original.
 
 ### Published bounds, exact counts, one vocabulary
 

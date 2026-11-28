@@ -11,12 +11,20 @@ three times with the same prompt, which cannot complete what the budget cut.
 The predicate reads the provider's own verdict, never the shape of the text.
 Each shape was read in the installed adapter and is pinned by a fixture in
 ``tests/unit/infrastructure/llm/test_output_truncation.py``.
+
+One verdict arrives without a message (LS-2 proof, 2026-11-25): langchain-openai
+lets the OpenAI SDK parse a Pydantic schema itself, so a strict answer cut at the
+budget fails that parse INSIDE the call, and the retry wrapper resent it three
+times. :func:`is_failed_parse_truncated` reads the verdict there.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, NoReturn
 
+import httpx
+import openai
 import structlog
 
 from src.infrastructure.llm.message_text import coerce_content_to_text
@@ -50,12 +58,45 @@ def is_output_truncated(message: Any) -> bool:
         return True
     if metadata.get("done_reason") == "length":  # Ollama
         return True
-    details = metadata.get("incomplete_details")  # OpenAI Responses API
+    return _responses_api_says_truncated(metadata)
+
+
+def _responses_api_says_truncated(response: Mapping[str, Any]) -> bool:
+    """The OpenAI Responses API's verdict, in its response object or the metadata copying it."""
+    details = response.get("incomplete_details")
     return (
-        metadata.get("status") == "incomplete"
+        response.get("status") == "incomplete"
         and isinstance(details, dict)
         and details.get("reason") == "max_output_tokens"
     )
+
+
+def is_failed_parse_truncated(error: BaseException) -> bool:
+    """Whether a parse that failed INSIDE the provider call met an answer cut at its budget.
+
+    The OpenAI SDK parses a Pydantic schema itself on the two paths langchain-openai
+    hands it one: the Responses API (outside streaming) fails on the cut JSON before
+    any message exists, and the adapter attaches the HTTP response to the exception —
+    its body is the provider's response object, verdict included; the Chat
+    Completions parse says it with its own type.
+
+    Args:
+        error: What the model call raised.
+
+    Returns:
+        True only on an explicit budget verdict; False on any other failure, on no
+        response, and on a body that cannot be read. Doubt never invents a refusal.
+    """
+    if isinstance(error, openai.LengthFinishReasonError):
+        return True
+    response = getattr(error, "response", None)
+    if not isinstance(response, httpx.Response):
+        return False
+    try:
+        body = response.json()
+    except ValueError, httpx.ResponseNotRead:  # not JSON, or never read: no verdict to read
+        return False
+    return isinstance(body, dict) and _responses_api_says_truncated(body)
 
 
 def raise_truncated(raw_message: Any, provider: str, schema_name: str) -> NoReturn:

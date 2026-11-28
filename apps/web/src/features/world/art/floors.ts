@@ -1,6 +1,7 @@
 import { Painter, shade, type Sprite } from './painter';
 import type { Ground } from '../types';
 import { project } from '../geometry';
+import { LAWN_BLEED } from './lawn';
 const COLORS: Record<Ground, string> = {
   marble: '#f0ecdc',
   'violet-carpet': '#735395',
@@ -8,7 +9,7 @@ const COLORS: Record<Ground, string> = {
   checker: '#f1e9d2',
   slate: '#34284f',
   grass: '#6ba055',
-  path: '#d3c5a6',
+  path: '#d6c8a8',
   wood: '#bd8b56',
   tile: '#e5d6b9',
   deck: '#ae7c4a',
@@ -21,7 +22,7 @@ function grain(p: Painter, kind: Ground, variant: number, color: string): void {
       y = ((i * 31 + variant * 7) % 97) / 100;
     const point = project({ x, y });
     c.fillStyle = shade(color, i % 3 === 0 ? 13 : -14);
-    c.globalAlpha = kind === 'grass' ? 0.24 : 0.15;
+    c.globalAlpha = kind === 'grass' ? 0.14 : 0.15;
     c.fillRect(point.x, point.y, i % 4 === 0 ? 1.4 : 0.65, 0.65);
   }
   c.globalAlpha = 1;
@@ -68,6 +69,49 @@ function stone(p: Painter, variant: number, color: string): void {
   c.stroke();
   c.globalAlpha = 1;
 }
+/** Garden flagstones: two or three slabs per cell, pale joints and the odd moss tuft. */
+function flagstone(p: Painter, variant: number, color: string): void {
+  // `color` is the joint; the slabs above it take the stone's own colour.
+  const c = p.ctx;
+  const cut = 0.34 + (variant % 3) * 0.14;
+  const slabs: [number, number, number, number][] =
+    variant % 4 === 0
+      ? [[0, 0, 1, 1]]
+      : variant % 2
+        ? [
+            [0, 0, cut, 1],
+            [cut, 0, 1 - cut, 0.52],
+            [cut, 0.52, 1 - cut, 0.48],
+          ]
+        : [
+            [0, 0, 1, cut],
+            [0, cut, 0.46, 1 - cut],
+            [0.46, cut, 0.54, 1 - cut],
+          ];
+  slabs.forEach(([x, y, w, d], i) => {
+    const tint = ((variant + i * 3) % 5) * 3 - 6;
+    p.surface(x + 0.018, y + 0.018, 0, w - 0.036, d - 0.036, shade(COLORS.path, tint));
+    p.surface(x + 0.03, y + 0.03, 0, w - 0.06, 0.018, shade(COLORS.path, tint + 12));
+    p.surface(x + 0.03, y + 0.03, 0, 0.018, d - 0.06, shade(COLORS.path, tint + 9));
+  });
+  c.fillStyle = shade(color, -24);
+  c.globalAlpha = 0.55;
+  for (let pebble = 0; pebble < 4; pebble++) {
+    const at = project({
+      x: ((pebble * 37 + variant * 13) % 89) / 100 + 0.05,
+      y: ((pebble * 53 + variant * 7) % 83) / 100 + 0.08,
+    });
+    c.fillRect(at.x, at.y, 1.2, 0.7);
+  }
+  c.globalAlpha = 1;
+  if (variant === 5 || variant === 2) {
+    const at = project({ x: cut, y: 0.5 });
+    c.fillStyle = '#86a062';
+    c.beginPath();
+    c.ellipse(at.x, at.y, 3, 1.3, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
 export function paintFloor(kind: Ground, variant: number): Sprite {
   const p = new Painter(1, 1, 0, 1);
   paintFloorSurface(p, kind, variant);
@@ -85,8 +129,10 @@ export function paintFloorSurface(p: Painter, kind: Ground, variant: number): vo
     project({ x: 0, y: 1 }),
   ];
   // Continuous opaque bleed prevents seams when the cached terrain is zoomed.
+  const bleedX = kind === 'grass' ? LAWN_BLEED.x : 1.012;
+  const bleedY = kind === 'grass' ? LAWN_BLEED.y : 1.024;
   p.polygon(
-    points.map(q => ({ x: q.x * 1.012, y: (q.y - 16) * 1.024 + 16 })),
+    points.map(q => ({ x: q.x * bleedX, y: (q.y - 16) * bleedY + 16 })),
     color
   );
   c.save();
@@ -100,6 +146,10 @@ export function paintFloorSurface(p: Painter, kind: Ground, variant: number): vo
 }
 
 function floorColor(kind: Ground, variant: number): string {
+  // A lawn is continuous: random whole-tile tints expose the isometric cell grid.
+  if (kind === 'grass') return COLORS.grass;
+  // Flagstones tint each slab themselves, over one joint colour.
+  if (kind === 'path') return '#c2b596';
   return kind === 'checker'
     ? variant === 0
       ? '#f3ead7'
@@ -138,13 +188,15 @@ function textile(p: Painter, _variant: number, color: string): void {
 }
 function grass(p: Painter, variant: number, color: string): void {
   const c = p.ctx;
-  for (let i = 0; i < 11; i++) {
-    const x = ((i * 37 + variant * 11) % 97) / 100,
-      y = ((i * 23 + variant * 17) % 91) / 100;
+  for (let i = 0; i < 7; i++) {
+    const clusterX = 0.24 + (variant % 3) * 0.21,
+      clusterY = 0.28 + (variant % 2) * 0.32;
+    const x = clusterX + Math.sin(i * 2.4 + variant) * 0.17,
+      y = clusterY + Math.cos(i * 1.7 + variant) * 0.16;
     const at = project({ x, y }),
       h = 1.1 + (i % 3) * 0.55;
     c.strokeStyle = shade(color, i % 2 ? 19 : -17);
-    c.globalAlpha = 0.48;
+    c.globalAlpha = 0.34;
     c.lineWidth = 0.65;
     c.beginPath();
     c.moveTo(at.x - 1.3, at.y);
@@ -167,7 +219,7 @@ function water(p: Painter, _variant: number, color: string): void {
 const DETAILS: Record<Ground, (p: Painter, variant: number, color: string) => void> = {
   wood: boards,
   deck: boards,
-  path: stone,
+  path: flagstone,
   tile: stone,
   marble,
   slate: stone,

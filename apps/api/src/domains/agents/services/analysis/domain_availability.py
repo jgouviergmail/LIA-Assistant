@@ -40,6 +40,9 @@ FLAG_GATED_DOMAINS: Final[dict[str, str]] = {
     # nobody here until the test below read the table in both directions.
     "ticket": "workboard_enabled",  # ADR-276
     "journal": "journals_enabled",  # ADR-318
+    # The Media section (lot F): the TV guide and the cinema, under ONE mount flag.
+    "broadcast": "media_enabled",
+    "film": "media_enabled",
 }
 
 

@@ -98,11 +98,13 @@ export function DeviceSessionsSettings() {
 
   const handleRevoke = async () => {
     if (!revokeTarget) return;
+    const acted = revokeTarget;
     setBusy(true);
     try {
-      await revokeSession(revokeTarget.id);
+      await revokeSession(acted.id);
       if (isCurrent()) toast.success(t('settings.security.devices.revoked'));
-      setRevokeTarget(null);
+      // A confirmation opened meanwhile for another device stays open: only this one is done.
+      setRevokeTarget(current => (current?.id === acted.id ? null : current));
     } catch (err) {
       logger.error('Session revocation failed', err as Error, {
         component: 'DeviceSessionsSettings',
@@ -166,9 +168,7 @@ export function DeviceSessionsSettings() {
                   {deviceIcon(session)}
                   <span className="text-sm font-medium truncate">{sessionName(session)}</span>
                   {session.current && (
-                    <Badge variant="secondary" className="text-px-10">
-                      {t('settings.security.devices.current')}
-                    </Badge>
+                    <Badge className="text-px-10">{t('settings.security.devices.current')}</Badge>
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -238,7 +238,18 @@ export function DeviceSessionsSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevoke} disabled={busy} variant="destructive">
+            <AlertDialogAction
+              onClick={event => {
+                // Busy, never disabled: the focused confirmation keeps the keyboard.
+                if (busy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleRevoke();
+              }}
+              aria-disabled={busy || undefined}
+              variant="destructive"
+            >
               {t('settings.security.devices.revoke_confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -258,7 +269,18 @@ export function DeviceSessionsSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevokeOthers} disabled={busy} variant="destructive">
+            <AlertDialogAction
+              onClick={event => {
+                // Busy, never disabled: the focused confirmation keeps the keyboard.
+                if (busy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleRevokeOthers();
+              }}
+              aria-disabled={busy || undefined}
+              variant="destructive"
+            >
               {t('settings.security.devices.revoke_others_confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

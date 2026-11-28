@@ -51,7 +51,6 @@ async def launch_uploaded_document(db: AsyncSession, actor_id: UUID, document_id
             filename=filename,
             original_filename=original_filename,
             content_type=content_type,
-            durable_upload=True,
         ),
         name=f"rag_process_{document_id}",
     )

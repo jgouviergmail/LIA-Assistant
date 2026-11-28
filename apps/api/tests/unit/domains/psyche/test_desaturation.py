@@ -363,11 +363,64 @@ def test_embodied_covers_every_mood_with_concrete_grammar() -> None:
 
 
 def test_embodied_reconciles_with_personality() -> None:
-    """The block frames the state as the <Personality>'s voice this turn (lever D)."""
+    """The state colours the <Personality>'s voice this turn, never replaces it (lever D)."""
     block = _embodied(_profile("melancholic"))
     assert "You are the assistant described in <Personality>" in block
     assert "melancholic" in block
-    assert "IS your voice this turn" in block
+    assert "it colours that character's voice this turn" in block
+    assert "IS your voice this turn" not in block
+    assert "it never replaces it" in block
+
+
+def test_personality_is_the_base_at_every_level_and_in_every_mood() -> None:
+    """Owner rule 2026-11-24: the psyche colours the personality, it never erases it.
+
+    Measured on the dev instance: a faint neutral mood sent an instruction for an even,
+    plain, uncoloured voice with no mention of the personality, at the end of the prompt,
+    and the answers of four chosen characters came out neutral.
+    """
+    erasing = ("No particular coloring", "Clear and plain", "plain tone", "balanced tone")
+    for mood in MOOD_LABEL_CENTROIDS:
+        for magnitude in (0.05, 0.45, 0.9):
+            block = _embodied(_profile(mood, intensity="slightly", magnitude=magnitude))
+            opening = block.splitlines()[1]
+            assert opening.startswith("You are the assistant described in <Personality>"), (
+                mood,
+                magnitude,
+            )
+            for phrase in erasing:
+                assert phrase not in block, (mood, magnitude, phrase)
+
+
+def test_a_relationship_stage_names_a_distance_never_a_register() -> None:
+    """A new relationship is the character not presuming closeness, not a professional voice."""
+    from src.domains.agents.prompts.prompt_loader import load_prompt
+    from src.domains.psyche.constants import (
+        MOOD_BEHAVIORAL_DIRECTIVES,
+        RELATIONSHIP_STAGE_DIRECTIVES,
+    )
+
+    said = [
+        *RELATIONSHIP_STAGE_DIRECTIVES.values(),
+        MOOD_BEHAVIORAL_DIRECTIVES["neutral"],
+        MOOD_EXPRESSION_GRAMMAR["neutral"],
+        str(load_prompt("psyche_embodied_lines")),
+    ]
+    for text in said:
+        for register in ("professional", "formal", "Formal"):
+            assert register not in text, (register, text[:80])
+
+
+def test_a_neutral_mood_adds_no_instruction_of_tone() -> None:
+    """A faint neutral mood hands the voice to the personality, whole."""
+    block = _embodied(_profile("neutral", intensity="slightly", magnitude=0.1))
+    assert "speak fully as that character" in block
+    assert "Your mood adds no colour of its own this turn." in block
+    assert "undercurrent" not in block
+    # A mood that IS coloured still tints the same character.
+    tinted = _embodied(_profile("content", intensity="slightly", magnitude=0.1))
+    assert "speak fully as that character" in tinted
+    assert "A faint content undercurrent tints its voice" in tinted
 
 
 def test_embodied_emotion_lead() -> None:
@@ -393,9 +446,11 @@ def test_embodied_grants_form_authority() -> None:
 
 def test_embodied_faint_level_is_compact() -> None:
     """Below 0.20 magnitude the block is the compact 'faint undercurrent' form."""
-    block = _embodied(_profile("neutral", intensity="slightly", magnitude=0.1))
+    block = _embodied(_profile("content", intensity="slightly", magnitude=0.1))
     assert "faint" in block
-    assert "You are the assistant described in <Personality>" not in block  # full block omitted
+    # Compact: the full block's form authority is omitted, never the character.
+    assert "MAY reshape the usual presentation" not in block
+    assert "You are the assistant described in <Personality>" in block
 
 
 def test_embodied_intensity_modulates_lean_in() -> None:

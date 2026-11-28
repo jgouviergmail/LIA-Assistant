@@ -1,9 +1,8 @@
 """One bounded directory read, exact sender aggregates, fresh publication.
 
-A person's texts are read by their NAME for Relations, and by their NUMBERS for the contacts tool's
-« Latest exchanges » (2026-11-07, ``texts_from_lines``): a digest keys one spelling, so the senders
-are read newest first under the directory's bound and matched by ``sent_from_lines``, the rule the
-SMS page names a sender with. A bound that hid older senders is said.
+Relations and contact history resolve sender names through the same identity book. Contact
+history also matches the saved phone numbers with ``sent_from_lines``. It reads the newest
+senders first and reports when the scan reaches its bound.
 """
 
 import asyncio
@@ -15,23 +14,26 @@ from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import ResourceConflictError
 from src.domains.shared.aggregates import NameActivity
 from src.domains.shared.relation_sms import PersonalSms, RelationSmsPage, RelationSmsProof
+from src.domains.sms.constants import SmsDirection
 from src.domains.sms.content import read_sms_content
 from src.domains.sms.facade import resolved_view
 from src.domains.sms.identity import IdentityBook, SenderIdentity, sent_from_lines
 from src.domains.sms.identity_resolution import resolve_senders
 from src.domains.sms.identity_store import ResolutionScope, validate_resolutions
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.repository import project
 from src.infrastructure.database.keyset import Keyset, older_than
 from src.infrastructure.database.session import get_db_context
+
+type _SenderRow = Row[tuple[str, str, int, datetime]]
 
 
 @asynccontextmanager
@@ -52,8 +54,39 @@ async def source_stamp(db: AsyncSession, owner: UUID) -> str:
     return hashlib.sha256(f"{count}:{latest}".encode()).hexdigest()
 
 
+async def _sender_rows(
+    db: AsyncSession, owner: UUID, *, recent_first: bool
+) -> Sequence[_SenderRow]:
+    """Fetch distinct senders, with one extra row to detect a partial scan."""
+    latest = func.max(SmsMessage.received_at)
+    statement = (
+        select(SmsMessage.sender_hash, func.min(SmsMessage.sender_encrypted), func.count(), latest)
+        .where(SmsMessage.user_id == owner)
+        .group_by(SmsMessage.sender_hash)
+    )
+    if recent_first:
+        statement = statement.order_by(latest.desc(), SmsMessage.sender_hash)
+    return (await db.execute(statement.limit(settings.sms_directory_max_contacts + 1))).all()
+
+
+async def _sender_snapshot(
+    owner: UUID, *, assistant: bool, recent_first: bool = False
+) -> tuple[RelationSmsProof, Sequence[_SenderRow]]:
+    """Capture the archive revision and sender rows before any directory lookup."""
+    async with _read_db() as db:
+        actor = await require_read(db, owner, assistant=assistant)
+        proof = RelationSmsProof(
+            owner_id=owner,
+            revision=actor.extraction_revision or 0,
+            stamp=await source_stamp(db, owner),
+            as_of=datetime.now(UTC),
+            assistant=assistant,
+        )
+        return proof, await _sender_rows(db, owner, recent_first=recent_first)
+
+
 async def _sender_identities(
-    owner: UUID, rows: Sequence[Row[tuple[str, str, int, datetime]]], proof: RelationSmsProof
+    owner: UUID, rows: Sequence[_SenderRow], proof: RelationSmsProof
 ) -> tuple[IdentityBook, dict[str, SenderIdentity], ResolutionScope | None]:
     """Prepare sender names outside the SQL publication transaction."""
     if not rows:
@@ -65,6 +98,38 @@ async def _sender_identities(
         assistant=proof.assistant,
     )
     return IdentityBook(resolver=resolved.resolver), resolved.identities, resolved.scope
+
+
+async def _check_stamp(db: AsyncSession, proof: RelationSmsProof, revision: int) -> None:
+    if revision != proof.revision or await source_stamp(db, proof.owner_id) != proof.stamp:
+        raise ResourceConflictError("sms", detail={"error_code": "STALE_STATE"})
+
+
+@asynccontextmanager
+async def _publication_db(
+    proof: RelationSmsProof, scope: ResolutionScope | None
+) -> AsyncIterator[AsyncSession]:
+    """Recheck the archive and identity generation after resolving names."""
+    async with _read_db() as db:
+        actor = await require_read(db, proof.owner_id, assistant=proof.assistant)
+        if scope is not None:
+            await validate_resolutions(db, scope, assistant=proof.assistant)
+        await _check_stamp(db, proof, actor.extraction_revision or 0)
+        yield db
+
+
+def _messages_from(owner: UUID, hashes: Sequence[str]) -> Select[tuple[SmsMessage]]:
+    return select(SmsMessage).where(SmsMessage.user_id == owner, SmsMessage.sender_hash.in_(hashes))
+
+
+async def _latest_messages(
+    db: AsyncSession, selected: Select[tuple[SmsMessage]], limit: int
+) -> Sequence[SmsMessage]:
+    return (
+        await db.scalars(
+            selected.order_by(SmsMessage.received_at.desc(), SmsMessage.id.desc()).limit(limit)
+        )
+    ).all()
 
 
 class SmsRelationReader:
@@ -79,58 +144,19 @@ class SmsRelationReader:
     ) -> RelationSmsPage:
         if not 1 <= limit <= settings.relations_max_items_per_section:
             raise ValueError("Invalid relation SMS page size")
-        async with _read_db() as db:
-            actor = await require_read(db, owner, assistant=assistant)
-            proof = RelationSmsProof(
-                owner_id=owner,
-                revision=actor.extraction_revision or 0,
-                stamp=await source_stamp(db, owner),
-                as_of=datetime.now(UTC),
-                assistant=assistant,
-            )
-            rows = (
-                await db.execute(
-                    select(
-                        SmsMessage.sender_hash,
-                        func.min(SmsMessage.sender_encrypted),
-                        func.count(),
-                        func.max(SmsMessage.received_at),
-                    )
-                    .where(SmsMessage.user_id == owner)
-                    .group_by(SmsMessage.sender_hash)
-                    .limit(settings.sms_directory_max_contacts + 1)
-                )
-            ).all()
+        proof, rows = await _sender_snapshot(owner, assistant=assistant)
         if len(rows) > settings.sms_directory_max_contacts:
             raise ResourceConflictError("sms", detail={"error_code": "QUERY_TOO_BROAD"})
         book, identities, scope = await _sender_identities(owner, rows, proof)
         activities, hashes = await self._resolve(rows, book, identities, person)
-        async with _read_db() as db:
-            actor = await require_read(db, owner, assistant=assistant)
-            if scope is not None:
-                await validate_resolutions(db, scope, assistant=assistant)
-            await self._check_stamp(db, owner, proof, actor.extraction_revision or 0)
-            selected = select(SmsMessage).where(
-                SmsMessage.user_id == owner, SmsMessage.sender_hash.in_(hashes)
-            )
+        async with _publication_db(proof, scope) as db:
+            selected = _messages_from(owner, hashes)
             total = await db.scalar(select(func.count()).select_from(selected.subquery())) or 0
             # A relationship timeline resumes after its cursor; the total stays
             # the person's whole count.
             if before is not None:
                 selected = selected.where(older_than(SmsMessage.received_at, SmsMessage.id, before))
-            messages = (
-                list(
-                    (
-                        await db.scalars(
-                            selected.order_by(
-                                SmsMessage.received_at.desc(), SmsMessage.id.desc()
-                            ).limit(limit)
-                        )
-                    ).all()
-                )
-                if person is not None
-                else []
-            )
+            messages = await _latest_messages(db, selected, limit) if person is not None else ()
             items = []
             for row in messages:
                 raw = project(row)
@@ -142,10 +168,12 @@ class SmsRelationReader:
 
     @staticmethod
     async def _resolve(
-        rows: Sequence[Row[tuple[str, str, int, datetime]]],
+        rows: Sequence[_SenderRow],
         book: IdentityBook,
         identities: dict[str, SenderIdentity],
         person: str | None,
+        *,
+        numbers: Sequence[str] = (),
     ) -> tuple[list[NameActivity], list[str]]:
         activities = []
         hashes = []
@@ -156,9 +184,11 @@ class SmsRelationReader:
                 raise ResourceConflictError("sms", detail={"error_code": "QUERY_TOO_BROAD"})
             if index % 16 == 0:
                 await asyncio.sleep(0)
-            identity = identities[read_sms_content(encrypted)]
+            sender = read_sms_content(encrypted)
+            identity = identities[sender]
             activities.append(NameActivity(identity.display_name, count, latest))
-            if target is None or book.resolver.key(identity.display_name) == target:
+            matches_name = target is None or book.resolver.key(identity.display_name) == target
+            if matches_name or (numbers and sent_from_lines(sender, numbers)):
                 hashes.append(digest)
         return activities, hashes
 
@@ -169,37 +199,63 @@ class SmsRelationReader:
         if selected is None or selected.owner_id != owner or not selected.assistant:
             raise ResourceConflictError("sms", detail={"error_code": "STALE_STATE"})
         actor = await require_read(db, owner, assistant=True)
-        await self._check_stamp(db, owner, selected, actor.extraction_revision or 0)
-
-    @staticmethod
-    async def _check_stamp(
-        db: AsyncSession, owner: UUID, proof: RelationSmsProof, revision: int
-    ) -> None:
-        if revision != proof.revision or await source_stamp(db, owner) != proof.stamp:
-            raise ResourceConflictError("sms", detail={"error_code": "STALE_STATE"})
+        await _check_stamp(db, selected, actor.extraction_revision or 0)
 
 
 @dataclass(frozen=True, slots=True)
 class LineText:
-    """A text a person's number sent, as a list of exchanges shows it: never who sent it."""
+    """A text for contact history, with the sender omitted from the preview.
+
+    Attributes:
+        id: The SMS.
+        at: Its instant.
+        body: Its words.
+        direction: ``in`` when the contact wrote it, ``out`` when the person sent it from LIA.
+    """
 
     id: UUID
     at: datetime
     body: str
+    direction: SmsDirection = "in"
 
 
 @dataclass(frozen=True, slots=True)
 class LineTexts:
-    """The latest texts a person's numbers sent, and whether the bound hid older senders."""
+    """The latest matching texts and whether the scan hid older senders."""
 
     texts: list[LineText]
     cut: bool
 
 
+async def texts_from_contact(
+    owner: UUID, numbers: Sequence[str], *, name: str, limit: int
+) -> LineTexts | None:
+    """Read the latest texts matching a contact's relationship or saved numbers.
+
+    Args:
+        owner: The account reading its own archive.
+        numbers: The contact's saved phone numbers.
+        name: The contact's saved name, resolved through Relations' identity rules.
+        limit: The number of previews requested.
+
+    Returns:
+        The newest unique matches, or None for an empty archive.
+    """
+    proof, senders = await _sender_snapshot(owner, assistant=False, recent_first=True)
+    if not senders:
+        return None
+    bound = settings.sms_directory_max_contacts
+    rows = senders[:bound]
+    book, identities, scope = await _sender_identities(owner, rows, proof)
+    _, hashes = await SmsRelationReader._resolve(rows, book, identities, name, numbers=numbers)
+    async with _publication_db(proof, scope) as db:
+        return await _text_previews(db, owner, hashes, limit=limit, cut=len(senders) > bound)
+
+
 async def texts_from_lines(
     db: AsyncSession, owner: UUID, numbers: Sequence[str], *, limit: int
 ) -> LineTexts | None:
-    """The latest texts any of these numbers sent the person.
+    """The latest texts exchanged with these numbers, both ways.
 
     Args:
         db: A session the caller owns; nothing here waits on the network.
@@ -222,37 +278,27 @@ async def texts_from_lines(
         select(func.set_config("statement_timeout", str(settings.sms_search_timeout_ms), True))
     )
     bound = settings.sms_directory_max_contacts
-    senders = (
-        await db.execute(
-            select(SmsMessage.sender_hash, func.min(SmsMessage.sender_encrypted))
-            .where(SmsMessage.user_id == owner)
-            .group_by(SmsMessage.sender_hash)
-            .order_by(func.max(SmsMessage.received_at).desc(), SmsMessage.sender_hash)
-            .limit(bound + 1)
-        )
-    ).all()
+    senders = await _sender_rows(db, owner, recent_first=True)
     if not senders:
         return None
     hashes = await _on_lines([(row[0], row[1]) for row in senders[:bound]], numbers)
-    rows = (
-        list(
-            (
-                await db.scalars(
-                    select(SmsMessage)
-                    .where(SmsMessage.user_id == owner, SmsMessage.sender_hash.in_(hashes))
-                    .order_by(SmsMessage.received_at.desc(), SmsMessage.id.desc())
-                    .limit(limit)
-                )
-            ).all()
-        )
-        if hashes
-        else []
-    )
+    return await _text_previews(db, owner, hashes, limit=limit, cut=len(senders) > bound)
+
+
+async def _text_previews(
+    db: AsyncSession, owner: UUID, hashes: list[str], *, limit: int, cut: bool
+) -> LineTexts:
+    rows = await _latest_messages(db, _messages_from(owner, hashes), limit) if hashes else ()
     texts = [
-        LineText(id=row.id, at=row.received_at, body=read_sms_content(row.body_encrypted))
+        LineText(
+            id=row.id,
+            at=row.received_at,
+            body=read_sms_content(row.body_encrypted),
+            direction="out" if row.direction == "out" else "in",
+        )
         for row in rows
     ]
-    return LineTexts(texts=texts, cut=len(senders) > bound)
+    return LineTexts(texts=texts, cut=cut)
 
 
 async def _on_lines(senders: list[tuple[str, str]], numbers: Sequence[str]) -> list[str]:

@@ -38,8 +38,13 @@ const GLOBALS = path.join(WEB_ROOT, 'src/styles/globals.css');
  * On 2026-10-14 the scan crossed it at 2 504 files, 1 064 of them tests: the
  * tests left the scan, and the 1 440 production sources left are still above
  * the 1 265 this bound was calibrated on — so it stays where it is.
+ *
+ * On 2026-11-24 it was crossed again at 2 502 files with no test and no build
+ * artefact among them: production sources alone. Raised to 3 000 on the
+ * owner's decision of that day — the smallest artefact tree measured (11 163
+ * files) still lands far above it, which is the only thing this bound is for.
  */
-const MAX_SCANNED_FILES = 2500;
+const MAX_SCANNED_FILES = 3000;
 
 /** What the `@source not` pair of globals.css keeps out of the scan. */
 const isTestFile = (file: string): boolean =>
@@ -80,6 +85,8 @@ describe('tailwind source scope', () => {
     expect(outsideSources).toEqual(['public/fonts/material-symbols/material-symbols.css']);
 
     expect(dependencies.filter(isTestFile)).toEqual([]);
+    expect(dependencies.filter(file => file.startsWith('src/types/'))).toEqual([]);
+    expect(dependencies.filter(file => /\.mdx?$/.test(file))).toEqual([]);
   });
 
   it('still generates the utilities the app actually uses', async () => {

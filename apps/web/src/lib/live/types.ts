@@ -135,6 +135,10 @@ export interface LiveVendorBill {
   call_credits: number | null;
   platform_credits: number | null;
   llm_model: string | null;
+  /** Every token the vendor billed the LLM for; null when it states none. */
+  llm_tokens: number | null;
+  /** The LLM's share in USD: all the vendor states where it gives no total. */
+  llm_cost_usd: number | null;
   tts_model: string | null;
   duration_seconds: number | null;
 }
@@ -274,7 +278,7 @@ export interface LiveOfferResponse {
 export type LiveVoiceExpression = 'prose' | 'cues';
 
 /** `POST /live/sessions` — everything the browser needs to open the session. */
-export interface LiveSessionStart extends LiveCredential, ConversationSelection {
+export interface LiveConnectionStart extends LiveCredential {
   session_id: string;
   provider: string;
   model: string;
@@ -307,6 +311,31 @@ export interface LiveSessionStart extends LiveCredential, ConversationSelection 
   /** The connector's spend ceiling for this session (euros), if the person set one. */
   session_budget_eur: number | null;
 }
+
+/** Ordinary sessions alone carry a discussion. Old servers omit the purpose. */
+export interface LiveSessionStart extends LiveConnectionStart, ConversationSelection {
+  purpose?: 'ordinary';
+}
+
+export interface TrainingLiveStart extends LiveConnectionStart {
+  usage_report_seconds?: number;
+  usd_eur_rate: number;
+  purpose: 'training';
+  /** Interface signal supplied by the API; never archived as the person's words. */
+  opening_text?: string | null;
+  /**
+   * False when the provider names no voice of the practised language: the words
+   * are in that language, the accent the usual voice's. Absent on an older
+   * server; true outside a language session.
+   */
+  partner_voice_native?: boolean;
+  attempt_id: string;
+  revision: number;
+  generation: number;
+}
+
+export type LiveDestinationStart = LiveSessionStart | TrainingLiveStart;
+export type LiveFinality = 'provider_turn_complete' | 'client_quiet' | 'connection_end';
 
 export interface LiveTurnRequest {
   user_text: string | null;
@@ -497,7 +526,7 @@ export interface LiveTransportEvents {
   onSpeakingChange?: (speaking: boolean) => void;
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
   /** One spoken turn ended (a model that reports its idle status emits one per utterance). */
-  onTurnComplete?: () => void;
+  onTurnComplete?: (finality?: LiveFinality) => void;
   /** The model finished generating the current response. */
   onGenerationComplete?: () => void;
   onInteractionStatus?: (status: LiveInteractionStatus) => void;

@@ -15,9 +15,11 @@ Usage:
 
 import re
 from collections import Counter
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
+from src.domains.agents.data_registry.models import READING_TYPES
 from src.domains.agents.utils.turn_type import is_reference_turn as _is_reference_turn
 from src.infrastructure.observability.logging import get_logger
 
@@ -34,6 +36,8 @@ _RELEVANT_IDS_PATTERN: Final = re.compile(
     f"{re.escape(RELEVANT_IDS_OPENING)}([^<]*)</[^<>]*>",
     re.IGNORECASE,
 )
+#: The types an undeclared answer still shows, as a checkpointed record spells them.
+_READING_VALUES: Final = frozenset(kind.value for kind in READING_TYPES)
 #: A declared id this long may be a truncated payload id, matched by its start.
 _TRUNCATED_ID_MIN_LENGTH: Final = 20
 
@@ -449,6 +453,40 @@ def relevant_ids_declared_in(text: str) -> list[str] | None:
     if match is None:
         return None
     return [item_id.strip() for item_id in match.group(1).split(",") if item_id.strip()]
+
+
+def readings_of_undeclared_answer(
+    registry: Mapping[str, Any] | None, answer: str, *, proactive: Container[str]
+) -> dict[str, Any]:
+    """The readings an answer shows although it declared no selection at all.
+
+    Measured in production (2026-11-24 and 25): over nine turns of mails, events,
+    routes and places eight declared their records, over five weather turns none
+    did — a model answering from a reading has nothing to choose among — and the
+    weather cards were gone with the search results an undeclared answer hides.
+
+    Args:
+        registry: The turn's records, keyed by registry id.
+        answer: The answer as the model wrote it, its declaration included.
+        proactive: The ids the initiative fetched, which still need a selection.
+
+    Returns:
+        The turn's own readings, in the registry's order; nothing when the answer
+        declared a selection, even an empty one.
+    """
+    if relevant_ids_declared_in(answer) is not None:
+        return {}
+    return {
+        item_id: item
+        for item_id, item in (registry or {}).items()
+        if item_id not in proactive and _is_reading(item)
+    }
+
+
+def _is_reading(item: object) -> bool:
+    """Whether a record is a reading, be it a ``RegistryItem`` or its checkpointed dict."""
+    kind = item.get("type") if isinstance(item, dict) else getattr(item, "type", None)
+    return getattr(kind, "value", kind) in _READING_VALUES
 
 
 def parse_relevant_ids_from_response(content: str) -> tuple[list[str], str]:

@@ -10,12 +10,36 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { act, fireEvent, renderWithProviders, screen } from '@/__tests__/test-utils';
+import {
+  act,
+  fireEvent,
+  renderWithProviders,
+  screen,
+  waitFor,
+  within,
+} from '@/__tests__/test-utils';
+import { makeTicket } from '@/__tests__/factories';
 import { TicketForm, type TicketFormProps } from '@/components/workboard/TicketForm';
-import type { CategoryRow, TicketCreateBody } from '@/types/workboard';
+import type { BoardPage, CategoryRow, TicketCreateBody, TicketRow } from '@/types/workboard';
 
 const onCreate = vi.fn(async (_body: TicketCreateBody) => ({ ok: true }));
 const onClose = vi.fn();
+
+// The order's search asks the board's own endpoint; nothing is asked before
+// the person typed, and the answer is whatever the test hands over.
+const search = vi.hoisted(() => ({ found: [] as unknown[], enabled: false }));
+vi.mock('@/hooks/useApiQuery', () => ({
+  useApiQuery: (_endpoint: string, options: { enabled?: boolean }) => {
+    search.enabled = !!options.enabled;
+    const page = {
+      tickets: search.found,
+      total: search.found.length,
+      counts_by_status: {},
+      lanes: [],
+    };
+    return { data: options.enabled ? (page as BoardPage) : undefined, loading: false, error: null };
+  },
+}));
 
 const PEERS = [{ peer_id: 'peer-1', peer_display_name: 'Marie' }];
 
@@ -119,6 +143,134 @@ describe('what it sends', () => {
     await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
 
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ follow: true }));
+  });
+});
+
+describe('the contract « Terminé quand… »', () => {
+  // Lot 29b: written with the ticket, so LIA's very first run is checked.
+  const LIMITS = { maxChars: 1500, maxCriteria: 10, maxPasses: 2 };
+
+  it('carries the points the person wrote, and never closes on its own unless asked', async () => {
+    const { user } = render();
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Préparer le dîner');
+    await user.type(screen.getByLabelText('workboard.contract.title'), 'La salle est réservée');
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    expect(onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ done_when: 'La salle est réservée', close_when_met: false })
+    );
+  });
+
+  it('carries the choice to close the ticket once every point is met', async () => {
+    const { user } = render();
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Préparer le dîner');
+    await user.type(screen.getByLabelText('workboard.contract.title'), 'La salle est réservée');
+    await user.click(screen.getByRole('switch', { name: 'workboard.contract.close_when_met' }));
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ close_when_met: true }));
+  });
+
+  it('asks whether to close only once there is a contract to keep', async () => {
+    const { user } = render();
+
+    expect(screen.queryByRole('switch', { name: 'workboard.contract.close_when_met' })).toBeNull();
+    await user.type(screen.getByLabelText('workboard.contract.title'), 'x');
+    expect(
+      screen.getByRole('switch', { name: 'workboard.contract.close_when_met' })
+    ).toBeInTheDocument();
+  });
+
+  it('sends no contract at all for a field left blank', async () => {
+    const { user } = render();
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Préparer le dîner');
+    await user.type(screen.getByLabelText('workboard.contract.title'), '   ');
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    const sent = onCreate.mock.calls[0][0];
+    expect(sent).not.toHaveProperty('done_when');
+    expect(sent).not.toHaveProperty('close_when_met');
+  });
+
+  it('states the bound it is held to, and stops typing at it', () => {
+    render(true, { contractLimits: LIMITS });
+
+    const field = screen.getByLabelText('workboard.contract.title');
+    expect(field).toHaveAttribute('maxlength', '1500');
+    expect(field).toHaveAccessibleDescription('workboard.contract.hint');
+  });
+});
+
+describe('the tickets it comes after', () => {
+  // Lot 29: the order is written WITH the ticket. Set by a second request, a
+  // ticket handed to LIA could be taken before it was told what it waits for.
+  const mine = (over: Partial<TicketRow>): TicketRow =>
+    makeTicket({ owner_user_id: 'me', ...over });
+
+  async function choose(user: ReturnType<typeof render>['user'], words: string) {
+    await user.type(screen.getByRole('searchbox', { name: 'workboard.order.search' }), words);
+    await waitFor(() => expect(search.enabled).toBe(true));
+    const results = within(screen.getByRole('list', { name: 'workboard.order.results' }));
+    await user.click(results.getAllByRole('button', { name: 'workboard.order.add' })[0]);
+  }
+
+  beforeEach(() => {
+    search.found = [];
+    search.enabled = false;
+  });
+
+  it('creates the ticket already after the ones the person chose', async () => {
+    search.found = [mine({ id: 'venue', title: 'Book the venue' })];
+    const { user } = render(true, { meId: 'me' });
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Send the invitations');
+
+    await choose(user, 'ven');
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ after: ['venue'] }));
+  });
+
+  it('shows what was chosen, and lets the person take it back before creating', async () => {
+    search.found = [mine({ id: 'venue', title: 'Book the venue' })];
+    const { user } = render(true, { meId: 'me' });
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Send the invitations');
+    await choose(user, 'ven');
+
+    const chosen = within(screen.getByRole('list', { name: 'workboard.order.after' }));
+    expect(chosen.getByText('Book the venue')).toBeInTheDocument();
+    await user.click(chosen.getByRole('button', { name: 'workboard.order.remove' }));
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('after');
+  });
+
+  it('sends no order at all for a ticket that follows none', async () => {
+    const { user } = render(true, { meId: 'me' });
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Alone');
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('after');
+  });
+
+  it('states the cap instead of a search once it is reached', async () => {
+    search.found = [mine({ id: 'venue', title: 'Book the venue' })];
+    const { user } = render(true, { meId: 'me', maxAfter: 1 });
+    await choose(user, 'ven');
+
+    expect(screen.queryByRole('searchbox', { name: 'workboard.order.search' })).toBeNull();
+    expect(screen.getByText('workboard.order.full')).toBeInTheDocument();
+  });
+
+  it('starts the next ticket with no order once this one is created', async () => {
+    search.found = [mine({ id: 'venue', title: 'Book the venue' })];
+    const { user } = render(true, { meId: 'me' });
+    await user.type(screen.getByLabelText('workboard.form.title'), 'Send the invitations');
+    await choose(user, 'ven');
+    await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'workboard.order.after' })).toBeNull()
+    );
   });
 });
 

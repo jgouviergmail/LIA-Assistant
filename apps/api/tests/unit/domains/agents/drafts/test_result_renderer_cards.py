@@ -178,17 +178,30 @@ class TestTheChatDrawsACard:
         html = render_execution_result(_batch("email", TWO_MAILS), surface=CardSurface.CHAT)
         assert html.startswith('<div class="lia-card lia-draft-result">')
         assert html.count('class="lia-sec__label"') == 2
-        assert "✅ Tout va bien" in html
+        assert ">Tout va bien" in html
         assert "paul@example.org" in html and "anne@example.org" in html
         assert "\n" not in html
 
     def test_a_cancelled_item_wears_its_mark(self) -> None:
+        # Each item's outcome is an icon in its colour; the emoji marks are the
+        # Markdown form's (owner request 2026-11-24).
         rows = [
             _row("cancelled", "email", {"to": "a@x", "subject": "Pas celui-là", "body": "x"}),
             _row("success", "email", {"to": "b@x", "subject": "Celui-ci", "body": "y"}),
         ]
         html = render_execution_result(_batch("email", rows), surface=CardSurface.CHAT)
-        assert "🚫 Pas celui-là" in html and "✅ Celui-ci" in html
+        cancelled = (
+            '<div class="lia-illus-sm lia-illus--gray">'
+            '<span class="material-symbols-outlined">block</span></div>'
+            '<span class="lia-sec__label">Pas celui-là</span>'
+        )
+        succeeded = (
+            '<div class="lia-illus-sm lia-illus--green">'
+            '<span class="material-symbols-outlined">check_circle</span></div>'
+            '<span class="lia-sec__label">Celui-ci</span>'
+        )
+        assert cancelled in html and succeeded in html
+        assert not any(mark in html for mark in ("✅", "⚠️", "🚫", "❌"))
 
     def test_a_single_result_is_a_card_with_its_fields_and_its_text(self) -> None:
         html = render_execution_result(
@@ -211,7 +224,9 @@ class TestTheChatDrawsACard:
             {"status": "cancelled", "message": "OK, c'est annulé.", "draft_type": "no_such_type"},
             surface=CardSurface.CHAT,
         )
-        assert html.count("🚫") == 1
+        # The outcome heads the card as an icon, once; no emoji in the HTML form.
+        assert html.count('<span class="material-symbols-outlined">block</span>') == 1
+        assert "🚫" not in html
         assert "OK, c&#x27;est annulé." in html or "OK, c'est annulé." in html
 
     def test_the_plain_form_is_the_default(self) -> None:

@@ -53,7 +53,7 @@ export function Page1Welcome({ lng }: Page1WelcomeProps) {
       lng={lng}
     >
       {/* Intro - What makes LIA different */}
-      <div className="space-y-2 mb-6 p-4 rounded-xl bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/15">
+      <div className="space-y-2 mb-6 p-4 rounded-lg bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/15">
         <p className="text-sm sm:text-base text-foreground font-medium text-center">
           {t('onboarding.page1.intro_line1')}
         </p>

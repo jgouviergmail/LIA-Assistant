@@ -15,7 +15,10 @@ import type { MeetingPreferences, MeetingPreferencesUpdate } from '@/types/meeti
 
 export interface UseMeetingPreferencesReturn {
   preferences: MeetingPreferences | null;
+  /** The first read for this account. */
   isLoading: boolean;
+  /** A re-read of the shown preferences (they changed elsewhere). */
+  isRefreshing: boolean;
   isSaving: boolean;
   error: Error | null;
   save: (update: MeetingPreferencesUpdate) => Promise<MeetingPreferences | null>;
@@ -58,6 +61,7 @@ export function useMeetingPreferences(enabled = true): UseMeetingPreferencesRetu
   return {
     preferences: enabled ? (query.data ?? null) : null,
     isLoading: query.loading,
+    isRefreshing: query.refreshing,
     isSaving,
     error: saveError ?? query.error ?? null,
     save,

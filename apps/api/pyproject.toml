@@ -1,6 +1,6 @@
 [project]
 name = "lia-api"
-version = "5.1.0"
+version = "6.0.0"
 description = "LIA Assistant - AI conversational assistant with multi-agent orchestration"
 license = "AGPL-3.0-or-later"
 authors = [
@@ -91,6 +91,7 @@ ignore = [
 "scripts/**/*.py" = ["E402", "B007", "F401"]  # Scripts may have late imports and unused vars
 
 [tool.mypy]
+mypy_path = "$MYPY_CONFIG_FILE_DIR/typings"
 plugins = ["pydantic.mypy"]
 python_version = "3.14"
 # Type-check against the DEPLOYMENT target (Linux containers), not the
@@ -110,6 +111,14 @@ warn_unused_ignores = true
 warn_no_return = true
 follow_imports = "normal"
 strict_optional = true
+# The JSON cache, not the binary one MyPy 1.20 writes by default: until MyPy
+# 2.2.0 the binary format drops `TypeForm` from a cached signature, which comes
+# back as `type[T]`. pydantic 2.14 types `TypeAdapter`'s argument that way, so a
+# warm cache made `mypy src` report an `arg-type` error on every
+# `TypeAdapter(<alias of a union>)`, until the cache was deleted (measured
+# 2026-11-24). test_mypy_cache_format_guard.py owes this line while the locked
+# MyPy is below 2.2.0 and refuses it afterwards.
+fixed_format_cache = false
 
 [[tool.mypy.overrides]]
 module = [
@@ -148,6 +157,9 @@ module = [
     "feedparser.*",
     # Fish Audio's WebSocket frames (ADR-345): msgpack ships no type information.
     "msgpack.*",
+    # XXE-safe XML parsing (knowledge spaces, the Media TV guides): no stubs shipped.
+    "defusedxml",
+    "defusedxml.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"
@@ -256,7 +268,7 @@ minversion = "9.0"
 # Taskfile.yml repeats the value in test:backend:coverage, the floor CI runs on the
 # unit and integration suites together (AC-030b, ADR-151);
 # test_task_ci_pytest_parity_guard.py holds the two equal.
-addopts = "-ra -q --strict-markers --cov=src --cov-report=term-missing --cov-report=html --cov-fail-under=87"
+addopts = "-ra -q --strict-markers --cov=src --cov-report=term-missing --cov-report=html --cov-fail-under=88"
 # A test that hangs is interrupted with every thread's stack instead of freezing
 # the run (AC-033a; under xdist the worker ends, the test fails, the run goes on).
 # Generous by design (the slowest test measured 90 s, sequential under coverage,

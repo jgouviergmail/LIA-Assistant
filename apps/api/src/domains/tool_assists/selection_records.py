@@ -15,9 +15,10 @@ from src.domains.tool_assists.door import AssistRun
 from src.domains.tool_assists.llm import ask_slot
 from src.domains.users.models import User
 from src.domains.workbench.errors import ASSIST_NOT_FOUND, refuse
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
-class ProposedReminder(BaseModel):
+class ProposedReminder(OutputSchema):
     """What the reminder editor can review, with no guessed schedule."""
 
     content: Annotated[
@@ -32,7 +33,7 @@ class ProposedReminder(BaseModel):
     )
 
 
-class ProposedTicket(BaseModel):
+class ProposedTicket(OutputSchema):
     """The ticket's meaning; its holder and execution settings remain the person's choice."""
 
     title: Annotated[

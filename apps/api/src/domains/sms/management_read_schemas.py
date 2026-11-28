@@ -3,7 +3,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    model_validator,
+)
 
 from src.domains.ingestion.schemas import IngestionTokenRow
 from src.domains.sms.preferences import SmsPreferences
@@ -42,11 +49,27 @@ class SmsDeviceDeliveryCounts(BaseModel):
     cancelled: int = Field(default=0, ge=0)
 
 
-class SmsSettingsView(BaseModel):
+class SmsSentCounts(BaseModel):
+    """The SMS sent from LIA the archive holds, each as the page shows it (ADR-394)."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
-    preferences: SmsPreferences
-    usage: SmsArchiveUsage
-    device_deliveries: SmsDeviceDeliveryCounts
+    total: int = Field(ge=0, description="Every SMS sent from LIA the archive holds.")
+    emailed: int = Field(ge=0, description="Handed to the iPhone.")
+    failed: int = Field(ge=0, description="Certainly not handed over.")
+    unknown: int = Field(ge=0, description="May have left; never resent.")
+    in_progress: int = Field(ge=0, description="Still on its way.")
+
+
+class SmsSettingsView(BaseModel):
+    """What Settings › SMS reads: the preferences and the archive's figures."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    preferences: SmsPreferences = Field(description="The account's SMS switches.")
+    usage: SmsArchiveUsage = Field(description="What arrived, and the archive's budget.")
+    device_deliveries: SmsDeviceDeliveryCounts = Field(
+        description="The pushes of received SMS, by state."
+    )
+    sent: SmsSentCounts = Field(description="The SMS sent from LIA, by what became of them.")
 
 
 class SmsTokenPage(BaseModel):

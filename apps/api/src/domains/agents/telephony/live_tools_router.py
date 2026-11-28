@@ -44,7 +44,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,22 +62,24 @@ from src.domains.agents.telephony.live_tools import (
     SURFACE,
     VoiceToolHost,
     available_live_tools,
+    exposed_parameters,
     result_lines,
+    spec_for,
 )
 from src.domains.agents.telephony.voice_lookup import LookupRefusal, serve_voice_lookup
 from src.domains.conversations.return_target import return_target
 from src.domains.feature_switches.guard import capability_dependencies
 from src.domains.feature_switches.registry import PlatformCapability
-from src.domains.telephony.delegation_tool import delegation_wait_seconds
+from src.domains.telephony.delegation_tool import delegation_parameters, delegation_wait_seconds
 from src.domains.telephony.live_tools import (
-    CALL_ID_VARIABLE,
-    LIVE_TOOL_HEADER,
     LiveToolAuthOutcome,
     authorize_live_tool_call,
     consume_live_tool_budget,
 )
+from src.domains.telephony.tool_wire import CALL_ID_VARIABLE, LIVE_TOOL_HEADER
+from src.domains.telephony.vendors import telephony_vendor
 from src.domains.users.models import User
-from src.domains.voice_sessions.mandate import bridge_lines
+from src.domains.voice_sessions.mandate import REQUEST_PARAMETER, bridge_lines
 from src.domains.voice_sessions.session import VoiceSession
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.database.session import get_db_context
@@ -89,6 +91,9 @@ from src.infrastructure.observability.metrics_telephony import (
 )
 from src.infrastructure.scheduler.out_of_turn_run import resolve_run_context
 from src.infrastructure.scheduler.voice_delegation import DelegationRequest, delegate
+
+if TYPE_CHECKING:
+    from src.domains.telephony.vendor import TelephonyVendor
 
 logger = get_logger(__name__)
 
@@ -114,14 +119,18 @@ async def _authorized_call(
     request: Request,
     *,
     counter: Callable[[str], None] = _refuse,
-) -> Any:
-    """The LIVE OWNER call the body names, or a refusal (step 3 above).
+) -> tuple[Any, TelephonyVendor]:
+    """The LIVE OWNER call the body names and its vendor, or a refusal (step 3 above).
 
     Args:
         db: Request session.
         body: The parsed vendor body.
         request: The vendor's request (the secret header).
         counter: Which family counts the refusal — a lookup's or a delegation's.
+
+    Returns:
+        The call, and the vendor whose agent is on the line — whose wire the
+        body's arguments are read off.
     """
     auth = await authorize_live_tool_call(
         db,
@@ -131,10 +140,14 @@ async def _authorized_call(
     if auth.outcome is LiveToolAuthOutcome.BAD_SECRET:
         counter("refused_secret")
         raise_invalid_webhook_signature("telephony")
-    if auth.outcome is not LiveToolAuthOutcome.OK or auth.call is None:
+    if (
+        auth.outcome is not LiveToolAuthOutcome.OK
+        or auth.call is None
+        or auth.connector_type is None
+    ):
         counter("refused_call")
         raise_not_found_or_unauthorized(_RESOURCE)
-    return auth.call
+    return auth.call, telephony_vendor(auth.connector_type)
 
 
 async def _parse_body(request: Request) -> dict[str, Any] | None:
@@ -175,14 +188,14 @@ async def delegation_callback(request: Request) -> dict[str, str]:
         _refuse_delegation("refused_call")
         raise_not_found_or_unauthorized(_RESOURCE)
     async with get_db_context() as db:
-        call = await _authorized_call(db, body, request, counter=_refuse_delegation)
+        call, vendor = await _authorized_call(db, body, request, counter=_refuse_delegation)
         call_id, owner_id, origin, call_mode = call.id, call.user_id, call.origin, call.call_mode
     if call_mode != "delegated":
         # A direct call's agent never carries this tool; a stale attach
         # answers « not found » exactly as a switched-off lookup does.
         _refuse_delegation("refused_mode")
         raise_not_found_or_unauthorized(_RESOURCE)
-    text = body.get("request")
+    text = vendor.tool_arguments(body, delegation_parameters).get(REQUEST_PARAMETER)
     if not isinstance(text, str) or len(text) > CHAT_MESSAGE_MAX_LENGTH:
         _refuse_delegation("refused_request")
         raise_not_found_or_unauthorized(_RESOURCE)
@@ -263,7 +276,7 @@ async def live_tool_callback(tool_name: str, request: Request) -> dict[str, str]
         _refuse("refused_call")
         raise_not_found_or_unauthorized(_RESOURCE)
     async with get_db_context() as db:
-        call = await _authorized_call(db, body, request)
+        call, vendor = await _authorized_call(db, body, request)
         call_id, owner_id = call.id, call.user_id
         user = await db.get(User, owner_id)
         if user is None:
@@ -287,9 +300,13 @@ async def live_tool_callback(tool_name: str, request: Request) -> dict[str, str]
     # The person's own switches hide a domain here exactly as they keep its
     # tools off the agent (lot 8): a tool still attached by a stale PATCH
     # answers « not found » on a domain switched off since.
+    # The arguments are read off the wire of the vendor that posted them, by
+    # the declaration that vendor wrote the tool from where its wire needs one;
+    # an unknown tool has none and is refused below like any tool not offered.
+    spec = spec_for(tool_name)
     verdict = await serve_voice_lookup(
         tool_name,
-        {key: value for key, value in body.items() if key != CALL_ID_VARIABLE},
+        vendor.tool_arguments(body, lambda: exposed_parameters(spec) if spec is not None else ()),
         offered=await available_live_tools(disabled_domains=disabled_domains, user_id=owner_id),
         consume_budget=_consume_budget,
         user_id=owner_id,

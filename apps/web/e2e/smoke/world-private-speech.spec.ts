@@ -101,7 +101,8 @@ for (const width of [390, 1280]) {
       await page.getByRole('button', { name: en.world.messages.action, exact: true }).click();
     const quick = page.getByRole('region', { name: en.world.compact.title, exact: true });
     const field = quick.getByRole('textbox', { name: en.world.messages.message, exact: true });
-    await expect(quick.getByRole('log')).toBeVisible();
+    // An empty thread draws no history: the log arrives with its first message.
+    await expect(quick.getByRole('log')).toHaveCount(0);
     await expect(quick.locator('option:checked')).toHaveText('Auto · Private · Camille');
     await field.fill('My private hello');
     await quick.getByRole('button', { name: en.world.messages.send, exact: true }).click();

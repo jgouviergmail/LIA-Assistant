@@ -125,6 +125,7 @@ export class OpenAiLiveTransport implements LiveTransport {
   private readonly composer = new RequestComposer();
   private lastDelegationId: string | null = null;
   private speaking = false;
+  private pendingTurn = false;
   private speakingTimer: ReturnType<typeof setTimeout> | null = null;
   private closedResolvers: Array<() => void> = [];
   private startedResolver: (() => void) | null = null;
@@ -271,8 +272,13 @@ export class OpenAiLiveTransport implements LiveTransport {
     if (!text) return;
     this.composer.record(text, numberOf(event.start_ms), numberOf(event.end_ms));
     // Words while the assistant speaks: the person interrupted it.
-    if (this.speaking) this.events.onInterrupted?.();
+    if (this.speaking) {
+      this.events.onInterrupted?.();
+      this.speaking = false;
+      this.events.onSpeakingChange?.(false);
+    }
     this.events.onTranscript?.('user', text);
+    this.armTurnQuiet();
   }
 
   private onOutputDelta(event: Json): void {
@@ -288,16 +294,23 @@ export class OpenAiLiveTransport implements LiveTransport {
       this.speaking = true;
       this.events.onSpeakingChange?.(true);
     }
+    this.armTurnQuiet();
+  }
+
+  /** Both sides extend the quiet window; an input delta never seals the preceding input delta. */
+  private armTurnQuiet(): void {
+    this.pendingTurn = true;
     if (this.speakingTimer) clearTimeout(this.speakingTimer);
     this.speakingTimer = setTimeout(() => this.endSpeaking(), OPENAI_SPEAKING_QUIET_MS);
   }
 
   private endSpeaking(): void {
     this.speakingTimer = null;
-    if (!this.speaking) return;
+    if (!this.pendingTurn) return;
+    this.pendingTurn = false;
     this.speaking = false;
     this.events.onSpeakingChange?.(false);
-    this.events.onTurnComplete?.();
+    this.events.onTurnComplete?.('client_quiet');
   }
 
   private onDelegationCreated(event: Json): void {
@@ -395,6 +408,7 @@ export class OpenAiLiveTransport implements LiveTransport {
     this.speakingTimer = null;
     this.speaking = false;
     this.startedResolver = null;
+    this.pendingTurn = false;
     const channel = this.channel;
     this.channel = null;
     if (channel) {

@@ -27,9 +27,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, Literal, NotRequired, TypedDict
 from uuid import UUID
 
+import structlog
 from prometheus_client import Counter
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,42 +39,48 @@ from src.core.constants import (
     RAG_DRIVE_GOOGLE_EXPORT_MAP,
     RAG_DRIVE_REGULAR_FILE_MAP,
 )
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
+from src.domains.rag_spaces.document_access import originals_present
+from src.domains.rag_spaces.file_lifecycle import (
+    FileWriteReceipt,
+    capture_file,
+    cleanup_retired_files,
+    close_failed_file,
+    observe_file,
+    reserve_file,
+)
+from src.domains.rag_spaces.file_repository import RAGFileRepository
 from src.domains.rag_spaces.models import (
     RAGDocument,
+    RAGDocumentErrorCode,
     RAGDocumentSourceType,
     RAGDocumentStatus,
 )
 from src.domains.rag_spaces.processing import process_document
-from src.domains.rag_spaces.repository import (
-    RAGChunkRepository,
-    RAGDocumentRepository,
-)
-from src.domains.rag_spaces.source_lease_keepalive import source_lease_kept
+from src.domains.rag_spaces.repository import RAGDocumentRepository
 from src.domains.rag_spaces.source_worker_lease import (
     SourceLeaseLost,
     current_source_worker,
+    is_native_source_worker,
     native_source_limit,
     require_source_target,
     require_source_worker,
 )
-from src.domains.rag_spaces.source_worker_runtime import source_worker_external
-from src.domains.rag_spaces.storage_paths import (  # noqa: F401  (safe_storage_path re-exported for drive_sync)
-    safe_storage_path,
-    stored_file_path,
+from src.domains.rag_spaces.source_worker_runtime import (
+    process_source_batch,
+    source_worker_external,
 )
+from src.domains.rag_spaces.storage_paths import stored_file_path
 from src.domains.rag_spaces.synced_document_deletion import (
-    capture_native_synced_file,
-    discard_native_synced_document,
-    lock_native_replacement,
+    discard_synced_document,
+    lock_synced_document,
 )
+from src.domains.rag_spaces.synced_replacement import SyncedReplacement
 from src.domains.users.file_writers import account_file_write
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.llm.embedding_patience import patient_embeddings
-from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_rag_spaces import rag_drive_sync_files_total
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
 
 _PROCESS_CONCURRENCY = 5
 
@@ -84,19 +91,50 @@ def is_supported_drive_file(drive_file: dict[str, Any]) -> bool:
     return mime_type in RAG_DRIVE_GOOGLE_EXPORT_MAP or mime_type in RAG_DRIVE_REGULAR_FILE_MAP
 
 
-def is_unchanged(existing: RAGDocument, drive_file: dict[str, Any]) -> bool:
-    """Whether a synced document is still current for its Drive file.
+#: A refusal a second reading of the SAME source would pay for again: every page of pictures was
+#: sent and none came back transcribed (ADR-400). Kept until the source changes, never re-read — and
+#: re-paid — at every sync; any other failure is read again, as it always was.
+_PAID_TO_REPEAT: Final = frozenset({RAGDocumentErrorCode.OCR_UNREADABLE})
 
-    ONE predicate, read by the ingest (skip) and by the preflight (count):
-    current when both stamps exist and the stored one is not older. A missing
-    stamp on either side reads as changed — re-downloading is the safe side.
+
+def is_current(
+    existing: RAGDocument,
+    *,
+    stored_stamp: datetime | None,
+    source_stamp: datetime | None,
+) -> bool:
+    """Whether a synced document still says what its source says.
+
+    ONE rule for every synced source (Drive files, Gmail threads): current when
+    READY — or refused for a reason a new reading would only pay for again
+    (``_PAID_TO_REPEAT``) — both stamps exist and the stored one is not older; a
+    missing stamp reads as changed — re-reading the source is the safe side. Whether its
+    original is still STORED is the other half, a filesystem fact the caller
+    reads off the event loop (``originals_present``): a current document whose
+    original was lost gets its file back in place (:func:`restore_in_place`,
+    ADR-395) — same row, same passages, nothing embedded again.
     """
-    drive_mod_dt = parse_rfc3339(drive_file.get("modifiedTime"))
+    settled = existing.status == RAGDocumentStatus.READY or (
+        existing.status == RAGDocumentStatus.ERROR and existing.error_code in _PAID_TO_REPEAT
+    )
     return (
-        existing.status == RAGDocumentStatus.READY
-        and existing.drive_modified_time is not None
-        and drive_mod_dt is not None
-        and existing.drive_modified_time >= drive_mod_dt
+        settled
+        and stored_stamp is not None
+        and source_stamp is not None
+        and stored_stamp >= source_stamp
+    )
+
+
+def is_unchanged(existing: RAGDocument, drive_file: dict[str, Any]) -> bool:
+    """Whether a synced document still says what its Drive file says.
+
+    ONE predicate, read by the ingest (skip, or restore in place) and by the
+    preflight (count): :func:`is_current` on the Drive stamps.
+    """
+    return is_current(
+        existing,
+        stored_stamp=existing.drive_modified_time,
+        source_stamp=parse_rfc3339(drive_file.get("modifiedTime")),
     )
 
 
@@ -105,12 +143,25 @@ class IngestResult:
     """Outcome of one file: ``queued`` carries the ``process_document`` kwargs.
 
     Attributes:
-        outcome: ``queued`` | ``skipped`` (unchanged, limit, empty) | ``failed``.
+        outcome: ``queued`` | ``restored`` (unchanged, its lost original written
+            back in place) | ``skipped`` (unchanged, limit, empty) | ``failed``.
         process_kwargs: The arguments the processing pipeline needs, when queued.
     """
 
     outcome: str
-    process_kwargs: dict[str, Any] | None = None
+    process_kwargs: DocumentProcessingArgs | None = None
+
+
+class DocumentProcessingArgs(TypedDict):
+    """The exact runtime boundary consumed by document processing."""
+
+    document_id: UUID
+    space_id: UUID
+    user_id: UUID
+    filename: str
+    original_filename: str
+    content_type: str
+    replacement: NotRequired[SyncedReplacement]
 
 
 # ============================================================================
@@ -118,14 +169,10 @@ class IngestResult:
 # ============================================================================
 
 
-def _unlink_if_exists(path: Path) -> None:
-    if path.exists():
-        path.unlink()
-
-
 def _write_stored_file(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
+    with path.open("xb") as output:
+        output.write(content)
 
 
 def parse_rfc3339(value: str | None) -> datetime | None:
@@ -138,7 +185,7 @@ def parse_rfc3339(value: str | None) -> datetime | None:
 async def discard_document(
     db: AsyncSession, document: RAGDocument, *, user_id: UUID, space_id: UUID
 ) -> None:
-    """Delete a synced document: its stored file, its chunks and its row (committed).
+    """Delete a synced row and chunks, then its file after acknowledged commit.
 
     Disk I/O runs off the event loop; the row and chunks go in one commit.
     """
@@ -155,14 +202,62 @@ async def discard_document(
         reference = document.drive_source_id if scope.kind == "drive" else document.mail_source_id
         if reference is not None and reference != scope.source_id:
             raise SourceLeaseLost("Native deletion targets another linked source")
-        await discard_native_synced_document(db, document, user_id, space_id)
-        return
-    await asyncio.to_thread(
-        _unlink_if_exists, stored_file_path(user_id, space_id, document.filename)
-    )
-    await RAGChunkRepository(db).delete_by_document(document.id)
-    await RAGDocumentRepository(db).delete(document)
+    await discard_synced_document(db, document, user_id, space_id)
+
+
+async def restore_in_place(
+    db: AsyncSession, document: RAGDocument, content: bytes, *, user_id: UUID, space_id: UUID
+) -> None:
+    """Restore a lost original without exposing partial bytes (ADR-395 §7).
+
+    The document is unchanged at its source: its row and its passages are what
+    the search serves. A new opaque file is written and closed before its name
+    replaces the missing original in the existing row. No passages are embedded
+    again, and a failed or killed writer cannot expose a partial original.
+
+    Args:
+        db: Caller-owned session (committed here).
+        document: The READY document whose stored original is gone.
+        content: The source's current bytes (or rendering) of that document.
+        user_id: Owner.
+        space_id: The document's space.
+    """
     await db.commit()
+    async with account_file_write(db, user_id):
+        await require_source_worker(db)
+        await lock_synced_document(db, document, user_id, space_id)
+        old_filename, old_digest = await capture_file(document.filename, user_id, space_id)
+        if old_digest is not None:
+            await db.commit()
+            return
+        filename = f"{uuid_mod.uuid4().hex}{Path(document.filename).suffix}"
+        path = await asyncio.to_thread(stored_file_path, user_id, space_id, filename)
+        ticket = await reserve_file(user_id, space_id, filename)
+        try:
+            await finish_owned_task(
+                asyncio.create_task(asyncio.to_thread(_write_stored_file, path, content))
+            )
+            _, digest = await capture_file(filename, user_id, space_id)
+            if digest is None:
+                raise FileNotFoundError("The completed restoration is no longer present")
+            await observe_file(ticket, digest)
+            await require_source_worker(db)
+            await lock_synced_document(db, document, user_id, space_id)
+            await RAGDocumentRepository(db).update(
+                document, {"filename": filename, "file_size": len(content)}
+            )
+            repository = RAGFileRepository(db)
+            await repository.publish(ticket)
+            retirement = await repository.retire(user_id, space_id, old_filename, old_digest)
+            await db.commit()
+        except (Exception, asyncio.CancelledError) as error:
+            await finish_owned_task(
+                asyncio.create_task(
+                    close_failed_file(db, ticket, unwritten=isinstance(error, FileExistsError))
+                )
+            )
+            raise
+        await cleanup_retired_files(only_ids=(retirement,))
 
 
 async def create_pending_document(
@@ -176,12 +271,15 @@ async def create_pending_document(
     content_type: str,
     source_fields: dict[str, Any],
     replaces: RAGDocument | None = None,
-) -> dict[str, Any]:
-    """Store ``content`` under the space's tree and create its PENDING document.
+    commit: bool = True,
+    file_receipt: FileWriteReceipt | None = None,
+) -> DocumentProcessingArgs:
+    """Store source bytes and queue a new document or a revision of an existing one.
 
     Shared by every synced source: the stored filename is a UUID
     (anti-traversal), the row is PENDING so the durable pipeline claims it
-    atomically (audit F001) — this never embeds — and the returned kwargs are
+    atomically (audit F001). An existing document remains served while its new
+    revision waits for processing. This never embeds; the returned kwargs are
     exactly what ``process_document`` needs.
 
     Args:
@@ -194,58 +292,65 @@ async def create_pending_document(
         content_type: MIME type the extractor will read.
         source_fields: Provenance columns (``source_type``, the source id and
             the remote identifiers).
+        replaces: Existing document retained until successful revision publication.
+        commit: Publish here, or let a managed projection commit its reference atomically.
+        file_receipt: Required for deferred publication; its owner reconciles a failed commit.
 
     Returns:
-        The ``process_document`` kwargs for the created document.
+        The ``process_document`` kwargs, including the revision contract when replacing.
     """
+    if not commit and file_receipt is None:
+        raise ValueError("Deferred document publication requires a file receipt")
     async with account_file_write(db, user_id):
         await require_source_worker(db)
-        scope = require_source_target(user_id, space_id, source_fields)
+        require_source_target(user_id, space_id, source_fields)
         previous_file: tuple[str, str | None] | None = None
         await _require_native_capacity(db, space_id, len(content), replaces is not None)
         if replaces is not None:
-            if scope is None:
-                raise ValueError("Atomic replacement requires a native owned worker scope")
-            await lock_native_replacement(db, replaces, user_id, space_id)
-            previous_file = await capture_native_synced_file(replaces, user_id, space_id)
+            await lock_synced_document(db, replaces, user_id, space_id)
+            previous_file = await capture_file(replaces.filename, user_id, space_id)
         stored_filename = f"{uuid_mod.uuid4().hex}{extension}"
-        file_path = stored_file_path(user_id, space_id, stored_filename)
-        await finish_owned_task(
-            asyncio.create_task(asyncio.to_thread(_write_stored_file, file_path, content))
-        )
-        if scope is not None:
-            try:
-                await require_source_worker(db)
-            except SourceLeaseLost:
-                await asyncio.to_thread(_unlink_if_exists, file_path)
-                raise
+        file_path = await asyncio.to_thread(stored_file_path, user_id, space_id, stored_filename)
+        ticket = await reserve_file(user_id, space_id, stored_filename)
+        if file_receipt is not None:
+            file_receipt.ticket = ticket
         try:
-            if replaces is not None:
-                await RAGChunkRepository(db).delete_by_document(replaces.id)
-                await RAGDocumentRepository(db).delete(replaces)
-            document = await RAGDocumentRepository(db).create(
+            await finish_owned_task(
+                asyncio.create_task(asyncio.to_thread(_write_stored_file, file_path, content))
+            )
+            await require_source_worker(db)
+            _, written_digest = await capture_file(stored_filename, user_id, space_id)
+            if written_digest is None:
+                raise FileNotFoundError("Written candidate disappeared")
+            await observe_file(ticket, written_digest)
+            values: dict[str, object] = {
+                "filename": stored_filename,
+                "original_filename": original_name,
+                "file_size": len(content),
+                "content_type": content_type,
+                **source_fields,
+            }
+            document = replaces or await RAGDocumentRepository(db).create(
                 {
                     "space_id": space_id,
                     "user_id": user_id,
-                    "filename": stored_filename,
-                    "original_filename": original_name,
-                    "file_size": len(content),
-                    "content_type": content_type,
                     "status": RAGDocumentStatus.PENDING,
-                    **source_fields,
+                    **values,
                 }
             )
             await require_source_worker(db)
-        except Exception, asyncio.CancelledError:
-            if scope is not None:
-                await asyncio.to_thread(_unlink_if_exists, file_path)
-            raise
-        await db.commit()
-        if previous_file is not None:
-            await cleanup_deleted_document_file(
-                user_id, space_id, previous_file[0], previous_file[1]
+            if replaces is None:
+                await RAGFileRepository(db).publish(ticket)
+            if commit:
+                await db.commit()
+        except (Exception, asyncio.CancelledError) as error:
+            await finish_owned_task(
+                asyncio.create_task(
+                    close_failed_file(db, ticket, unwritten=isinstance(error, FileExistsError))
+                )
             )
-        return {
+            raise
+        kwargs: DocumentProcessingArgs = {
             "document_id": document.id,
             "space_id": space_id,
             "user_id": user_id,
@@ -253,6 +358,108 @@ async def create_pending_document(
             "original_filename": original_name,
             "content_type": content_type,
         }
+        if previous_file is not None:
+            _, digest = await capture_file(stored_filename, user_id, space_id)
+            kwargs["replacement"] = SyncedReplacement(
+                document_id=document.id,
+                user_id=user_id,
+                space_id=space_id,
+                previous_filename=previous_file[0],
+                previous_updated_at=document.updated_at,
+                previous_status=document.status,
+                previous_digest=previous_file[1],
+                filename=stored_filename,
+                file_digest=digest,
+                values=values,
+                file_ticket=ticket,
+            )
+        return kwargs
+
+
+#: Where a synced item's document stands before the source is read again:
+#: none yet, current and whole, current with its stored original lost, or out
+#: of date at its source.
+Standing = Literal["absent", "whole", "lost", "stale"]
+
+
+async def synced_standing(
+    existing: RAGDocument | None, says_the_source: Callable[[RAGDocument], bool]
+) -> Standing:
+    """Where an item's document stands — ONE reading for every synced source.
+
+    Args:
+        existing: The item's document, if it has one.
+        says_the_source: Whether that document still says what the source says
+            (:func:`is_current` on the source's own stamps).
+
+    Returns:
+        ``absent``, ``whole``, ``lost`` (its original gone, ADR-395) or ``stale``.
+    """
+    if existing is None:
+        return "absent"
+    if not says_the_source(existing):
+        return "stale"
+    return "whole" if (await originals_present([existing]))[existing.id] else "lost"
+
+
+async def store_synced(
+    db: AsyncSession,
+    existing: RAGDocument | None,
+    *,
+    lost_only: bool,
+    content: bytes,
+    extension: str,
+    original_name: str,
+    content_type: str,
+    source_fields: dict[str, Any],
+    user_id: UUID,
+    space_id: UUID,
+    counter: Counter,
+) -> IngestResult:
+    """Store what the source holds for one item — ONE door for every synced source.
+
+    Only its original lost, read in the same type: written back in place
+    (:func:`restore_in_place`), the row and its passages kept — a type that
+    changed (an export rule moved between releases) is a change, never bytes
+    of one format under the name of another. Otherwise a new PENDING document,
+    or a staged revision of the existing document. Its serving copy remains
+    intact until the processing pipeline atomically publishes the new bytes,
+    metadata and passages. The source job owns recovery of an interrupted revision.
+
+    Args:
+        db: Caller-owned session (committed by the steps).
+        existing: The item's current document, if any.
+        lost_only: The item is current at its source; only its file was lost.
+        content: The bytes (or rendering) to store.
+        extension: Stored-file extension, dot included.
+        original_name: Display name.
+        content_type: MIME type the extractor will read.
+        source_fields: Provenance columns of a new document.
+        user_id: Owner.
+        space_id: The item's space.
+        counter: The source's per-item metric (``result`` label).
+
+    Returns:
+        ``restored``, or ``queued`` with the processing kwargs.
+    """
+    native = is_native_source_worker()
+    in_place = existing is not None and existing.content_type == content_type
+    if lost_only and in_place and existing is not None and not native:
+        await restore_in_place(db, existing, content, user_id=user_id, space_id=space_id)
+        counter.labels(result="restored").inc()
+        return IngestResult("restored")
+    kwargs = await create_pending_document(
+        db,
+        space_id=space_id,
+        user_id=user_id,
+        content=content,
+        extension=extension,
+        original_name=original_name,
+        content_type=content_type,
+        source_fields=source_fields,
+        replaces=existing,
+    )
+    return IngestResult("queued", kwargs)
 
 
 async def _require_native_capacity(
@@ -271,8 +478,18 @@ async def _require_native_capacity(
         raise RuntimeError("Native destination capacity is exhausted")
 
 
+async def _close_queued_replacements(queued: list[DocumentProcessingArgs]) -> None:
+    """Close candidates after the batch joined, including jobs never admitted by its semaphore."""
+    for arguments in queued:
+        replacement = arguments.get("replacement")
+        if replacement is not None:
+            # A successful/lost-ACK publication consumed its ticket; a different
+            # live owner retains its file. The closer checks canonical SQL state.
+            await replacement.close(published=False, retirement_id=None)
+
+
 async def process_queued(
-    process_kwargs: list[dict[str, Any]],
+    process_kwargs: list[DocumentProcessingArgs],
     *,
     source_id: UUID,
     source_table: str,
@@ -284,7 +501,7 @@ async def process_queued(
     The one door a source's documents embed through in bulk (full syncs, push
     windows, history passes). It NAMES its source, with no default: embedding
     is the long part of a sync, and a caller that embedded without keeping its
-    lease let the reaper start a second sync beside it (``source_lease_kept``).
+    lease let the reaper start a second sync beside it (``process_source_batch``).
     It is also where the work declares itself patient with the embedding
     provider (``patient_embeddings``): nothing here is on anybody's turn.
 
@@ -312,10 +529,17 @@ async def process_queued(
     # 2026-11-10). The lease is kept on a timer for the same reason — a
     # document may now last longer than it.
     with patient_embeddings():
-        async with source_lease_kept(source_id, table=source_table):
-            results = await asyncio.gather(
-                *(bounded(**kwargs) for kwargs in process_kwargs), return_exceptions=True
+        try:
+            results = await process_source_batch(
+                source_id,
+                table=source_table,
+                factory=lambda: asyncio.gather(
+                    *(bounded(**kwargs) for kwargs in process_kwargs), return_exceptions=True
+                ),
             )
+        except Exception, asyncio.CancelledError:
+            await finish_owned_task(asyncio.create_task(_close_queued_replacements(process_kwargs)))
+            raise
     synced = sum(1 for r in results if r is True)
     for index, result in enumerate(results):
         if result is True:
@@ -325,7 +549,7 @@ async def process_queued(
             logger.error(
                 "rag_drive_document_processing_failed",
                 document_id=str(process_kwargs[index]["document_id"]),
-                error=str(result),
+                error_type=type(result).__name__ if isinstance(result, BaseException) else None,
             )
     return synced, len(results) - synced
 
@@ -359,10 +583,11 @@ async def ingest_drive_file(
 ) -> IngestResult:
     """Download or export one Drive file and create its PENDING document.
 
-    Unchanged files (same ``modifiedTime``) are skipped; a modified file
-    replaces its previous document, chunks and stored file. The document is
-    created PENDING so the durable pipeline claims it atomically (audit
-    F001) — this function never embeds.
+    Unchanged files (same ``modifiedTime``) are skipped — or, when only their
+    stored original was lost, written back in place; a modified file replaces
+    its previous document, chunks and stored file (:func:`store_synced`). The
+    document is created PENDING so the durable pipeline claims it atomically
+    (audit F001) — this function never embeds.
 
     Args:
         db: Caller-owned session (committed here after each durable step).
@@ -383,13 +608,13 @@ async def ingest_drive_file(
     drive_mod_dt = parse_rfc3339(drive_file.get("modifiedTime"))
     try:
         existing = await doc_repo.get_by_drive_file_id(space_id, file_id)
-        if existing is not None:
-            if is_unchanged(existing, drive_file):
-                rag_drive_sync_files_total.labels(result="skipped").inc()
-                return IngestResult("skipped")
+        standing = await synced_standing(existing, lambda doc: is_unchanged(doc, drive_file))
+        if standing == "whole":
+            rag_drive_sync_files_total.labels(result="skipped").inc()
+            return IngestResult("skipped")
 
         if (
-            existing is None
+            standing == "absent"
             and await doc_repo.count_for_space(space_id) >= settings.rag_spaces_max_docs_per_space
         ):
             logger.warning("rag_drive_sync_doc_limit", space_id=str(space_id))
@@ -405,13 +630,10 @@ async def ingest_drive_file(
             logger.warning("rag_drive_sync_empty_content", file_id=file_id)
             return IngestResult("skipped")
 
-        if existing is not None and current_source_worker() is None:
-            await discard_document(db, existing, user_id=user_id, space_id=space_id)
-
-        kwargs = await create_pending_document(
+        return await store_synced(
             db,
-            space_id=space_id,
-            user_id=user_id,
+            existing,
+            lost_only=standing == "lost",
             content=content_bytes,
             extension=ext,
             original_name=original_name,
@@ -422,13 +644,14 @@ async def ingest_drive_file(
                 "drive_file_id": file_id,
                 "drive_modified_time": drive_mod_dt,
             },
-            replaces=existing if current_source_worker() is not None else None,
+            user_id=user_id,
+            space_id=space_id,
+            counter=rag_drive_sync_files_total,
         )
-        return IngestResult("queued", kwargs)
     except SourceLeaseLost:
         raise
     except Exception:
-        if current_source_worker() is not None:
+        if is_native_source_worker():
             raise
         rag_drive_sync_files_total.labels(result="failed").inc()
         logger.exception("rag_drive_sync_file_error", file_id=file_id)
@@ -455,8 +678,8 @@ async def remove_drive_document(
         await discard_document(db, doc, user_id=user_id, space_id=space_id)
         rag_drive_sync_files_total.labels(result="deleted").inc()
         return True
+    except SourceLeaseLost:
+        raise
     except Exception:
-        if current_source_worker() is not None:
-            raise
         logger.exception("rag_drive_sync_delete_error", file_id=file_id)
-        return False
+        raise

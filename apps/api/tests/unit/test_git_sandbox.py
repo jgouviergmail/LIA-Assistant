@@ -68,9 +68,18 @@ def test_a_script_under_test_never_inherits_the_hook_s_repository(
     assert Path(toplevel.stdout.strip()).resolve() == inner.resolve()
 
 
-def test_a_caller_s_overrides_still_reach_git(tmp_path: Path) -> None:
+def test_a_caller_s_overrides_still_reach_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "absent-global-config"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     run_git(tmp_path, "init", "-q")
 
-    name = run_git(tmp_path, "var", "GIT_AUTHOR_IDENT", env={"GIT_AUTHOR_NAME": "probe"})
+    name = run_git(
+        tmp_path,
+        "var",
+        "GIT_AUTHOR_IDENT",
+        env={"GIT_AUTHOR_NAME": "probe", "GIT_AUTHOR_EMAIL": "probe@example.test"},
+    )
 
-    assert name.stdout.startswith("probe ")
+    assert name.stdout.startswith("probe <probe@example.test> ")

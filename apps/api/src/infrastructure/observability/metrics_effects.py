@@ -14,7 +14,16 @@ Every metric here is wired to dashboard 28 (``28-effect-ledger.json``) or to an
 alert rule; the coverage ratchet refuses a blind one.
 """
 
+from typing import Literal, get_args
+
 from prometheus_client import Counter, Gauge
+
+from src.core.constants import EXECUTION_MODE_CHOICES
+from src.infrastructure.observability.series_at_zero import export_at_zero
+
+#: The ledger operations a failure is counted under (``effects/runtime.py``,
+#: ``effects/treatment_recorder.py``, ``application/secure_continuation.py``).
+LedgerOperation = Literal["claim", "close", "abandon", "refuse", "treatments_flush"]
 
 # ---------------------------------------------------------------------------
 # Counters — what the gate did
@@ -63,6 +72,9 @@ effect_ledger_failures_total = Counter(
     "itself, distinct from the health of what it records",
     ["operation"],
 )
+# EffectLedgerUnavailable adds this sum to the unrecorded one: a side with no series
+# is an empty vector, and so is the sum (ADR-119).
+export_at_zero(effect_ledger_failures_total, operation=get_args(LedgerOperation))
 
 # ---------------------------------------------------------------------------
 # DB-backed gauge (pattern ``lifetime_metrics.py`` / ``metrics_product.py``):
@@ -85,6 +97,8 @@ treatments_uncollected_total = Counter(
     "the only acceptable value in production",
     ["execution_mode"],
 )
+# TransparencyRegisterNotOpen reads the first uncollected consultation (ADR-119).
+export_at_zero(treatments_uncollected_total, execution_mode=sorted(EXECUTION_MODE_CHOICES))
 
 ledger_rows = Gauge(
     "lia_ledger_rows",

@@ -296,7 +296,7 @@ function NativeCompanions({ shot, duration }: { shot: ProductShot; duration: num
   const hero = shot.character ?? 'bip';
   const isRange = !shot.character;
   // The native rig's expression tape advances with film time, not the wall clock.
-  const expressionFrame = Math.floor(frame * 4 + (hero === 'smiley' ? 11 * fps : 0));
+  const expressionFrame = Math.floor(frame * 4 + (hero === 'moss' ? 11 * fps : 0));
   const drift = interpolate(frame, [0, duration], [-22, 22], { extrapolateRight: 'clamp' });
   return (
     <AbsoluteFill className="real-product-companions">
@@ -346,7 +346,7 @@ function NativeCompanions({ shot, duration }: { shot: ProductShot; duration: num
         style={{ opacity: entry, transform: `translateY(${(1 - entry) * 35}px)` }}
       >
         {shot.caption ??
-          (hero === 'smiley' ? 'Des expressions. Une présence.' : 'Ton compagnon, à tes côtés.')}
+          (hero === 'moss' ? 'Des expressions. Une présence.' : 'Ton compagnon, à tes côtés.')}
       </div>
       <span className="real-product-native-note">Personnages et animations natifs de LIA</span>
     </AbsoluteFill>

@@ -5,10 +5,36 @@ import { Clapperboard, RotateCcw } from '@/lib/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { RetryButton } from '@/components/ui/retry-button';
 import { renditionsFor } from './use-video-playback';
 import { useLandingPresentation } from './use-landing-presentation';
+
+const LOADING = 'landing.presentation.film.loading';
+
+/** What stands in the film's place: why it is not there, and the way to read it again. */
+function FilmStatus({
+  message,
+  busy,
+  onRetry,
+}: {
+  message: string;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="max-w-lg px-6 text-center text-white" role="status">
+      <p className="text-base leading-relaxed">{t(message)}</p>
+      {message !== LOADING && (
+        <RetryButton className="mt-5 gap-2" busy={busy} onRetry={onRetry}>
+          <RotateCcw className="size-4" aria-hidden="true" />
+          {t('common.retry')}
+        </RetryButton>
+      )}
+    </div>
+  );
+}
 
 export default function PresentationDialog({
   request,
@@ -20,6 +46,9 @@ export default function PresentationDialog({
   const { t } = useTranslation();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  // What the retried failure said: it stays said while the retry reads, its Retry busy under
+  // the keyboard, until the answer replaces it (owner rule 2026-11-26).
+  const [retried, setRetried] = useState<string | null>(null);
   const state = useLandingPresentation(request + attempt);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -28,12 +57,21 @@ export default function PresentationDialog({
     return () => element?.pause();
   }, [state.status, attempt]);
 
+  const showError = failed || state.status === 'error';
+  const settled = showError
+    ? 'landing.presentation.film.error'
+    : state.status === 'unavailable'
+      ? 'landing.presentation.film.unavailable'
+      : LOADING;
+  // A retry's read on its way: the failure it answered stays said.
+  const said = state.status === 'loading' ? retried : null;
+  const message = said ?? settled;
+
   const retry = () => {
+    setRetried(message);
     setFailed(false);
     setAttempt(value => value + 1);
   };
-
-  const showError = failed || state.status === 'error';
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
@@ -69,23 +107,7 @@ export default function PresentationDialog({
               ))}
             </video>
           ) : (
-            <div className="max-w-lg px-6 text-center text-white" role="status">
-              <p className="text-base leading-relaxed">
-                {t(
-                  showError
-                    ? 'landing.presentation.film.error'
-                    : state.status === 'unavailable'
-                      ? 'landing.presentation.film.unavailable'
-                      : 'landing.presentation.film.loading'
-                )}
-              </p>
-              {(showError || state.status === 'unavailable') && (
-                <Button variant="outline" className="mt-5 gap-2" onClick={retry}>
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                  {t('common.retry')}
-                </Button>
-              )}
-            </div>
+            <FilmStatus message={message} busy={said !== null} onRetry={retry} />
           )}
         </div>
         {state.status === 'ready' && state.video.aiGenerated && (

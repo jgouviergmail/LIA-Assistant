@@ -22,7 +22,14 @@ failing at query time (ADR-085 doctrine).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+
+from src.domains.diagnostics.query_catalogue_deliveries import DELIVERY_QUERIES
+from src.domains.diagnostics.query_types import WINDOW as _WINDOW
+from src.domains.diagnostics.query_types import NamedQuery as NamedQuery
+from src.domains.diagnostics.query_types import QueryParam as QueryParam
+from src.domains.diagnostics.query_types import (
+    failure_rate_promql as _failure_rate_promql,
+)
 
 #: Exporter-owned metric names this catalogue may reference, each with the
 #: reason it cannot be resolved against our own registry.
@@ -44,6 +51,14 @@ EXTERNAL_METRICS_ALLOWLIST: dict[str, str] = {
     "loki_discarded_samples_total": (
         "Produced by Loki: lines it refused, by reason (rate limit, stream limit, " "age, size)."
     ),
+    "lia_tunnel_responses_total": (
+        "Written every minute by the host's lia-tunnel-metrics timer for node-exporter's "
+        "textfile collector: the Cloudflare tunnel's responses by status (ADR-119)."
+    ),
+    "container_start_time_seconds": (
+        "Produced by cAdvisor: when each container instance started (a recreation is a "
+        "new series, a restart a new value)."
+    ),
 }
 
 #: Tokens that look metric-shaped inside templates but are PromQL functions,
@@ -55,6 +70,7 @@ _NON_METRIC_TOKENS: frozenset[str] = frozenset(
         "api_name",
         "error_type",
         "job_name",
+        "status_code",
         "window_minutes",
         "label_replace",
     }
@@ -63,58 +79,6 @@ _NON_METRIC_TOKENS: frozenset[str] = frozenset(
 _PLACEHOLDER_RE = re.compile(r"\{([a-z_]+)\}")
 _METRIC_TOKEN_RE = re.compile(r"\b([a-z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)+)\b")
 
-
-def _failure_rate_promql(*, failures: str, total: str) -> str:
-    """Percentage of ``failures`` among ``total``, over the query window.
-
-    One construction for every failure-rate check, because the shape has a trap
-    on BOTH sides and the three hand-written copies only ever guarded one.
-
-    A counter that never fired exposes no series, and in PromQL an empty vector
-    on either side of a division empties the result. The check then reads
-    "no data", which is `unknown`, which caps the whole snapshot at `degraded`
-    — measured in production on 2026-08-28 for the numerator. The denominator
-    has the same hole, and it opens where an idle self-hosted instance lives:
-    nothing has been embedded yet, so nothing can be said about the failure
-    rate of embedding. Zero of zero is 0 %, not ignorance.
-
-    Args:
-        failures: PromQL selector for the failing events.
-        total: PromQL selector for all events.
-
-    Returns:
-        A PromQL expression yielding a percentage, always a single series.
-    """
-    return (
-        f"100 * (sum(rate({failures}[{{window_minutes}}m])) or vector(0))"
-        f" / clamp_min(sum(rate({total}[{{window_minutes}}m])) or vector(0), 1e-9)"
-    )
-
-
-@dataclass(frozen=True)
-class QueryParam:
-    """A bounded numeric parameter of a named query (published to callers)."""
-
-    name: str
-    min_value: float
-    max_value: float
-    default: float
-
-
-@dataclass(frozen=True)
-class NamedQuery:
-    """One curated PromQL query with declared metrics and bounded params."""
-
-    query_id: str
-    title: str
-    promql_template: str
-    params: tuple[QueryParam, ...]
-    unit: str
-    lia_metrics: tuple[str, ...]
-    external_metrics: tuple[str, ...]
-
-
-_WINDOW = QueryParam(name="window_minutes", min_value=1, max_value=1440, default=15)
 
 QUERY_CATALOGUE: dict[str, NamedQuery] = {
     query.query_id: query
@@ -208,6 +172,16 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             lia_metrics=("embedding_api_calls_total",),
             external_metrics=(),
         ),
+        # ADR-163 amendment 2026-11-26: the least ready live worker's selector.
+        NamedQuery(
+            query_id="semantic_tool_selector_ready",
+            title="Semantic tool selector readiness (least ready live worker)",
+            promql_template="min(semantic_tool_selector_ready)",
+            params=(),
+            unit="bool",
+            lia_metrics=("semantic_tool_selector_ready",),
+            external_metrics=(),
+        ),
         NamedQuery(
             query_id="embedding_shaper_by_outcome",
             title="Embedding rate-shaper verdicts by outcome",
@@ -274,6 +248,34 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             params=(_WINDOW,),
             unit="tokens",
             lia_metrics=("llm_cache_write_tokens_total",),
+            external_metrics=(),
+        ),
+        # A request shape a provider refused, and whether the door's tolerant form saved it
+        # (ADR-306 amendment 2026-11-24, the StructuredOutputFormRefused alert's breakdown):
+        # form_rescued and form_refused are the only outcomes the prefix names.
+        NamedQuery(
+            query_id="structured_output_forms_by_schema",
+            title="Structured calls whose request shape a provider refused, by schema",
+            promql_template=(
+                "sum by (provider, schema, outcome) (increase(llm_structured_output_outcomes_total"
+                '{outcome=~"form.+"}[{window_minutes}m]))'
+            ),
+            params=(_WINDOW,),
+            unit="count",
+            lia_metrics=("llm_structured_output_outcomes_total",),
+            external_metrics=(),
+        ),
+        # Each step of the inbox analysis of one mail (« Tools › Mail », 2026-11-24): a failed
+        # rise with no success is the MailAnalysisModelFailing alert.
+        NamedQuery(
+            query_id="mail_analysis_steps_by_outcome",
+            title="Steps of the inbox analysis by step and outcome",
+            promql_template=(
+                "sum by (step, outcome) (increase(mail_analysis_steps_total[{window_minutes}m]))"
+            ),
+            params=(_WINDOW,),
+            unit="count",
+            lia_metrics=("mail_analysis_steps_total",),
             external_metrics=(),
         ),
         NamedQuery(
@@ -402,39 +404,7 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             lia_metrics=(),
             external_metrics=("loki_write_dropped_entries_total", "loki_discarded_samples_total"),
         ),
-        NamedQuery(
-            query_id="push_wakes_queued_and_served",
-            title="Push wakes queued vs served (ADR-304)",
-            promql_template=(
-                "label_replace(sum(increase(push_wakes_enqueued_total[{window_minutes}m])),"
-                ' "side", "queued", "", "")'
-                " or "
-                "label_replace(sum by (outcome) (increase(push_wakes_total[{window_minutes}m])),"
-                ' "side", "served", "", "")'
-            ),
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("push_wakes_enqueued_total", "push_wakes_total"),
-            external_metrics=(),
-        ),
-        NamedQuery(
-            query_id="ingestion_delivery_outcomes",
-            title="Phone notice outcomes by destination kind",
-            promql_template="sum by (destination, outcome) (increase(ingestion_delivery_outcomes_total[{window_minutes}m]))",
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("ingestion_delivery_outcomes_total",),
-            external_metrics=(),
-        ),
-        NamedQuery(
-            query_id="ingestion_delivery_freshness",
-            title="Age of the last completed phone-notice sweep",
-            promql_template="time() - max(ingestion_delivery_sweep_timestamp_seconds)",
-            params=(),
-            unit="seconds",
-            lia_metrics=("ingestion_delivery_sweep_timestamp_seconds",),
-            external_metrics=(),
-        ),
+        *DELIVERY_QUERIES,
         NamedQuery(
             query_id="conversation_cleanup_backlog",
             title="Outstanding discussion cleanups by durable state",
@@ -596,6 +566,33 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             unit="bytes",
             lia_metrics=("lia_ledger_bytes",),
             external_metrics=(),
+        ),
+        # The tunnel's traffic (ADR-119 amendment 2026-11-20): what users
+        # received from BOTH origins — the web's 5xx included, which the API's
+        # own counter cannot see — and how long ago each origin last started (a
+        # deployment's recreation or a crash's restart).
+        NamedQuery(
+            query_id="tunnel_server_errors_by_code",
+            title="Server errors the tunnel delivered, by status code",
+            promql_template=(
+                "sum by (status_code) (increase("
+                'lia_tunnel_responses_total{status_code=~"5.."}[{window_minutes}m]))'
+            ),
+            params=(_WINDOW,),
+            unit="count",
+            lia_metrics=(),
+            external_metrics=("lia_tunnel_responses_total",),
+        ),
+        NamedQuery(
+            query_id="origin_container_uptime",
+            title="Seconds since the API and the web containers last started",
+            promql_template=(
+                'min by (name) (time() - container_start_time_seconds{name=~"lia-(api|web)-.+"})'
+            ),
+            params=(),
+            unit="seconds",
+            lia_metrics=(),
+            external_metrics=("container_start_time_seconds",),
         ),
     )
 }

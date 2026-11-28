@@ -44,6 +44,13 @@ from src.domains.agents.workboard.category_manifest import (
     category_name_parameter,
     category_output,
 )
+from src.domains.agents.workboard.contract_manifest import (
+    after_parameter,
+    close_when_met_parameter,
+    contract_and_order_outputs,
+    done_when_parameter,
+    waits_on_output,
+)
 from src.domains.agents.workboard.creation_manifest import (
     create_ticket_catalogue_manifest as create_ticket_catalogue_manifest,
 )
@@ -161,7 +168,8 @@ update_ticket_catalogue_manifest = ToolManifest(
         "whether the user follows it. "
         "Use for 'move this ticket to in progress', 'close…', 'push… back to "
         "Thursday', 'give this ticket to Marie', 'hand this to LIA', 'put this "
-        "ticket in Home', 'take it out of its category'. Set run_now=true to "
+        "ticket in Home', 'take it out of its category', 'it is done when…', "
+        "'make it wait for X'. Set run_now=true to "
         "ask LIA to run a ticket it holds right away instead of waiting for "
         "the sweep. Only the fields given are changed."
         " Preparation produces mandatory native human confirmation, without persisting a change or "
@@ -277,6 +285,17 @@ update_ticket_catalogue_manifest = ToolManifest(
                 "under none. Only the ticket's OWNER may. Never together with "
                 "category."
             ),
+        ),
+        done_when_parameter(
+            "REWRITES the ticket's contract — what must be TRUE for it to be "
+            "done — and drops the last check, which judged the old points; an "
+            "empty text removes the contract. Only the ticket's OWNER may."
+        ),
+        close_when_met_parameter("Only the ticket's OWNER may change it."),
+        after_parameter(
+            "REPLACES the whole list of tickets this one comes after; an empty "
+            "list clears it. To add one, read the ticket first and give the "
+            "list it has plus the new one. Only the ticket's OWNER may."
         ),
     ],
     outputs=[
@@ -463,6 +482,7 @@ list_tickets_catalogue_manifest = ToolManifest(
     outputs=[
         OutputFieldSchema(path="tickets", type="array", description="The page of tickets"),
         *_ticket_outputs("tickets[]"),
+        waits_on_output(),
         OutputFieldSchema(
             path="total",
             type="integer",
@@ -498,9 +518,12 @@ get_ticket_catalogue_manifest = ToolManifest(
     agent="ticket_agent",
     description=(
         "Reads ONE ticket in full: its description, its category, its steps, "
-        "its comment thread, and what the last LIA run produced — its outcome, "
-        "what it cost, and the error code when it failed. Use before acting on "
-        "a ticket the user names, and to answer 'where does … stand'."
+        "its comment thread, what the last LIA run produced — its outcome, "
+        "what it cost, and the error code when it failed — its contract "
+        "('done when…') with what the last check found for each point, and the "
+        "tickets it comes after or that wait for it. Use before acting on "
+        "a ticket the user names, and to answer 'where does … stand', 'is it "
+        "done', 'what is it waiting for'."
     ),
     parameters=[_TICKET_REFERENCE],
     outputs=[
@@ -532,6 +555,7 @@ get_ticket_catalogue_manifest = ToolManifest(
             description="Last run instant (ISO 8601)",
             semantic_type="datetime",
         ),
+        *contract_and_order_outputs(),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=250, est_cost_usd=0.0002, est_latency_ms=120),
     permissions=PermissionProfile(

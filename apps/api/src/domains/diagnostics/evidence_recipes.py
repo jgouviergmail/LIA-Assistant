@@ -200,6 +200,28 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             ),
             logs=LogRecipe(events=("llm_cache_write_breakdown_missing",)),
         ),
+        # A provider refused a request shape: the census says which schema and whether the
+        # tolerant form saved it, the door's own lines say the status and the form tried.
+        EvidenceRecipe(
+            "StructuredOutputFormRefused",
+            prom_queries=("structured_output_forms_by_schema", "llm_errors_by_kind"),
+            logs=LogRecipe(
+                events=("structured_output_form_refused", "structured_output_form_rescued")
+            ),
+        ),
+        # The inbox analysis got no usable answer: which step fails, whether any succeeds,
+        # and why each mail's step ended (the sweep's lines carry the error type).
+        EvidenceRecipe(
+            "MailAnalysisModelFailing",
+            prom_queries=("mail_analysis_steps_by_outcome", "llm_errors_by_kind"),
+            logs=LogRecipe(
+                events=(
+                    "mail_analysis_sort_failed",
+                    "mail_analysis_brief_failed",
+                    "mail_analysis_row_failed",
+                )
+            ),
+        ),
         EvidenceRecipe(
             "circuit_breakers",
             prom_queries=("circuit_breakers_open", "llm_errors_by_kind"),
@@ -209,6 +231,25 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             "EmbeddingOperationsFailing",
             prom_queries=("embedding_failure_rate", *_EMBEDDING_BREAKDOWNS),
             logs=_EMBEDDING_LOGS,
+        ),
+        # A selector stays unready because its embeddings keep being refused: the
+        # recovery's own lines say how often it tried and what it met, the
+        # embedding breakdowns say what the provider answered. INFO is read so
+        # that a recovery which succeeded meanwhile is seen.
+        EvidenceRecipe(
+            "SemanticToolSelectorNotReady",
+            prom_queries=("semantic_tool_selector_ready", *_EMBEDDING_BREAKDOWNS),
+            logs=LogRecipe(
+                events=(
+                    "v3_semantic_services_initialization_failed",
+                    "semantic_tool_selector_recovery_started",
+                    "semantic_tool_selector_retry_failed",
+                    "semantic_tool_selector_recovered",
+                    "semantic_tool_selector_recovery_stopped",
+                    *_EMBEDDING_LOGS.events,
+                ),
+                levels=("info", "warning", "error"),
+            ),
         ),
         # The reaper logs each sweep that re-drove a source at INFO: that line
         # is the evidence (how many, how often), so INFO is read here. A lease
@@ -265,6 +306,24 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             prom_queries=("push_wakes_queued_and_served", "background_job_errors"),
             logs=LogRecipe(
                 events=("push_wake_timed_out", "push_wake_failed", "push_wake_served"),
+            ),
+        ),
+        # ---- weather alerts (2026-11-20) ---------------------------------
+        # Facts claimed and not delivered: the notification census says which
+        # kind fails, the sweep census whether people are read at all, and the
+        # sweep's own lines whether one person's run failed.
+        EvidenceRecipe(
+            "WeatherAlertsNotDelivered",
+            prom_queries=(
+                "weather_alert_notifications_by_outcome",
+                "weather_alerts_sweep_by_outcome",
+                "background_job_errors",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "weather_alerts_sweep_person_failed",
+                    "weather_alert_decision_not_recorded",
+                ),
             ),
         ),
         EvidenceRecipe(
@@ -386,6 +445,30 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             prom_queries=("dependency_up", "http_request_rate"),
             # The tunnel is a host process outside every compose stream; the
             # API can only show whether it is itself answering.
+        ),
+        # The tunnel's traffic (ADR-119 amendment 2026-11-20). The web's own
+        # lines are read whole (Next.js logs no structlog levels): a request it
+        # relays to the API and cannot deliver says « Failed to proxy … », the
+        # 846 server errors of 2026-11-19 every one.
+        EvidenceRecipe(
+            "TunnelServerErrorRate",
+            prom_queries=(
+                "tunnel_server_errors_by_code",
+                "api_error_rate",
+                "origin_container_uptime",
+            ),
+            logs=LogRecipe(service=DiagService.WEB),
+        ),
+        EvidenceRecipe(
+            "TunnelOriginOutagesRepeated",
+            prom_queries=("origin_container_uptime", "dependency_up"),
+            logs=LogRecipe(service=DiagService.WEB),
+        ),
+        EvidenceRecipe(
+            "TunnelMetricsStale",
+            reason_for_none="the exporter is a systemd timer on the host: what stopped it "
+            "is in the host's own journal (journalctl -u lia-tunnel-metrics), which no "
+            "catalogue query and no Loki stream reaches",
         ),
         EvidenceRecipe(
             "CertificateExpirySoon",

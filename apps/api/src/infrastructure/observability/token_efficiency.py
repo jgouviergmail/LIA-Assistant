@@ -15,7 +15,7 @@ Usage:
     from src.infrastructure.observability.token_efficiency import track_token_efficiency
 
     # In node after LLM call
-    router_output = await _call_router_llm(messages, config=config)
+    router_output = await llm.ainvoke(messages, config=config)
     track_token_efficiency(config, node_name="router", agent_type="generic")
 """
 
@@ -50,7 +50,7 @@ def track_token_efficiency(
 
     Example:
         >>> config = RunnableConfig(callbacks=[TokenTrackingCallback(...)])
-        >>> router_output = await _call_router_llm(messages, config=config)
+        >>> router_output = await llm.ainvoke(messages, config=config)
         >>> track_token_efficiency(config, node_name="router", agent_type="generic")
         # Metric: token_efficiency_ratio{agent_type="generic", node_name="router"} = 0.75
 

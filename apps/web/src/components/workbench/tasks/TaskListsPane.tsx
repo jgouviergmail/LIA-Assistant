@@ -55,7 +55,7 @@ export interface TaskListsPaneProps {
 /** The way a view goes through the phone's select, beside the lists' ids. */
 const VIEW_OPTION = 'view:';
 
-const ROW = 'truncate rounded-md px-2 py-2 text-sm transition-colors';
+const ROW = 'truncate rounded-lg px-2 py-2 text-sm transition-colors';
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const OPEN = 'bg-primary/10 font-medium text-primary';
 const CLOSED = 'text-foreground hover:bg-accent hover:text-accent-foreground';

@@ -28,11 +28,12 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.core.constants import RAG_JOB_WORKER_ID_MAX_LENGTH, RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT
+from src.core.constants import RAG_JOB_WORKER_ID_MAX_LENGTH
 from src.infrastructure.database.models import BaseModel
 
 # --- Domain constants (str, not Enum — avoids _CHECKPOINT_ALLOWED_MODULES registration) ---
@@ -91,17 +92,25 @@ class RAGDocumentErrorCode(StrEnum):
     """Why a document could not be indexed — a closed vocabulary, translated at display.
 
     ``error_message`` keeps the technical detail (an exception's text, the chunk
-    counts); the code is what the person is told, in their language. A scanned
-    PDF is named as such: PyMuPDF extracts nothing from an image page and no
-    character recognition runs on this pipeline, so « no text » alone would
-    blame the file for a limit of the product (ADR-184).
+    counts); the code is what the person is told, in their language. A document
+    whose words are pictures is read by OCR since 2026-11-26
+    (``document_reading``); what OCR could not do is named for what it is, never
+    « no text », which would blame the file for a limit of the product (ADR-184).
     """
 
     FILE_MISSING = "file_missing"
     EXTRACTION_FAILED = "extraction_failed"
     # A zipped document that declares more, once unzipped, than the space reads (2026-11-14).
     INFLATES_TOO_FAR = "inflates_too_far"
+    # Written before OCR existed (until 2026-11-26) and never again: the rows that carry it
+    # are scans added back then, told to add the file again to have it read.
     SCANNED_PDF_NO_TEXT_LAYER = "scanned_pdf_no_text_layer"
+    # Its words are pictures, and reading pictures is switched off (DOCUMENT_OCR_ENABLED).
+    OCR_DISABLED = "ocr_disabled"
+    # More pages of pictures than one document may send to OCR (DOCUMENT_OCR_MAX_PAGES).
+    OCR_TOO_MANY_PAGES = "ocr_too_many_pages"
+    # OCR answered for no page: every answer was cut at its budget or empty.
+    OCR_UNREADABLE = "ocr_unreadable"
     NO_TEXT_CONTENT = "no_text_content"
     NO_CHUNKS = "no_chunks"
     TOO_MANY_CHUNKS = "too_many_chunks"
@@ -197,13 +206,23 @@ class RAGSpace(BaseModel):
         nullable=True,
         default=None,
         comment=(
-            "Generational RAG continuity (AC-001): the embedding-model generation "
-            "that retrieval must embed queries with AND filter chunks to for this "
-            "space. NULL = single generation, serve every chunk (steady state). "
-            "During a same-dimension reindex it is pinned to the OLD model so the "
-            "stable generation stays fully readable while the NEW generation is "
-            "built side by side, then flipped atomically per space."
+            "Legacy serving-model pin for an unfinished pre-migration rebuild. "
+            "New rebuilds use embedding_rebuild; otherwise readers resolve the "
+            "complete identities actually stored and filter every query to one identity."
         ),
+    )
+
+    embedding_rebuild: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True),
+        nullable=True,
+        default=None,
+        comment="Durable rebuild attempt, complete target and still-serving generation identities",
+    )
+
+    system_index_lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="System index owner's renewable deadline; owner token is embedding_rebuild.id",
     )
 
     # Relationships
@@ -577,6 +596,12 @@ class RAGDocument(BaseModel):
         comment="Embedding model used for indexing (mismatch detection)",
     )
 
+    embedding_rebuild_id: Mapped[uuid.UUID | None] = mapped_column(
+        nullable=True,
+        default=None,
+        comment="Exact space rebuild attempt completed by the published vectors",
+    )
+
     embedding_tokens: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -589,6 +614,40 @@ class RAGDocument(BaseModel):
         nullable=False,
         default=0.0,
         comment="Total embedding cost in EUR for this document",
+    )
+
+    # What reading the document's pictures by OCR read and cost (owner request 2026-11-26),
+    # shown beside the embedding's; reused passages keep the figures of the read that made them.
+    ocr_pages: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Pages (or embedded pictures) of this document read by OCR",
+    )
+
+    ocr_unread_pages: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Pages of pictures left unread (a call failed, an answer was cut, OCR off)",
+    )
+
+    ocr_tokens: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Tokens billed to read this document's pictures by OCR",
+    )
+
+    ocr_cost_eur: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+        default=0.0,
+        server_default="0",
+        comment="Cost in EUR of reading this document's pictures by OCR",
     )
 
     # Drive sync columns
@@ -698,8 +757,8 @@ class RAGChunk(BaseModel):
     for cosine similarity search via pgvector. Denormalized fields (space_id,
     user_id) enable efficient multi-space queries without JOINs.
 
-    The embedding column uses pgvector's Vector type with configurable
-    dimensions (default 1536 for gemini-embedding-001).
+    The vector column retains full precision across different dimensions.
+    Generation-qualified expression indexes never require destroying serving vectors.
     """
 
     __tablename__ = "rag_chunks"
@@ -732,9 +791,7 @@ class RAGChunk(BaseModel):
     )
 
     embedding: Mapped[list[float]] = mapped_column(
-        Vector(
-            RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT
-        ),  # Reindex ALTERs column if dimensions change
+        Vector(),
         nullable=False,
     )
 
@@ -762,4 +819,7 @@ class RAGChunk(BaseModel):
         Index("ix_rag_chunks_document_id", "document_id"),
         Index("ix_rag_chunks_space_id", "space_id"),
         Index("ix_rag_chunks_user_id_space_id", "user_id", "space_id"),
+        Index(
+            "ix_rag_chunks_generation", "space_id", "embedding_model", func.vector_dims(embedding)
+        ),
     )

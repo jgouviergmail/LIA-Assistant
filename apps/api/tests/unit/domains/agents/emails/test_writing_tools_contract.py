@@ -24,12 +24,14 @@ from src.domains.agents.emails.mailbox_drafts_manifests import (
     update_mailbox_draft_catalogue_manifest,
 )
 from src.domains.agents.registry.catalogue import ToolManifest
+from src.domains.agents.sms.catalogue_manifests import SMS_SEND_TOOL_MANIFESTS
 from src.domains.agents.tools.emails_tools import reply_email_tool, send_email_tool
 from src.domains.agents.tools.mailbox_draft_edit_tools import update_mailbox_draft_tool
 from src.domains.agents.tools.mailbox_drafts_tools import (
     create_mailbox_draft_tool,
     create_mailbox_reply_draft_tool,
 )
+from src.domains.agents.tools.sms_send_tools import reply_sms_tool, send_sms_tool
 
 pytestmark = pytest.mark.unit
 
@@ -56,6 +58,12 @@ SURFACES: dict[str, tuple[StructuredTool, ToolManifest]] = {
         _structured(update_mailbox_draft_tool),
         update_mailbox_draft_catalogue_manifest,
     ),
+    **{
+        manifest.name: (_structured(tool), manifest)
+        for tool, manifest in zip(
+            (send_sms_tool, reply_sms_tool), SMS_SEND_TOOL_MANIFESTS, strict=True
+        )
+    },
 }
 #: The fields that say who writes the words.
 WHO_WRITES = ("body", "content_instruction", "instructions")

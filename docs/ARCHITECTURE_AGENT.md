@@ -1127,7 +1127,7 @@ Le décorateur `@cache_llm_response` permet de cacher les appels LLM déterminis
 ```python
 from src.infrastructure.cache import cache_llm_response
 
-@cache_llm_response(ttl_seconds=300, enabled=settings.llm_cache_enabled)
+@cache_llm_response()  # durée et interrupteur : LLM_CACHE_TTL_SECONDS, LLM_CACHE_ENABLED, lus à chaque appel
 async def classify_intent(query: str, model: str = "gpt-4") -> dict:
     """
     Appel LLM déterministe (temperature=0.0).
@@ -1144,6 +1144,7 @@ async def classify_intent(query: str, model: str = "gpt-4") -> dict:
 - Exclut automatiquement le paramètre `config` (callbacks, connections)
 - Format V2 avec métadonnées (usage tokens pour métriques)
 - Métriques Prometheus: `llm_cache_hits_total`, `llm_cache_misses_total`
+- Un seul appel décoré aujourd'hui : le pivot sémantique (`semantic_pivot_service.py`), 300 s par défaut
 
 **Usage dans le code existant:**
 

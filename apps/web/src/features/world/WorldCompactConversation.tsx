@@ -54,7 +54,9 @@ export function WorldCompactConversation({
 
 function OwnedCompactConversation(props: Props) {
   const { t } = useTranslation(props.lng);
-  const collapsed = !props.historyVisible;
+  const messages = threadMessages(props.state.mailbox, props.recipient);
+  const hasHistory = messages.length > 0;
+  const showHistory = hasHistory && props.historyVisible;
   const [permissionOpen, setPermissionOpen] = useState(false);
   const permissionOpener = useRef<HTMLElement | null>(null);
   const section = useRef<HTMLElement | null>(null);
@@ -77,7 +79,7 @@ function OwnedCompactConversation(props: Props) {
       ref={section}
       className="world-compact-chat"
       aria-label={t('world.compact.title')}
-      data-collapsed={collapsed}
+      data-collapsed={!showHistory}
       onFocusCapture={props.onFocus}
       onBlurCapture={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) props.onBlur();
@@ -87,14 +89,15 @@ function OwnedCompactConversation(props: Props) {
         props={props}
         currentLabel={currentLabel}
         label={label}
+        hasHistory={hasHistory}
         onPermission={openPermission}
       />
-      {!collapsed && (
+      {showHistory && (
         <div className="world-compact-history">
           <WorldMessageList
             key={props.recipient}
             lng={props.lng}
-            messages={threadMessages(props.state.mailbox, props.recipient)}
+            messages={messages}
             publicMode={publicMode}
             tokensVisible={false}
             canTranslate={props.consent && !busy && props.state.status === 'online'}
@@ -154,11 +157,13 @@ function CompactHeading({
   props,
   currentLabel,
   label,
+  hasHistory,
   onPermission,
 }: {
   props: Props;
   currentLabel: string;
   label(id: string, alias: string): string;
+  hasHistory: boolean;
   onPermission(element?: HTMLElement): void;
 }) {
   const { t } = useTranslation(props.lng);
@@ -189,58 +194,60 @@ function CompactHeading({
           </option>
         ))}
       </select>
-      {!props.dismissible && (
+      <div className="world-compact-heading-actions">
+        {!props.dismissible && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="world-compact-button"
+            aria-label={t('world.messages.translation_details')}
+            aria-haspopup="dialog"
+            onClick={event => onPermission(event.currentTarget)}
+          >
+            <Languages
+              className={props.consent ? 'size-4 text-primary' : 'size-4 text-muted-foreground'}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
           size="icon"
           className="world-compact-button"
-          aria-label={t('world.messages.translation_details')}
-          aria-haspopup="dialog"
-          onClick={event => onPermission(event.currentTarget)}
+          aria-label={t('world.compact.expand')}
+          data-world-compact-expand
+          onClick={event => props.onExpand(event.currentTarget)}
         >
-          <Languages
-            className={props.consent ? 'size-4 text-primary' : 'size-4 text-muted-foreground'}
-            aria-hidden="true"
-          />
+          <Maximize2 className="size-4" aria-hidden="true" />
         </Button>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="world-compact-button"
-        aria-label={t('world.compact.expand')}
-        data-world-compact-expand
-        onClick={event => props.onExpand(event.currentTarget)}
-      >
-        <Maximize2 className="size-4" aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="world-compact-button"
-        aria-label={t(collapsed ? 'world.compact.show' : 'world.compact.hide')}
-        aria-expanded={!collapsed}
-        onClick={() => {
-          props.onReadingChange(collapsed);
-        }}
-      >
-        <Collapse className="size-4" aria-hidden="true" />
-      </Button>
-      {props.dismissible && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="world-compact-button"
-          aria-label={t('world.compact.close')}
-          onClick={props.onClose}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      )}
+        {hasHistory && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="world-compact-button"
+            aria-label={t(collapsed ? 'world.compact.show' : 'world.compact.hide')}
+            aria-expanded={!collapsed}
+            onClick={() => props.onReadingChange(collapsed)}
+          >
+            <Collapse className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+        {props.dismissible && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="world-compact-button"
+            aria-label={t('world.compact.close')}
+            onClick={props.onClose}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -388,16 +388,14 @@ const lights: WorkbenchLights = {
     reachable: true,
   })),
   scenes: [
-    { id: 'relax', name: 'Relax', room_id: 'living', active: true, dynamic: false, playing: false },
+    { id: 'relax', name: 'Relax', room_id: 'living', active: true },
     {
       id: 'reading-scene',
       name: 'Reading',
       room_id: 'living',
       active: false,
-      dynamic: false,
-      playing: false,
     },
-    { id: 'focus', name: 'Focus', room_id: 'office', active: true, dynamic: false, playing: false },
+    { id: 'focus', name: 'Focus', room_id: 'office', active: true },
   ],
 };
 
@@ -501,6 +499,8 @@ export function workflowScreenshotRoutes(): { url: string; json: unknown }[] {
       json: { items: contacts, next_page_token: null, truncated: false },
     },
     { url: '**/api/v1/workbench/contacts/contact?*', json: contacts[0] },
+    // The open contact has a relationship: the API answers the name that opens it.
+    { url: '**/api/v1/relations/lookup/name?*', json: contacts[0].name },
     {
       url: '**/api/v1/workbench/contacts/member-of?*',
       json: { groups: [{ id: 'atlas', name: 'Project Atlas', count: 4, own: true }] },

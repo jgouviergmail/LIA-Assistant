@@ -22,7 +22,11 @@ from uuid import uuid4
 import pytest
 
 from src.core.exceptions import ConnectorAPIError
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_SET_ASIDE_ON_PAGE
+from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
+    FIELD_MAILBOX_DRAFT_ID,
+    FIELD_SET_ASIDE_ON_PAGE,
+)
 from src.domains.connectors.clients.mailbox_drafts import (
     TRASH_NOT_FOUND,
     MailboxDraftNotFoundError,
@@ -402,10 +406,14 @@ class TestFormatting:
     async def test_a_new_draft_may_write_html(
         self, client: MicrosoftOutlookClient, graph: FakeGraph
     ) -> None:
-        await client.create_draft("a@example.com", "S", "<b>New</b>", is_html=True)
+        html = "<h2>Exchange</h2><p><strong>You</strong><br>Hello.</p>"
+        draft = await client.create_draft("a@example.com", "S", html, is_html=True)
 
         (created,) = _calls(graph, "POST", "/me/messages")
-        assert created["json"]["body"] == {"contentType": "HTML", "content": "<b>New</b>"}
+        assert created["json"]["body"] == {"contentType": "HTML", "content": html}
+        assert (await client.get_draft(draft[FIELD_MAILBOX_DRAFT_ID]))[
+            FIELD_MAILBOX_DRAFT_HTML
+        ] == html
 
 
 class TestFiles:

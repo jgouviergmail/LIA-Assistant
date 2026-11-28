@@ -20,9 +20,9 @@
 import { ExternalLink, FileText, Newspaper, RotateCcw } from '@/lib/icons';
 import { useId } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Disclosure } from '@/components/ui/disclosure';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useRadioArticle } from '@/hooks/useRadioArticle';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -104,31 +104,27 @@ function ArticleText({ lng, article }: { lng: Language; article: RadioArticle })
 /** One opened article: read (and translated) on mount, said while it waits, retried on request. */
 function ArticleReader({ lng, articleId }: { lng: Language; articleId: string }) {
   const { t } = useTranslation(lng);
-  const { article, loading, failed, retry } = useRadioArticle(articleId);
+  const { article, loading, refreshing, failed, retry } = useRadioArticle(articleId);
   if (article !== undefined) return <ArticleText lng={lng} article={article} />;
   if (failed && !loading) {
+    // The failure stays said while its read is on its way: the Retry says so.
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         <span>{t('radio.article.error')}</span>
-        <Button
+        <RetryButton
           type="button"
-          variant="outline"
           size="sm"
           className="gap-2"
-          onClick={() => void retry()}
+          busy={refreshing}
+          onRetry={() => void retry()}
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           {t('common.retry')}
-        </Button>
+        </RetryButton>
       </div>
     );
   }
-  return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <LoadingSpinner size="sm" aria-hidden="true" />
-      {t('radio.article.loading')}
-    </p>
-  );
+  return <ListSkeleton rows={3} label={t('radio.article.loading')} />;
 }
 
 /** The article at its outlet, beside its fold: reached without opening (translating) it. */
@@ -172,7 +168,7 @@ export function RadioArticles({
   if (articles.length === 0) return null;
   return (
     <section
-      className="space-y-3 rounded-xl border bg-card p-4 shadow-sm"
+      className="space-y-3 rounded-surface border bg-card p-4 shadow-sm"
       aria-labelledby={headingId}
     >
       <div className="space-y-1">

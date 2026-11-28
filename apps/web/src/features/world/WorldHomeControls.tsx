@@ -85,6 +85,8 @@ export function WorldHomeControls({ lng, ownerId, enabled, onSkin, onEditing }: 
         buttonRef={opener}
         loading={home.loading}
         failed={home.failed}
+        // A Retry on its way keeps the button and its focus; only the first read disables it.
+        busy={home.failed && home.refreshing}
         disabled={!enabled || !verified || (!value && home.loading)}
         onClick={() => {
           if (!value || home.failed) {
@@ -257,6 +259,7 @@ function HomeButton({
   lng,
   loading,
   failed,
+  busy,
   disabled,
   onClick,
   buttonRef,
@@ -264,6 +267,8 @@ function HomeButton({
   lng: Language;
   loading: boolean;
   failed: boolean;
+  /** The retry this button started is on its way: said, refused, the focus kept. */
+  busy: boolean;
   disabled: boolean;
   onClick(): void;
   buttonRef: RefObject<HTMLButtonElement | null>;
@@ -276,6 +281,7 @@ function HomeButton({
       size="sm"
       className="min-h-11 min-w-11"
       disabled={disabled}
+      isLoading={busy}
       onClick={onClick}
       aria-label={t(failed ? 'world.home.retry' : 'world.home.open')}
       title={failed ? t('world.home.failed') : undefined}

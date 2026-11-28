@@ -45,10 +45,16 @@ display mode, including HTML and Markdown. It precedes native place cards and
 model-authored place descriptions. It uses only received finite coordinates, retains coincident distinct
 places, fits antimeridian bounds and keeps links for unlocated places. The wire
 is bounded and the complete fallback list remains reachable when it overflows.
+A place's link is Google's own (`maps.google.com/?cid=…`, `www.google.com/maps/…`,
+`maps.app.goo.gl/…`, since the 2026-11-25 amendment of ADR-332): the browser and the API
+accept the same Maps hosts, held equal by one corpus both read
+(`apps/web/src/lib/__tests__/google-maps-links.json`), so a link a card shows never sends the
+Position map back to its list (2026-11-26).
 No geocoding, GPS or extra Places request fills missing coordinates. No new
 registry entity or model prompt block is created. The browser shares the route
-SDK/admission/report lifecycle and makes no Maps request before explicit
-cost-disclosed activation. Advanced markers require `GOOGLE_MAPS_MAP_ID`, with a
+SDK/admission/report lifecycle and makes no Maps request before the card has
+been looked at: its map comes by itself once the card stays on screen, the cost
+written beside it (ADR-352, amendment of 2026-11-23). Advanced markers require `GOOGLE_MAPS_MAP_ID`, with a
 production map ID rather than the demonstration ID. Local development can use
 Google's documented `DEMO_MAP_ID`; it remains rejected in production. An unavailable
 map shows a compact explanation and source links, without reserving a blank canvas.
@@ -64,8 +70,10 @@ shifting the correspondence. Pin colours follow the application's theme without
 replacing the markers. The [map color scheme is initialization-only](https://developers.google.com/maps/documentation/javascript/reference/map#MapOptions.colorScheme),
 so theme changes never silently construct another paid map.
 
-Before activation the map stage stays collapsed, leaving the source list and
-cost-disclosed activation control visible. Selecting a located place then opens
+The map stage holds its place while the map is coming, so the card does not
+grow under the reader. Where the card's own load was refused the stage stays
+collapsed, leaving the source list and the cost-disclosed activation control
+visible. Selecting a located place then opens
 one React-rendered place presentation for the existing map. The bounded versioned
 projection carries only already acquired address, rating, review count, phone,
 website and weekday opening hours; old projections without these facts still work.
@@ -130,9 +138,11 @@ The response path is tool output → typed registry → selected card payload �
 | Chat markup allowlist | [markdown-sanitize-schema.ts](../../apps/web/src/lib/markdown-sanitize-schema.ts) |
 | Frontend enhancement entry point | [MarkdownContent.tsx](../../apps/web/src/components/chat/MarkdownContent.tsx) |
 
-Cards inherit the account's palette and the application's light, dark or OLED appearance. The shared craft layer derives paper, ink, border and accent tokens from the existing theme; it declares the editorial heading font while body text and scaled text sizes retain the application's settings. Domain states keep their semantic meaning. Native details retain keyboard operation and readable fallback content without JavaScript. Labels use the shared locale separator, including French no-break spacing and Chinese full-width punctuation. The theme authorities remain [color-themes.ts](../../apps/web/src/lib/color-themes.ts), [theme-mode.ts](../../apps/web/src/lib/theme-mode.ts) and [globals.css](../../apps/web/src/styles/globals.css), not a second palette catalogue in the cards.
+Cards inherit the account's palette and the application's light, dark or OLED appearance. The shared craft layer derives paper, ink, border and accent tokens from the existing theme; it declares the one size of a card's title, and every text keeps the font and the text size of the person's settings. Domain states keep their semantic meaning. Native details retain keyboard operation and readable fallback content without JavaScript. Labels use the shared locale separator, including French no-break spacing and Chinese full-width punctuation. The theme authorities remain [color-themes.ts](../../apps/web/src/lib/color-themes.ts), [theme-mode.ts](../../apps/web/src/lib/theme-mode.ts) and [globals.css](../../apps/web/src/styles/globals.css), not a second palette catalogue in the cards.
 
 **The answer's cards fold under one « Show details » disclosure** (closed by default). The response node appends the card block after the model's words, and the message is stored that way, so the fold is decided in the chat bubble and applies to a reloaded history too: [trailing-cards.ts](../../apps/web/src/lib/trailing-cards.ts) recognises a tail made only of the renderer's top-level roots (`lia-card-binding`, `lia-multi-domain`, `lia-correlated`, `lia-nested-list`, `lia-empty`, `lia-response-wrapper` and its separator, `lia-card-collection`), and [AssistantMessageBody.tsx](../../apps/web/src/components/chat/AssistantMessageBody.tsx) renders the words, then the cards inside the shared `Disclosure`. The split is conservative: an answer of cards alone, a HITL draft card (`lia-draft`, `lia-draft-result`), an interactive widget after the cards or any tail it cannot balance renders unchanged; widgets placed before the cards stay outside the fold, and a history-search match inside the cards opens it.
+
+The entire outer disclosure uses the application's standard `muted` background, including its header and the area behind the cards. Inner detail triggers use `muted` and the standard `accent` hover background. The weather header has no separate background behind its temperature and date: it shares the card's normal surface. On narrow weather cards, the date comes first with the location centered below it, then the temperature and condition, the readings, then the air. Weather readings use borderless icon/text groups with sentence-case labels; narrow cards lay them as tight label/value lines. These surfaces follow the selected palette and light, dark or OLED mode without a separate color mix.
 
 When adding a domain, register its aliases once, use the shared title/text/detail primitives and test the actual producer through registry JSON serialization. Do not add a generic dump of provider transport objects to a domain card. Rich optional fields belong in a cohesive details helper; the recurring canonical context remains intentional.
 
@@ -142,11 +152,13 @@ Enveloppes changes the reading composition by family while retaining the determi
 
 | Stylesheet | Responsibility |
 |---|---|
-| [lia-cards-craft.css](../../apps/web/src/styles/lia-cards-craft.css) | Shared material, editorial headings, application-derived colors and native disclosure treatment |
+| [lia-cards-craft.css](../../apps/web/src/styles/lia-cards-craft.css) | Shared material, the ONE shell every card wears (below), application-derived colors and native disclosure treatment |
 | [lia-cards-people.css](../../apps/web/src/styles/lia-cards-people.css) | Email envelopes, contact directories, event invitations, calendar resources, task/checklist, reminder, SMS and ticket compositions |
 | [lia-cards-world.css](../../apps/web/src/styles/lia-cards-world.css) | Place sheets, journey presentation and condition-led weather, preserving their specialized media and controls |
-| [lia-cards-knowledge.css](../../apps/web/src/styles/lia-cards-knowledge.css) | File folders, article reading spreads, search clippings, web research with a source margin, MCP receipts, known-state lamp illustration, generated-document previews and distinct proposal/result paper |
+| [lia-cards-knowledge.css](../../apps/web/src/styles/lia-cards-knowledge.css) | File records beside their thumbnail, article reading spreads, searches under their provenance, web research with a source margin, MCP receipts, known-state lamp illustration, generated-document previews and the distinct proposal/result compositions |
 | [lia-cards-location.css](../../apps/web/src/styles/lia-cards-location.css) | Postal-style location identity, supplied map/Street View media and the optional interactive address map |
+| [lia-cards-media.css](../../apps/web/src/styles/lia-cards-media.css) | A broadcast of the TV guide beside the guide's still, and a film beside its TMDB poster, each naming its publisher (the Media section, 2026-11-27) |
+| [lia-cards-motion.css](../../apps/web/src/styles/lia-cards-motion.css) | The cards' motion, declared once: an arrival, a vignette that settles, a fold that fades in (below) |
 
 The phone uses the same HTML and React components. Container queries recompose the content at the card's available width; there is no separate native presentation or mobile data model. Useful facts and actual supplied media stay available as the layout changes. Full received text and secondary fields may remain inside named native disclosures; a folder or illustration never substitutes for an available image, map module or format-specific document preview. The generated-document surface keeps its owner/expiry checks and existing open, download, share, retry and lightbox controls.
 
@@ -159,11 +171,193 @@ Email subjects and attachment names wrap completely on narrow screens. Only the
 overview excerpt stays visually compact: its full text is available in the message
 disclosure whenever the complete formatted body does not already contain it.
 
-Email collections use the initial slice declared by `HTML_EMAIL_VISIBLE_MESSAGES` in [core/constants.py](../../apps/api/src/core/constants.py), attached to [EmailCard.collection_initial_limit](../../apps/api/src/domains/agents/display/components/email_card.py). [fold_card_collection](../../apps/api/src/domains/agents/display/card_collection.py) combines it with the existing display limit and folds the exact remaining selected records; it does not truncate the selected set or claim a mailbox-wide total. This collection fold is separate from the answer-level fold described above. Opening it reveals already rendered cards without another provider or model request; existing lazy media loading retains its own lifecycle.
+A collection draws every selected card in view: no « See more (n) » fold stands inside the answer-level fold described above (owner request 2026-11-25, ADR-332). The [collection renderer](../../apps/api/src/domains/agents/display/card_collection.py) joins the cards; an answer stored before that date keeps the `lia-card-collection` fold it was written with, which the chat still opens without another provider or model request.
 
 The invitation's initial participant list is governed by `HTML_EVENT_VISIBLE_PARTICIPANTS` in the same [constants module](../../apps/api/src/core/constants.py). [event_presentation.py](../../apps/api/src/domains/agents/display/components/event_presentation.py) keeps each supplied identity/email and known response, with an exact local remainder disclosure. A missing or pending RSVP is not acceptance. Calendar event status and the reader's own response remain separate facts. A lamp's decorative scene likewise distinguishes explicit on/off from unknown; the existing brightness meter remains read-only, including a zero reading.
 
 HITL proposals and execution results receive distinct visual treatment from the same [CardSpec and ResultSpec descriptions](../../apps/api/src/domains/agents/drafts/card_spec.py), drawn by [card_html.py](../../apps/api/src/domains/agents/drafts/card_html.py). Their confirmation sequence, targets, actions and plain-channel form are unchanged. MCP retains its initially closed result disclosure and application-authored identity above it; an explicit display-limit notice stays visible outside the fold. A receipt is a presentation of received data, not evidence that an action succeeded.
+
+### One shell for every card (2026-11-23)
+
+Every card wears the same shell: one line on its four sides, the same corners
+(`--lia-craft-radius`), the same paper, no shadow, and the same inset
+(`--lia-craft-pad`): in every family the content starts and ends at the same
+distance from the card's edge. It is declared once, in
+[lia-cards-craft.css](../../apps/web/src/styles/lia-cards-craft.css), for the cards of
+the current markup and for the two confirmation cards; the collection frame and the
+generated-file tiles read the same corner token. Before this, measured on the
+reference corpus, 21 families carried 12 sets of corners and 11 of them a thick side
+(ADR-332, amendment of 2026-11-23).
+
+A family sheet composes what is INSIDE the card and stops at its edge:
+
+- it declares no border, corner, ground, shadow or padding on a card, and hangs no
+  pseudo-element on the card itself; a family that lays bands against the edge may
+  only zero the padding, and gives each band the shell's inset;
+- what it lays against the edge (a photo, a cover, a tinted band) needs no corners of
+  its own: the shell clips its content, so a focusable element standing flush with the
+  edge draws its ring inside (the address card's map link);
+- a state is a chip, never a coloured side; a status NOTICE inside a card (a weather
+  alert, a limit notice) keeps its coloured edge;
+- a block of content carries no decorative side rule, a description block included:
+  `render_desc_block` writes one class and its former `with_border` option is gone.
+  Stored cards that carry the retired `lia-desc-block--no-border` class read the same.
+
+[card-shell.guard.test.ts](../../apps/web/src/styles/__tests__/card-shell.guard.test.ts)
+refuses a family sheet that declares the shell; it knows the families from the
+reference corpus, so a new family is held to the rule as soon as its reference case
+exists. [chat-card-alignment.spec.ts](../../apps/web/e2e/smoke/chat-card-alignment.spec.ts)
+measures, on the painted cards of every family, one shell signature, one inset and no
+side rule on a description.
+
+Three light touches come with the shell. A task's steps done are a slim bar in the
+account's colour (the browser's own gauge was green whatever the theme), keeping the
+`progress` element, its role and its values. A title that wraps is balanced. A header's
+rule is one solid hairline; the dashed rule stays the mark of a receipt (an MCP result,
+a confirmation).
+
+A card reads in the font of the person's settings (owner rule 2026-11-24, ADR-332
+amendment): no card sheet declares a typeface, the display serif of the first
+Enveloppes sheets is gone, and hierarchy is size, weight, case and space. The two
+exceptions are named in `card-shell.guard.test.ts` (the person's font put back inside
+Google's map window; Google's attribution). The same rule holds a composed answer
+(`response-craft.guard.test.ts`).
+
+### One title size, and a phone reads every card from its edge (2026-11-24)
+
+A card's title has ONE size, declared once in
+[lia-cards-craft.css](../../apps/web/src/styles/lia-cards-craft.css)
+(`--lia-craft-title-size`, weight 600): 20px, one step smaller (18px) on a card of
+27.5rem or less, both following the text size of the settings. It sizes a card's own
+title, a reminder's words (read at a medium weight: they are often a sentence) and a
+weather card's place. A sender's name, on a mail or an SMS, is not a headline: the
+message is. Before the rule the families wrote 14 to 40px titles
+(ADR-332, amendment of 2026-11-24).
+
+On a phone every card reads from its content edge:
+
+- a mail opens on its envelope with, beside it, its marks (category, labels,
+  states), its subject (the card's title, room for two lines) and when it came,
+  the envelope as tall as those lines and never stretched; the sender, its
+  address, what the mail holds and the excerpt start on the card's edge below it,
+  on a desktop too;
+- a place card's illustration stands on the card's edge, its title on its right (2026-11-25; above it since 2026-11-24), the lines below back on that edge (a wide card keeps its gutter);
+- an event's date stays a leaf, its month, day and year one above the other, its
+  column as wide as its month at any text size;
+- a weather card reads when, where, the sky now, its readings in tight lines, then
+  the air;
+- the action buttons stand centred under the card (at every width), their words
+  one step smaller, each keeping its 44px target: an e-mail's row stands on one
+  line from 390px, and a row too long for the line wraps rather than cut a label.
+
+A heading of a LIA component keeps its class in the chat's Markdown, as its paragraphs
+do ([MarkdownContent.tsx](../../apps/web/src/components/chat/MarkdownContent.tsx));
+the address card's title had been read as a chat heading.
+[card-shell.guard.test.ts](../../apps/web/src/styles/__tests__/card-shell.guard.test.ts)
+refuses a title size declared by a family sheet;
+[chat-card-alignment.spec.ts](../../apps/web/e2e/smoke/chat-card-alignment.spec.ts)
+measures the painted result in every family and language sample.
+
+Order and lines, the same day: folds that follow one another join into ONE list
+(one frame, a hairline between two, rows on the card's paper); an event names its
+folds for what they hold (« More participants », « Details ») and drops the calendar
+vignette its date leaf repeats; a task's steps and a phone's participants are parted
+by space, not by rules; an open forecast slot no longer repeats its date. A
+confirmation card wears its draft type's icon (declared in `drafts/display.py`,
+ADR-289 amendment) and the one title size, and an SMS's sender reads as an
+e-mail's. The action buttons' icons follow the person's icon style.
+
+One fact in one place, the same day: an event's tear-off leaf is its whole date
+(weekday, day, month, year, read by a screen reader too) and no chip repeats it; a
+route names its destination in its title alone, each end saying its clock beside its
+label; a confirmation card lists no row repeating its title; an e-mail's excerpt is
+read whole once, on the card or, when cut there, in its fold; an address card shows
+no postal-code or country chip its address line already holds; an open forecast
+slot's header keeps its time. Measured cases and guards: ADR-332, amendment of
+2026-11-24.
+
+What a card says first, the same day: an e-mail reads, beside its envelope, what
+it is and where it stands (category, labels, a draft, a mailbox state, the answer
+received), then its subject, its title, then its date; the envelope is as tall as
+those lines, computed from them, and keeps its proportions, the letter rising
+further out of it (the envelope stands centred on those lines whatever their
+height, and a mail that carries no mark reads « Normal », 2026-11-25; a
+card stored before keeps its layout); its signals (unread, one star for starred
+or important, a red « ! » when urgent, the conversation's size) stand at the
+head's top right corner in the conversation chip's shape; « Reply expected »
+reads « To reply », the categories « Pro » / « Perso », a « Sent » mark is no
+longer drawn; its fold reads the whole excerpt before the content. An event reads its category, the person's answer and
+its status above its title, beside its leaf, in one mark shape
+(`render_card_top(overline_html=…)`); its time band holds the schedule alone. A
+card's actions stand centred; a mail's classification badges wrap rather than
+break a word.
+
+### Card motion (2026-11-23)
+
+A card arrives once, its folds answer the hand, and at rest nothing runs.
+[lia-cards-motion.css](../../apps/web/src/styles/lia-cards-motion.css) is the only
+sheet that animates a card:
+
+| Gesture | When | What moves |
+|---|---|---|
+| A card rises into place, the next a beat later: at most the first six of a list, none of a collection's folded rest | When the card is mounted: a live answer, an opened « Show details », a loaded page | Opacity and translate, the slow duration |
+| Its vignette settles (the envelope, the date sheet, the bookmark, the sky) | A moment after its card | Opacity and scale, the slow duration |
+| What a fold reveals fades in (« See more », a route step, a forecast slot, the rest of a collection) | When the person opens it | Opacity alone, the normal duration |
+
+The rules that keep it cheap are the sheet's own: opacity, translate and scale only (no
+layout and no paint per frame), the product's one easing curve at its three durations
+(`--lia-transition-*`), every animation ends, and a keyframe names a start only, so the
+end is the element as it stands. A reader who asks for less motion gets the finished
+cards at once. A fold fades with opacity alone because a map, a mail's frame or a
+gallery measures itself as it opens. Cards still do not react to hover. An animated
+card is a layer the browser draws, which is why a list animates its first six and no
+more: the measured cost of an arrival is in ADR-332 (amendment of 2026-11-23).
+[chat-card-motion.spec.ts](../../apps/web/e2e/smoke/chat-card-motion.spec.ts) holds
+it: three keyframes and their properties, one arrival per card, no replay when a fold
+opens, no animation alive once the cards have landed, none at all under reduced motion.
+
+### A card uses the width it is given (2026-11-18)
+
+A place photo keeps its frame's ratio at every width. A height ceiling under a full
+width had turned a wide card's 16:9 into a 4.5:1 strip that kept a third of a 4:3
+photo. From a 42rem card the photo stands BESIDE the sheet, in the 4:3 frame most
+place photos are taken in, and first in reading order. Its column (19.5rem to 24rem)
+always holds five carousel dots between their arrows. A narrower card keeps the
+photo above, in 16:9 ([lia-cards-world.css](../../apps/web/src/styles/lia-cards-world.css)).
+The sheet's title illustration hangs in a gutter of its own, so the title and every
+line below it start on one edge; on a phone's card it stands on the card's content
+edge with the title on its right, and every line below starts on that edge (2026-11-25).
+
+A current weather reading and its place stand side by side as one centered pair,
+each as wide as its words. On desktop, the icon sits beside the temperature and
+condition, with compact spacing before the secondary readings. No separate sky
+or header background repeats the condition the card writes. On phones, the card
+reads from top to bottom: the date, the centered place, the reading, its readings in
+tight lines, then the air (2026-11-24).
+For an implicit GPS location with no address, the weather tools reuse the shared
+cached city resolver already used by the dashboard. A known address is preserved;
+an unavailable city remains absent rather than invented. Existing archived cards
+retain the data they received when generated.
+[chat-place-weather-cards.spec.ts](../../apps/web/e2e/smoke/chat-place-weather-cards.spec.ts)
+measures both on the renderer's own HTML (`place_weather_corpus.json`, pinned by
+`test_place_weather_corpus.py`).
+
+A weather card's « See more » readings are a grid of TILES, a description list
+(`dl`, each tile a name and its value) laid out two per row on a phone and as many
+as the card holds from 30rem
+([weather_details.py](../../apps/api/src/domains/agents/display/components/weather_details.py)).
+A tile exists only for a value the provider supplied; the UV index states its band
+(`weather_bands.py`, card labels in the six languages). The authorities' official
+alerts open the card, or a series once at its head
+([weather_alerts_banner.py](../../apps/api/src/domains/agents/display/components/weather_alerts_banner.py)):
+the level named in words and drawn in its ink (`--lia-alert-*`), the period on the
+reader's clock from the display's one clock (`base.display_now`), the source a link
+only when it is a web address. An alert whose end has passed is not shown; a read
+that failed is said; « no alert » is silence. The level reaches the stylesheet as a
+class modifier, because the chat's sanitizer strips a list item's `data-*`.
+[chat-weather-details.spec.ts](../../apps/web/e2e/smoke/chat-weather-details.spec.ts)
+measures it on `weather_details_corpus.json` (pinned by
+`test_weather_details_corpus.py`).
 
 ## Data fidelity and interaction policy
 
@@ -176,9 +370,9 @@ A missing measurement, zero and false are different states. A renderer does not 
 | Calendars/events | Visible calendar alias and original name, access including restricted private details, received owner/location/notification preferences, known selection/hidden states, reminder methods, source-aware clocks, civil all-day dates, attendees, every supported conference join point and recurrence facts |
 | Tasks/reminders | Full notes, received subtasks and completion, explicit provider state, stored reminder recurrence and owner's source timezone |
 | Files | Full description, owners, permission roles/identities, supplied availability/sharing/version/download facts and supplied thumbnail previews |
-| Places | Received photos with attribution, keyboard/touch gallery and fullscreen, full reviews, service flags, opening periods and source timezone |
+| Places | Received photos (their authors and source credited in the full-screen view, no caption under the images), keyboard/touch gallery and fullscreen, full reviews, service flags, opening periods and source timezone |
 | Routes | Departure and arrival clocks, whole journey, legs, steps, transit stop clocks and supplied alternatives, tolls/waypoints and complete Maps destinations; rejected malformed steps do not inflate displayed counts |
-| Weather | Received forecast slots, comparison controls, finite measurements, source condition icons and source time; attribution is preserved |
+| Weather | Received forecast slots, comparison controls, finite measurements, source condition icons and source time; no provider line (owner request 2026-11-25) |
 | Research | Complete received extracts, article sections/categories, sources and citation ordinals tied to their original valid destinations |
 | Hue | Read-only state and brightness meter, valid supplied color temperature/device range and exact CIE coordinates |
 | Tickets | Shared status/priority/assignment/category summary (the category by its name, never a colour of its own); full reads retain description, steps, comments and known run outcome/cost/token usage |
@@ -234,7 +428,7 @@ Preview reads follow the original document's access even when uploads are disabl
 
 A LOCATION card can enhance its existing static map with one interactive marker for its received address. It remains distinct from the aggregate Position card for selected Places: it creates no PLACE registry record and offers no route computation. [location_map.py](../../apps/api/src/domains/agents/display/components/location_map.py) writes a bounded typed display projection only for finite, in-range coordinates, including valid zero coordinates. Missing or malformed coordinates retain the existing static/text fallback; neither geocoding nor a new location read fills them.
 
-The browser validates that projection again in [location-map-data.ts](../../apps/web/src/lib/location-map-data.ts). [markdown-location-map.tsx](../../apps/web/src/components/chat/markdown-location-map.tsx) preserves the static fallback and requires explicit activation with the estimated cost before loading the interactive map. It uses [usePaidMap](../../apps/web/src/hooks/usePaidMap.ts) and the existing [Google place-map controller](../../apps/web/src/lib/google-place-map.ts) for authenticated admission, map ownership, reporting and cleanup; it does not create a parallel billing or SDK path.
+The browser validates that projection again in [location-map-data.ts](../../apps/web/src/lib/location-map-data.ts). [markdown-location-map.tsx](../../apps/web/src/components/chat/markdown-location-map.tsx) preserves the static fallback, shows the estimated cost, and loads the interactive map once the card is looked at; an explicit control stands only where that load was refused. It uses [usePaidMap](../../apps/web/src/hooks/usePaidMap.ts) and the existing [Google place-map controller](../../apps/web/src/lib/google-place-map.ts) for authenticated admission, map ownership, reporting and cleanup; it does not create a parallel billing or SDK path.
 
 Selecting the address marker opens only the supplied address, coordinates and source Maps link through the shared [MapDetailsPopup](../../apps/web/src/components/chat/map-details-popup.tsx). Its desktop anchored presentation and phone dialog share the same content and controller. No geocoding, Places lookup, GPS request or route call occurs when opening this address detail. Invalid archived projections and unavailable SDK/network paths keep the ordinary card readable; a report retry reuses its existing admission instead of constructing another map.
 
@@ -253,8 +447,30 @@ and static preview; omitted siblings are stated explicitly. The computed primary
 may occupy any provider slot. Alternatives use the existing computed geometry:
 selection never calls Directions, Places or geocoding.
 
-Activation is explicit and shows the configured unit estimate before loading.
-One shared Maps JavaScript SDK serves the page. Each activated map draws all valid
+A paid map comes by itself once its card is looked at, the configured unit
+estimate written beside it (ADR-352, amendment of 2026-11-23). The rule has one
+owner, [usePaidMap.ts](../../apps/web/src/hooks/usePaidMap.ts), for the three
+maps (routes, Position, a LOCATION card's address):
+
+- **Looked at** means a quarter of the card on screen for 300 ms
+  (`PAID_MAP_VISIBLE_SHARE`, `PAID_MAP_DWELL_MS`). A card under a fold nobody
+  opened is not mounted, and a card nobody scrolled to is never asked for: a
+  thread flung through spends neither a bill nor one of the minute's admissions.
+- **One mounted card attempts one admission by itself.** Refused (the rate
+  limit, a ceiling, the network, the SDK), it says nothing, keeps its preview or
+  source list and ASKS: the explicit control
+  ([paid-map-offer.tsx](../../apps/web/src/components/chat/paid-map-offer.tsx))
+  comes back and stays, `aria-disabled` while busy or done, never removed under
+  the focus of whoever pressed it. A load the person asked for tells its failure.
+- **A map that is there watches the screen no more**: scrolled away and back,
+  re-rendered, or re-themed, it costs nothing further. A map that fails after it
+  was built asks the person; nothing reloads by itself.
+
+A test that needs a card « on screen » installs
+[screen-observer.ts](../../apps/web/src/__tests__/screen-observer.ts): the global
+double never fires, so a map card under it simply waits.
+
+One shared Maps JavaScript SDK serves the page. Each map draws all valid
 alternatives, highlights the selected path and names its own distance/duration;
 the existing detailed primary summary remains identified as such. Controls use
 native buttons, preserve focus while pending and dispose overlays/listeners on
@@ -276,7 +492,7 @@ adds it to an existing installation where the endpoint has no active price, and
 never over one an administrator set. An administrator edits it in the Google API
 pricing manager, whose Reload Cache action invalidates all worker caches; saving a
 price alone does not reload them. Until the key and the price are both present, the
-public configuration offers no activation.
+public configuration offers no map.
 
 Admission uses the authenticated account, existing instance/account budget checks
 and a per-user rate limit. A short-lived signed grant binds the report to that
@@ -372,7 +588,7 @@ Automated checks support the delivery; they do not replace the owner's visual ac
 - [Google People organizations](https://developers.google.com/people/api/rest/v1/people#Organization)
 - [Hue API](https://developers.meethue.com/)
 
-The Position ordering and activation decision is recorded in [ADR-352](../architecture/ADR-352-Position-Before-Places-In-Every-Display-Mode.md).
+The Position ordering decision, and when a paid map loads (its amendment of 2026-11-23), are recorded in [ADR-352](../architecture/ADR-352-Position-Before-Places-In-Every-Display-Mode.md).
 [ADR-355](../architecture/ADR-355-Acquired-Place-Details-And-Accounted-Selected-Routes.md)
 records acquired facts, origin selection and accounted routes;
 [ADR-356](../architecture/ADR-356-Responsive-Position-Details-And-Shared-Place-Numbers.md)

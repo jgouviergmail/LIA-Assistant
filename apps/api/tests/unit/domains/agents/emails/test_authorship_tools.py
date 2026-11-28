@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -19,18 +20,22 @@ import pytest
 from src.core.field_names import FIELD_MAILBOX_DRAFT_ID
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.emails.authorship import WRITING_TOOLS
-from src.domains.agents.tools import emails_tools, mailbox_drafts_tools
+from src.domains.agents.sms.answer_context import AnswerContext
+from src.domains.agents.tools import emails_tools, mailbox_drafts_tools, sms_send_tools
+from src.domains.agents.tools.contact_lines import MobileLines
 from src.domains.agents.tools.emails_tools import ReplyEmailDraftTool
 from src.domains.agents.tools.exceptions import ContentGenerationError
 from src.domains.agents.tools.mailbox_draft_edit_tools import UpdateMailboxDraftTool
 from src.domains.agents.tools.mailbox_drafts_tools import CreateMailboxReplyDraftTool
 from src.domains.connectors.clients.normalizers.reply_trimming import split_quoted_history
+from src.domains.sms.read_schemas import SmsView
 
 pytestmark = pytest.mark.unit
 
 CONTENT = "src.domains.agents.emails.content_generation"
 REPLY = "src.domains.agents.tools.reply_writing"
 EDIT = "src.domains.agents.tools.mailbox_draft_edit_tools"
+SMS = "src.domains.agents.tools.sms_send_tools"
 
 INTENT = "Écris à paul@example.com pour lui dire que je serai en retard demain."
 DICTATED = "Envoie à paul@example.com : « Salut Paul, je serai en retard demain. Jean »"
@@ -176,7 +181,51 @@ async def _drive_update(message: str, body: str, client: AsyncMock | None = None
 
 
 #: One driver per writing tool: what the agent passes in, what the tool goes on with.
+def _received_sms() -> SmsView:
+    """The SMS an answer answers: Paul's question, received."""
+    return SmsView(
+        id=uuid4(),
+        direction="in",
+        sender="+33612345678",
+        display_name="Paul",
+        body="Tu viens demain ?",
+        received_at=datetime.now(UTC),
+        date_kind="received",
+        origin="iphone",
+    )
+
+
+async def _drive_sms(tool: Any, message: str, body: str, **arguments: Any) -> Outcome:
+    """An SMS tool, its conditions held, its reads and its card doubled."""
+    writer = AsyncMock(return_value=WRITTEN)
+    drafted = MagicMock(return_value=MagicMock())
+    paul = MobileLines("resolved", name="Paul", line="+33612345678")
+    with (
+        patch(f"{SMS}._sending_ready", AsyncMock(return_value=True)),
+        patch(f"{SMS}.resolve_mobile_line", AsyncMock(return_value=paul)),
+        patch(
+            f"{SMS}.read_answer_context",
+            AsyncMock(return_value=AnswerContext(answered=_received_sms(), thread=())),
+        ),
+        patch(f"{SMS}.draft_sms_body", writer),
+        patch.object(sms_send_tools.DraftService, "create_draft", drafted),
+    ):
+        await tool.coroutine(body=body, runtime=_runtime(message), **arguments)
+    content = drafted.call_args.kwargs["content"]
+    return Outcome(writer.await_count > 0, content["body"], _instruction(writer))
+
+
+async def _drive_send_sms(message: str, body: str) -> Outcome:
+    return await _drive_sms(sms_send_tools.send_sms_tool, message, body, recipients=["Paul"])
+
+
+async def _drive_reply_sms(message: str, body: str) -> Outcome:
+    return await _drive_sms(sms_send_tools.reply_sms_tool, message, body, message_id=str(uuid4()))
+
+
 DRIVERS: dict[str, Callable[[str, str], Awaitable[Outcome]]] = {
+    "send_sms_tool": _drive_send_sms,
+    "reply_sms_tool": _drive_reply_sms,
     "send_email_tool": _drive_send,
     "create_mailbox_draft_tool": _drive_create_draft,
     "reply_email_tool": _drive_reply,

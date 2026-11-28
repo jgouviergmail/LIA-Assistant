@@ -115,3 +115,38 @@ autrice — exactement ce que le lot 14 interdit.
   serveur.
 - L'extrait ne remplace pas le corps : le résultat d'un brouillon seul montre
   toujours le texte entier ; l'extrait est la forme d'une LIGNE de lot.
+
+## Amendement — une icône, pas un emoji, dans la forme HTML (2026-11-24, propriétaire)
+
+Mesuré dans le navigateur le 24/11 : la carte de confirmation et la carte de
+résultat portaient l'emoji de la famille (📧, 📅, 🗑️📧…) dans leur vignette, la
+marque d'issue (✅ ⚠️ 🚫 ❌) dans leur titre, l'emoji d'un champ dans l'intitulé d'un
+bloc et devant un lien. Un emoji n'est pas une icône d'interface : il ne suit pas
+le style d'icônes que la personne a choisi, et les cartes de données n'en portent
+pas. La description reste une ; chaque forme y lit ce qui lui revient :
+
+1. **L'icône est déclarée, jamais devinée.** Le registre d'affichage
+   (`drafts/display.py`) déclare pour chaque type, à côté de son `emoji`, une
+   `icon` (nom Material Symbols) : la famille pour une création, `edit` pour une
+   modification, `delete` pour une suppression. Le contrôle de complétude du
+   démarrage refuse un type sans icône. La table emoji → icône existante
+   (`get_icon_for_emoji`) ne sert pas : elle ignore les emoji composés.
+2. **`CardSpec.icon`** porte l'icône jusqu'à la forme HTML ; **`Block`** porte,
+   comme `Row`, sa `key` (l'icône HTML) et son `emoji` (la forme Markdown). La
+   forme Markdown est inchangée, caractère pour caractère.
+3. **Un résultat est titré par son issue** : la vignette porte l'icône de l'issue
+   (`check_circle`, `warning`, `block`, `error`) dans sa couleur, le titre la dit en
+   mots ; une ligne de lot porte la même icône dans son en-tête de section. Un
+   lien porte l'icône `link`.
+4. **Chaque icône dessinée est connue de la façade d'icônes du chat**
+   (`material-symbol-icons.ts`), donc dessinée dans le style de la personne ;
+   `test_card_html.py` le vérifie sur le registre, les issues et les lignes.
+
+Le titre de ces deux cartes prend la taille commune des titres de cartes
+(ADR-332, amendement du 2026-11-24).
+
+**Suite du même jour.** Sous son titre, la carte de confirmation ne répète plus la
+ligne qui le dit déjà (« Réunion de lundi », puis « Objet : Réunion de lundi ») :
+`card_spec.without_title_row` retire la première ligne dont la valeur EST le titre,
+dans les deux formes ; une note ou un bloc n'est jamais retiré, et l'aperçu détaillé
+d'un commentaire de ticket, sans titre au-dessus, garde toutes ses lignes.

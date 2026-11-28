@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ACTOR_RADIUS, findRoute, isWalkable, nearbyWalkable } from '../navigation';
+import {
+  ACTOR_RADIUS,
+  compileNavigation,
+  findRoute,
+  isWalkable,
+  nearbyWalkable,
+} from '../navigation';
+import { WORLD } from '../definition';
 import { directionFromScreen } from '../simulation';
-import type { Point } from '../types';
+import type { Point, WorldDefinition } from '../types';
 
 function length(from: Point, route: Point[]): number {
   let total = 0;
@@ -122,4 +129,24 @@ it('refuses a destination when every nearby position is blocked or outside the m
   expect(nearbyWalkable(nav, { x: 2.1, y: 2.9 })).toBeNull();
   expect(nearbyWalkable(grid(), { x: -12, y: -12 })).toBeNull();
   expect(nearbyWalkable(grid(), { x: NaN, y: 3 })).toBeNull();
+});
+
+it('keeps the water a patch covers, whatever a later patch laid between two cells', () => {
+  const world: WorldDefinition = {
+    ...WORLD,
+    width: 12,
+    height: 12,
+    props: [],
+    grounds: [
+      { x: 2, y: 2, width: 4, height: 4, kind: 'water' },
+      // A walk beside the pond that starts half a cell down: it covers the cells whose corners
+      // it holds, never a row shifted by half of one, so never the pond it does not touch.
+      { x: 8, y: 1.5, width: 4, height: 1, kind: 'path' },
+    ],
+  };
+  const nav = compileNavigation(world);
+  for (let y = 2; y < 6; y++)
+    for (let x = 2; x < 6; x++)
+      expect(isWalkable(nav, { x: x + 0.5, y: y + 0.5 }), `${x},${y}`).toBe(false);
+  expect(isWalkable(nav, { x: 1.5, y: 1.5 })).toBe(true);
 });

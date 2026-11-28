@@ -6,13 +6,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
-import { DASHBOARD_DESTINATIONS } from '@/lib/dashboard-nav';
+import { DASHBOARD_DESTINATIONS, DASHBOARD_NAV_GROUPS } from '@/lib/dashboard-nav';
 
 vi.mock('@/lib/radio/player', () => ({
   radioPlayer: () => ({ start: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) }),
 }));
 
 import { DashboardMobileNavMenu } from '../DashboardMobileNavMenu';
+
+/** The menu as it opens: the destinations of the row, and ONE folded entry per group. */
+const FOLDED_ITEMS =
+  DASHBOARD_DESTINATIONS.filter(destination => destination.group === undefined).length +
+  Object.keys(DASHBOARD_NAV_GROUPS).length;
 
 function renderMenu(radioEnabled: boolean) {
   return renderWithProviders(
@@ -33,13 +38,13 @@ describe('DashboardMobileNavMenu', () => {
     await user.click(screen.getByRole('button', { name: 'Menu' }));
     const items = await screen.findAllByRole('menuitem');
     // No recorder provider here: the recorder is not offered, the radio is.
-    expect(items).toHaveLength(DASHBOARD_DESTINATIONS.length + 1);
+    expect(items).toHaveLength(FOLDED_ITEMS + 1);
     expect(items.at(-1)).toHaveAccessibleName('radio.header.start');
   });
 
   it('offers no radio entry where the instance does not', async () => {
     const { user } = renderMenu(false);
     await user.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(await screen.findAllByRole('menuitem')).toHaveLength(DASHBOARD_DESTINATIONS.length);
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(FOLDED_ITEMS);
   });
 });

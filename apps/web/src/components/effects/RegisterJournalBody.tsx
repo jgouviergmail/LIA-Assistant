@@ -121,7 +121,14 @@ export function RegisterJournalBody<
   const { entries, hasMore, firstLoad, loading, error, loadMore, refetch } = state;
 
   if (error && entries === undefined) {
-    return <RegisterError message={errorMessage} retryLabel={retryLabel} onRetry={refetch} />;
+    return (
+      <RegisterError
+        message={errorMessage}
+        retryLabel={retryLabel}
+        onRetry={refetch}
+        retrying={loading}
+      />
+    );
   }
   if (firstLoad) {
     return <RegisterSkeleton slot={skeletonSlot} />;

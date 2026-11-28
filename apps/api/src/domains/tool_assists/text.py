@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.i18n import get_language_name
 from src.domains.agents.prompts import load_prompt
 from src.domains.tool_assists.door import AssistRun
 from src.domains.tool_assists.llm import ask_slot
 from src.domains.workbench.errors import ASSIST_FAILED, refuse
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class RewriteTone(str, Enum):
@@ -40,7 +41,7 @@ class WritingKind(str, Enum):
     DOCUMENT = "document"
 
 
-class WrittenText(BaseModel):
+class WrittenText(OutputSchema):
     """What the model answers."""
 
     text: str = Field(description="The text alone, plain, ready to use.")

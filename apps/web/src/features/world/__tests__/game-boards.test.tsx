@@ -1,4 +1,4 @@
-import { Activity } from 'react';
+import { Activity, useLayoutEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TicTacToeBoard } from '../games/TicTacToeBoard';
@@ -125,4 +125,126 @@ it('keeps a focused pass readable while a suspended game refuses all activation'
   expect(pass).toHaveFocus();
   expect(pass).toHaveAttribute('aria-disabled', 'true');
   expect(move).not.toHaveBeenCalled();
+});
+
+it('does not take focus from a cell already focused while the board mounts', () => {
+  function FocusedBoard() {
+    useLayoutEffect(() => {
+      document.querySelector<HTMLButtonElement>('[data-world-game-cell="19"]')?.focus();
+    }, []);
+    return (
+      <ReversiBoard
+        lng="fr"
+        game={arcadeFixture('reversi')}
+        onMove={vi.fn()}
+        blocked={false}
+        isCurrent={() => true}
+      />
+    );
+  }
+  render(<FocusedBoard />);
+  expect(screen.getAllByRole('gridcell')[19]).toHaveFocus();
+});
+
+it('rings where a piece would land in each column it may be dropped in, and nowhere else', () => {
+  const game = arcadeFixture('four_in_row');
+  game.position.board[35] = 1;
+  game.position.board[28] = 2;
+  for (let row = 0; row < 6; row++) game.position.board[row * 7 + 6] = row % 2 ? 2 : 1;
+  game.legal_moves = game.legal_moves.filter(
+    move => move.game === 'four_in_row' && move.column !== 6
+  );
+  const board = (blocked: boolean) => (
+    <FourInRowBoard
+      lng="fr"
+      game={game}
+      onMove={vi.fn()}
+      blocked={blocked}
+      isCurrent={() => true}
+    />
+  );
+  const view = render(board(false));
+  const landing = (column: number) =>
+    document.querySelector(`[data-landing="${column}"]`)?.closest('td');
+  // Column 1 already holds two pieces: the third lands on the fourth row from the top.
+  expect(landing(0)).toHaveAttribute('aria-label', expect.stringContaining('"row":4,"column":1'));
+  expect(landing(1)).toHaveAttribute('aria-label', expect.stringContaining('"row":6,"column":2'));
+  expect(landing(6)).toBeUndefined();
+  expect(document.querySelectorAll('[data-landing]')).toHaveLength(6);
+  // The piece that waits over a column is a picture of the move, never a piece of the board.
+  const columns = screen.getAllByRole('button');
+  expect(columns).toHaveLength(7);
+  for (const [index, column] of columns.entries()) {
+    const ghost = column.querySelector('[data-world-ghost]');
+    if (index === 6) expect(ghost).toBeNull();
+    else {
+      expect(ghost).toHaveAttribute('data-world-ghost', String(game.your_number));
+      expect(ghost).toHaveAttribute('aria-hidden', 'true');
+    }
+  }
+  expect(document.querySelectorAll('[data-world-piece]')).toHaveLength(8);
+  // Out of turn or suspended, nothing is offered: no ring, no waiting piece.
+  view.rerender(board(true));
+  expect(document.querySelectorAll('[data-landing]')).toHaveLength(0);
+  expect(document.querySelectorAll('[data-world-ghost]')).toHaveLength(0);
+  for (const column of screen.getAllByRole('button'))
+    expect(column).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('previews a move on the cells it may be played on, and never as a piece of the board', () => {
+  const game = arcadeFixture('reversi');
+  const board = (blocked: boolean) => (
+    <ReversiBoard lng="fr" game={game} onMove={vi.fn()} blocked={blocked} isCurrent={() => true} />
+  );
+  const view = render(board(false));
+  const cells = screen.getAllByRole('gridcell');
+  const previewed = cells.flatMap((cell, index) =>
+    cell.querySelector('[data-world-ghost]') ? [index] : []
+  );
+  expect(previewed).toEqual([19, 26, 37, 44]);
+  expect(cells[19].querySelector('[data-world-ghost]')).toHaveAttribute(
+    'data-world-ghost',
+    String(game.your_number)
+  );
+  expect(cells[19].querySelector('[data-world-piece]')).toBeNull();
+  expect(screen.getByRole('grid').querySelectorAll('[data-world-piece]')).toHaveLength(4);
+  view.rerender(board(true));
+  expect(screen.getByRole('grid').querySelectorAll('[data-world-ghost]')).toHaveLength(0);
+});
+
+it('lights the line the server says won, and never one the board merely shows', () => {
+  const game = arcadeFixture();
+  game.position.board = [1, 1, 1, 2, 2, 0, 0, 0, 0];
+  game.position.result = 'one';
+  game.phase = 'finished';
+  game.legal_moves = [];
+  // A new object each time: the board reads what it is given, as the panel hands it.
+  const board = () => (
+    <TicTacToeBoard lng="fr" game={{ ...game }} onMove={vi.fn()} blocked isCurrent={() => true} />
+  );
+  const lit = () =>
+    screen
+      .getAllByRole('gridcell')
+      .flatMap((cell, index) => (cell.hasAttribute('data-winning') ? [index] : []));
+  // Ended without a winner: three aligned marks are only marks.
+  game.reason = 'unavailable';
+  game.winner = null;
+  const view = render(board());
+  expect(lit()).toEqual([]);
+  expect(screen.getByRole('grid')).not.toHaveAttribute('data-won');
+  // The server names the winner: its line is lit, on the cells and on their pieces.
+  game.reason = 'win';
+  game.winner = 1;
+  view.rerender(board());
+  expect(lit()).toEqual([0, 1, 2]);
+  expect(screen.getByRole('grid')).toHaveAttribute('data-won', 'true');
+  expect(
+    screen.getByRole('grid').querySelectorAll('[data-world-piece][data-winning]')
+  ).toHaveLength(3);
+  // A winner by resignation owns no line: the other side's is not lit for it.
+  game.reason = 'resigned';
+  game.winner = 2;
+  view.rerender(board());
+  expect(lit()).toEqual([]);
+  expect(screen.getByRole('grid')).not.toHaveAttribute('data-won');
 });

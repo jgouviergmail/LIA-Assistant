@@ -76,7 +76,7 @@ class _Trigger:
     new_label: str
     """What the note names for fact B."""
     target: str | None = None
-    """Where the source is replaced, when it is not a briefing fetcher."""
+    """Where the source is replaced, when it is not in ``briefing.fetchers``."""
 
 
 #: One instant for the whole module: a fact keyed on its start must see the
@@ -160,6 +160,7 @@ TRIGGERS: dict[str, _Trigger] = {
     "weather_change": _Trigger(
         config=ConditionConfig(type="weather_change"),
         fetcher="fetch_forecast_alert",
+        target="src.domains.briefing.weather_fetchers.fetch_forecast_alert",
         first=lambda: _alert(ForecastAlertKind.RAIN, 1),
         second=lambda: _alert(ForecastAlertKind.SNOW, 2),
         old_label="rain expected",

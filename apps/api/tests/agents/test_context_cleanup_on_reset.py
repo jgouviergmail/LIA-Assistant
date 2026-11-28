@@ -26,6 +26,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.conversation_target import ConversationRef
 from src.domains.agents.context.manager import ToolContextManager
 from src.domains.agents.context.store import get_tool_context_store
+
+# The « emails » context type is registered where the e-mail tools are defined, as the boot
+# imports them (``_import_tool_modules``); the tools package stopped importing them on
+# 2026-11-25 (cold-import fix), so a test saving under « emails » names that module itself.
+from src.domains.agents.tools import emails_tools as _registers_emails  # noqa: F401
 from src.domains.conversations.service import ConversationService
 from tests.fixtures.conversation_executions import legacy_reset_runtime as legacy_reset_runtime
 from tests.fixtures.persisted_runtimes import admitted_runtime

@@ -487,17 +487,22 @@
   --lia-border-light: color-mix(in oklch, var(--color-border) 80%, var(--color-card));
   --lia-font-sans: var(--font-sans);
 
+  /* The shell (edge, corners, paper, inset) is lia-cards-craft.css's alone. */
   .lia-card {
     min-width: 0;
     margin: 0;
-    padding: var(--lia-space-lg);
-    box-shadow: var(--lia-shadow-sm);
     line-height: 1.45;
     overflow-wrap: anywhere;
     transition: none;
   }
   .lia-card img {
     transition: opacity var(--lia-transition-fast);
+  }
+
+  /* A card's actions stand centred under it, on every width (owner request
+     2026-11-24); a row too long for its line wraps, each line centred. */
+  .lia-suggested-actions {
+    justify-content: center;
   }
 
   .lia-action-btn {
@@ -525,6 +530,23 @@
     outline-offset: 3px;
   }
 
+  /* A phone's actions stand on one line (owner request 2026-11-24): their
+     words a step smaller, the buttons closer, the row as wide as the card,
+     each keeping its 44px target. A row too long for the line still wraps
+     rather than cut a label. */
+  @container card (max-width: 27.5rem) {
+    .lia-suggested-actions {
+      gap: 0.375rem;
+      padding-inline: 0;
+    }
+
+    .lia-action-btn {
+      gap: 0.25rem;
+      padding-inline: 0.625rem;
+      font-size: var(--lia-text-xs);
+    }
+  }
+
   .lia-card-top {
     align-items: center;
     gap: var(--lia-space-md);
@@ -542,9 +564,56 @@
     min-width: 0;
   }
 
+  /* What the item is and where it stands, read before its title, on a line
+     of their own (owner request 2026-11-24, the event beside its leaf). */
+  .lia-card-top__overline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.4rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .lia-card-top__overline > .lia-classification {
+    display: contents;
+  }
+
+  /* One shape for every mark of that line, each keeping its tone: the
+     category's tint, the answer's colour and glyph, the status's warning,
+     tinted as the category is rather than filled. A line too short sends the
+     next mark below; a column too narrow for one mark breaks it between two
+     words, a word itself only when it is wider than the column (measured
+     2026-11-24: « Réponse en attente » overflowed a 320 px card). */
+  .lia-card-top__overline :is(.lia-chip, .lia-badge, .content-classification-badge) {
+    height: auto;
+    min-height: 1.5rem;
+    max-width: 100%;
+    padding: 0.15rem 0.55rem;
+    border-radius: 0.75rem;
+    font-size: var(--lia-text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: start;
+  }
+
+  .lia-card-top__overline .lia-badge--warning {
+    color: var(--color-warning);
+    background: color-mix(in oklch, var(--color-warning) 10%, var(--color-card));
+    border: 1px solid color-mix(in oklch, var(--color-warning) 20%, var(--color-card));
+  }
+
+  .lia-card-top__overline .lia-badge--danger {
+    color: var(--color-destructive);
+    background: color-mix(in oklch, var(--color-destructive) 10%, var(--color-card));
+    border: 1px solid color-mix(in oklch, var(--color-destructive) 20%, var(--color-card));
+  }
+
   .lia-card-top__title {
     line-height: 1.35;
-    text-wrap: pretty;
+    /* A title that wraps breaks into lines of one length. */
+    text-wrap: balance;
   }
 
   .lia-card-top__subtitle {
@@ -581,8 +650,11 @@
     margin-top: 0;
   }
 
+  /* A description is a panel of received text, not a quotation: the
+     historical sheet ruled its side. */
   .lia-desc-block {
     line-height: 1.6;
+    border: 0;
     border-radius: var(--lia-radius-md);
   }
 
@@ -606,10 +678,11 @@
     gap: var(--lia-space-md);
     color: var(--lia-text);
     font-weight: 500;
+    background: var(--color-muted);
   }
 
   .lia-collapsible__trigger:hover {
-    background: var(--lia-surface-active);
+    background: var(--color-accent);
   }
 
   /* WebKit can retain the pre-theme inherited color on summary text. */
@@ -622,12 +695,44 @@
     border-top: 1px solid var(--lia-border-light);
   }
 
-  .lia-collapsible__icon {
-    transition: transform var(--lia-transition-fast);
+  /* Folds that follow one another read as ONE list (owner request 2026-11-24):
+     one frame, a hairline between two folds, rows on the card's paper, each
+     fold opening as before. Stacked apart, a place's six folds drew six grey
+     bars and some 27 lines. The spacing rules name the card, so they come
+     ahead of a family's own spacing of its folds. */
+  .lia-card .lia-collapsible-wrapper:has(+ .lia-collapsible-wrapper) {
+    margin-bottom: 0;
   }
 
-  .lia-collapsible[open] > .lia-collapsible__content {
-    animation: lia-card-detail-reveal 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  .lia-card .lia-collapsible-wrapper + .lia-collapsible-wrapper {
+    margin-top: -1px;
+  }
+
+  .lia-collapsible-wrapper:has(+ .lia-collapsible-wrapper) > .lia-collapsible {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .lia-collapsible-wrapper + .lia-collapsible-wrapper > .lia-collapsible {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  :is(
+      .lia-collapsible-wrapper:has(+ .lia-collapsible-wrapper),
+      .lia-collapsible-wrapper + .lia-collapsible-wrapper
+    )
+    > .lia-collapsible
+    > .lia-collapsible__trigger {
+    background: var(--lia-craft-paper);
+
+    &:hover {
+      background: var(--color-accent);
+    }
+  }
+
+  .lia-collapsible__icon {
+    transition: transform var(--lia-transition-fast);
   }
 
   a:focus-visible,
@@ -655,10 +760,13 @@
     margin-bottom: var(--lia-space-lg);
   }
 
+  /* The frame keeps its ratio at every width: a height ceiling under a full
+     width turned a wide card's 16:9 into a 4.5:1 strip that kept a third of a
+     4:3 photo (measured 2026-11-18). A wide place card puts its photo beside
+     its sheet instead (lia-cards-world.css). */
   .lia-card-hero img {
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    max-height: 260px;
   }
 
   .lia-place__photo.lia-card-hero {
@@ -868,9 +976,6 @@
   .lia-route-step > summary:hover {
     background: var(--lia-surface-hover);
   }
-  .lia-route-step[open] > .lia-route-step__detail {
-    animation: lia-card-detail-reveal 150ms ease-out;
-  }
   .lia-card-image-fallback {
     display: flex;
     align-items: center;
@@ -893,6 +998,11 @@
   }
   .lia-route-step__detail > p {
     margin-block: var(--lia-space-xs);
+  }
+  /* On one line it ran to the card's edge on a narrow screen at a large text
+     size (measured 2026-11-23, 320px at 200%). */
+  .lia-route__step-distance {
+    white-space: normal;
   }
   .lia-route__transit-badge {
     background: var(--lia-surface);
@@ -1005,27 +1115,6 @@
     }
   }
 
-  .lia-photo-attribution {
-    padding: var(--lia-space-xs) var(--lia-space-sm);
-    font-size: var(--lia-text-xs);
-    color: var(--lia-text-secondary);
-    overflow-wrap: anywhere;
-  }
-  .lia-photo-attribution a {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .lia-photo-author__avatar {
-    width: 20px;
-    height: 20px;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    object-fit: cover;
-    vertical-align: middle;
-    display: inline-block;
-    margin-inline-end: var(--lia-space-xs);
-  }
-
   .lia-weather-series {
     display: grid;
     gap: var(--lia-space-xs);
@@ -1057,10 +1146,9 @@
     padding: var(--lia-space-sm);
     cursor: pointer;
     list-style: none;
-    border-inline-start: 3px solid transparent;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease;
+    /* A slot reads from its start edge, its time first. */
+    text-align: start;
+    transition: background-color 150ms ease;
   }
 
   .lia-weather-slot > summary::-webkit-details-marker {
@@ -1070,9 +1158,19 @@
     outline: 2px solid var(--color-primary);
     outline-offset: -2px;
   }
+  /* The open slot is said by its ground: a coloured side would be a band on
+     its edge, which no part of a card draws (owner rule 2026-11-23). Open, its
+     header keeps its time: the reading below draws the sky, the temperature and
+     the words the header gave in small (owner request 2026-11-24). */
   .lia-weather-slot[open] > summary {
+    min-height: 44px;
     background: var(--lia-surface-hover);
-    border-inline-start-color: var(--color-primary);
+  }
+
+  .lia-weather-slot[open]
+    > summary
+    > :is(.lia-weather-slot__icon, .lia-weather-slot__temp, .lia-weather-slot__description) {
+    display: none;
   }
   .lia-weather-slot__time {
     font-size: var(--lia-text-sm);
@@ -1091,6 +1189,23 @@
   .lia-weather-slot__detail > .lia-weather-reading {
     padding: var(--lia-space-md);
   }
+
+  /* The open slot already says its day and hour above its reading: the
+     reading's own date would say it twice (owner request 2026-11-24). A column
+     left holding nothing else goes with it, so the reading stays centred. */
+  .lia-weather-slot .lia-weather__date {
+    display: none;
+  }
+
+  .lia-weather-slot .lia-weather__right:not(:has(> :not(.lia-weather__date))) {
+    display: none;
+  }
+
+  .lia-weather-slot
+    .lia-weather__layout:not(:has(> .lia-weather__right > :not(.lia-weather__date))) {
+    grid-template-columns: minmax(0, auto);
+  }
+
   .lia-weather-comparison {
     max-width: 100%;
     overflow-x: auto;
@@ -1225,10 +1340,6 @@
     line-height: 1.5;
   }
 
-  .lia-card--unavailable {
-    border-style: dashed;
-  }
-
   .lia-file__preview {
     display: flex;
     align-items: center;
@@ -1255,6 +1366,209 @@
   .lia-file__preview:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 3px;
+  }
+
+  /* The « See more » readings: a grid of tiles, two columns on a phone, as
+     many as the card has room for from 30rem (the container query below). The
+     tiles stand on the soft ground the folded content's paper alternates with. */
+  .lia-weather-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--lia-space-sm);
+    margin: 0;
+    /* The card centres its reading; a tile reads from its start edge. */
+    text-align: start;
+  }
+
+  .lia-weather-detail {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--lia-space-xs);
+    min-width: 0;
+    padding: var(--lia-space-sm) var(--lia-space-md);
+    border: 1px solid var(--lia-craft-line);
+    border-radius: var(--lia-radius-md);
+    background: var(--lia-craft-soft);
+  }
+
+  .lia-weather-detail--wide {
+    grid-column: 1 / -1;
+  }
+
+  .lia-weather-detail__label {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--lia-space-xs);
+    margin: 0;
+    font-size: var(--lia-text-xs);
+    line-height: 1.3;
+    color: var(--lia-craft-muted);
+    /* A long name wraps between words, hyphenated in the page's language when
+       a word alone is wider than a narrow tile — never cut at any letter. */
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  .lia-weather-detail__label > .lia-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--lia-craft-accent);
+  }
+
+  .lia-weather-detail__name {
+    min-width: 0;
+  }
+
+  .lia-weather-detail__label > .lia-icon .material-symbols-outlined {
+    font-size: calc(16px * var(--lia-text-scale, 1));
+  }
+
+  .lia-weather-detail__value {
+    margin: 0;
+    font-size: var(--lia-text-lg);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--lia-craft-ink);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: break-word;
+  }
+
+  .lia-weather-detail--wide .lia-weather-detail__value {
+    font-size: var(--lia-text-base);
+    font-weight: 500;
+  }
+
+  /* The band rides on its value's line (after a real space in the text):
+     every tile keeps one value line, so a row's values share one baseline. */
+  .lia-weather-detail__band {
+    margin-inline-start: 0.125rem;
+    font-size: var(--lia-text-xs);
+    font-weight: 500;
+    color: var(--lia-craft-muted);
+  }
+
+  .lia-weather-details__observed {
+    display: flex;
+    align-items: center;
+    gap: var(--lia-space-xs);
+    margin: var(--lia-space-sm) 0 0;
+    font-size: var(--lia-text-xs);
+    color: var(--lia-craft-muted);
+  }
+
+  @container card (min-width: 30rem) {
+    .lia-weather-details {
+      grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    }
+  }
+
+  @container card (max-width: 400px) {
+    .lia-weather-detail {
+      padding: var(--lia-space-sm);
+    }
+  }
+
+  /* The authorities' alerts open the card. The level's ink (`--lia-alert-*`,
+     lia-components.css) draws the edge, the wash and the level's name; the
+     level is also WRITTEN, so colour is never the only channel. It arrives as a
+     class modifier: the sanitizer strips a list item's `data-*`. */
+  .lia-weather-alerts {
+    margin-block: 0 var(--lia-space-md);
+    text-align: start;
+  }
+
+  .lia-weather__header-row + .lia-weather-alerts {
+    margin-block: var(--lia-space-sm);
+  }
+
+  .lia-weather-alerts > ul {
+    display: grid;
+    gap: var(--lia-space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .lia-weather-alert {
+    --lia-alert-ink: var(--lia-alert-unknown);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--lia-space-sm);
+    min-width: 0;
+    padding: var(--lia-space-sm) var(--lia-space-md);
+    border: 1px solid color-mix(in oklch, var(--lia-alert-ink) 40%, var(--lia-craft-paper));
+    border-inline-start-width: 4px;
+    border-inline-start-color: var(--lia-alert-ink);
+    border-radius: var(--lia-radius-md);
+    background: color-mix(in oklch, var(--lia-alert-ink) 9%, var(--lia-craft-paper));
+    color: var(--lia-craft-ink);
+  }
+
+  .lia-weather-alert--extreme {
+    --lia-alert-ink: var(--lia-alert-extreme);
+  }
+  .lia-weather-alert--severe {
+    --lia-alert-ink: var(--lia-alert-severe);
+  }
+  .lia-weather-alert--moderate {
+    --lia-alert-ink: var(--lia-alert-moderate);
+  }
+  .lia-weather-alert--minor {
+    --lia-alert-ink: var(--lia-alert-minor);
+  }
+
+  .lia-weather-alert > .lia-icon {
+    margin-top: 0.125rem;
+    color: var(--lia-alert-ink);
+  }
+
+  .lia-weather-alert__body {
+    min-width: 0;
+  }
+
+  .lia-weather-alert__head {
+    margin: 0;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .lia-weather-alert__level {
+    margin-inline-end: var(--lia-space-xs);
+    font-size: var(--lia-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--lia-alert-ink);
+  }
+
+  .lia-weather-alert__title {
+    font-weight: 600;
+  }
+
+  .lia-weather-alert__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lia-space-2xs) var(--lia-space-md);
+    margin: var(--lia-space-xs) 0 0;
+    font-size: var(--lia-text-sm);
+    color: var(--lia-craft-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .lia-weather-alert__source a {
+    color: var(--lia-craft-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .lia-weather-alerts__note {
+    display: flex;
+    align-items: center;
+    gap: var(--lia-space-xs);
+    margin: var(--lia-space-xs) 0 0;
+    font-size: var(--lia-text-sm);
+    color: var(--lia-craft-muted);
   }
 
   @container card (max-width: 350px) {
@@ -1292,7 +1606,6 @@
   margin-top: var(--lia-space-md);
   min-width: 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--lia-radius-lg);
   overflow-wrap: anywhere;
 
   > summary {
@@ -1319,17 +1632,6 @@
     gap: var(--lia-space-md);
     padding: var(--lia-space-md);
     border-top: 1px solid var(--color-border);
-  }
-}
-
-@keyframes lia-card-detail-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1432,13 +1734,13 @@
   .lia-task__completion {
     grid-column: 1 / -1;
     width: 100%;
-    height: 6px;
-    accent-color: var(--color-primary);
   }
 
   .lia-task__subtasks-list {
     margin: 0;
     padding: 0;
+    /* The historical sheet ruled the list's side; each step already is a row. */
+    border: 0;
     list-style: none;
   }
 }
@@ -1457,10 +1759,10 @@
   .lia-response-wrapper[data-card-version='2'] .lia-place-carousel__dot::before {
     transition: none;
   }
+  /* The historical sheet's own reveal; the current one is lia-cards-motion.css's,
+     declared for readers who did not ask for less motion. */
   .lia-response-wrapper[data-card-version='2'] .lia-collapsible__content,
-  .lia-response-wrapper[data-card-version='2'] .lia-route-step__detail,
-  .lia-response-wrapper[data-card-version='2'] .lia-collapsible[open] > .lia-collapsible__content,
-  .lia-response-wrapper[data-card-version='2'] .lia-route-step[open] > .lia-route-step__detail {
+  .lia-response-wrapper[data-card-version='2'] .lia-route-step__detail {
     animation: none;
   }
 
@@ -1487,7 +1789,7 @@
   color: white;
 }
 
-/* A portaled caption retains the same attribution treatment as its source card. */
+/* A photo's credit is drawn in the full-screen view alone (ADR-332, 2026-11-25). */
 .lia-lightbox-caption {
   overflow-wrap: anywhere;
 

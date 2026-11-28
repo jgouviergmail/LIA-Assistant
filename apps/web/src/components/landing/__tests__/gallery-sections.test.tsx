@@ -84,16 +84,23 @@ describe('ScreenshotsSection', () => {
     expect(thumbnail).not.toHaveAttribute('srcset');
   });
 
-  it('starts with daily workflows and offers all 41 distinct application views', async () => {
+  it('starts with daily workflows and offers all 46 distinct application views', async () => {
     const user = userEvent.setup();
     render(<ScreenshotsSection />);
 
     const names = thumbnailNames();
-    expect(names).toHaveLength(41);
-    expect(new Set(names).size).toBe(41);
+    expect(names).toHaveLength(46);
+    expect(new Set(names).size).toBe(46);
     expect(applicationProof.images).toHaveLength(13);
     const extendedImages: { file: string }[] = extendedProof.images;
-    expect(extendedImages).toHaveLength(27);
+    expect(extendedImages).toHaveLength(32);
+    // The v6.0.0 spaces follow the meetings, in the README's own group order.
+    const spaces = ['writing', 'media', 'theatre', 'language_quarter', 'focus'].map(
+      key => `landing.screenshots.proof.${key}`
+    );
+    const writingAt = names.indexOf(spaces[0]);
+    expect(names.indexOf('landing.screenshots.proof.meeting_templates')).toBe(writingAt - 1);
+    expect(names.slice(writingAt, writingAt + spaces.length)).toEqual(spaces);
     expect(names.slice(0, 11)).toEqual(
       [
         'dashboard',

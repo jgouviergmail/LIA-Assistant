@@ -19,12 +19,14 @@ from collections.abc import Iterable, Mapping
 
 from src.domains.image_generation.families import ALL_FAMILIES, ImageFamily
 from src.domains.image_generation.providers.base import ImageGenerationClient
+from src.domains.image_generation.providers.gemini_images import GeminiImageClient
 from src.domains.image_generation.providers.openai_images import OpenAIImageClient
 from src.domains.image_generation.providers.qwen_images import QwenImageClient
 
 _IMAGE_CLIENT_REGISTRY: dict[str, type[ImageGenerationClient]] = {
     "openai": OpenAIImageClient,
     "qwen": QwenImageClient,
+    "gemini": GeminiImageClient,
 }
 
 

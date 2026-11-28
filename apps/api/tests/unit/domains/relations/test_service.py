@@ -23,10 +23,18 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 
+from src.core.config import settings
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_active_session_for_stream,
+)
 from src.domains.peers.schemas import PeerConnectionProfile
 from src.domains.relations.overview_scope import OverviewSection, RelationOverviewScope
 from src.domains.relations.peer_messages import PeerMessagePage
+from src.domains.relations.router import router
 from src.domains.relations.schemas import IdentityConfidence
 from src.domains.relations.service import RelationsService, _normalize_name
 from src.domains.shared.aggregates import NameActivity
@@ -397,6 +405,45 @@ class TestOverview:
 
         assert len(overview.relations) == 3
         assert overview.relations_total == 7
+
+    async def test_contact_lookup_finds_an_sms_only_relation_beyond_the_overview(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = FastAPI()
+        app.include_router(router)
+        owner = SimpleNamespace(id=uuid4())
+        app.dependency_overrides[get_current_active_session] = lambda: owner
+        app.dependency_overrides[get_current_active_session_for_stream] = lambda: owner
+        monkeypatch.setattr(settings, "relations_max_items", 1)
+        sms = RelationSmsPage(
+            available=True,
+            activities=[_activity("Recent sender"), _activity("Élodie Martin", days_ago=2)],
+        )
+        p_loop, p_call, _ = _patch_sources()
+        with (
+            _patch_db(),
+            p_loop,
+            p_call,
+            _patch_favorites(),
+            _patch_aliases([("elo martin", "elodie martin")]),
+            _patch_peers()[0],
+            patch("src.domains.relations.service.read_relation_sms", AsyncMock(return_value=sms)),
+        ):
+            async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
+                overview = await client.get("/relations")
+                assert overview.status_code == 200
+                assert overview.json()["relations_total"] == 2
+                assert [row["display_name"] for row in overview.json()["relations"]] == [
+                    "Recent sender"
+                ]
+                for name in ("elodie martin", "Élo Martin"):
+                    match = await client.get("/relations/lookup/name", params={"name": name})
+                    assert match.status_code == 200
+                    assert match.headers["cache-control"] == "no-store"
+                    assert match.json() == "Élodie Martin"
+                missing = await client.get("/relations/lookup/name", params={"name": "Élodie"})
+                assert missing.status_code == 200
+                assert missing.json() is None
 
     async def test_ties_are_ordered_by_name_not_backwards(self) -> None:
         """Starred-but-quiet relationships all tie on "no interaction ever".

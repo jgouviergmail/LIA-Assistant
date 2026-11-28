@@ -1,58 +1,51 @@
 """
-LangChain v1 tools for Weather operations (OpenWeatherMap).
+LangChain tools for the weather: current conditions, daily and hourly forecasts.
 
-LOT 10: Weather API integration with current weather and forecast.
+The instance's Google Weather serves every account (keyless, ADR-307): the
+tools are ``ConnectorTool`` with the platform key, like the air-quality ones —
+the client is cached in the run's dependencies and closed with them. Where a
+call reads (the person's place or a geocoded one) lives in ``weather_location``;
+how a result becomes registry items, in ``weather_registry``.
 
-Note: Weather uses API key authentication (not OAuth).
-User-specific API keys are retrieved from the database via ConnectorService.
-
-API Reference:
-- OpenWeatherMap Free Tier uses:
-  - /data/2.5/weather for current weather
-  - /data/2.5/forecast for 5-day/3-hour forecast
-  - /geo/1.0/direct for geocoding
-
-Architecture:
-- Uses APIKeyConnectorTool base class for user-specific API key retrieval
-- API keys stored encrypted in database per user
-- Falls back to error message if user hasn't configured connector
+Every answer carries the official alerts of the period it covers (the
+authorities' warnings, ``weather_official_alerts``), read beside the forecast:
+an alert that could not be read is said (``unavailable``), never « none ».
 """
 
-from datetime import UTC, datetime
-from typing import Annotated, Any, NamedTuple
+import asyncio
+import math
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import structlog
 from langchain.tools import ToolRuntime
-from langchain_core.tools import InjectedToolArg, tool
+from langchain_core.tools import InjectedToolArg
 
+from src.core.constants import (
+    GOOGLE_WEATHER_MAX_FORECAST_HOURS,
+    WEATHER_HOURLY_DEFAULT_WINDOW_HOURS,
+    WEATHER_HOURLY_FINE_MAX_HOURS,
+    WEATHER_HOURLY_WINDOW_MAX_HOURS,
+)
 from src.core.date_contract import UnreadableDateError
-from src.core.i18n import _, resolve_language
 from src.core.i18n_v3 import V3Messages
-from src.domains.agents.constants import AGENT_QUERY, AGENT_WEATHER, CONTEXT_DOMAIN_WEATHER
+from src.domains.agents.constants import AGENT_WEATHER, CONTEXT_DOMAIN_WEATHER
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
-from src.domains.agents.data_registry.models import (
-    RegistryItem,
-    RegistryItemMeta,
-    RegistryItemType,
-    generate_registry_id,
-)
-from src.domains.agents.tools.base import APIKeyConnectorTool
+from src.domains.agents.tools.base import ConnectorTool
+from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.weather_dates import (
     calculate_target_date,
     forecast_window_days,
     unreadable_date_result,
 )
-from src.domains.agents.tools.weather_environment_enrichment import (
-    attach_environment_extras,
-    environment_payload_fields,
-)
-from src.domains.agents.tools.weather_fields import weather_source
+from src.domains.agents.tools.weather_environment_enrichment import attach_environment_extras
+from src.domains.agents.tools.weather_fields import WEATHER_SOURCE, weather_timezone
 from src.domains.agents.tools.weather_formatting import (
     _entry_local_date,
-    _extract_location_from_geocode,
     _format_current_weather_response,
     _format_forecast_response,
     _format_hourly_response,
@@ -61,125 +54,30 @@ from src.domains.agents.tools.weather_formatting import (
     read_units,
     unreadable_units_result,
 )
+from src.domains.agents.tools.weather_location import person_timezone_and_language, weather_point
+from src.domains.agents.tools.weather_official_alerts import official_alerts_view
+from src.domains.agents.tools.weather_registry import (
+    current_output,
+    failure_output,
+    forecast_output,
+    hourly_output,
+)
 from src.domains.agents.tools.weather_schemas import WeatherForecastItem as WeatherForecastItem
 from src.domains.agents.weather.catalogue_manifests import (
     FORECAST_DATE_DESCRIPTION,
     FORECAST_DAYS_DESCRIPTION,
+    HOURLY_HOURS_DESCRIPTION,
     UNITS_DESCRIPTION,
 )
-from src.domains.connectors.clients.google_geocoding_helpers import forward_geocode
-from src.domains.connectors.clients.openweathermap_client import OpenWeatherMapClient
+from src.domains.connectors.clients.google_weather_client import GoogleWeatherClient
+from src.domains.connectors.clients.google_weather_projection import today_summary
+from src.domains.connectors.clients.weather_normalization import BLOCK_HOURS
 from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.schemas import APIKeyCredentials
-from src.infrastructure.observability.decorators import track_tool_metrics
-from src.infrastructure.observability.metrics_agents import (
-    agent_tool_duration_seconds,
-    agent_tool_invocations,
-)
+from src.domains.connectors.official_alerts import read_official_alerts, unavailable_or
+from src.infrastructure.async_utils import settled_or_raise
 
 logger = structlog.get_logger(__name__)
-
-
-class _Point(NamedTuple):
-    """Where a weather call reads, and whether that is the person's own place."""
-
-    lat: float
-    lon: float
-    name: str
-    country: str
-    own: bool
-
-
-async def _weather_point(
-    client: OpenWeatherMapClient,
-    location: str | None,
-    runtime: ToolRuntime[LiaRuntimeContext | None, Any],
-    user_message: str,
-    language: str,
-    resolved_event: str,
-) -> _Point | dict[str, Any]:
-    """The point a weather call serves, or the refusal owed when there is none.
-
-    An absent or ``auto`` location is resolved from the person (consented
-    position, last known, home — ``resolve_location``); anything else, or an
-    ``auto`` nothing resolved, is geocoded with the city fallback.
-
-    Args:
-        client: The weather client, for geocoding.
-        location: The ``location`` argument as the call carried it.
-        runtime: The tool runtime.
-        user_message: The person's words, for location phrases (« at home »).
-        language: The person's language.
-        resolved_event: The log event naming the calling tool.
-
-    Returns:
-        ``(lat, lon, name, country)`` — an empty name lets the provider's city
-        name stand in — or the ``location_required``/``location_not_found`` result.
-    """
-    from src.domains.agents.tools.location_resolution import resolve_location
-
-    if not location or location.lower() == "auto":
-        resolved, fallback_msg = await resolve_location(runtime, user_message, language)
-        if resolved:
-            logger.info(resolved_event, source=resolved.source)
-            return _Point(resolved.lat, resolved.lon, resolved.address or "", "", own=True)
-        if fallback_msg:
-            return {"success": False, "error": "location_required", "message": fallback_msg}
-    if not location:
-        return {
-            "success": False,
-            "error": "location_required",
-            "message": _("Please specify a city or enable geolocation.", language),
-        }
-    coords = await _geocode_with_city_fallback(client, location)
-    if not coords:
-        return {
-            "success": False,
-            "error": "location_not_found",
-            "message": _("Unable to find location: {location}", language).format(location=location),
-        }
-    return _Point(*coords, own=False)
-
-
-async def _geocode_with_city_fallback(
-    client: OpenWeatherMapClient,
-    location: str,
-) -> tuple[float, float, str, str] | None:
-    """
-    Geocode a location with Google Geocoding API fallback.
-
-    First attempts geocoding with OpenWeatherMap (free, included in API).
-    If that fails, falls back to Google Geocoding API which handles
-    all international address formats reliably.
-
-    This handles cases where calendar events contain full addresses
-    like "149 Rue de Sèvres, 75015 Paris, France" or international
-    formats like "221B Baker Street, London W1U 6RS, UK".
-
-    Args:
-        client: OpenWeatherMap API client
-        location: Location string (address or city name)
-
-    Returns:
-        Tuple of (lat, lon, resolved_name, country) if geocoding succeeds,
-        None if both attempts fail.
-    """
-    # First attempt: OpenWeatherMap geocoding (free, handles simple city names)
-    geocode_results = await client.geocode(location)
-    coords = _extract_location_from_geocode(geocode_results)
-
-    if coords:
-        return coords
-
-    # Fallback: Google Geocoding API (handles all international address formats)
-    logger.debug(
-        "geocode_fallback_to_google",
-        original_location=location[:50],
-    )
-    coords = await forward_geocode(location)
-
-    return coords
 
 
 # ============================================================================
@@ -204,106 +102,121 @@ ContextTypeRegistry.register(
     )
 )
 
+#: Official alerts stated beside the current conditions: in force now, or
+#: announced within this many hours.
+_CURRENT_ALERTS_HORIZON = timedelta(hours=24)
+
+
+def _local_day_window(first_day: str, days: int, user_timezone: str) -> tuple[int, int]:
+    """``[first_day 00:00, first_day + days 00:00)`` on the person's calendar, in epoch seconds."""
+    zone = ZoneInfo(weather_timezone(user_timezone))
+    start = datetime.fromisoformat(first_day).replace(tzinfo=zone)
+    return int(start.timestamp()), int((start + timedelta(days=days)).timestamp())
+
+
+def _entries_window(
+    entries: list[dict[str, Any]], interval_hours: int, fallback_hours: int
+) -> tuple[int, int]:
+    """The period the stated entries cover, epoch seconds ``[first start, last end)``.
+
+    Entries without a readable instant cover the window from now.
+    """
+    starts = [
+        int(entry["datetime"])
+        for entry in entries
+        if isinstance(entry.get("datetime"), int | float)
+        and not isinstance(entry["datetime"], bool)
+    ]
+    if not starts:
+        now = int(datetime.now(UTC).timestamp())
+        return now, now + fallback_hours * 3600
+    return min(starts), max(starts) + interval_hours * 3600
+
+
+def _user_message(runtime: Any, kwargs: dict[str, Any]) -> str:
+    """The person's own words (location phrases), from the call or the run."""
+    from src.domains.agents.tools.runtime_helpers import get_original_user_message
+
+    message = kwargs.get("user_message", "")
+    if not message and runtime:
+        message = get_original_user_message(runtime)
+    return str(message or "")
+
 
 # ============================================================================
 # WEATHER TOOL IMPLEMENTATION CLASSES
 # ============================================================================
 
 
-async def _person_timezone_and_language(runtime: Any) -> tuple[str, str]:
-    """The person's display timezone and language, read once per weather call.
+class GetCurrentWeatherTool(ConnectorTool[GoogleWeatherClient]):
+    """Current weather from the instance's Google Weather."""
 
-    The provider's condition texts reach the person's card, so they follow the
-    person's language like LIA's own words do: the weather tools publish no
-    language parameter of their own (ADR-323) — the one they had was read only
-    when the person's preferences could not be, and overridden otherwise.
-
-    Args:
-        runtime: The injected tool runtime, or None outside a run.
-
-    Returns:
-        ``(timezone, language)`` — UTC and the declared language when the
-        preferences cannot be read.
-    """
-    from src.domains.agents.tools.runtime_helpers import get_user_preferences
-
-    user_timezone, user_lang = "UTC", None
-    if runtime:
-        try:
-            user_timezone, user_lang, _locale = await get_user_preferences(runtime)
-        except Exception as e:
-            logger.debug("user_preferences_fallback", error=str(e))
-    return user_timezone, resolve_language(user_lang)
-
-
-class GetCurrentWeatherTool(APIKeyConnectorTool[OpenWeatherMapClient]):
-    """Tool for getting current weather using user's OpenWeatherMap API key."""
-
-    connector_type = ConnectorType.OPENWEATHERMAP
-    client_class = OpenWeatherMapClient
-    # Lot E (2026-08): the active weather provider is resolved per call —
-    # OpenWeatherMap (user key) or Google Weather (platform key), both
-    # normalized to the same OWM shape at the client boundary.
-    functional_category = "weather"
+    connector_type = ConnectorType.GOOGLE_WEATHER
+    client_class = GoogleWeatherClient
+    uses_global_api_key = True
     registry_enabled = True  # Enable Data Registry mode
-
-    def create_client(
-        self,
-        credentials: APIKeyCredentials,
-        user_id: UUID,
-    ) -> OpenWeatherMapClient:
-        """Create OpenWeatherMap client with user's API key."""
-        return OpenWeatherMapClient(
-            api_key=credentials.api_key,
-            user_id=user_id,
-        )
 
     async def execute_api_call(
         self,
-        client: OpenWeatherMapClient,
+        client: GoogleWeatherClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Execute current weather API call."""
-        from src.domains.agents.tools.runtime_helpers import get_original_user_message
-
-        location = kwargs.get("location")
+        """The conditions now, today's provider range and sun, the alerts of the next day."""
         units = read_units(kwargs.get("units"))
         if units is None:
             return unreadable_units_result(kwargs.get("units"))
-        runtime = kwargs.get("runtime")  # InjectedToolArg from parallel_executor
-
-        # Get user_message from parameter or fallback to runtime config
-        user_message = kwargs.get("user_message", "")
-        if not user_message and runtime:
-            user_message = get_original_user_message(runtime)
+        runtime = self.runtime
+        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone (sunrise/sunset) and language (ADR-323).
-        user_timezone, language = await _person_timezone_and_language(runtime)
+        user_timezone, language = await person_timezone_and_language(runtime)
 
-        point = await _weather_point(
-            client, location, runtime, user_message, language, "weather_location_auto_resolved"
+        point = await weather_point(
+            kwargs.get("location"),
+            runtime,
+            user_message,
+            language,
+            "weather_location_auto_resolved",
         )
         if isinstance(point, dict):
             return point
         lat, lon, resolved_name, country, own_place = point
 
-        # Get current weather
-        weather = await client.get_current_weather(
-            lat=lat,
-            lon=lon,
-            units=units,
-            lang=language,
+        # Every read settles before any is judged: a failed one never leaves the
+        # others running on a client the run is about to close.
+        weather, days, alerts = settled_or_raise(
+            await asyncio.gather(
+                client.get_current_weather(lat=lat, lon=lon, units=units, lang=language),
+                client.get_daily_summaries(lat, lon, lang=language, days=2),
+                read_official_alerts(client, lat, lon, language),
+                return_exceptions=True,
+            ),
+            quiet={1, 2},
         )
         if own_place:
             # The person's place, read now: the companion shows it too (ADR-294).
             await publish_companion_weather(user_id, weather)
 
-        # Format response with user's timezone. The language rides along in the
-        # result so the sync formatter can localize its summary (tool instances
-        # are singletons — never stash per-request state on self).
+        # The language rides along in the result so the sync formatter can
+        # localize its summary (tool instances are singletons — never stash
+        # per-request state on self).
         formatted = _format_current_weather_response(
-            weather, resolved_name, country, lat, lon, units, user_timezone
+            weather,
+            resolved_name,
+            country,
+            lat,
+            lon,
+            units,
+            user_timezone,
+            # « Today » is the place's date: its provider day, its sun.
+            today=today_summary(days or [], str(weather.get("timezone") or user_timezone)),
+        )
+        now = datetime.now(UTC)
+        formatted["data"]["official_alerts"] = official_alerts_view(
+            unavailable_or(alerts),
+            user_timezone,
+            (int(now.timestamp()), int((now + _CURRENT_ALERTS_HORIZON).timestamp())),
         )
         formatted[self._LANGUAGE_RESULT_KEY] = language
         # AQ/pollen enrichment (2026-08): active Google Environment connector
@@ -314,151 +227,38 @@ class GetCurrentWeatherTool(APIKeyConnectorTool[OpenWeatherMapClient]):
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Format current weather as Data Registry UnifiedToolOutput."""
         if not result.get("success"):
-            return UnifiedToolOutput.failure(
-                message=result.get("message", "Weather request failed"),
-                error_code="weather_api_error",
-                metadata={"status": "error", "error": result.get("error")},
-            )
-
-        data = result.get("data", {})
-        location_info = data.get("location", {})
-        weather_info = data.get("weather", {})
-        wind_info = weather_info.get("wind", {})
-
-        # Build location string
-        location_str = f"{location_info.get('name', 'Unknown')}"
-        if location_info.get("country"):
-            location_str += f", {location_info['country']}"
-
-        # Create registry item for current weather
-        item_id = generate_registry_id(
-            RegistryItemType.WEATHER,
-            f"current_{location_info.get('name', 'unknown')}_{datetime.now(UTC).strftime('%Y%m%d')}",
-        )
-
-        registry_item = RegistryItem(
-            id=item_id,
-            type=RegistryItemType.WEATHER,
-            payload={
-                "location": location_info,
-                "date": datetime.now(UTC).strftime("%Y-%m-%d"),
-                "temperature": weather_info.get("temperature"),
-                "description": weather_info.get("description"),
-                "humidity": weather_info.get("humidity"),
-                "wind_speed": wind_info.get("speed"),
-                "wind_direction": wind_info.get("direction"),
-                "pressure": weather_info.get("pressure"),
-                "visibility": weather_info.get("visibility"),
-                "clouds": weather_info.get("clouds"),
-                "sunrise": weather_info.get("sunrise"),
-                "sunset": weather_info.get("sunset"),
-                "temp_min": weather_info.get("temp_min"),
-                "temp_max": weather_info.get("temp_max"),
-                "feels_like": weather_info.get("feels_like"),
-                **{
-                    key: weather_info[key]
-                    for key in (
-                        "wind_gust",
-                        "uv_index",
-                        "precipitation_probability",
-                        "rain_amount",
-                        "snow_amount",
-                        "dew_point",
-                        "heat_index",
-                        "wind_chill",
-                        "observation_time",
-                    )
-                    if key in weather_info
-                },
-                "type": "current",
-                "source": weather_source(data),
-                "icon": weather_info.get("icon"),
-                "weather_main": weather_info.get("weather_main"),
-                **environment_payload_fields(data),
-            },
-            meta=RegistryItemMeta(
-                source=weather_source(data),
-                domain=CONTEXT_DOMAIN_WEATHER,
-                tool_name="get_current_weather",
-            ),
-        )
-
-        # Build summary for LLM (localized: the model reads and may quote it)
-        summary = V3Messages.get_weather_summary_current(
-            self._language_from_result(result),
-            location=location_str,
-            description=str(weather_info.get("description", "N/A")),
-            temperature=str(weather_info.get("temperature", "N/A")),
-            feels_like=str(weather_info.get("feels_like", "N/A")),
-            temp_min=str(weather_info.get("temp_min", "N/A")),
-            temp_max=str(weather_info.get("temp_max", "N/A")),
-            wind_speed=str(wind_info.get("speed", "N/A")),
-            wind_direction=str(wind_info.get("direction", "N/A")),
-            humidity=str(weather_info.get("humidity", "N/A")),
-            pressure=str(weather_info.get("pressure", "N/A")),
-            visibility=str(weather_info.get("visibility", "N/A")),
-            clouds=str(weather_info.get("clouds", "N/A")),
-            sunrise=str(weather_info.get("sunrise", "N/A")),
-            sunset=str(weather_info.get("sunset", "N/A")),
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=summary,
-            registry_updates={item_id: registry_item},
-            metadata={"location": location_str, "type": "current"},
-        )
+            return failure_output(result, "Weather request failed", "weather_api_error")
+        return current_output(result, self._language_from_result(result))
 
 
-class GetWeatherForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
-    """Tool for getting weather forecast using user's OpenWeatherMap API key."""
+class GetWeatherForecastTool(ConnectorTool[GoogleWeatherClient]):
+    """Daily forecast from the instance's Google Weather: the provider's own days."""
 
-    connector_type = ConnectorType.OPENWEATHERMAP
-    client_class = OpenWeatherMapClient
-    # Lot E (2026-08): the active weather provider is resolved per call —
-    # OpenWeatherMap (user key) or Google Weather (platform key), both
-    # normalized to the same OWM shape at the client boundary.
-    functional_category = "weather"
+    connector_type = ConnectorType.GOOGLE_WEATHER
+    client_class = GoogleWeatherClient
+    uses_global_api_key = True
     registry_enabled = True  # Enable Data Registry mode
-
-    def create_client(
-        self,
-        credentials: APIKeyCredentials,
-        user_id: UUID,
-    ) -> OpenWeatherMapClient:
-        """Create OpenWeatherMap client with user's API key."""
-        return OpenWeatherMapClient(
-            api_key=credentials.api_key,
-            user_id=user_id,
-        )
 
     async def execute_api_call(
         self,
-        client: OpenWeatherMapClient,
+        client: GoogleWeatherClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Execute weather forecast API call."""
+        """The asked days from the provider's daily summaries (one cached request)."""
         from src.core.config import get_settings
-        from src.domains.agents.tools.runtime_helpers import get_original_user_message
 
-        # Get configurable forecast limit from settings
         max_forecast_days = get_settings().weather_forecast_max_days
-
-        location = kwargs.get("location")
         requested_days = kwargs.get("days")
         units = read_units(kwargs.get("units"))
         if units is None:
             return unreadable_units_result(kwargs.get("units"))
         date_ref = kwargs.get("date")  # Temporal reference (e.g., "tomorrow", an ISO date)
-        runtime = kwargs.get("runtime")  # InjectedToolArg from parallel_executor
-
-        # Get user_message from parameter or fallback to runtime config
-        user_message = kwargs.get("user_message", "")
-        if not user_message and runtime:
-            user_message = get_original_user_message(runtime)
+        runtime = self.runtime
+        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone and language (ADR-323).
-        user_timezone, language = await _person_timezone_and_language(runtime)
+        user_timezone, language = await person_timezone_and_language(runtime)
 
         # Calculate target date from temporal reference in user's timezone
         # Returns: (target_date: str "YYYY-MM-DD", offset: int, is_specific_date: bool)
@@ -471,7 +271,6 @@ class GetWeatherForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
         days = forecast_window_days(
             requested_days, is_specific_date=is_specific_date, max_days=max_forecast_days
         )
-
         logger.debug(
             "forecast_date_calculation",
             date_ref=date_ref,
@@ -485,53 +284,51 @@ class GetWeatherForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
         if date_offset >= max_forecast_days:
             return forecast_beyond_refusal(language, max_forecast_days, date_offset)
 
-        point = await _weather_point(
-            client, location, runtime, user_message, language, "forecast_location_auto_resolved"
+        point = await weather_point(
+            kwargs.get("location"),
+            runtime,
+            user_message,
+            language,
+            "forecast_location_auto_resolved",
         )
         if isinstance(point, dict):
             return point
         lat, lon, resolved_name, country, _own_place = point
 
-        # Get daily forecast - request enough days to cover offset + requested days
-        # Free tier has max N days, so cap total at limit
-        total_days_needed = min(date_offset + days, max_forecast_days)
-        forecast_result = await client.get_daily_forecast(
-            lat=lat,
-            lon=lon,
-            days=total_days_needed,
-            units=units,
-            lang=language,
-            user_timezone=user_timezone,  # Group data by user's local dates
+        summaries, alerts = settled_or_raise(
+            await asyncio.gather(
+                client.get_daily_summaries(lat, lon, lang=language, days=max_forecast_days),
+                read_official_alerts(client, lat, lon, language),
+                return_exceptions=True,
+            ),
+            quiet={1},
         )
-
-        # Extract daily data and city info
-        daily_data = forecast_result.get("daily", [])
-        city_info = forecast_result.get("city", {})
-
-        # Use city name from API if resolved_name is empty (auto-resolved without address)
-        if not resolved_name:
-            api_city = city_info.get("name", "")
-            if api_city:
-                resolved_name = api_city
-        if not country:
-            country = city_info.get("country", "")
-
-        # Format response filtering by target date (not by index offset)
-        # This correctly handles cases where API data starts later than today
+        # Format filtering by target date (not by index offset): before 07:00
+        # the provider's first day is still the previous date.
         formatted = _format_forecast_response(
-            daily_data, resolved_name, country, days, units, target_date, requested_days
+            summaries,
+            resolved_name,
+            country,
+            days,
+            units,
+            target_date,
+            requested_days,
+            user_timezone,
         )
         refusal = forecast_window_refusal(
             formatted, target_date, is_specific_date=is_specific_date, language=language
         )
         if refusal is not None:
             return refusal
-        formatted["data"]["source"] = (
-            "google_weather"
-            if forecast_result.get("source") == "google_weather"
-            else "openweathermap"
+        data = formatted["data"]
+        data["source"] = WEATHER_SOURCE
+        data["timezone"] = user_timezone
+        first_day = str(data["daily"][0]["date"])
+        data["official_alerts"] = official_alerts_view(
+            unavailable_or(alerts),
+            user_timezone,
+            _local_day_window(first_day, len(data["daily"]), user_timezone),
         )
-        formatted["data"]["timezone"] = user_timezone
         formatted[self._LANGUAGE_RESULT_KEY] = language
         # Same enrichment as current weather: "can I run tomorrow?" is decided
         # by air quality and pollen. Cached per point, so asking weather then
@@ -542,172 +339,50 @@ class GetWeatherForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Format weather forecast as Data Registry UnifiedToolOutput."""
         if not result.get("success"):
-            return UnifiedToolOutput.failure(
-                message=result.get("message", "Weather forecast request failed"),
-                error_code=result.get("error_code", "weather_forecast_error"),
-                metadata={"status": "error", "error": result.get("error")},
+            return failure_output(
+                result, "Weather forecast request failed", "weather_forecast_error"
             )
-
-        data = result.get("data", {})
-        location_info = data.get("location", {})
-        daily_forecasts = data.get("daily", [])
-
-        # Build location string
-        location_str = f"{location_info.get('name', 'Unknown')}"
-        if location_info.get("country"):
-            location_str += f", {location_info['country']}"
-
-        # Create registry items for each forecast day
-        registry_updates: dict[str, RegistryItem] = {}
-        forecast_summaries = []
-
-        for idx, day in enumerate(daily_forecasts):
-            date_str = day.get("date", f"day_{idx}")
-            # _format_forecast_response wraps temps in a dict: {"min": "5°C", "max": "12°C", "avg": "8°C"}
-            temp_info = day.get("temp", {})
-
-            item_id = generate_registry_id(
-                RegistryItemType.WEATHER,
-                f"forecast_{location_info.get('name', 'unknown')}_{date_str}",
-            )
-
-            registry_item = RegistryItem(
-                id=item_id,
-                type=RegistryItemType.WEATHER,
-                payload={
-                    "location": location_info,
-                    "date": date_str,
-                    # Extract from temp dict (already formatted with units like "5°C")
-                    "temp_min": temp_info.get("min", "N/A"),
-                    "temp_max": temp_info.get("max", "N/A"),
-                    "temp_day": temp_info.get("avg", "N/A"),
-                    "description": day.get("description", "N/A"),
-                    "icon": day.get("icon"),
-                    "weather_main": day.get("weather_main"),
-                    "humidity": day.get("humidity", "N/A"),
-                    "wind_speed": day.get("wind_speed", "N/A"),
-                    "type": "forecast",
-                    "source": weather_source(data),
-                    "timezone": data.get("timezone"),
-                    # Today's air quality / pollen ride on the FIRST day only:
-                    # both are same-day signals, and repeating them on every
-                    # day would state a measurement the API never made.
-                    **(environment_payload_fields(data) if idx == 0 else {}),
-                },
-                meta=RegistryItemMeta(
-                    source=weather_source(data),
-                    domain=CONTEXT_DOMAIN_WEATHER,
-                    tool_name="get_weather_forecast",
-                ),
-            )
-            registry_updates[item_id] = registry_item
-
-            # Build day summary (ISO date for LLM, display formatting is done by cards)
-            forecast_summaries.append(
-                f"{date_str}: {day.get('description', 'N/A')}, "
-                f"{temp_info.get('min', 'N/A')}/{temp_info.get('max', 'N/A')}"
-            )
-
-        # Build overall summary for LLM (localized: the model reads and may quote it)
-        summary = V3Messages.get_weather_summary_forecast(
-            self._language_from_result(result), location_str, len(daily_forecasts)
-        )
-        summary += "\n" + "\n".join(f"- {s}" for s in forecast_summaries)
-
-        # Expose forecasts via structured_data so downstream skill scripts
-        # can consume them through $steps.<step_id>.forecasts references
-        # inside a deterministic plan_template (B1 hybrid skills).
-        structured_forecasts = [
-            {
-                "date": day.get("date"),
-                "description": day.get("description"),
-                "temp_min": day.get("temp", {}).get("min"),
-                "temp_max": day.get("temp", {}).get("max"),
-                "temp_avg": day.get("temp", {}).get("avg"),
-                "humidity": day.get("humidity"),
-                "wind_speed": day.get("wind_speed"),
-            }
-            for day in daily_forecasts
-        ]
-
-        return UnifiedToolOutput.data_success(
-            message=summary,
-            registry_updates=registry_updates,
-            structured_data={
-                "location": {
-                    "name": location_info.get("name"),
-                    "country": location_info.get("country"),
-                    "display": location_str,
-                },
-                "forecasts": structured_forecasts,
-                "days": len(daily_forecasts),
-                # The count asked for: a window cut by the horizon is stated, not hidden.
-                "requested_days": data.get("requested_days", len(daily_forecasts)),
-            },
-            metadata={
-                "location": location_str,
-                "type": "forecast",
-                "days": len(daily_forecasts),
-            },
-        )
+        return forecast_output(result, self._language_from_result(result))
 
 
-class GetHourlyForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
-    """Tool for getting hourly forecast using user's OpenWeatherMap API key."""
+class GetHourlyForecastTool(ConnectorTool[GoogleWeatherClient]):
+    """Hour-by-hour or 3-hour forecast from the instance's Google Weather."""
 
-    connector_type = ConnectorType.OPENWEATHERMAP
-    client_class = OpenWeatherMapClient
-    # Lot E (2026-08): the active weather provider is resolved per call —
-    # OpenWeatherMap (user key) or Google Weather (platform key), both
-    # normalized to the same OWM shape at the client boundary.
-    functional_category = "weather"
+    connector_type = ConnectorType.GOOGLE_WEATHER
+    client_class = GoogleWeatherClient
+    uses_global_api_key = True
     registry_enabled = True  # Enable Data Registry mode
-
-    def create_client(
-        self,
-        credentials: APIKeyCredentials,
-        user_id: UUID,
-    ) -> OpenWeatherMapClient:
-        """Create OpenWeatherMap client with user's API key."""
-        return OpenWeatherMapClient(
-            api_key=credentials.api_key,
-            user_id=user_id,
-        )
 
     async def execute_api_call(
         self,
-        client: OpenWeatherMapClient,
+        client: GoogleWeatherClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Execute hourly forecast API call."""
+        """A short window hour by hour; a longer one, or a day, in 3-hour blocks."""
         from src.core.config import get_settings
-        from src.domains.agents.tools.runtime_helpers import get_original_user_message
 
-        # Get configurable forecast limit from settings
         max_forecast_days = get_settings().weather_forecast_max_days
-
-        location = kwargs.get("location")
-        hours = kwargs.get("hours", 24)
+        # Out of its published bounds a window is clamped, never refused (ADR-184).
+        raw_hours = kwargs.get("hours")
+        hours = min(
+            max(WEATHER_HOURLY_DEFAULT_WINDOW_HOURS if raw_hours is None else int(raw_hours), 1),
+            WEATHER_HOURLY_WINDOW_MAX_HOURS,
+        )
         units = read_units(kwargs.get("units"))
         if units is None:
             return unreadable_units_result(kwargs.get("units"))
         date_ref = kwargs.get("date")  # Temporal reference (e.g., "tomorrow", ISO datetime)
-        runtime = kwargs.get("runtime")  # InjectedToolArg from parallel_executor
-
-        # Get user_message from parameter or fallback to runtime config
-        user_message = kwargs.get("user_message", "")
-        if not user_message and runtime:
-            user_message = get_original_user_message(runtime)
+        runtime = self.runtime
+        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone — required to map a requested day (and each
-        # 3-hour slot) to their local calendar date — and language (ADR-323).
-        user_timezone, language = await _person_timezone_and_language(runtime)
+        # entry) to their local calendar date — and language (ADR-323).
+        user_timezone, language = await person_timezone_and_language(runtime)
 
         # Resolve the requested target day in the user's timezone. When a specific
-        # day is asked (e.g. "tomorrow", "2026-07-25", or a calendar ISO datetime),
-        # the forecast is filtered to that day's 3-hour slots instead of returning a
-        # rolling window from now. Mirrors the daily tool (single source of truth).
+        # day is asked (e.g. "2026-07-25", or a calendar ISO datetime), the
+        # forecast is filtered to that day's blocks instead of a rolling window.
         try:
             target_date, date_offset, is_specific_date = calculate_target_date(
                 date_ref, user_timezone
@@ -715,38 +390,48 @@ class GetHourlyForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
         except UnreadableDateError as exc:
             return unreadable_date_result(exc.reference, user_timezone)
 
-        # Fail honestly when the requested day is beyond the free-tier window, rather
-        # than silently returning near-term slots (which reads to the LLM as "no data").
-        if date_offset > max_forecast_days:
+        # Refuse honestly a day past the window, rather than silently returning
+        # near-term entries (which reads to the model as "no data").
+        if date_offset >= max_forecast_days:
             return forecast_beyond_refusal(language, max_forecast_days, date_offset)
 
-        point = await _weather_point(
-            client, location, runtime, user_message, language, "hourly_location_auto_resolved"
+        point = await weather_point(
+            kwargs.get("location"), runtime, user_message, language, "hourly_location_auto_resolved"
         )
         if isinstance(point, dict):
             return point
         lat, lon, resolved_name, country, _own_place = point
 
-        # Get 3-hour forecast (free tier limit: 8 intervals/day * max_days).
-        max_entries = max_forecast_days * 8  # 8 x 3-hour intervals per day
+        interval_hours = BLOCK_HOURS
         if is_specific_date:
-            # Fetch enough 3-hour entries to fully cover the target day. The +2 days
-            # of slots absorb the UTC<->local boundary (a local day spans two UTC
-            # days) so the filter never drops a slot; capped at the 5-day window.
-            entries_needed = min((date_offset + 2) * 8, max_entries)
+            # Enough blocks to cover the target day: the +2 days absorb the
+            # UTC<->local boundary (a local day spans two UTC days).
+            entries_needed = min(
+                (date_offset + 2) * 24 // BLOCK_HOURS,
+                GOOGLE_WEATHER_MAX_FORECAST_HOURS // BLOCK_HOURS,
+            )
+            read = client.get_forecast(
+                lat=lat, lon=lon, units=units, lang=language, cnt=entries_needed
+            )
+        elif hours <= WEATHER_HOURLY_FINE_MAX_HOURS:
+            entries_needed, interval_hours = hours, 1
+            read = client.get_hourly_forecast(
+                lat=lat, lon=lon, lang=language, hours=hours, units=units
+            )
         else:
-            entries_needed = min(hours // 3 + 1, max_entries)
-
-        forecast_data = await client.get_forecast(
-            lat=lat,
-            lon=lon,
-            units=units,
-            lang=language,
-            cnt=entries_needed,
+            entries_needed = math.ceil(hours / BLOCK_HOURS)
+            read = client.get_forecast(
+                lat=lat, lon=lon, units=units, lang=language, cnt=entries_needed
+            )
+        forecast_data, alerts = settled_or_raise(
+            await asyncio.gather(
+                read, read_official_alerts(client, lat, lon, language), return_exceptions=True
+            ),
+            quiet={1},
         )
 
-        # Format response. For a specific-day request, filter to that day's slots
-        # (in the user's timezone); otherwise keep the rolling near-term window.
+        # For a specific-day request, filter to that day's entries (in the
+        # user's timezone); otherwise keep the rolling near-term window.
         formatted = _format_hourly_response(
             forecast_data,
             resolved_name,
@@ -755,14 +440,15 @@ class GetHourlyForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
             units,
             target_date=target_date if is_specific_date else None,
             user_timezone=user_timezone,
+            interval_hours=interval_hours,
         )
 
-        # Contract: a specific day was asked for but no slot matched (window edge,
-        # lowered WEATHER_FORECAST_MAX_DAYS, far-offset timezone). Returning an
-        # empty success is indistinguishable from "no data" for the response LLM
-        # and reproduces the very symptom this tool is meant to fix — fail loudly
-        # with a localized message instead.
-        if is_specific_date and not formatted.get("data", {}).get("hourly"):
+        # Contract: a specific day was asked for but no entry matched (window
+        # edge, lowered WEATHER_FORECAST_MAX_DAYS, far-offset timezone). An
+        # empty success is indistinguishable from "no data" for the response
+        # model — fail loudly with a localized message instead.
+        entries = formatted["data"]["hourly"]
+        if not entries:
             logger.info(
                 "hourly_forecast_no_slots_for_target_date",
                 target_date=target_date,
@@ -777,96 +463,27 @@ class GetHourlyForecastTool(APIKeyConnectorTool[OpenWeatherMapClient]):
                 "message": V3Messages.get_weather_no_slots_for_date(language, target_date),
             }
 
-        # The day actually covered by the returned slots: the requested one, or
-        # (rolling window) the day the first slot falls on in the user's timezone.
-        # Without it the registry item was stamped "today" even for a future day.
+        # The day actually covered by the returned entries: the requested one,
+        # or (rolling window) the day the first entry falls on locally.
         covered_date = target_date
         if not is_specific_date:
-            first_slot = next(iter(forecast_data.get("list", [])), None)
-            if first_slot:
-                covered_date = _entry_local_date(first_slot, user_timezone) or target_date
+            first = next(iter(forecast_data.get("list", [])), None)
+            if first:
+                covered_date = _entry_local_date(first, user_timezone) or target_date
         formatted["data"]["date"] = covered_date
+        formatted["data"]["official_alerts"] = official_alerts_view(
+            unavailable_or(alerts),
+            user_timezone,
+            _entries_window(entries, interval_hours, hours),
+        )
         formatted[self._LANGUAGE_RESULT_KEY] = language
         return formatted
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Format hourly forecast as Data Registry UnifiedToolOutput."""
         if not result.get("success"):
-            return UnifiedToolOutput.failure(
-                message=result.get("message", "Hourly forecast request failed"),
-                error_code=result.get("error_code", "hourly_forecast_error"),
-                metadata={"status": "error", "error": result.get("error")},
-            )
-
-        data = result.get("data", {})
-        location_info = data.get("location", {})
-        hourly_forecasts = data.get("hourly", [])
-
-        # Build location string
-        location_str = f"{location_info.get('name', 'Unknown')}"
-        if location_info.get("country"):
-            location_str += f", {location_info['country']}"
-
-        # Day actually covered by the slots (set by execute_api_call): the
-        # requested day for a targeted request, else the first slot's local day.
-        # Stamping "today" here mislabelled every future-day request.
-        covered_date = str(data.get("date") or datetime.now(UTC).strftime("%Y-%m-%d"))
-
-        # Create single registry item for hourly forecast (grouped)
-        item_id = generate_registry_id(
-            RegistryItemType.WEATHER,
-            f"hourly_{location_info.get('name', 'unknown')}_{covered_date}",
-        )
-
-        registry_item = RegistryItem(
-            id=item_id,
-            type=RegistryItemType.WEATHER,
-            payload={
-                "location": location_info,
-                "date": covered_date,
-                "interval": data.get("interval", "3 hours"),
-                "timezone": data.get("timezone", "UTC"),
-                "hourly": hourly_forecasts,
-                "type": "hourly",
-                "source": weather_source(data),
-            },
-            meta=RegistryItemMeta(
-                source=weather_source(data),
-                domain=CONTEXT_DOMAIN_WEATHER,
-                tool_name="get_hourly_forecast",
-            ),
-        )
-
-        # Build summary showing first few hours
-        preview_hours = hourly_forecasts[:4] if len(hourly_forecasts) > 4 else hourly_forecasts
-        # HH:MM of the LOCAL wall clock (datetime_text is already localized by
-        # _format_hourly_response); same slicing as the weather card so the text
-        # the LLM quotes and the card the user sees cannot diverge.
-        hour_summaries = [
-            f"{h.get('datetime_text', '').split(' ')[-1][:5] or 'N/A'}: "
-            f"{h.get('temp', 'N/A')}, {h.get('description', 'N/A')}"
-            for h in preview_hours
-        ]
-
-        language = self._language_from_result(result)
-        summary = V3Messages.get_weather_summary_hourly(
-            language, location_str, covered_date, len(hourly_forecasts)
-        )
-        summary += "\n" + "\n".join(f"- {s}" for s in hour_summaries)
-        if len(hourly_forecasts) > 4:
-            summary += "\n- " + V3Messages.get_weather_summary_hourly_more(
-                language, len(hourly_forecasts) - 4
-            )
-
-        return UnifiedToolOutput.data_success(
-            message=summary,
-            registry_updates={item_id: registry_item},
-            metadata={
-                "location": location_str,
-                "type": "hourly",
-                "entries": len(hourly_forecasts),
-            },
-        )
+            return failure_output(result, "Hourly forecast request failed", "hourly_forecast_error")
+        return hourly_output(result, self._language_from_result(result))
 
 
 # ============================================================================
@@ -894,13 +511,7 @@ _get_hourly_forecast_tool_impl = GetHourlyForecastTool(
 # ============================================================================
 
 
-@tool
-@track_tool_metrics(
-    tool_name="get_current_weather",
-    agent_name=AGENT_QUERY,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
+@connector_tool(name="get_current_weather", agent_name=AGENT_WEATHER, category="read")
 async def get_current_weather_tool(
     location: Annotated[
         str | None,
@@ -921,11 +532,13 @@ async def get_current_weather_tool(
     Get current weather for a location.
 
     Provides:
-    - Temperature (current, feels like, min, max)
+    - Temperature (current, feels like, the change over 24 hours) and today's
+      provider low and high
     - Weather conditions (clear, cloudy, rain, snow, etc.)
-    - Humidity, pressure, visibility
-    - Wind speed and direction
+    - Humidity, pressure, visibility, UV, chances of rain and thunderstorm
+    - Wind speed, gusts and direction (km/h in metric)
     - Sunrise/sunset times
+    - The official alerts in force or announced within 24 hours
 
     Args:
         location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
@@ -954,13 +567,7 @@ async def get_current_weather_tool(
 # ============================================================================
 
 
-@tool
-@track_tool_metrics(
-    tool_name="get_weather_forecast",
-    agent_name=AGENT_QUERY,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
+@connector_tool(name="get_weather_forecast", agent_name=AGENT_WEATHER, category="read")
 async def get_weather_forecast_tool(
     location: Annotated[
         str | None,
@@ -978,11 +585,12 @@ async def get_weather_forecast_tool(
     """
     Get weather forecast for a location.
 
-    Provides daily forecast including:
-    - Temperature (min, max, morning, day, evening, night)
-    - Weather conditions
-    - Precipitation probability
-    - Wind speed
+    Provides the provider's own daily summaries, up to its ten days:
+    - Temperature (low, high)
+    - The day's conditions, and the night's words
+    - Chances of rain and thunderstorm, rain and snow amounts
+    - Wind speed and gusts (km/h in metric), UV index, sunrise and sunset
+    - The official alerts in force or announced over the window
 
     Args:
         location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
@@ -1016,13 +624,7 @@ async def get_weather_forecast_tool(
 # ============================================================================
 
 
-@tool
-@track_tool_metrics(
-    tool_name="get_hourly_forecast",
-    agent_name=AGENT_QUERY,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
+@connector_tool(name="get_hourly_forecast", agent_name=AGENT_WEATHER, category="read")
 async def get_hourly_forecast_tool(
     location: Annotated[
         str | None,
@@ -1035,44 +637,43 @@ async def get_hourly_forecast_tool(
     date: Annotated[
         str | None,
         FORECAST_DATE_DESCRIPTION
-        + " Returns that day's 3-hour slots; omit it for a rolling window from now.",
+        + " Returns that day's 3-hour blocks; omit it for a rolling window from now.",
     ] = None,
-    hours: Annotated[
-        int,
-        "Rolling window size in hours from now (used only when 'date' is omitted).",
-    ] = 24,
+    hours: Annotated[int, HOURLY_HOURS_DESCRIPTION] = WEATHER_HOURLY_DEFAULT_WINDOW_HOURS,
     units: Annotated[str, UNITS_DESCRIPTION] = "metric",
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
-    Get intra-day weather forecast in 3-hour steps for a location.
+    Get the intra-day weather forecast for a location.
 
-    Backed by the free 5-day / 3-hour forecast: data is available up to 5 days
-    ahead at a 3-hour granularity (NOT hour-by-hour), so a time like 11:15 maps
-    to the nearest 3-hour slot. For a whole-day summary prefer get_weather_forecast.
+    A rolling window of a few hours is stated hour by hour; a longer window, or
+    a given day, in 3-hour blocks, each carrying the most severe condition, the
+    highest chances and the summed amounts of its three hours (``interval``
+    states which). For a whole-day summary prefer get_weather_forecast.
 
-    Provides, per 3-hour slot:
+    Provides, per entry:
     - Temperature
     - Weather conditions
-    - Precipitation probability
-    - Wind speed
+    - Chances of rain and thunderstorm, rain and snow amounts
+    - Wind speed and gusts (km/h in metric)
+    - The official alerts of the period covered
 
     Args:
         location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
         user_message: Original user message for location phrase detection
         date: Target day, an ISO date or datetime (FORECAST_DATE_DESCRIPTION); when
-            given, only that day's 3-hour slots are returned. Beyond the 5-day window an explicit
-            error is returned. Omit for a rolling near-term window.
-        hours: Rolling window size in hours when no date is given (default: 24)
+            given, only that day's 3-hour blocks are returned. Past the forecast window an
+            explicit error is returned. Omit for a rolling near-term window.
+        hours: Rolling window size in hours when no date is given (HOURLY_HOURS_DESCRIPTION)
         units: 'metric' for Celsius, 'imperial' for Fahrenheit (default: metric)
         runtime: Tool runtime (injected)
 
     Returns:
-        The 3-hour-step forecast as a UnifiedToolOutput, its registry items and verdict
+        The forecast as a UnifiedToolOutput, its registry item and verdict
 
     Examples:
         - get_hourly_forecast("Paris", hours=12)
-        - get_hourly_forecast("Paris", date="2026-07-25")  # that day's 3-hour slots
+        - get_hourly_forecast("Paris", date="2026-07-25")  # that day's 3-hour blocks
         - get_hourly_forecast(location="auto", user_message="hourly weather at home")
     """
     return await _get_hourly_forecast_tool_impl.execute(

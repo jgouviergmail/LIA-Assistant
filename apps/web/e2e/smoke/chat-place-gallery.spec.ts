@@ -92,13 +92,13 @@ for (const sample of samples) {
     await expect(thumbnail).toHaveJSProperty('naturalWidth', 800);
     expect(requests).toHaveLength(1); // No eager photo or HD prefetch.
     expect(requests[0]).toContain('photo0?');
-    await expect(page.getByRole('link', { name: 'Photographe 1', exact: true })).toBeVisible();
+    // No caption under the images (owner request 2026-11-25): the frame is the
+    // photo's alone, and its author is credited in the full-screen view.
+    await expect(page.locator('.lia-place__photo .lia-photo-attribution')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Photographe 1', exact: true })).toHaveCount(0);
     const heroBox = await page.locator('.lia-place__photo').boundingBox();
     const frameBox = await gallery.boundingBox();
-    const captionBox = await page.locator('.lia-place__photo .lia-photo-attribution').boundingBox();
-    expect(
-      (heroBox?.height ?? 0) - (frameBox?.height ?? 0) - (captionBox?.height ?? 0)
-    ).toBeLessThan(8);
+    expect((heroBox?.height ?? 0) - (frameBox?.height ?? 0)).toBeLessThan(8);
     for (const control of await gallery.locator('button:visible').all()) {
       const box = await control.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -108,7 +108,7 @@ for (const sample of samples) {
     await gallery.press('ArrowRight');
     await expect(thumbnail).toHaveAttribute('src', /photo1\?/);
     await expect(thumbnail).toHaveJSProperty('naturalWidth', 800);
-    await expect(page.getByRole('link', { name: 'Photographe 2', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Photographe 2', exact: true })).toHaveCount(0);
     expect(requests.some(url => url.includes('photo2?'))).toBe(false);
     const expand = gallery.getByRole('button', { name: /plein écran|full screen/ });
     await expand.click();

@@ -5,8 +5,16 @@ import type { ConversationSummary } from '@/types/conversation';
 
 function discussion(overrides: Partial<ConversationSummary> = {}): ConversationSummary {
   return {
-    id: 'annex', user_id: 'owner', kind: 'secondary', revision: 7, title: 'Travel',
-    message_count: 3, total_tokens: 0, created_at: '', updated_at: '', ...overrides,
+    id: 'annex',
+    user_id: 'owner',
+    kind: 'secondary',
+    revision: 7,
+    title: 'Travel',
+    message_count: 3,
+    total_tokens: 0,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
   };
 }
 
@@ -16,10 +24,22 @@ function props(overrides: Partial<ConversationSwitcherProps> = {}): Conversation
     page: { items: [discussion()], total_count: 2, offset: 1, limit: 1 },
     loading: false,
     error: false,
-    rules: { creation_enabled: true, title_max_length: 500, title_pattern: '^[^\\x00]*$',
-      background_runs_enabled: true, offset_max: 1000, page_default_limit: 1, page_max_limit: 10 },
-    onOpen: vi.fn(), onSelect: vi.fn(), onCreate: vi.fn(async () => {}),
-    onRename: vi.fn(async () => {}), onDelete: vi.fn(async () => {}), onPage: vi.fn(), ...overrides,
+    rules: {
+      creation_enabled: true,
+      title_max_length: 500,
+      title_pattern: '^[^\\x00]*$',
+      background_runs_enabled: true,
+      offset_max: 1000,
+      page_default_limit: 1,
+      page_max_limit: 10,
+    },
+    onOpen: vi.fn(),
+    onSelect: vi.fn(),
+    onCreate: vi.fn(async () => {}),
+    onRename: vi.fn(async () => {}),
+    onDelete: vi.fn(async () => {}),
+    onPage: vi.fn(),
+    ...overrides,
   };
 }
 
@@ -37,14 +57,17 @@ describe('discussion catalogue', () => {
     const main = within(rows[0]).getByRole('button', { name: 'chat.discussions.main' });
     expect(main).toHaveAttribute('aria-current', 'true');
     // Main is neither renamed nor deleted: its row offers no such act.
-    expect(within(rows[0]).queryByRole('button', { name: /rename_action|delete_action/ })).toBeNull();
+    expect(
+      within(rows[0]).queryByRole('button', { name: /rename_action|delete_action/ })
+    ).toBeNull();
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Travel' }));
     expect(options.onSelect).toHaveBeenCalledWith(discussion());
     expect(options.onDelete).not.toHaveBeenCalled();
   });
 
   it('keeps the reviewed identity and attempt after a lost deletion response', async () => {
-    const onDelete = vi.fn<ConversationSwitcherProps['onDelete']>()
+    const onDelete = vi
+      .fn<ConversationSwitcherProps['onDelete']>()
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce(undefined);
     const options = props({ onDelete });
@@ -52,8 +75,12 @@ describe('discussion catalogue', () => {
     openSwitcher();
     // RowActions renders a labelled desktop button and a compact mobile menu.
     fireEvent.click(screen.getByRole('button', { name: 'chat.discussions.delete_action' }));
-    rerender(<ConversationSwitcher {...options} current={discussion({ id: 'other', revision: 2 })} />);
-    const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'chat.discussions.delete' });
+    rerender(
+      <ConversationSwitcher {...options} current={discussion({ id: 'other', revision: 2 })} />
+    );
+    const confirm = within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'chat.discussions.delete',
+    });
     fireEvent.click(confirm);
     await screen.findByText('chat.discussions.operation_error');
     expect(onDelete.mock.calls[0]?.[0]).toEqual(discussion());
@@ -85,6 +112,32 @@ describe('discussion catalogue', () => {
     expect(next).not.toHaveAttribute('aria-disabled');
     fireEvent.click(next);
     expect(options.onPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a failed list said while its Retry reads, reads once, then hands the keyboard on', async () => {
+    const failed = props({ error: true });
+    const { rerender } = render(<ConversationSwitcher {...failed} />);
+    openSwitcher();
+    // Opening the switcher reads the list once.
+    expect(failed.onOpen).toHaveBeenCalledTimes(1);
+    const retry = screen.getByRole('button', { name: 'common.retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(failed.onOpen).toHaveBeenCalledTimes(2);
+
+    rerender(<ConversationSwitcher {...failed} loading />);
+    // Busy, never disabled: the pressed Retry keeps the keyboard and refuses a second read.
+    expect(screen.getByRole('button', { name: 'common.retry' })).toBe(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(retry);
+    expect(failed.onOpen).toHaveBeenCalledTimes(2);
+
+    // The read landed: the failure, and its Retry, leave.
+    rerender(<ConversationSwitcher {...failed} error={false} />);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(screen.queryByRole('button', { name: 'common.retry' })).toBeNull();
+    expect(document.body).not.toHaveFocus();
   });
 });
 

@@ -30,11 +30,18 @@ const ROUTES: MockRoute[] = [
   { url: '**/api/v1/usage/**', json: {} },
 ];
 
-/**
- * What the shell fixture's instance offers: the six ungated destinations, plus
- * the workboard and the knowledge spaces its configuration switches on.
- */
-const DESTINATIONS_OFFERED = 8;
+const DESTINATIONS_OFFERED = [
+  'Accueil',
+  'Chat',
+  'Relations',
+  'Workboard',
+  'Connaissances',
+  'Météo',
+  'Dévelop. personnel',
+  'Alertes',
+  'Réglages',
+  'Aide',
+];
 
 const PHONE = { width: 390, height: 800 };
 const DESKTOP = { width: 1280, height: 900 };
@@ -52,14 +59,7 @@ test.describe('mobile navigation', () => {
     });
     await trigger.click();
 
-    // Every destination of the desktop nav, none missing. Eight since
-    // 2026-11-11, when the workboard joined after the meetings (seven since
-    // 2026-11-09 and the knowledge spaces, six since 2026-08-04 and the
-    // notifications hub) — the phone menu and the desktop row render the SAME
-    // list, so a divergence here means one of the two drifted.
-    const items = page.getByRole('menuitem');
-    await expect(items).toHaveCount(DESTINATIONS_OFFERED);
-    await expect(page.getByRole('menuitem', { name: /Workboard/i })).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveText(DESTINATIONS_OFFERED);
 
     // And the journey actually completes.
     await page.getByRole('menuitem', { name: /Réglages/i }).click();
@@ -100,8 +100,9 @@ test.describe('mobile navigation', () => {
     await expect(page.getByRole('menuitem', { name: /Workboard/i })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /Réunions/i })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: /Connaissances/i })).toHaveCount(0);
-    // The six ungated destinations and the workboard, which is still on.
-    await expect(page.getByRole('menuitem')).toHaveCount(DESTINATIONS_OFFERED - 1);
+    await expect(page.getByRole('menuitem')).toHaveText(
+      DESTINATIONS_OFFERED.filter(name => name !== 'Connaissances')
+    );
   });
 
   test('the desktop keeps its plain link, and no menu', async ({ page, authenticate, mockApi }) => {
@@ -135,14 +136,15 @@ test.describe('mobile navigation', () => {
     const menuButton = page.getByRole('button', { name: 'Menu' });
     const homeLink = page.locator('header a').filter({ hasText: 'LIA' }).first();
 
-    // R01 moved the nav boundary from `md` (768) to `lg` (1024): five
-    // destinations clip in fr/de/es/it within the 768–1024 band.
+    // The row of destinations starts at the `dock` breakpoint (66.5rem, 1064 px,
+    // owner 2026-11-26): on `lg` (1024) its last icons ran under the controls.
     for (const { width, height, expectMenu } of [
       { width: 320, height: 640, expectMenu: true },
       { ...PHONE, expectMenu: true },
       { width: 767, height: 900, expectMenu: true },
-      { width: 1023, height: 900, expectMenu: true },
-      { width: 1024, height: 900, expectMenu: false },
+      { width: 1024, height: 900, expectMenu: true },
+      { width: 1063, height: 900, expectMenu: true },
+      { width: 1064, height: 900, expectMenu: false },
       { ...DESKTOP, expectMenu: false },
     ]) {
       await page.setViewportSize({ width, height });
@@ -203,6 +205,6 @@ test.describe('mobile navigation', () => {
     expect(headerTop).toBeGreaterThanOrEqual(0);
 
     // And the menu is still usable from there.
-    await expect(page.getByRole('menuitem')).toHaveCount(DESTINATIONS_OFFERED);
+    await expect(page.getByRole('menuitem')).toHaveText(DESTINATIONS_OFFERED);
   });
 });

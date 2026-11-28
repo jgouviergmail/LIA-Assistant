@@ -1,50 +1,89 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { canvasContext } from '@/__tests__/fixtures/canvas-context';
-import { WORLD } from '../definition';
+import { HOUSE_GARDEN } from '../house-garden';
 import { Painter } from '../art/painter';
 import { paintTree } from '../art/trees';
-import { propStyleVariant } from '../art/prop-style';
 import type { Season } from '../season';
-import type { Tone } from '../types';
+import type { TreeSpecies } from '../types';
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvasContext({}));
-});
 afterEach(() => vi.restoreAllMocks());
 
-function treeColors(variant: number, tone: Tone, season: Season) {
-  const authored = WORLD.props.find(
-    prop => prop.kind === 'tree' && propStyleVariant(prop) === variant
-  );
-  if (!authored) throw new Error('Missing authored tree family');
-  const painter = new Painter(1, 1, 4, 1, season);
-  const polygons = vi.spyOn(painter, 'polygon');
-  paintTree(painter, { ...authored, tone });
-  const calls = polygons.mock.calls;
-  expect(calls.length).toBeGreaterThan(0);
-  expect(calls.every(([points]) => points.every(point => Number.isFinite(point.x + point.y)))).toBe(
-    true
-  );
-  return {
-    colors: [
-      ...new Set(calls.flatMap(([, color]) => (typeof color === 'string' ? [color] : []))),
-    ].sort(),
-    polygons: calls.length,
-  };
+/** Observe Canvas output, including gradient stops; jsdom does not rasterize it. */
+function treeArt(species: TreeSpecies, season: Season) {
+  const tree = HOUSE_GARDEN.find(prop => prop.tree?.species === species);
+  if (!tree) throw new Error(`Missing ${species}`);
+  const geometry: (string | number)[][] = [];
+  const colors: string[] = [];
+  let fills = 0;
+  const command =
+    (name: string) =>
+    (...values: number[]) =>
+      geometry.push([name, ...values]);
+  const gradient = () => ({ addColorStop: (_offset: number, color: string) => colors.push(color) });
+  const context = canvasContext({
+    moveTo: command('move'),
+    lineTo: command('line'),
+    quadraticCurveTo: command('quadratic'),
+    bezierCurveTo: command('bezier'),
+    ellipse: (x, y, rx, ry, rotation, start, end, anticlockwise = false) => {
+      geometry.push(['ellipse', x, y, rx, ry, rotation, start, end, Number(anticlockwise)]);
+    },
+    fill: () => {
+      fills++;
+      if (typeof context.fillStyle === 'string') colors.push(context.fillStyle);
+    },
+    createLinearGradient: gradient,
+    createRadialGradient: gradient,
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
+  const painter = new Painter(tree.width, tree.depth, tree.height, 1, season);
+  paintTree(painter, tree);
+  vi.restoreAllMocks();
+  expect(geometry.length).toBeGreaterThan(0);
+  expect(fills).toBeGreaterThan(0);
+  return { fills, colors, geometry };
 }
 
-it.each([0, 1, 2])(
-  'keeps tree family %s geometry stable while applying seasonal foliage and blossoms',
-  variant => {
-    for (const tone of ['sage', 'clay'] as const) {
-      const neutral = treeColors(variant, tone, 'neutral');
-      for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
-        const current = treeColors(variant, tone, season);
-        expect(current.polygons).toBe(neutral.polygons);
-        if (variant === 1 && tone === 'sage' && season !== 'winter')
-          expect(current.colors).toEqual(neutral.colors);
-        else expect(current.colors).not.toEqual(neutral.colors);
-      }
-    }
+it.each(['broadleaf', 'birch', 'flowering', 'willow', 'maple'] as const)(
+  'renders a sparse winter crown for %s',
+  species => {
+    expect(treeArt(species, 'winter').fills).toBeLessThan(treeArt(species, 'summer').fills);
   }
 );
+it('retains conifer structure in winter and gives blossoms their spring color', () => {
+  const winter = treeArt('conifer', 'winter');
+  const summer = treeArt('conifer', 'summer');
+  expect(winter.fills).toBe(summer.fills);
+  expect(winter.geometry).toEqual(summer.geometry);
+  expect(treeArt('flowering', 'spring').colors).not.toEqual(treeArt('flowering', 'summer').colors);
+  expect(treeArt('maple', 'autumn').colors).not.toEqual(treeArt('maple', 'summer').colors);
+});
+
+it('paints six distinguishable summer silhouettes', () => {
+  const signatures = (
+    ['broadleaf', 'birch', 'conifer', 'flowering', 'willow', 'maple'] as const
+  ).map(species => JSON.stringify(treeArt(species, 'summer').geometry));
+  expect(new Set(signatures).size).toBe(6);
+});
+
+it.each(['broadleaf', 'birch', 'conifer', 'willow', 'maple'] as const)(
+  'gives %s a fresh spring palette without changing its summer structure',
+  species => {
+    const spring = treeArt(species, 'spring');
+    const summer = treeArt(species, 'summer');
+    expect(spring.geometry).toEqual(summer.geometry);
+    expect(spring.fills).toBe(summer.fills);
+    expect(spring.colors).not.toEqual(summer.colors);
+  }
+);
+
+it('carries blossom in spring, fruit in summer, and nothing but its leaves in autumn', () => {
+  const spring = treeArt('flowering', 'spring'),
+    summer = treeArt('flowering', 'summer'),
+    autumn = treeArt('flowering', 'autumn');
+  // Sprays of blossom, then a few fruit, then none: each season lays fewer shapes on the crown.
+  expect(spring.fills).toBeGreaterThan(summer.fills);
+  expect(summer.fills).toBeGreaterThan(autumn.fills);
+  // The other species carry no accent at all: their crown is the same count in both seasons.
+  expect(treeArt('broadleaf', 'spring').fills).toBe(treeArt('broadleaf', 'summer').fills);
+});

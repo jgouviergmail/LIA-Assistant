@@ -81,7 +81,7 @@ graph LR
 | **Aveu d'échec fidèle (ADR-182)** | Quand le validateur refuse des étapes, le tour continue mais le modèle ne voyait qu'un résultat vide et **inventait** un diagnostic (mesuré 2026-07-30 : « aucun service n'est configuré » sur des services sains). `services/plan_blockers.py` réduit le verdict aux capacités bloquées et à leur cause (niveau capacité, jamais l'URL de scope brute), et la directive versionnée `response_directive_plan_blocked.txt` interdit de généraliser au-delà de cette liste, de blâmer l'utilisateur, ou de présenter une capacité manquante du demandeur comme une réponse sur la donnée d'un tiers. Généralisée à **tout** `ToolErrorCode` : un code non mappé dégrade vers une cause plus vague, jamais vers le silence. Un refus explicite de l'utilisateur (plan rejeté, brouillon annulé) garde la priorité. **Depuis ADR-184, le verdict est pesé contre ce que le tour a réellement exécuté** : `attempted_tool_names(execution_plan, completed_steps)` liste les outils que le tour a tentés — données, résultat vide ou échec typé —, et une capacité tentée n'est jamais déclarée bloquée — le routage ne lit jamais `is_valid`, donc un plan refusé s'exécute inchangé et réussit le plus souvent (mesuré 2026-07-31 : dix emails dans le registre, « la récupération a été bloquée »). L'échec d'une étape tentée passe par la seule directive d'échecs, qui dit « aucun connecteur actif » pour `CONNECTOR_NOT_ACTIVATED` (ADR-184, amendement 2026-10-14 : un « non connectée » autoritaire contredisait l'échec réel d'une réponse Outlook). Un blocage de niveau plan est tu dès que quoi que ce soit a produit ; l'ensemble vide — état absent ou revenu déformé d'un aller-retour msgpack — restaure le comportement antérieur, jamais l'inverse. Un tour partiellement bloqué présente ses résultats et nomme ce qui a manqué. |
 | **Message Windowing** | les derniers tours conversationnels, `RESPONSE_MESSAGE_WINDOW_SIZE` (contexte riche) |
 | **Context Prefetch (ADR-091)** | Les injections de contexte utilisateur (embedding du message, profil mémoire, RAG user/system, journal, portrait, psyché) vivent dans `services/response_context.py` et sont **préchargées depuis l'initiative node** en parallèle de son évaluation LLM (pipeline ET ReAct). Le response node fait un `pop_response_context(run_id)` ; sur tout miss (tour conversation, initiative désactivée/skippée, timeout), il exécute le **même** `fetch_response_context()` inline — zéro delta de comportement. Kill-switch `RESPONSE_CONTEXT_PREFETCH_ENABLED`. |
-| **Mode HTML sans `<style>` + composants (ADR-177)** | En mode HTML enrichi, le LLM n'émet ni bloc `<style>` ni style inline : les règles `.lia-response` vivent dans `lia-components.css`. Depuis ADR-177 la directive expose un vocabulaire de composants (callouts ×4 avec titre, chips, `details` dépliables, listes clé-valeur `dl.lia-kv`, colonnes `lia-columns`, étapes `lia-steps`, tuiles `lia-stats`, code `language-*` → coloration Prism + bouton copier, `mark`/`kbd`/`abbr`) pour une composition adaptée aux données. En `html_cards`, la synthèse évite de recopier les fiches ajoutées. Sync directive↔CSS verrouillée par `test_html_directive_css_sync.py`. |
+| **Mode HTML sans `<style>` + composants (ADR-177)** | En mode HTML enrichi, le LLM n'émet ni bloc `<style>` ni style inline : les règles `.lia-response` vivent dans `lia-components.css`. Depuis ADR-177 la directive expose un vocabulaire de composants (callouts ×4 avec titre, chips, `details` dépliables, listes clé-valeur `dl.lia-kv`, colonnes `lia-columns`, étapes `lia-steps`, tuiles `lia-stats`, code `language-*` → coloration Prism + bouton copier, `mark`/`kbd`/`abbr`) pour une composition adaptée aux données. En `html_cards`, la synthèse évite de recopier les fiches ajoutées. Sync directive↔CSS verrouillée par `test_html_directive_css_sync.py`. Depuis l'amendement du 2026-11-23, ce vocabulaire est **déclaré** (`display/response_vocabulary.py`) et toute réponse y est **tenue** par un normaliseur unique, dans le flux comme dans l'archive (`display/response_structure.py`) ; la page est habillée comme les cartes et gagne une accroche, une frise, des lignes, un ton de tuile et une icône de section. |
 | **Multilingual** | Support 6 langues avec personnalisation temporelle |
 | **Display Modes** | Format de sortie piloté par `user_display_mode` : `cards` (défaut, Markdown + cartes HTML), `markdown` (Markdown pur), `html` (HTML enrichi `lia-response`), `html_cards` (synthèse HTML enrichie + cartes sélectionnées) |
 | **History Style Neutralization** | En modes `html` et `html_cards`, le style des réponses assistant de l'historique est neutralisé pour que la directive HTML reste la seule autorité de mise en forme (voir section Message Windowing) |
@@ -780,7 +780,7 @@ In `cards` and `html_cards` modes, data cards reflect the final answer's selecti
 `DataForFiltering` contains items, the model declares the retained IDs in
 `<relevant_ids>`, including unfiltered requests and ReAct answers. An empty
 selection stays empty, including searches mixing weather and personal data.
-Missing selection metadata does not display every candidate in either mode with cards.
+Missing selection metadata does not display every candidate in either mode with cards: an answer that declared nothing shows the turn's own readings alone (`READING_TYPES`: the weather the person asked for, never a search result), and a declaration, even an empty one, is always obeyed (`registry_filtering.readings_of_undeclared_answer`, ADR-332 amendment 2026-11-25).
 Approval drafts and interactive widgets remain available; initiative results
 also require selection before becoming data cards. Neither context resolution
 nor the final SSE replacement resurrects an explicitly discarded selection.
@@ -1286,6 +1286,31 @@ verrouillée par le garde `test_html_directive_css_sync.py`
 (`tests/unit/domains/agents/prompts/`) ; le budget de la directive est plafonné
 à 96 lignes par le même garde. Voir
 `docs/architecture/ADR-177-Rich-HTML-Response-Components.md`.
+
+**Une réponse HTML est tenue à son vocabulaire (ADR-177, amendement 2026-11-23)** — le
+modèle écrit ce balisage à la main, et un prompt seul ne le rend pas toujours bien formé
+(production, 23 novembre : une liste clé-valeur ouverte sur un `div` et fermée en `dl` ne se
+fermait jamais, et tout le briefing devenait les cellules de sa grille).
+
+- `display/response_vocabulary.py` déclare chaque composant : sa classe, la balise sur
+  laquelle il s'écrit, les blocs qu'il peut contenir, ses parties et ses variantes. Aux sept
+  composants d'origine s'ajoutent l'accroche `div.lia-lead`, la frise `ol.lia-timeline`, les
+  lignes `ul.lia-rows`, les tons `lia-stat--good|warn|bad|info`, et l'icône en tête d'un `<h2>`.
+- `display/response_structure.py` est le seul normaliseur : `ResponseStructureNormalizer`
+  (`feed` / `flush`) écrit le flux de jetons dans le service de streaming, après le filtre des
+  balises machine ; `settle_response_structure` règle le texte final dans
+  `_render_response_html`, avant l'ajout des cartes, et compte le verdict. Les deux disent la
+  même chose, quel que soit le découpage des jetons. Une réponse conforme ressort à l'octet
+  près ; seules des balises changent, jamais un mot ; hors d'une racine `lia-response`, rien
+  n'est lu.
+- Les réparations se lisent dans `html_response_structure_answers_total{verdict}` et
+  `html_response_structure_repairs_total{kind}` (`StructureRepair`).
+- Le garde `test_html_directive_css_sync.py` tient la directive, le vocabulaire et la feuille
+  dans les deux sens, et les noms d'icônes cités au catalogue du chat
+  (`components/chat/material-symbol-icons.ts`).
+- Côté navigateur, aucune réparation jumelle : la feuille confine (une réponse archivée avant
+  cela reste lisible) et habille la page sur les jetons `--lia-craft-*` des cartes
+  (`styles/__tests__/response-craft.guard.test.ts`).
 
 ---
 

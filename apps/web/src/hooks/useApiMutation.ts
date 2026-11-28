@@ -133,10 +133,9 @@ export function useApiMutation<TData = unknown, TResponse = unknown>(
 
         setError(errorObj);
 
-        logger.error(`API mutation failed: ${method} ${endpoint}`, errorObj, {
+        logger.error('api_mutation_failed', undefined, {
           component: componentName,
           method,
-          endpoint,
           status: err instanceof ApiError ? err.status : undefined,
         });
 

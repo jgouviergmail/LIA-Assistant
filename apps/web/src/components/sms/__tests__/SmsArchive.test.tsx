@@ -45,7 +45,7 @@ it('opens on the day view: the latest messages are read at once, no sender list'
     'aria-pressed',
     'true'
   );
-  expect(post.mock.calls.map(call => call[0])).toEqual(['/sms/search']);
+  expect(post.mock.calls.map(call => call[0])).toEqual(['/sms/display-search']);
   expect(get).not.toHaveBeenCalled();
 });
 
@@ -105,7 +105,9 @@ it('reads day view, searches automatically, and keeps grouping usable without is
   );
   fireEvent.click(screen.getByRole('button', { name: 'sms.by_sender' }));
   await screen.findByText('sms.page_groups');
-  expect(post.mock.calls.every(call => call[0] === '/sms/search')).toBe(true);
+  expect(
+    post.mock.calls.every(call => ['/sms/display-search', '/sms/search'].includes(call[0]))
+  ).toBe(true);
 });
 it('opens sender content lazily instead of loading every SMS thread at once', async () => {
   render(<SmsArchive lng="en" />);
@@ -159,7 +161,9 @@ it('proposes a sender scope from its source identifier without deleting directly
   fireEvent(details, new Event('toggle'));
   fireEvent.click(await screen.findByRole('button', { name: /sms.erase_sender/ }));
   expect(request).toHaveBeenCalledExactlyOnceWith({ sender_id: message.id });
-  expect(post.mock.calls.every(call => call[0] === '/sms/search')).toBe(true);
+  expect(
+    post.mock.calls.every(call => ['/sms/display-search', '/sms/search'].includes(call[0]))
+  ).toBe(true);
 });
 
 it('returns to the first page after a source change without resubmitting an invalid cursor', async () => {

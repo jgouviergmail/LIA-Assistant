@@ -30,7 +30,7 @@ export function EventRepeatField({ lng, fields, set, maxCount }: EventRepeatFiel
   const value = { ...fields.repeat, anchor_date: fields.startDate };
   const change = (repeat: EventFields['repeat']) => set({ repeat });
   return (
-    <fieldset className="space-y-3 rounded-md border p-3">
+    <fieldset className="space-y-3 rounded-lg border p-3">
       {/* The frequency's own label is the one drawn: the group keeps its name for the ear. */}
       <legend className="sr-only">{t('workbench.calendar.editor.repeat')}</legend>
       <RecurrenceDaysField value={value} onChange={change} id={id} />

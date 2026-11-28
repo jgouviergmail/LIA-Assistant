@@ -1,7 +1,7 @@
-import type { WorldSpeech } from './speech';
 import { ScenePointer } from './scene-pointer';
 import { SceneInteractions, type SceneHost } from './scene-interactions';
-import { createCamera, project, zoomCamera } from './geometry';
+import { createCamera, project, worldToScreen, zoomCamera } from './geometry';
+import { WorldSpeech } from './speech';
 import { createInput, type WorldInput } from './input';
 import { nearbyWalkable } from './navigation';
 import { FrameMeter, PaintCadence } from './performance';
@@ -14,7 +14,7 @@ import {
   stepSimulation,
   walkTo,
 } from './simulation';
-import type { Point, Quality, WorldDefinition, WorldSnapshot } from './types';
+import type { Point, Quality, WorldDefinition, WorldLabels, WorldSnapshot } from './types';
 import type { WorldDriver } from './shared-simulation';
 import type { HomeSkin } from './home-projection';
 import type { Atmosphere } from './atmosphere';
@@ -23,10 +23,13 @@ import type { WorldActingSource } from './useWorldActingSource';
 import { NEUTRAL_WORLD_ACTING, type WorldActingState } from './world-acting';
 import { conversationFocusOffset } from './conversation-layout';
 import type { Season } from './season';
+import { NEUTRAL_AMBIENCE, noticeLia } from './lia-life';
+import { WrittenRemarks, remarkScene, type RemarkWriter } from './lia-remarks';
 import type { CosmeticActionId } from './cosmetic-interactions';
 import { CosmeticController } from './cosmetic-controller';
 import { EMOTE_SECONDS, type EmoteKind, type EmoteOutcome } from './emote-catalogue';
 import type { PhotoScene } from './photo-projection';
+import type { FolkId, QuarterSpeech } from './quarter-folk';
 export interface WorldRuntime {
   photoScene(): PhotoScene | null;
   /** A private local gesture, refused like the server would refuse a shared one. */
@@ -47,21 +50,44 @@ export interface WorldRuntime {
   setPrivateSignals(value: readonly PrivateSignalPresentation[]): void;
   setActingSource(source: WorldActingSource | undefined): void;
   setConversationOpen(open: boolean): void;
+  /** The language the quarter speaks now: its signs, its people's names and greetings. */
+  setQuarter(value: QuarterSpeech): void;
+  /** The answer to the lot of remarks the scene asked for; empty when none could be written. */
+  offerRemarks(lines: Readonly<Record<string, string>>): void;
   snapshot(): WorldSnapshot;
   destroy(): void;
 }
 interface Options {
   onCosmeticCue?(action: CosmeticActionId, current: () => boolean, targetId: string): void;
   speech?: WorldSpeech;
+  /** Resolves one of LIA's own remarks in the person's language; null when it has none. */
+  quip?(key: string): string | null;
+  /** Seeds LIA's own day; the same seed lives the same day. */
+  seed?: number;
+  /** Writes LIA's remarks for its next stops; absent, the authored lines speak. */
+  writer?: RemarkWriter;
   onInteract?(): void;
+  /** A character of the quarter greeted the person: who, for the cue of its shop. */
+  onGreeting?(id: FolkId): void;
+  /** How loud the street musician is heard where the person stands now: 0 out of earshot. */
+  onAudience?(level: number): void;
   scene?: SceneHost;
   driver?: WorldDriver;
-  labels: { player: string; bip: string };
+  labels: WorldLabels;
   reducedMotion: boolean;
   onSnapshot(value: WorldSnapshot): void;
   onFailure?(): void;
 }
 const STEP = 1 / 60;
+/** States in which LIA really works for its person and stops strolling. */
+const WORKING: ReadonlySet<WorldActingState> = new Set([
+  'thinking',
+  'reading',
+  'creating',
+  'responding',
+  'listening',
+  'speaking',
+]);
 type Cleanup = () => void;
 function releaseResources(cleanups: Cleanup[]): unknown[] {
   const failures: unknown[] = [];
@@ -95,19 +121,35 @@ function mountRuntime(
   options: Options,
   cleanups: Cleanup[]
 ): WorldRuntime {
-  const sim = createSimulation(world);
+  const sim = createSimulation(world, options.seed);
   const camera = createCamera({ width: 1, height: 1 }, world.spawn);
   const meter = new FrameMeter();
   const cadence = new PaintCadence();
-  const renderer = new WorldRenderer(canvas, world, 'balanced', options.labels, options.speech);
+  // Without a shared mailbox the scene still owns the bubbles of LIA's own remarks.
+  let speech = options.speech;
+  if (!speech) {
+    speech = new WorldSpeech();
+    speech.setActive(true);
+  }
+  const bubbles = speech;
+  const renderer = new WorldRenderer(canvas, world, 'balanced', options.labels, bubbles);
   cleanups.push(() => renderer.destroy());
   const cosmetics = new CosmeticController(sim, {
     parent: options.scene,
     networked: !!options.driver,
     target: id => renderer.cosmeticTarget(id),
-    activate: id => renderer.activateCosmetic(id, camera, sim),
+    activate: id => {
+      const response = renderer.cosmeticResponse(id);
+      const point = renderer.cosmeticTarget(id)?.point;
+      if (!renderer.activateCosmetic(id, camera, sim)) return false;
+      // LIA sees what its person gets up to, when it happens within its sight.
+      if (response && point) noticeLia(sim, response, point);
+      return true;
+    },
     cancel: id => renderer.cancelCosmetic(id),
-    cue: (action, current, targetId) => options.onCosmeticCue?.(action, current, targetId),
+    // The sound is the response's own: after dark the flamingo's poke calls the saucer.
+    cue: (action, current, targetId) =>
+      options.onCosmeticCue?.(renderer.cosmeticResponse(targetId) ?? action, current, targetId),
   });
   cleanups.push(() => cosmetics.cancel());
   const interactions = new SceneInteractions(sim, cosmetics);
@@ -119,6 +161,8 @@ function mountRuntime(
     cosmetics
   );
   cleanups.push(() => pointer.clear());
+  const remarks = new WrittenRemarks();
+  let season: Season = 'neutral';
   let quality: Quality = 'balanced',
     disposed = false,
     paused = false,
@@ -130,6 +174,7 @@ function mountRuntime(
   let walkAfterStand: { point: Point; running: boolean } | null = null;
   let actingSource: WorldActingSource | undefined;
   let conversationOpen = false;
+  let quarter: QuarterSpeech | null = null;
   let actingState: WorldActingState = 'idle';
   let actingReadAt = -Infinity;
   let localEmoteSerial = 0;
@@ -171,10 +216,11 @@ function mountRuntime(
       const picked = renderer.pick(point, sim);
       const target = picked && picked !== 'self' ? interactions.resolve(picked) : picked;
       if (target === 'self') return;
-      if (target && cosmetics.canOpen(target)) {
-        if (interactions.choose(target)) camera.following = true;
+      if (target && cosmetics.canOpen(target) && interactions.choose(target)) {
+        camera.following = true;
         return;
       }
+      // What cannot be reached is no reason to stand still: the click is still a place to go.
       walkOnGround(point, running);
     },
     changed: () => {
@@ -246,6 +292,68 @@ function mountRuntime(
     cosmetics.update();
     pointer.update(now, camera);
   }
+  /** Ask for the lines of LIA's next stops, only while a remark could actually be shown. */
+  function askForRemarks(seen: boolean): void {
+    const writer = options.writer;
+    if (!writer || !seen || paused || conversationOpen || sim.bipBusy || !bubbles.musingOpen)
+      return;
+    const places = remarks.wanted(sim.life.plan, writer.lotSize, sim.time);
+    if (places) writer.ask(places, remarkScene(sim.ambience ?? NEUTRAL_AMBIENCE, season));
+  }
+  /**
+   * Say one of LIA's remarks. A line written for this stop speaks before the authored
+   * ones and is said once; one the bubble could not show is kept for LIA's next passage.
+   */
+  function sayRemark(key: string, now: number): void {
+    const [group, place] = key.split('.');
+    const written = group === 'haunts' ? remarks.line(place) : null;
+    const shown = bubbles.muse(written ?? options.quip?.(key) ?? '', now);
+    if (!shown || !written) return;
+    remarks.spoken(place);
+    sim.life.scripted = remarks.scripted;
+  }
+  /** Serve what LIA's own day asks of the presentation: an object to set off, a remark. */
+  function serveLia(now: number): void {
+    const life = sim.life;
+    const at = worldToScreen(sim.bip.position, camera);
+    const seen = at.x > 30 && at.x < camera.width - 30 && at.y > 96 && at.y < camera.height - 10;
+    askForRemarks(seen);
+    if (life.play) {
+      const id = life.play;
+      life.play = null;
+      if (seen && !document.hidden)
+        renderer.activateCosmetic(id, camera, sim, sim.bip.position, 'lia');
+    }
+    if (life.feel) {
+      renderer.feelLia(life.feel.feeling, sim.time, life.feel.seconds);
+      life.feel = null;
+    }
+    if (!life.quip) return;
+    const key = life.quip;
+    life.quip = null;
+    // Unseen, or behind a private panel, a remark is simply never made.
+    if (seen && !paused && !conversationOpen) sayRemark(key, now);
+  }
+  /** How loud the musician was last heard: the sound hears of it only when it changes. */
+  let audience = 0;
+  /**
+   * Say the greeting of whoever of the quarter met the person, in the language the quarter
+   * speaks; and tell the sound how loud the street musician is heard, when that changes. Nobody greets behind a private panel, with bubbles off, or before the quarter has
+   * words: a greeting nobody could read is never given.
+   */
+  function serveFolk(now: number): void {
+    if (sim.audience !== audience) {
+      audience = sim.audience;
+      options.onAudience?.(audience);
+    }
+    sim.greetingsHeld = paused || conversationOpen || !bubbles.musingOpen || !quarter?.language;
+    const id = sim.folkGreeting;
+    if (!id) return;
+    sim.folkGreeting = null;
+    const words = quarter?.people[id];
+    if (words && quarter?.language && bubbles.greet(id, words.name, words.greeting, now))
+      options.onGreeting?.(id);
+  }
   function tick(now: number): void {
     if (disposed || document.hidden) return;
     frame = requestAnimationFrame(tick);
@@ -258,7 +366,9 @@ function mountRuntime(
     accumulator = Math.min(0.1, accumulator + elapsed);
     advanceSimulation();
     updateIntents(now);
-    options.speech?.advance(sim, now, paused);
+    serveLia(now);
+    serveFolk(now);
+    bubbles.advance(sim, now, paused);
     if (camera.following) {
       const target = project(sim.player.position);
       target.x += conversationFocusOffset(camera.width, camera.zoom, conversationOpen);
@@ -277,6 +387,7 @@ function mountRuntime(
         const acting = actingSource?.(Date.now()) ?? NEUTRAL_WORLD_ACTING;
         renderer.setActing(acting);
         actingState = acting.state;
+        sim.bipBusy = WORKING.has(acting.state);
         actingReadAt = now;
       }
       renderer.render(camera, sim, pointer.prop);
@@ -336,11 +447,23 @@ function mountRuntime(
       return 'accepted';
     },
     setSeason: value => {
-      if (!disposed) renderer.setSeason(value);
+      if (disposed) return;
+      season = value;
+      renderer.setSeason(value);
+    },
+    offerRemarks: lines => {
+      if (disposed) return;
+      remarks.offer(lines, sim.time);
+      sim.life.scripted = remarks.scripted;
     },
     input,
     setConversationOpen: value => {
       if (!disposed) conversationOpen = value;
+    },
+    setQuarter: value => {
+      if (disposed) return;
+      quarter = value;
+      renderer.setQuarter(value.signs, value.people);
     },
     setActingSource: value => {
       if (disposed) return;
@@ -397,7 +520,9 @@ function mountRuntime(
       if (!disposed) renderer.setHome(skin);
     },
     setAtmosphere: value => {
-      if (!disposed) renderer.setAtmosphere(value);
+      if (disposed) return;
+      renderer.setAtmosphere(value);
+      sim.ambience = { phase: value.phase, weather: value.weather, sunny: value.sunny === true };
     },
     setRouteVisible: value => {
       if (!disposed) renderer.showRoute = value;

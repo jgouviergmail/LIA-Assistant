@@ -1,15 +1,17 @@
 'use client';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { changedCells, type BoardFrame } from './games/confirmed-board';
 import { Bot, Play, RotateCcw, UsersRound } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { ArcadeSnapshot, GameObservation, WorldGameClient } from './game-client';
-import type { CabinetId } from './game-catalogue';
+import { CABINET_GAMES, type CabinetId } from './game-catalogue';
 import type { GameAction, GameMove, GameView } from './game-protocol';
 import { GameMark, type GameBoardProps } from './games/GameBoard';
 import { GameClock } from './games/GameClock';
-import { clockDeadline, gameStatus } from './games/game-status';
+import { clockDeadline, gameOutcome, gameStatus, isYourTurn } from './games/game-status';
+import { pieceCounts } from './games/board-insight';
 import { TicTacToeBoard } from './games/TicTacToeBoard';
 import { FourInRowBoard } from './games/FourInRowBoard';
 import { ReversiBoard } from './games/ReversiBoard';
@@ -25,11 +27,12 @@ export interface ArcadeContext {
   leave(): void;
 }
 export function WorldArcadeContent(context: ArcadeContext) {
-  const { state, lng, client, leave } = context;
+  const { state, lng, client, leave, cabinet } = context;
   const { t } = useTranslation(lng);
   if (state.request)
     return (
-      <div className="space-y-2">
+      <div className="arcade-lobby space-y-2">
+        <ArcadePreview cabinet={cabinet} lng={lng} />
         <p role="status">{t('world.arcade.requested')}</p>
         <GameClock lng={lng} client={client} deadline={state.request.expires_at} />
         <div>
@@ -59,9 +62,36 @@ function GameSummary({
 }) {
   const { t } = useTranslation(lng);
   const kind = game.position.game;
+  const live = game.phase !== 'finished';
+  // Only the game its pieces decide shows them counted, and keeps the count at the end.
+  const scores = kind === 'reversi' ? pieceCounts(game.position.board) : null;
+  const seat = (number: number, name: string, id: string) => (
+    <span
+      key={id}
+      className="arcade-player"
+      data-active={live && game.position.turn === number}
+      data-you={number === game.your_number || undefined}
+    >
+      <GameMark kind={kind} value={number} />
+      <span className="break-words">{name}</span>
+      {scores && (
+        <>
+          <span aria-hidden="true" className="arcade-score">
+            {scores[number - 1]}
+          </span>
+          <span className="sr-only">{t('world.arcade.score', { count: scores[number - 1] })}</span>
+        </>
+      )}
+    </span>
+  );
   return (
-    <div className="space-y-2">
-      <p role="status" className="font-medium">
+    <div className="arcade-summary">
+      <p
+        role="status"
+        className="arcade-status font-medium"
+        data-outcome={gameOutcome(game) ?? undefined}
+        data-turn={isYourTurn(game) ? 'yours' : undefined}
+      >
         {gameStatus(game, t)}
         <span className="sr-only">
           {' '}
@@ -70,25 +100,17 @@ function GameSummary({
           })}
         </span>
       </p>
-      <div className="flex flex-wrap gap-3">
-        {game.players.map(player => (
-          <span key={player.id} className="inline-flex min-w-0 items-center gap-1.5 text-sm">
-            <GameMark kind={kind} value={player.number} />
-            <span className="break-words">
-              {player.number === game.your_number ? t('world.arcade.you') : player.alias}
-            </span>
-          </span>
-        ))}
-        {game.computer && (
-          <span className="inline-flex items-center gap-1.5 text-sm">
-            <GameMark kind={kind} value={3 - game.your_number} />
-            {t('world.arcade.computer_name')}
-          </span>
+      <div className="arcade-players">
+        {game.players.map(player =>
+          seat(
+            player.number,
+            player.number === game.your_number ? t('world.arcade.you') : player.alias,
+            player.id
+          )
         )}
+        {game.computer && seat(3 - game.your_number, t('world.arcade.computer_name'), 'computer')}
       </div>
-      {game.phase !== 'finished' && (
-        <GameClock lng={lng} client={client} deadline={clockDeadline(game)} />
-      )}
+      {live && <GameClock lng={lng} client={client} deadline={clockDeadline(game)} />}
     </div>
   );
 }
@@ -128,6 +150,25 @@ function GameInvitation({
 function GamePlay(context: ArcadeContext & { game: GameView }) {
   const { game, client, observed, perform, lng, state, isCurrent } = context;
   const { t } = useTranslation(lng);
+  const generation = state.generation;
+  const generationKey = generation
+    ? `${generation.epoch}:${generation.stream}:${generation.lifetime}:${game.needs_rejoin}`
+    : '';
+  const frame = useMemo<BoardFrame>(
+    () => ({
+      generation: generationKey,
+      round: game.round_id,
+      revision: game.revision,
+      board: game.position.board,
+    }),
+    [generationKey, game.round_id, game.revision, game.position.board]
+  );
+  const [transition, setTransition] = useState(() => ({ frame, changed: [] as number[] }));
+  let changed = transition.changed;
+  if (transition.frame !== frame) {
+    changed = changedCells(transition.frame, frame);
+    setTransition({ frame, changed });
+  }
   const onMove = useCallback((move: GameMove) => perform('move', move), [perform]);
   const resume = (
     <Button
@@ -151,6 +192,7 @@ function GamePlay(context: ArcadeContext & { game: GameView }) {
         blocked={state.pending !== null || game.paused || game.phase === 'finished'}
         isCurrent={isCurrent}
         onMove={onMove}
+        changed={changed}
       />
       {game.phase === 'finished' &&
         // A finished table still shows its result; who must rejoin resumes before a rematch.
@@ -173,10 +215,16 @@ function ArcadeLobby({ state, client, observed, cabinet, perform, lng }: ArcadeC
   const hint = state.cabinets.find(item => item.cabinet === cabinet);
   if (!hint) return <p role="status">{t('world.arcade.unavailable')}</p>;
   if (!state.game && hint.availability === 'full')
-    return <p role="status">{t('world.arcade.occupied')}</p>;
+    return (
+      <div className="arcade-lobby">
+        <ArcadePreview cabinet={cabinet} lng={lng} />
+        <p role="status">{t('world.arcade.occupied')}</p>
+      </div>
+    );
   if (!state.game && hint.availability === 'joinable')
     return (
-      <div className="space-y-3">
+      <div className="arcade-lobby space-y-3">
+        <ArcadePreview cabinet={cabinet} lng={lng} />
         <p>{t('world.arcade.join_hint')}</p>
         <Button
           className="min-h-11"
@@ -189,7 +237,8 @@ function ArcadeLobby({ state, client, observed, cabinet, perform, lng }: ArcadeC
       </div>
     );
   return (
-    <div className="space-y-3">
+    <div className="arcade-lobby space-y-3">
+      <ArcadePreview cabinet={cabinet} lng={lng} />
       {!state.nearby.includes(cabinet) && (
         <p role="status" className="text-sm">
           {t('world.arcade.approach')}
@@ -217,6 +266,35 @@ function ArcadeLobby({ state, client, observed, cabinet, perform, lng }: ArcadeC
         )}
       </div>
     </div>
+  );
+}
+function ArcadePreview({ cabinet, lng }: { cabinet: CabinetId; lng: Language }) {
+  const { t } = useTranslation(lng);
+  return (
+    <>
+      <div
+        data-arcade-preview
+        className={`arcade-preview arcade-preview--${CABINET_GAMES[cabinet]}`}
+        aria-hidden="true"
+      >
+        {Array.from(
+          {
+            length:
+              CABINET_GAMES[cabinet] === 'tic_tac_toe'
+                ? 9
+                : CABINET_GAMES[cabinet] === 'four_in_row'
+                  ? 42
+                  : 64,
+          },
+          (_, index) => (
+            <i key={index} />
+          )
+        )}
+      </div>
+      <p className="arcade-objective">
+        {t(`world.arcade.games.${CABINET_GAMES[cabinet]}.objective`)}
+      </p>
+    </>
   );
 }
 const ArcadeBoard = memo(function ArcadeBoard(props: GameBoardProps) {

@@ -17,10 +17,12 @@
  *   columns (the settings pane is narrower than a page).
  *
  * A card opens the space's detail at `/dashboard/spaces/{id}`; activation,
- * rename and deletion are on the card itself.
+ * rename and deletion are on the card itself. A change re-reads the list IN
+ * PLACE: the cards stay, the keyboard stays on its control (owner report
+ * 2026-11-26), and only the control whose change is being saved is busy.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Library, Plus } from '@/lib/icons';
 import { toast } from 'sonner';
@@ -35,11 +37,13 @@ import { SpaceCardList } from '@/components/spaces/SpaceCardList';
 import { SpaceListToolbar } from '@/components/spaces/SpaceListToolbar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { RetryButton } from '@/components/ui/retry-button';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
 import { useSpaces } from '@/hooks/useSpaces';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
+import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { SEARCH_DEBOUNCE_MS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import type { RAGSpace, SpaceListQuery } from '@/types/rag-spaces';
@@ -86,16 +90,39 @@ function SpaceListHeader({ variant, onCreate }: SpacesManagerProps & { onCreate:
   );
 }
 
+/**
+ * The spaces whose change of one kind is being saved: each control is busy
+ * alone, and two spaces may be saved at once (a mutation's own flag is shared).
+ */
+function useSavingIds() {
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
+  const whileSaving = useCallback(async <T,>(id: string, save: () => Promise<T>): Promise<T> => {
+    setIds(current => new Set(current).add(id));
+    try {
+      return await save();
+    } finally {
+      setIds(current => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, []);
+  return [ids, whileSaving] as const;
+}
+
 function SpaceList({ variant }: SpacesManagerProps) {
   const { t } = useTranslation();
   const router = useLocalizedRouter();
   const [criteria, setCriteria] = useState<SpaceListQuery>({ q: '', field: 'name', sort: 'name' });
   const query = useDebounce(criteria.q, SEARCH_DEBOUNCE_MS);
   const [onlyManaged, setOnlyManaged] = useState(false);
-  const filtering = Boolean(query.trim() || onlyManaged);
+  const [onlyActive, setOnlyActive] = useState(false);
+  const filtering = Boolean(query.trim() || onlyManaged || onlyActive);
   const {
     spaces,
     loading,
+    refreshing,
     error,
     refetch,
     createSpace,
@@ -104,33 +131,37 @@ function SpaceList({ variant }: SpacesManagerProps) {
     toggleSpace,
     creating,
     updating,
-    toggling,
   } = useSpaces({ ...criteria, q: query });
+  const [togglingIds, whileToggling] = useSavingIds();
+  const [favoritingIds, whileFavoriting] = useSavingIds();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editSpace, setEditSpace] = useState<RAGSpace | null>(null);
   const [deleteConfirmSpace, setDeleteConfirmSpace] = useState<RAGSpace | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const favoriteFocus = useRef<string | null>(null);
-  const visible = onlyManaged ? spaces.filter(space => space.kind != null) : spaces;
+  const onlyActiveRef = useRef<HTMLButtonElement>(null);
+  const visible = spaces.filter(
+    space => (!onlyManaged || space.kind != null) && (!onlyActive || space.is_active)
+  );
 
-  // Moving between bands remounts the star: restore keyboard focus after the
-  // confirmed list refresh, including an unsuccessful preference write.
-  useEffect(() => {
-    if (loading || updating || !favoriteFocus.current) return;
-    const button = Array.from(
-      listRef.current?.querySelectorAll<HTMLButtonElement>('[data-space-favorite]') ?? []
-    ).find(candidate => candidate.dataset.spaceFavorite === favoriteFocus.current);
-    if (button) {
-      button.focus({ preventScroll: true });
-      favoriteFocus.current = null;
-    }
-  }, [loading, updating, spaces]);
+  // A re-read may reorder the cards, move one into the favorites band or take
+  // it out of the « active only » view: the keyboard stays on its control, else
+  // the one now at its place, else the filter that emptied the view (folded away
+  // on a phone), else the action clearing the filters, else the screen's first
+  // control — never the search, whose focus would raise a phone's keyboard.
+  useFocusKeeper(listRef, {
+    fallbacks: () => [
+      onlyActive ? onlyActiveRef.current : null,
+      listRef.current?.querySelector<HTMLElement>('[data-reason="no-match"] button'),
+      listRef.current,
+    ],
+  });
 
   const handleFavorite = async (space: RAGSpace) => {
-    favoriteFocus.current = space.id;
     try {
-      await updateSpace(space.id, { is_favorite: !space.is_favorite });
+      await whileFavoriting(space.id, () =>
+        updateSpace(space.id, { is_favorite: !space.is_favorite })
+      );
     } catch {
       toast.error(t('spaces.favorite_error'));
     }
@@ -174,22 +205,22 @@ function SpaceList({ variant }: SpacesManagerProps) {
   }, [deleteConfirmSpace, deleteSpace, t]);
 
   const handleToggle = useCallback(
-    async (spaceId: string) => {
+    async (space: RAGSpace) => {
       try {
-        const result = await toggleSpace(spaceId);
+        const result = await whileToggling(space.id, () => toggleSpace(space.id));
         if (result) {
-          const space = spaces.find(s => s.id === spaceId);
           toast.success(
             result.is_active
-              ? t('spaces.toggle_activated', { name: space?.name })
-              : t('spaces.toggle_deactivated', { name: space?.name })
+              ? t('spaces.toggle_activated', { name: space.name })
+              : t('spaces.toggle_deactivated', { name: space.name })
           );
         }
       } catch {
-        // Toggle failure is visible via optimistic revert in useSpaces
+        // The switch keeps the state the server holds; the failure is said.
+        toast.error(t('spaces.toggle_error', { name: space.name }));
       }
     },
-    [toggleSpace, spaces, t]
+    [toggleSpace, whileToggling, t]
   );
 
   const openCreate = () => setCreateOpen(true);
@@ -201,6 +232,9 @@ function SpaceList({ variant }: SpacesManagerProps) {
         <SpaceListHeader variant={variant} onCreate={openCreate} />
 
         <SpaceListToolbar
+          onlyActive={onlyActive}
+          onToggleActive={() => setOnlyActive(value => !value)}
+          onlyActiveRef={onlyActiveRef}
           value={criteria}
           onChange={setCriteria}
           onlyManaged={onlyManaged}
@@ -211,14 +245,14 @@ function SpaceList({ variant }: SpacesManagerProps) {
         {error ? (
           <div role="alert" className="space-y-2">
             <p>{t('spaces.list.load_error')}</p>
-            <Button
-              variant="outline"
-              onClick={() => {
+            <RetryButton
+              busy={loading || refreshing}
+              onRetry={() => {
                 void refetch().catch(() => {});
               }}
             >
               {t('common.retry')}
-            </Button>
+            </RetryButton>
           </div>
         ) : loading ? (
           <div className={grid}>
@@ -241,13 +275,14 @@ function SpaceList({ variant }: SpacesManagerProps) {
                     onClick: () => {
                       setCriteria(current => ({ ...current, q: '' }));
                       setOnlyManaged(false);
+                      setOnlyActive(false);
                     },
                   }
                 : undefined
             }
           />
         ) : (
-          <SpaceCardList spaces={visible} gridClassName={grid}>
+          <SpaceCardList spaces={visible} gridClassName={grid} busy={refreshing}>
             {space => (
               <SpaceCard
                 key={space.id}
@@ -256,10 +291,10 @@ function SpaceList({ variant }: SpacesManagerProps) {
                 onClick={() => router.push(`/dashboard/spaces/${space.id}`)}
                 onEdit={() => setEditSpace(space)}
                 onDelete={() => setDeleteConfirmSpace(space)}
-                onToggle={() => handleToggle(space.id)}
+                onToggle={() => void handleToggle(space)}
                 onToggleFavorite={() => void handleFavorite(space)}
-                favoriting={updating}
-                toggling={toggling}
+                favoriting={favoritingIds.has(space.id)}
+                toggling={togglingIds.has(space.id)}
               />
             )}
           </SpaceCardList>

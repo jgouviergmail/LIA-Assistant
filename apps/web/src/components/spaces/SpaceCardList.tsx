@@ -6,14 +6,19 @@ import { Library, Star } from '@/lib/icons';
 import { HeadingRule } from '@/components/ui/heading-rule';
 import type { RAGSpace } from '@/types/rag-spaces';
 
-/** Keep each filtered, ordered space in exactly one of the owner's lists. */
+/**
+ * Keep each filtered, ordered space in exactly one of the owner's lists.
+ * `busy` announces a re-read in place: the cards stay, the lists say so.
+ */
 export function SpaceCardList({
   spaces,
   gridClassName,
+  busy = false,
   children,
 }: {
   spaces: RAGSpace[];
   gridClassName: string;
+  busy?: boolean;
   children: (space: RAGSpace) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -35,7 +40,7 @@ export function SpaceCardList({
               </span>
               <HeadingRule />
             </h2>
-            <ul className={gridClassName} role="list">
+            <ul className={gridClassName} role="list" aria-busy={busy || undefined}>
               {items.map(space => (
                 <li key={space.id} className="min-w-0">
                   {children(space)}

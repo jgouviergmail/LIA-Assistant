@@ -9,8 +9,7 @@ no caller can embed for minutes while its lease runs out behind it — the
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -30,11 +29,16 @@ class _Lease:
     def __init__(self) -> None:
         self.events: list[tuple[Any, ...]] = []
 
-    @asynccontextmanager
-    async def kept(self, source_id: uuid.UUID, *, table: str) -> AsyncIterator[None]:
+    async def run(
+        self,
+        source_id: uuid.UUID,
+        *,
+        table: str,
+        factory: Callable[[], Awaitable[list[bool | BaseException]]],
+    ) -> list[bool | BaseException]:
         self.events.append(("held", source_id, table))
         try:
-            yield
+            return await factory()
         finally:
             self.events.append(("released",))
 
@@ -42,7 +46,7 @@ class _Lease:
 @pytest.fixture
 def lease(monkeypatch: pytest.MonkeyPatch) -> _Lease:
     spy = _Lease()
-    monkeypatch.setattr(drive_ingest, "source_lease_kept", spy.kept)
+    monkeypatch.setattr(drive_ingest, "process_source_batch", spy.run)
     return spy
 
 

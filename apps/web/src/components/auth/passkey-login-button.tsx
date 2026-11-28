@@ -89,13 +89,13 @@ export function PasskeyLoginButton() {
         variant="outline"
         className="w-full gap-2"
         onClick={handleClick}
-        disabled={isLoading}
+        isLoading={isLoading}
       >
         <KeyRound className="h-4 w-4" aria-hidden="true" />
         {isLoading ? t('auth.passkey.login_pending') : t('auth.passkey.login_button')}
       </Button>
       {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400 text-center">
+        <p role="alert" className="text-sm text-destructive text-center">
           {error}
         </p>
       )}

@@ -130,10 +130,10 @@ function ColourField({
         value={shown ?? value}
         onChange={event => setShown(event.target.value)}
         className={cn(
-          'h-9 w-14 shrink-0 cursor-pointer rounded-md border bg-transparent p-0',
+          'h-9 w-14 shrink-0 cursor-pointer rounded-lg border bg-transparent p-0',
           // The swatch is the colour itself, edge to edge, in every engine.
-          '[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0',
-          '[&::-moz-color-swatch]:rounded-[5px] [&::-moz-color-swatch]:border-0',
+          '[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[7px] [&::-webkit-color-swatch]:border-0',
+          '[&::-moz-color-swatch]:rounded-[7px] [&::-moz-color-swatch]:border-0',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
         )}
       />

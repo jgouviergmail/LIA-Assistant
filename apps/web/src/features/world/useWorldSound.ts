@@ -1,12 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
-import { useLiveHoldsMicrophone } from '@/stores/liveStore';
-import { useRadioHoldsAudio } from '@/stores/radioStore';
-import { useMeetingIsCapturing } from '@/stores/meetingRecorderStore';
-import { useVoiceModeStore } from '@/stores/voiceModeStore';
-import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
-import { ambientFor } from './audio/catalogue';
+import { useAmbientAudioPriority } from '@/hooks/useAmbientAudioPriority';
+import { useFocusAudioStore } from '@/stores/focusAudioStore';
+import { ambientFor, type EffectSoundId, type SoundId } from './audio/catalogue';
 import { RecipientChime } from './audio/message-chime';
 import { BrowserWorldAudio } from './audio/browser-audio';
 import { Soundscape } from './audio/soundscape';
@@ -42,14 +39,12 @@ export function useWorldSound(
   );
   const cues = useRef<RecipientChime | null>(null);
   const player = useRef<Soundscape | null>(null);
+  const wakeGeneration = useRef(0);
   const { isCurrent } = useApplicationAccountLifetime(ownerId);
   const [failed, setFailed] = useState(false);
-  const live = useLiveHoldsMicrophone(),
-    radio = useRadioHoldsAudio(),
-    meeting = useMeetingIsCapturing();
-  const listening = useVoiceModeStore(state => state.isEnabled);
-  const speaking = useEyesSignalsStore(state => state.audioPlaying);
-  const priority = live || radio || meeting || listening || speaking;
+  const audioPriority = useAmbientAudioPriority();
+  const focusAudio = useFocusAudioStore(state => state.owner !== null);
+  const priority = audioPriority || focusAudio;
   const scene = ambientFor(zone, atmosphere);
   useEffect(() => {
     const ownedCues = new RecipientChime();
@@ -71,7 +66,11 @@ export function useWorldSound(
   }, [scene, ownerId]);
   useEffect(() => {
     const engine = player.current;
-    const update = () => engine?.pause(!active || priority || document.hidden || !isCurrent());
+    const update = () => {
+      const paused = !active || priority || document.hidden || !isCurrent();
+      if (paused) wakeGeneration.current++;
+      engine?.pause(paused);
+    };
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
@@ -87,14 +86,21 @@ export function useWorldSound(
     const engine = player.current;
     if (!engine || !active || priority || document.hidden || !isCurrent() || !preference.snapshot())
       return;
+    const generation = ++wakeGeneration.current;
     void engine.enable().then(ok => {
-      if (player.current === engine && isCurrent() && preference.snapshot()) {
+      if (
+        wakeGeneration.current === generation &&
+        player.current === engine &&
+        isCurrent() &&
+        preference.snapshot()
+      ) {
         if (!ok) preference.update(false);
         setFailed(!ok);
       }
     });
   }, [active, priority, isCurrent, preference]);
   const toggle = useCallback(() => {
+    wakeGeneration.current++;
     const next = !preference.snapshot();
     preference.update(next);
     if (next) wake();
@@ -122,5 +128,23 @@ export function useWorldSound(
     },
     [active, priority, isCurrent]
   );
-  return { enabled, volume, setVolume, failed, toggle, wake, receive, effect };
+  /** A cue of the scene that answers no decor: a keeper's shop bell, the musician's tune. */
+  const cue = useCallback(
+    (id: EffectSoundId) => {
+      if (!active || priority || document.hidden || !isCurrent()) return;
+      void player.current?.effect(id, isCurrent);
+    },
+    [active, priority, isCurrent]
+  );
+  /**
+   * The street musician heard where the person stands (0: out of earshot), `next` the piece he
+   * plays after the last; the sound plays nothing while it is paused, hidden or muted.
+   */
+  const busk = useCallback(
+    (level: number, next: () => SoundId) => {
+      void player.current?.busk(isCurrent() ? level : 0, next);
+    },
+    [isCurrent]
+  );
+  return { enabled, volume, setVolume, failed, toggle, wake, receive, effect, cue, busk };
 }

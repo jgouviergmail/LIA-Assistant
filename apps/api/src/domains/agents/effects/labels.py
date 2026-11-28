@@ -18,6 +18,7 @@ completeness assert covers exactly the declaring half.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from src.core.config import settings
@@ -112,6 +113,17 @@ def _draft(*names: str, key: str = "target") -> LabelValuesBuilder:
     return lambda arguments: {key: _first(_draft_content(arguments), *names)}
 
 
+def _sms_recipients(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A confirmed SMS draft names whom it went to, as its card named them."""
+    recipients = _draft_content(arguments).get("recipients")
+    names = [
+        str(item.get("name") or item.get("line") or "")
+        for item in recipients or []
+        if isinstance(item, dict)
+    ]
+    return {"recipient": ", ".join(filter(None, names)) or None}
+
+
 def _nothing(_arguments: dict[str, Any]) -> dict[str, Any]:
     """Builder for a wording that names nothing (the sandbox)."""
     return {}
@@ -158,6 +170,10 @@ EFFECT_LABEL_BUILDERS: dict[str, LabelValuesBuilder] = {
     # ADR-369, lot 6: named as the person named it, else by its id.
     "manage_files_tool": _target("name", "file_name", "file_id"),
     "toggle_scheduled_action_tool": _target("name", "action_name", "action_id"),
+    # Media, lot G: one film kept on the watch list or taken out. Its call carries
+    # TMDB's number, which a line never shows: the film is named by its title when
+    # the turn showed it (``_NAMED_VARIANTS``), and the way is said (``_WAY_VARIANTS``).
+    "update_watchlist_tool": _nothing,
     # Workboard (ADR-276). `create` names the title it was given; the three
     # others name the ticket as the person referred to it — an id or a
     # title, whichever they said, because that is what they will recognise.
@@ -216,6 +232,8 @@ EFFECT_LABEL_BUILDERS: dict[str, LabelValuesBuilder] = {
     "draft:spreadsheet_write": _draft("spreadsheet_title", "title", "file_id"),
     "draft:peer_message": _draft("recipient_name", "to", "peer_id", key="recipient"),
     "draft:phone_call": _draft("callee_name", "phone", "to", key="recipient"),
+    # An SMS handed to the person's iPhone (spec 2026-11-18, § 5.8): whom it went to.
+    "draft:sms": _sms_recipients,
     "draft:devops_task": _draft("server", "target", "command"),
 }
 
@@ -224,11 +242,17 @@ EFFECT_LABEL_BUILDERS: dict[str, LabelValuesBuilder] = {
 NamedValuesBuilder = Callable[[dict[str, Any]], dict[str, Any] | None]
 
 
-def _shown_item(argument: str, recipient: str | None = None) -> NamedValuesBuilder:
-    """The item an id argument designates, by the words the turn showed it with."""
+def _shown_item(
+    argument: str, recipient: str | None = None, *, field: str | None = None
+) -> NamedValuesBuilder:
+    """The item an id argument designates, by the words the turn showed it with.
+
+    ``field`` names the payload field a provider's NUMBER lives under (a film's
+    ``tmdb_id``): a bare number is looked up there and nowhere else.
+    """
 
     def build(arguments: dict[str, Any]) -> dict[str, Any] | None:
-        title = item_title(arguments.get(argument))
+        title = item_title(arguments.get(argument), field=field)
         if title is None:
             return None
         values = {"target": _text(title)}
@@ -277,9 +301,72 @@ _NAMED_VARIANTS: dict[str, NamedValuesBuilder] = {
     "create_mailbox_forward_draft_tool": _shown_item("message_id", recipient="to"),
     "update_mailbox_draft_tool": _shown_item("mailbox_draft_id"),
     "delete_mailbox_drafts_tool": _shown_items("mailbox_draft_ids"),
+    "update_watchlist_tool": _shown_item("tmdb_id", field="tmdb_id"),
     "draft:email_reply": _sent_reply,
     "draft:email_forward": _sent_reply,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class _TwoWay:
+    """An act that goes one of two ways, said by a boolean argument of its call."""
+
+    argument: str
+    on: str
+    off: str
+
+    @property
+    def ways(self) -> tuple[str, str]:
+        """The two suffixes the act's wording can take."""
+        return (self.on, self.off)
+
+    def way(self, arguments: dict[str, Any]) -> str | None:
+        """Which way this call goes; None when it does not say.
+
+        Only a real boolean says it: a value nobody validated (``"true"``, ``1``)
+        is never read as a way, and the wording that says neither stays.
+        """
+        value = arguments.get(self.argument)
+        if not isinstance(value, bool):
+            return None
+        return self.on if value else self.off
+
+
+#: Acts that go one of two ways and whose CALL says which: the ``_<way>`` variant of
+#: their key says it — a line reading « watch list updated » would withhold a fact
+#: the register holds. An act whose call does not know the way keeps one wording for
+#: both (the routine switch inverts the state it observes). Keys follow
+#: ``EFFECT_LABEL_BUILDERS``; the neutral key stays, for the rows written before a
+#: way was said and for a call that does not say it.
+_WAY_VARIANTS: dict[str, _TwoWay] = {
+    "update_watchlist_tool": _TwoWay("keep", on="kept", off="removed"),
+    "set_email_read_state_tool": _TwoWay("read", on="read", off="unread"),
+}
+
+
+def _varied(
+    tool_name: str, key: str, arguments: dict[str, Any]
+) -> tuple[str, dict[str, Any] | None]:
+    """The key an act's variants choose, and the values of its ``_named`` one.
+
+    The way first, then the item: « kept », then « “Inception” kept ».
+
+    Args:
+        tool_name: Registered tool name, or ``draft:<type>``.
+        key: The act's own key.
+        arguments: The call arguments, by name.
+
+    Returns:
+        The key to store, and the named variant's values — None when the item is
+        not known, the act's own builder then filling the wording.
+    """
+    two_way = _WAY_VARIANTS.get(tool_name)
+    way = two_way.way(arguments) if two_way is not None else None
+    if way is not None:
+        key = f"{key}_{way}"
+    variant = _NAMED_VARIANTS.get(tool_name)
+    named = variant(arguments) if variant is not None else None
+    return (f"{key}_named", named) if named is not None else (key, None)
 
 
 def _application_label(arguments: dict[str, Any]) -> dict[str, Any] | None:
@@ -344,9 +431,10 @@ def build_effect_label(tool_name: str, arguments: dict[str, Any]) -> dict[str, A
             if tool_name == "draft:application_action":
                 if (application := _application_label(arguments)) is not None:
                     return application
-            elif (variant := _NAMED_VARIANTS.get(tool_name)) is not None:
-                if (named := variant(arguments)) is not None:
-                    return {"i18n_key": f"{key}_named", "values": named}
+            else:
+                key, named = _varied(tool_name, key, arguments)
+                if named is not None:
+                    return {"i18n_key": key, "values": named}
             return {"i18n_key": key, "values": builder(arguments)}
         except Exception:  # noqa: BLE001 - a wording must never break an effect
             return {"i18n_key": key, "values": {}}

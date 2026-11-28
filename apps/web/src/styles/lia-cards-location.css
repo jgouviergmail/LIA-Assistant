@@ -17,30 +17,32 @@
    as the typographic anchor. The map and Street View keep their real media. */
 .lia-response-wrapper[data-card-version='2'] .lia-location {
   padding: 0;
-  border-radius: 1rem;
 
+  /* The media stands flush with the shell, whose corners it takes. */
   .lia-route__map,
   .lia-route__map-link {
     margin: 0;
-    border-radius: 0.875rem 0.875rem 0 0;
+    border-radius: 0;
+  }
+
+  /* Flush with the shell's edge, the ring is drawn inside the picture. */
+  .lia-route__map-link:focus-visible {
+    outline-offset: -4px;
   }
 
   .lia-route-map__stage {
-    border-radius: 0.875rem 0.875rem 0 0;
+    border-radius: 0;
   }
 
   .lia-route-map__toolbar,
   .lia-route-map__choices,
   .lia-route-map__notice {
-    margin-inline: 1rem;
+    margin-inline: var(--lia-craft-pad);
   }
 
   .lia-location__label {
     position: relative;
-    padding: 1.75rem 1.5rem 0;
-    overflow: hidden;
-    border-radius: inherit;
-    background: var(--lia-craft-paper);
+    padding: 1.75rem var(--lia-craft-pad) 0;
   }
 
   .lia-location__label::before {
@@ -55,6 +57,16 @@
       var(--lia-craft-tint) 1.75rem 3rem,
       var(--lia-craft-paper) 3rem 3.5rem
     );
+  }
+
+  /* The stripe parts the label from the media above it; with no media it
+     would be a band on the shell's own edge. */
+  .lia-location__label:first-child {
+    padding-block-start: var(--lia-craft-pad);
+  }
+
+  .lia-location__label:first-child::before {
+    content: none;
   }
 
   .lia-card-top {
@@ -72,8 +84,6 @@
 
   .lia-card-top__title {
     margin: 0;
-    font-size: calc(2.5rem * var(--lia-text-scale, 1));
-    line-height: 1.08;
     overflow-wrap: anywhere;
   }
 
@@ -108,7 +118,7 @@
     justify-content: space-between;
     gap: 1rem;
     border-top: 1px solid var(--lia-craft-line);
-    padding-block: 1rem 1.25rem;
+    padding-block: 1rem var(--lia-craft-pad);
   }
 
   .lia-location__coordinates dl {
@@ -142,16 +152,12 @@
 
 @container card (max-width: 430px) {
   .lia-response-wrapper[data-card-version='2'] .lia-location {
-    .lia-location__label {
-      padding: 1.5rem 1rem 0;
+    .lia-location__label:not(:first-child) {
+      padding-block-start: 1.5rem;
     }
 
     .lia-card-top {
       gap: 0.75rem;
-    }
-
-    .lia-card-top__title {
-      font-size: calc(2rem * var(--lia-text-scale, 1));
     }
 
     .lia-card-top > .lia-illus {

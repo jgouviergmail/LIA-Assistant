@@ -96,10 +96,17 @@ TRUST_BY_REGISTRY_TYPE: dict[RegistryItemType, ContentTrust] = {
     # a ticket a CONNECTED USER handed over carries THEIR title, description
     # and comments — the one internal domain another person writes into.
     RegistryItemType.TICKET: ContentTrust.EXTERNAL,
+    # the official alerts a weather answer carries (2026-11-20) are the words of
+    # the issuing authority, relayed by the provider: title, description,
+    # instructions.
+    RegistryItemType.WEATHER: ContentTrust.EXTERNAL,
+    # a guide's titles and synopses are a broadcaster's words, relayed by a
+    # community feed; a film's overview, tagline and names are TMDB's members'.
+    RegistryItemType.BROADCAST: ContentTrust.EXTERNAL,
+    RegistryItemType.FILM: ContentTrust.EXTERNAL,
     # --- Machine-generated or user/LIA-authored ---------------------------
-    # reverse geocoding, forecast, computed itinerary: no free-text author.
+    # reverse geocoding, computed itinerary: no free-text author.
     RegistryItemType.LOCATION: ContentTrust.INTERNAL,
-    RegistryItemType.WEATHER: ContentTrust.INTERNAL,
     RegistryItemType.ROUTE: ContentTrust.INTERNAL,
     # device names come from the user's own Hue bridge.
     RegistryItemType.HUE_LIGHT: ContentTrust.INTERNAL,

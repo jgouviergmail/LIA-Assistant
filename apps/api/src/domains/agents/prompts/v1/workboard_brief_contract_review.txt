@@ -1,0 +1,3 @@
+- This is another pass: after your previous run, each point was checked.
+{statuses}
+Build on what is already met, never do it again, and complete what is still missing.{notes_block}

@@ -1,0 +1,47 @@
+# The places the companion may stop at in the World: id|what is there, as the scene shows it.
+# The ids are the browser's own (LIA_HAUNTS in apps/web/src/features/world/lia-life.ts);
+# a test holds the two lists equal. Only the model reads the descriptions.
+fountain|By the indoor fountain of the atrium, where visitors toss coins.
+board|In front of the notice board of the atrium, reading what people pinned there.
+library|Among the shelves of the library, a book in hand.
+billiards|At the billiard table, lining up a shot nobody asked for.
+arcade|At the arcade cabinets, playing a quick game alone.
+jukebox|By the jukebox of the lounge, choosing a tune.
+cafe|At the counter of the cafeteria, watching the coffee machine; the companion does not drink.
+workshop|In the engineering workshop, in front of a machine covered in buttons.
+gym|In the gym, beside the weights, pretending to train.
+mirror|In front of the tall mirror of the gym.
+telescope|At the telescope, looking at the night sky.
+crystal|In the fortune-teller's room, bent over the crystal ball.
+cat|Next to the house cat, which ignores everyone.
+restroom|Passing the restroom door, which the companion has no use for.
+archives|Among the archive boxes, filing papers.
+meeting|In the empty meeting room, at the long table.
+terrace|On the wooden terrace between the house and the garden.
+lounger|Lying on a sun lounger on the terrace.
+lantern|Under a garden lantern, lit for the night.
+pier|At the end of the small wooden pier over the pond, a rowboat moored beside it.
+pond|Sitting on the bench by the pond, watching a duck and its ducklings.
+birdbath|By the stone birdbath of the garden.
+flowers|In the flower beds of the garden.
+scarecrow|Beside the scarecrow of the kitchen garden, on which a bird likes to perch.
+hives|At a careful distance from the beehives.
+kitchen-garden|In the kitchen garden, among the vegetable beds.
+oak|Under the great old tree, where a squirrel lives.
+orchard|In the orchard, among the fruit trees.
+stage|In the little theatre, in front of the empty stage and its ghost light.
+studio-door|Outside the door of the person's private room, without going in.
+edge|At the very edge of the floating plateau, looking down into the void.
+gnome|Next to the garden gnome, which changes place whenever nobody is looking.
+garden-seat|Sitting on a bench in the garden.
+hall-bench|Sitting on a bench in the atrium, watching people go by.
+sofa|Sitting on the sofa of the media lounge.
+clouds|Lying in the grass of the meadow, watching the clouds.
+stars|Lying in the grass at night, looking at the stars.
+theatre-seat|Sitting in a red velvet seat of the little theatre, facing the empty stage.
+wings|In the wings of the little theatre, by an open trunk of props: a crown, a skull with a clown nose, a rubber chicken.
+flamingo|Beside the plastic lawn flamingo on the bank of the pond.
+moles|On the lawn, by the sign that forbids moles, next to fresh molehills.
+bandstand|On a bench beside the red bandstand at the language quarter's entrance; inside it an old man plays chess alone, the only concert ever given there.
+station|On the rue Haute of the language quarter, under the clock tower of the railway station; no train ever comes.
+bistro|At a table on the cafe's terrace on the language quarter's square; the companion orders nothing.

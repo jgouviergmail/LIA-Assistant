@@ -26,6 +26,9 @@ from src.domains.sms.discussion_source import SmsDiscussionSource
 from src.domains.users.discussion_location import LocationDiscussionSource
 from src.domains.workboard.discussion_source import WorkboardDiscussionSource
 from src.infrastructure.proactive.conversation_source import ConversationDiscussionSource
+from src.infrastructure.proactive.private_session_discussion import (
+    PrivateSessionDiscussionSource,
+)
 
 
 def discussion_readers(
@@ -64,5 +67,9 @@ def discussion_readers(
             SourceKey.SCHEDULED_ACTIONS: ScheduledActionDiscussionSource(),
             SourceKey.WORKBOARD: WorkboardDiscussionSource(),
             SourceKey.SMS: SmsDiscussionSource(),
+            SourceKey.FOCUS: PrivateSessionDiscussionSource("focus", SourceKey.FOCUS, titles=True),
+            SourceKey.THEATRE: PrivateSessionDiscussionSource(
+                "theatre", SourceKey.THEATRE, titles=False
+            ),
         }
     )

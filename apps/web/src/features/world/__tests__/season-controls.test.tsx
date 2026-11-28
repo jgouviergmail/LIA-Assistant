@@ -15,6 +15,7 @@ const control = (): WorldExperienceControl => ({
     },
   },
   loading: false,
+  refreshing: false,
   failed: false,
   saving: false,
   save: vi.fn(async () => true),

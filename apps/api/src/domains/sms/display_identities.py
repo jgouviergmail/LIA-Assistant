@@ -1,7 +1,7 @@
 """Resolve distinct senders outside the read transaction, then fence publication."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import Select
@@ -24,6 +24,8 @@ class DisplayIdentities:
     scope: ResolutionScope
     by_hash: dict[str, SenderIdentity]
     fingerprint: str
+    #: The representative spelling of each digest (decrypted once, never persisted).
+    senders: dict[str, str] = field(default_factory=dict)
 
 
 async def display_identities(
@@ -31,6 +33,9 @@ async def display_identities(
     owner: UUID,
     statement: Select[tuple[SmsMessage]],
     revision: int,
+    *,
+    assistant: bool = False,
+    refuse_overflow: bool = True,
 ) -> DisplayIdentities | None:
     """Resolve one representative per sender, independently of the message budget.
 
@@ -39,19 +44,32 @@ async def display_identities(
         owner: Authenticated account.
         statement: Complete owned/time-bounded archive selection.
         revision: Read authority revision, revalidated after resolution.
+        assistant: Resolve under the assistant's consent rather than the person's.
+        refuse_overflow: Above ``SMS_DISPLAY_MAX_SENDERS`` distinct senders, refuse
+            (``QUERY_TOO_BROAD``) or answer None so the caller degrades.
 
     Returns:
-        The complete identity mapping, or None for an empty archive selection.
+        The complete identity mapping, or None for an empty archive selection (or an overflow
+        the caller chose to degrade).
     """
     selection = (
         statement.with_only_columns(SmsMessage.sender_hash, SmsMessage.sender_encrypted)
         .distinct(SmsMessage.sender_hash)
-        .order_by(SmsMessage.sender_hash, SmsMessage.received_at.desc(), SmsMessage.id.desc())
+        # A digest's representative is how it was RECEIVED when it was (a sent SMS stores the
+        # recipient's E.164 line under the same digest as « +33 6… » received).
+        .order_by(
+            SmsMessage.sender_hash,
+            (SmsMessage.direction == "in").desc(),
+            SmsMessage.received_at.desc(),
+            SmsMessage.id.desc(),
+        )
         .limit(settings.sms_display_max_senders + 1)
     )
     async with search_sql_budget(db):
         rows = (await db.execute(selection)).all()
     if len(rows) > settings.sms_display_max_senders:
+        if not refuse_overflow:
+            return None
         too_broad()
     if not rows:
         return None
@@ -63,9 +81,9 @@ async def display_identities(
         senders[digest] = sender
     await db.commit()
     resolved = await resolve_senders(
-        owner, list(senders.values()), revision=revision, assistant=False
+        owner, list(senders.values()), revision=revision, assistant=assistant
     )
-    await validate_resolutions(db, resolved.scope, assistant=False)
+    await validate_resolutions(db, resolved.scope, assistant=assistant)
     by_hash = {digest: resolved.identities[sender] for digest, sender in senders.items()}
     snapshot = json.dumps(
         [
@@ -86,4 +104,4 @@ async def display_identities(
         separators=(",", ":"),
     )
     fingerprint = blind_digest(owner, "display-identities", snapshot, key=resolved.scope.key)
-    return DisplayIdentities(resolved.scope, by_hash, fingerprint)
+    return DisplayIdentities(resolved.scope, by_hash, fingerprint, senders)

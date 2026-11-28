@@ -1,11 +1,7 @@
-"""Reindex holds its lock via a per-document heartbeat, not a fixed 6h TTL (F001).
+"""A drainer refuses lost ownership and delegates passage replacement to its producer.
 
-The reindex distributed lock used a fixed 6-hour TTL: a crash mid-reindex
-blocked every new reindex for 6h. The flag is now acquired with a short,
-settings-driven TTL and RENEWED after each processed document, so a live
-reindex keeps the lock while a crash frees it within one TTL window. This test
-pins the renewal: ``redis.expire(REINDEX_FLAG_KEY, ttl)`` fires once per
-document with the configured TTL, and the flag is cleared at the end.
+Native Redis tests in test_generation_rebuild_journey.py prove renewal during
+a provider wait, takeover cancellation and protection of successor progress.
 """
 
 from __future__ import annotations
@@ -18,6 +14,8 @@ import pytest
 
 from src.core.config import settings
 from src.domains.rag_spaces import reindex
+from src.domains.rag_spaces.schemas import RAGReindexStatusResponse
+from src.infrastructure.locks.redis_claim import ClaimLost
 
 
 @contextlib.asynccontextmanager
@@ -42,29 +40,16 @@ def _make_docs(n: int) -> list[MagicMock]:
     return docs
 
 
-async def test_reindex_renews_lock_after_each_document():
-    """The lock TTL is refreshed once per document with the configured value."""
-    docs = _make_docs(3)
-
-    redis = AsyncMock()
-    redis.get = AsyncMock(return_value=None)
-    redis.set = AsyncMock()
-    redis.expire = AsyncMock()
-    redis.delete = AsyncMock()
-
-    with (
-        patch.object(reindex, "_get_redis", AsyncMock(return_value=redis)),
-        patch.object(reindex, "process_document", AsyncMock(return_value=True)),
-    ):
-        await reindex._reindex_all_documents(docs, "text-embedding-new")
-
-    assert redis.expire.await_count == 3, "lock must be renewed once per document"
-    for call in redis.expire.await_args_list:
-        assert call.args == (
-            reindex.REINDEX_FLAG_KEY,
-            settings.rag_reindex_lock_ttl_seconds,
+async def test_progress_refuses_lost_ownership() -> None:
+    """A refused atomic write stops work, rather than being mistaken for success."""
+    redis = AsyncMock(eval=AsyncMock(return_value=0))
+    with pytest.raises(ClaimLost):
+        await reindex._write_progress(
+            redis, "old-owner", RAGReindexStatusResponse(in_progress=True)
         )
-    redis.delete.assert_any_await(reindex.REINDEX_FLAG_KEY)
+    redis.set.assert_not_awaited()
+    redis.expire.assert_not_awaited()
+    redis.delete.assert_not_awaited()
 
 
 async def test_reindex_never_deletes_chunks_before_reembedding():
@@ -74,18 +59,28 @@ async def test_reindex_never_deletes_chunks_before_reembedding():
     *before* re-embedding: a crash mid-embed left a chunkless document. The
     chunk swap now happens atomically inside process_document, so a plain drain
     never touches chunks itself. (AC-001 post-flip cleanup deletes old-generation
-    chunks in a SEPARATE phase that runs only after the new generation is built
-    and served — never during re-embedding, and never without ``flip_from``.)
+    chunks in a SEPARATE phase that validates the complete persisted attempt.)
     """
     docs = _make_docs(1)
     process = AsyncMock(return_value=True)
     with (
         patch.object(reindex, "_get_redis", AsyncMock(return_value=None)),
         patch.object(reindex, "process_document", process),
+        patch.object(reindex, "get_db_context", _fake_db_context),
+        patch.object(reindex, "flip_pinned_spaces_if_ready", AsyncMock()),
+        patch.object(
+            reindex,
+            "RAGGenerationRepository",
+            return_value=AsyncMock(has_unfinished_rebuilds=AsyncMock(return_value=False)),
+        ),
         patch.object(reindex, "RAGChunkRepository") as chunk_repo_cls,
     ):
-        # Default flip_from=None -> a pure drain with no generational flip.
-        await reindex._reindex_all_documents(docs, "text-embedding-new")
+        assert await reindex._reindex_all_documents(
+            docs,
+            None,
+            "owned-token",
+            RAGReindexStatusResponse(in_progress=True, total_documents=len(docs)),
+        )
 
     process.assert_awaited_once()
     kwargs = process.await_args.kwargs

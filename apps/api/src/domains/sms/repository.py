@@ -1,16 +1,26 @@
-"""Indexed, deterministic owner predicates; no provider or model calls."""
+"""Indexed, deterministic owner predicates; no provider or model calls.
 
+The archive holds both directions (SMS sending, 2026-11-18): every read through this door names
+the one it reads, and a module building its own query declares it (``message_readers``).
+"""
+
+from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Select, func, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import ResourceNotFoundError
-from src.domains.sms.constants import SMS_SEARCH_INDEX_VERSION
+from src.domains.sms.constants import SMS_SEARCH_INDEX_VERSION, ReadDirection
 from src.domains.sms.content import read_sms_content
 from src.domains.sms.cursors import SmsCursor
 from src.domains.sms.models import SmsMessage, SmsSearchTerm
 from src.domains.sms.read_schemas import SmsQuery, SmsView
+
+
+def received_only() -> ColumnElement[bool]:
+    """The predicate that keeps a reader to what ARRIVED: a sent SMS never passes it."""
+    return SmsMessage.direction == "in"
 
 
 async def message_query(
@@ -19,11 +29,30 @@ async def message_query(
     query: SmsQuery,
     cursor: SmsCursor,
     *,
+    direction: ReadDirection,
     sender_digest: str | None = None,
+    thread_digests: Sequence[str] | None = None,
 ) -> Select[tuple[SmsMessage]]:
+    """The owner's messages under a query, in one direction, before ordering.
+
+    Args:
+        db: The session.
+        owner: The account.
+        query: The filters.
+        cursor: The window (its creation cut).
+        direction: What the reader reads: what arrived, or the conversation.
+        sender_digest: The digest of a literal ``query.sender``.
+        thread_digests: The digests of the thread ``query.sender_id`` belongs to (``threads``).
+
+    Raises:
+        ResourceNotFoundError: ``query.sender_id`` is not one of the owner's SMS.
+        ValueError: A sender or thread filter without its digests.
+    """
     statement = select(SmsMessage).where(
         SmsMessage.user_id == owner, SmsMessage.created_at <= cursor.as_of
     )
+    if direction == "received":
+        statement = statement.where(received_only())
     if query.sender is not None:
         if sender_digest is None:
             raise ValueError("SENDER_DIGEST_REQUIRED")
@@ -40,7 +69,9 @@ async def message_query(
         )
         if sender is None:
             raise ResourceNotFoundError("sms_sender", query.sender_id)
-        statement = statement.where(SmsMessage.sender_hash == sender)
+        if thread_digests is None or sender not in thread_digests:
+            raise ValueError("THREAD_DIGESTS_REQUIRED")
+        statement = statement.where(SmsMessage.sender_hash.in_(tuple(thread_digests)))
     return statement
 
 
@@ -81,6 +112,7 @@ def project(message: SmsMessage) -> SmsView:
     sender = read_sms_content(message.sender_encrypted)
     return SmsView(
         id=message.id,
+        direction="out" if message.direction == "out" else "in",
         sender=sender,
         display_name=sender,
         body=read_sms_content(message.body_encrypted),

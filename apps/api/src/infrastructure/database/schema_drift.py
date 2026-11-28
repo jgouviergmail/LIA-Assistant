@@ -107,6 +107,19 @@ def include_object(
     if type_ == "table":
         return name not in RUNTIME_MANAGED_TABLES and name not in MIGRATION_BRIDGE_TABLES
     if type_ == "index":
+        # Like the legacy HNSW index above, these expression indexes are owned
+        # by the generation migration/runtime, not ORM metadata. Their widths
+        # depend on stored generations. Native migration/search tests verify
+        # their expressions and use; never exempt other tables or arbitrary names.
+        prefix = "ix_rag_chunks_embedding_"
+        if (
+            name
+            and name.startswith(prefix)
+            and getattr(getattr(obj, "table", None), "name", None) == "rag_chunks"
+        ):
+            width = name.removeprefix(prefix)
+            if width.isascii() and width.isdecimal() and 1 <= int(width) <= 2000:
+                return False
         return name not in RUNTIME_MANAGED_INDEXES
     return True
 

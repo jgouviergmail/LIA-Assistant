@@ -164,9 +164,7 @@ export function SeriesChart({
           </div>
           {series !== undefined && (
             // The exact figure, beside the bars it must be checkable against.
-            <Badge variant="secondary" className="shrink-0">
-              {badge}
-            </Badge>
+            <Badge className="shrink-0">{badge}</Badge>
           )}
         </div>
 

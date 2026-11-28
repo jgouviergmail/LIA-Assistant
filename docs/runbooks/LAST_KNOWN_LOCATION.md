@@ -11,12 +11,12 @@
 - Freshness watermark: `users.last_known_location_updated_at` — UTC.
 - Migrations: `last_known_loc_001` (creation), `0d1e2f3a4b5c` (rename).
 - Service: `src/domains/users/user_location_service.py`.
-- Tool-side source: `get_user_last_known_location` + `resolve_implicit_location` in `src/domains/agents/tools/runtime_helpers.py`.
-- Reverse geocoding: `src/domains/heartbeat/geocoding.py` — cache key `heartbeat:geocode:{lat:.3f}:{lon:.3f}`, TTL 30 days.
+- Tool-side sources and shared cascade: `src/domains/agents/tools/location_resolution.py`.
+- Reverse geocoding: `src/domains/connectors/geocoding.py`; the cache key and TTL constant are declared there.
 
 ## Resolution cascades (who reads the stored position)
 
-- **Chat tools / skills / scheduled actions** (`resolve_location`): implicit → browser > last_known (fresh) > home; "near me"/"where am I" → browser > last_known (age exposed to the model) > localized fallback; "at home" → home > browser (last_known never answers a home reference). No distance threshold: freshness (TTL) is the only gate.
+- **Chat tools / skills / scheduled actions**: every non-home request and `get_current_location_tool` uses `resolve_implicit_location`: browser > last_known (fresh, opt-in, age retained) > configured home. The result states its source, so a home fallback is described as home. "At home" still prefers home > browser; no available source yields a localized hint for an explicit location request and silence for an implicit one. No distance threshold: freshness (TTL) is the only gate.
 - **Proactive jobs** (`get_effective_location_for_proactive`, unchanged): last_known if opt-in + fresh + farther than `LAST_KNOWN_LOCATION_MIN_DISTANCE_KM` from home → else home.
 
 ## Feeding paths
@@ -102,7 +102,7 @@ SCAN 0 MATCH "heartbeat:geocode:*" COUNT 1000
 redis-cli --scan --pattern "heartbeat:geocode:*" | xargs redis-cli DEL
 ```
 
-Impact: next heartbeat with a stored last-known will make a fresh API call to OpenWeatherMap reverse. Safe; only cost is one extra API call per unique bucket.
+Impact: the next reader of an uncached position asks the shared Google geocoding helper. The provider request is billed through the caller's tracker.
 
 ## Troubleshooting
 

@@ -116,12 +116,31 @@ async def test_completed_call_frees_the_active_slot(async_session, test_user):
 
 
 @pytest.mark.integration
-async def test_get_by_elevenlabs_conversation_id(async_session, test_user):
+async def test_get_by_vendor_conversation_id(async_session, test_user):
     repo = TelephonyRepository(async_session)
-    call = await repo.create(_call_data(test_user.id, elevenlabs_conversation_id="conv_abc"))
-    found = await repo.get_by_elevenlabs_conversation_id("conv_abc")
+    call = await repo.create(_call_data(test_user.id, vendor_conversation_id="conv_abc"))
+    found = await repo.get_by_vendor_conversation_id("conv_abc")
     assert found is not None and found.id == call.id
-    assert await repo.get_by_elevenlabs_conversation_id("missing") is None
+    assert await repo.get_by_vendor_conversation_id("missing") is None
+
+
+@pytest.mark.integration
+async def test_the_vendors_conversation_id_is_stored_in_the_column_the_table_was_created_with(
+    async_session, test_user
+):
+    """The attribute names every vendor; the COLUMN keeps the name the table was
+    created under, so no migration rewrote it (ADR-393) — proven on the real
+    database, where a mapping to a column that does not exist would fail."""
+    repo = TelephonyRepository(async_session)
+    call = await repo.create(_call_data(test_user.id))
+    await repo.set_conversation_id(call.id, "sess_fish_1")
+    await async_session.flush()
+
+    stored = await async_session.scalar(
+        text("SELECT elevenlabs_conversation_id FROM phone_calls WHERE id = :id"),
+        {"id": call.id},
+    )
+    assert stored == "sess_fish_1"
 
 
 @pytest.mark.integration

@@ -40,10 +40,7 @@ export function RoutineWebhookSecretDialog({ drawn, onClose }: RoutineWebhookSec
   const copied = t('scheduled_actions.webhook.copied');
   return (
     <Dialog open={drawn !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent
-        className="sm:max-w-2xl"
-        onInteractOutside={event => event.preventDefault()}
-      >
+      <DialogContent className="sm:max-w-2xl" onInteractOutside={event => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
@@ -78,7 +75,7 @@ export function RoutineWebhookSecretDialog({ drawn, onClose }: RoutineWebhookSec
               <p className="text-xs text-muted-foreground">
                 {t('scheduled_actions.webhook.example_hint')}
               </p>
-              <pre className="select-all whitespace-pre-wrap wrap-anywhere rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
+              <pre className="select-all whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted p-3 font-mono text-xs leading-relaxed">
                 <code>{signedCallExample(drawn)}</code>
               </pre>
             </figure>

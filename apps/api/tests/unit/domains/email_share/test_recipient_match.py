@@ -15,8 +15,10 @@ import pytest
 from src.core.config import get_settings
 from src.domains.email_share.recipient_match import (
     RecipientSuggestion,
+    match_lines,
     match_recipients,
     project_directory,
+    project_mobile_lines,
 )
 
 pytestmark = pytest.mark.unit
@@ -239,4 +241,51 @@ class TestWhatIsSuggested:
 
         assert [s.email for s in match_recipients(directory, "valid", limit=10, min_chars=2)] == [
             "valid@example.org"
+        ]
+
+
+class TestMobileLines:
+    """The SMS recipient field (spec 2026-11-18, § 5.6): the same directory and the same
+    match, projected on the numbers that can receive an SMS — the number decides, never the
+    contact's label."""
+
+    @pytest.fixture(autouse=True)
+    def in_france(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(get_settings(), "telephony_default_country_code", "+33", raising=False)
+
+    @staticmethod
+    def _lines(*persons: dict[str, Any], query: str) -> list[tuple[str, str]]:
+        entries = project_mobile_lines(list(persons))
+        return [
+            (found.name, found.line) for found in match_lines(entries, query, limit=10, min_chars=2)
+        ]
+
+    def test_only_a_mobile_line_is_offered_whatever_its_label(self) -> None:
+        landline_called_mobile = person(display="Alice Martin", given="Alice")
+        landline_called_mobile["phoneNumbers"] = [{"value": "01 42 68 53 00", "type": "mobile"}]
+        unlabelled_mobile = person(display="Alice Durand", phones=("06 12 34 56 78",))
+        only_a_landline = person(display="Alice Petit", phones=("01 42 68 53 01",))
+
+        found = self._lines(
+            landline_called_mobile, unlabelled_mobile, only_a_landline, query="alice"
+        )
+
+        assert found == [("Alice Durand", "+33612345678")]
+
+    def test_every_mobile_of_a_contact_is_a_line_and_one_number_is_one_line(self) -> None:
+        two = person(display="Bob", phones=("06 12 34 56 78", "+33 7 98 76 54 32"))
+        twice = person(display="Bob bis", phones=("+33612345678",))
+
+        found = self._lines(two, twice, query="bob")
+
+        assert found == [("Bob", "+33612345678"), ("Bob", "+33798765432")]
+
+    def test_digits_find_a_line_whatever_its_spelling(self) -> None:
+        mobile = person(display="Carl", phones=("06 12 34 56 78",))
+        assert self._lines(mobile, query="345678") == [("Carl", "+33612345678")]
+        assert self._lines(mobile, query="+33 6 12") == [("Carl", "+33612345678")]
+
+    def test_a_contact_with_no_name_is_shown_by_its_line(self) -> None:
+        assert self._lines(person(phones=("06 12 34 56 78",)), query="0612") == [
+            ("+33612345678", "+33612345678")
         ]

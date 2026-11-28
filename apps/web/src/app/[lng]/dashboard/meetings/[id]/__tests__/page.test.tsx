@@ -7,6 +7,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { formatEuro } from '@/lib/format';
 import type { MeetingDetail, MeetingReport } from '@/types/meetings';
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'meeting-detail-owner' } }) }));
@@ -266,8 +267,11 @@ describe('MeetingPage — READY minutes', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Point projet');
     expect(screen.getByText('Salle Ada')).toBeInTheDocument();
     expect(screen.getByText('1:00:00')).toBeInTheDocument();
-    // The cost fact states the total with its two paid units (the stub echoes the key).
-    expect(screen.getByText('meetings.detail.cost_breakdown')).toBeInTheDocument();
+    // The cost fact states the total alone, in the page's language (owner request 2026-11-25):
+    // what each paid unit cost stays on the minutes' card of the chat.
+    expect(screen.getByText('meetings.detail.cost')).toBeInTheDocument();
+    expect(screen.getByText(formatEuro(0.372, 4, 'en'))).toBeInTheDocument();
+    expect(screen.queryByText('meetings.detail.cost_breakdown')).not.toBeInTheDocument();
     expect(screen.getByText('La migration est terminée.')).toBeInTheDocument();
     expect(screen.getByText('Préparer la bascule · Marc · 2026-09-09')).toBeInTheDocument();
     expect(screen.getByText('meetings.detail.generated_badge')).toBeInTheDocument();

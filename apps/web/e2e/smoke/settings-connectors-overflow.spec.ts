@@ -24,7 +24,6 @@ const CONNECTORS = [
   'google_calendar',
   'google_drive',
   'google_tasks',
-  'openweathermap',
   'perplexity',
   'brave_search',
 ].map((connector_type, i) => ({

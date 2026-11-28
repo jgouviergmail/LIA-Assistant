@@ -22,6 +22,12 @@ OpenAI's strict mode guarantees 100% schema conformance but has limitations:
   by ``function_calling``, which accepts it — its defaults are what keeps a
   model's omitted field from failing validation on every other provider, so
   the schema is never bent to fit.
+- Only the keywords the strict path is documented or measured to accept, and
+  no array without ``items``. Measured 2026-11-25 (LS-2 proof, every census
+  schema sent to the strict path): a tagged union's ``oneOf`` and a tuple's
+  ``prefixItems`` were judged compatible and answered 400 on every call. The
+  door's schemas are sent in forms without them (``output_schema``); this
+  check keeps any other unmeasured construct on the permissive path.
 
 See: https://platform.openai.com/docs/guides/structured-outputs#supported-schemas
 """
@@ -88,7 +94,103 @@ def _analyze_schema_strict_compatibility(schema: type[BaseModel]) -> tuple[bool,
     if shape is not None:
         return False, f"not_strict_shaped: {shape}"
 
+    # Check 5: only the keywords the strict path is documented or measured to accept
+    construct = _unsupported_construct(json_schema)
+    if construct is not None:
+        return False, construct
+
     return True, "compatible"
+
+
+#: The keywords OpenAI's strict mode is documented to accept, or was measured accepting when
+#: every census schema was sent to it (LS-2 proof, 2026-11-25). The same proof judged two
+#: schemas compatible that answered 400 on every call (« 'oneOf' is not permitted », « array
+#: schema missing items »): a keyword outside this set keeps the permissive path.
+_STRICT_KEYWORDS = frozenset(
+    {
+        "type",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "anyOf",
+        "$ref",
+        "$defs",
+        "definitions",
+        "enum",
+        "const",
+        "title",
+        "description",
+        "format",
+        "pattern",
+        "minLength",
+        "maxLength",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minItems",
+        "maxItems",
+    }
+)
+#: Where a schema keeps the schemas it holds: a mapping of them, a list of them, or one.
+_HOLDS_MAP = ("properties", "$defs", "definitions")
+_HOLDS_LIST = ("anyOf",)
+_HOLDS_ONE = ("items", "additionalProperties")
+
+
+def _unsupported_construct(node: Any, path: str = "") -> str | None:
+    """The first schema node strict mode refuses for a keyword or a bare array, or None.
+
+    The walk follows only the keywords that hold schemas, so a property NAME is never read as
+    a keyword, and it stops at the first refusal: a schema it cannot vouch for goes by
+    ``function_calling``, which accepts it.
+
+    Args:
+        node: A JSON-schema fragment.
+        path: Where it sits (for the reason).
+
+    Returns:
+        ``"unsupported_keyword: <keywords> at <path>"`` or ``"array_without_items: <path>"``.
+    """
+    if not isinstance(node, dict):
+        return None
+    refusal = _node_refusal(node, path or "/")
+    if refusal is not None:
+        return refusal
+    for child_path, child in _held_schemas(node, path):
+        found = _unsupported_construct(child, child_path)
+        if found is not None:
+            return found
+    return None
+
+
+def _node_refusal(node: dict[str, Any], where: str) -> str | None:
+    """What strict mode refuses in this node itself: a keyword outside its set, a bare array."""
+    unknown = sorted(set(node) - _STRICT_KEYWORDS)
+    if unknown:
+        return f"unsupported_keyword: {', '.join(unknown)} at {where}"
+    kind = node.get("type")
+    kinds = kind if isinstance(kind, list) else [kind]
+    if "array" in kinds and not isinstance(node.get("items"), dict):
+        return f"array_without_items: {where}"
+    return None
+
+
+def _held_schemas(node: dict[str, Any], path: str) -> list[tuple[str, Any]]:
+    """The schemas a node holds, each with where it sits; never a mapping's keys."""
+    held: list[tuple[str, Any]] = []
+    for key in _HOLDS_MAP:
+        value = node.get(key)
+        if isinstance(value, dict):
+            held.extend((f"{path}/{key}/{name}", child) for name, child in value.items())
+    for key in _HOLDS_LIST:
+        value = node.get(key)
+        if isinstance(value, list):
+            held.extend((f"{path}/{key}/{index}", child) for index, child in enumerate(value))
+    held.extend((f"{path}/{key}", node.get(key)) for key in _HOLDS_ONE)
+    return held
 
 
 def _strict_shape_violation(node: Any, path: str = "") -> str | None:

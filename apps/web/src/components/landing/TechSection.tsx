@@ -128,7 +128,7 @@ export async function TechSection({ lng }: TechSectionProps) {
 
   return (
     <section id="technology" className="landing-section py-24 bg-card" aria-labelledby="tech-title">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto gutter-page">
         <FadeInOnScroll>
           <div className="mb-10">
             <h2 id="tech-title" className="text-3xl mobile:text-4xl font-bold tracking-tight mb-4">

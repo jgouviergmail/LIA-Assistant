@@ -45,6 +45,7 @@ def _connectors() -> MagicMock:
         return_value=SimpleNamespace(connector_type="elevenlabs_live")
     )
     connectors.api_key_of = AsyncMock(return_value="sk_test")
+    connectors.db = SimpleNamespace(commit=AsyncMock())
     return connectors
 
 
@@ -68,7 +69,12 @@ class _Billing:
         self.asked: list[tuple[str, str]] = []
 
     async def conversation_bill(
-        self, api_key: str, conversation_id: str, *, timeout: float
+        self,
+        api_key: str,
+        conversation_id: str,
+        *,
+        timeout: float,
+        expected_model: str | None = None,
     ) -> LiveVendorBill | None:
         self.asked.append((api_key, conversation_id))
         if self.error is not None:

@@ -63,6 +63,33 @@ def init_conversation_cleanup() -> None:
     configure_account_cleanup(NativeAccountCleanup())
 
 
+def init_focus_lifecycle() -> None:
+    """Refuse startup if a mounted focus surface has no atomic privacy owner."""
+    from src.domains.shared.focus_lifecycle import focus_lifecycle
+
+    try:
+        focus_lifecycle()
+    except RuntimeError as exc:
+        raise StartupCompletenessError("focus_lifecycle_not_installed") from exc
+
+
+def init_training_lifecycle() -> None:
+    """Refuse startup if rehearsal copies have no atomic source-erasure owner."""
+    from src.core.training_live import assert_training_live_installed
+    from src.domains.agents.prompts.prompt_loader import PromptIntegrityError, PromptLoadError
+    from src.domains.shared.training_lifecycle import training_lifecycle
+    from src.domains.shared.training_mail import training_mail
+    from src.domains.training.features import assert_training_policies
+
+    try:
+        training_lifecycle()
+        training_mail()
+        assert_training_live_installed()
+        assert_training_policies()
+    except (RuntimeError, ValueError, PromptLoadError, PromptIntegrityError) as exc:
+        raise StartupCompletenessError("training_registry_incomplete") from exc
+
+
 def init_live_connector_preferences() -> None:
     """Withdraw prior Live connector bindings before installing the current owner."""
     from src.infrastructure.live_connector_preferences import (
@@ -601,6 +628,70 @@ def _install_portrait_sources() -> None:
         raise StartupCompletenessError(str(exc)) from exc
 
 
+def _install_private_session_readers() -> None:
+    """Wire the two private workspaces into LIA's context seam, and prove it.
+
+    What a person did in Focus and Theatre reaches LIA's own context only as a
+    count, a duration and a title (``domains/shared/private_sessions``); each
+    workspace offers its reader, the boot installs both explicitly (ADR-270) and
+    refuses a registry missing one: a surface would otherwise read « nothing
+    lately » for a workspace nobody reads.
+
+    Raises:
+        StartupCompletenessError: When a declared workspace has no reader.
+    """
+    from src.domains.focus.session_reader import read_focus_sessions
+    from src.domains.shared.private_sessions import (
+        assert_session_readers_complete,
+        install_session_reader,
+    )
+    from src.domains.training.session_reader import read_theatre_sessions
+
+    install_session_reader("focus", read_focus_sessions)
+    install_session_reader("theatre", read_theatre_sessions)
+    try:
+        assert_session_readers_complete()
+    except RuntimeError as exc:
+        logger.error("private_session_readers_incomplete", error=str(exc), exc_info=True)
+        raise StartupCompletenessError(str(exc)) from exc
+
+
+def _install_original_reprojectors() -> None:
+    """Wire the two renderings rag_spaces cannot rebuild itself, and prove it (ADR-395).
+
+    Minutes and kept answers are projected into knowledge spaces by the domains
+    owning their record; both import ``rag_spaces``, so they offer their way
+    back instead of being imported. The boot installs both explicitly
+    (ADR-270), then refuses a source type with no way back: a lost original the
+    operator's restoration would silently skip.
+
+    Raises:
+        StartupCompletenessError: When a source type has no way back.
+    """
+    from src.domains.bookmarks.original_restorer import restore_kept_answer_original
+    from src.domains.meetings.index_publication import capture_minutes_publication
+    from src.domains.meetings.original_restorer import restore_minutes_original
+    from src.domains.rag_spaces.models import RAGDocumentSourceType
+    from src.domains.rag_spaces.original_restoration import (
+        assert_restorations_complete,
+        install_reprojector,
+    )
+    from src.domains.rag_spaces.publication import (
+        assert_publications_complete,
+        install_publication,
+    )
+
+    install_publication(RAGDocumentSourceType.MEETING, capture_minutes_publication)
+    install_reprojector(RAGDocumentSourceType.MEETING, restore_minutes_original)
+    install_reprojector(RAGDocumentSourceType.BOOKMARK, restore_kept_answer_original)
+    try:
+        assert_restorations_complete()
+        assert_publications_complete()
+    except StartupCompletenessError as exc:
+        logger.error("original_reprojectors_incomplete", error=str(exc), exc_info=True)
+        raise
+
+
 def _install_habit_usage_ports() -> None:
     """Wire what habits reads from, and does through, other domains — and prove it (ADR-375).
 
@@ -645,6 +736,37 @@ def _install_habit_usage_ports() -> None:
     except AssertionError as exc:
         logger.error("habit_usage_ports_incomplete", error=str(exc), exc_info=True)
         raise StartupCompletenessError(str(exc)) from exc
+
+
+def _validate_weather_alert_vocabulary() -> None:
+    """Refuse to boot on a weather alert measure without bounds (ADR-085 pattern).
+
+    The bounds are published to the settings and the assistant and enforced on
+    every rule: a measure without them would accept any threshold in silence.
+
+    Raises:
+        StartupCompletenessError: A measure lacks bounds, or a preset leaves them.
+    """
+    from src.domains.weather_alerts.vocabulary import assert_metric_specs_complete
+
+    assert_metric_specs_complete()
+
+
+def _validate_media_registries() -> None:
+    """Refuse to boot on a Media country or TV guide the section could not serve (ADR-085).
+
+    Raises:
+        StartupCompletenessError: A language opens on an undeclared country, a
+            guide is incomplete, ``MEDIA_TV_SOURCE_URLS`` names an undeclared country,
+            or a cinema origin is not exactly a country or a part of the world.
+    """
+    from src.domains.media.cinema_origins import assert_origins_complete
+    from src.domains.media.countries import assert_countries_complete
+    from src.domains.media.tv_sources import assert_tv_sources_complete
+
+    assert_countries_complete()
+    assert_tv_sources_complete()
+    assert_origins_complete()
 
 
 def _validate_diagnostics_registries() -> None:
@@ -968,6 +1090,8 @@ def run_failfast_validations() -> None:
     # any feature flag).
     _validate_memory_category_vocabulary()
     _validate_diagnostics_registries()
+    _validate_weather_alert_vocabulary()
+    _validate_media_registries()
     _validate_redis_key_families()
     _install_consultation_sink()
     _install_action_recorder()
@@ -975,7 +1099,9 @@ def run_failfast_validations() -> None:
     _install_ticket_releaser()
     _install_release_listener()
     _install_portrait_sources()
+    _install_private_session_readers()
     _install_habit_usage_ports()
+    _install_original_reprojectors()
 
     # Enforce the PostgreSQL connection budget (F004): fail-fast in production,
     # warn in development. The shipped prod profile fits (168 ≤ 195 usable), so an

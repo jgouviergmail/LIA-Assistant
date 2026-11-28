@@ -20,6 +20,11 @@ here, once:
 
 A contact without an address is never suggested: there is nothing to put in
 the field. One line per address; an address two contacts share, once.
+
+The SMS recipient field (spec 2026-11-18, § 5.6) reads the SAME directory with the
+SAME match, projected on the numbers instead: one line per number that can receive
+an SMS (``telephony/phone_numbers.mobile_line`` — the number decides, never the
+contact's label), names first, then digits.
 """
 
 from __future__ import annotations
@@ -27,10 +32,10 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from src.domains.shared.text_normalization import fold_email, fold_name
-from src.domains.telephony.phone_numbers import number_search_variants
+from src.domains.telephony.phone_numbers import mobile_line, number_search_variants
 
 #: Anything that is not a letter or a digit separates two words of a name.
 _SEPARATORS = re.compile(r"[\W_]+")
@@ -84,7 +89,26 @@ def _significant_digits(number: str) -> str:
     return re.sub(r"\D", "", number).lstrip("0")
 
 
-def _entries_of(person: dict[str, Any]) -> Iterator[RecipientEntry]:
+@dataclass(frozen=True, slots=True)
+class _PersonView:
+    """What one contact gives the match: its label, its name words, its numbers' digits."""
+
+    label: str
+    words: tuple[str, ...]
+    compacts: tuple[str, ...]
+    phones: tuple[str, ...]
+
+
+def _number_digits(number: str) -> set[str]:
+    """The significant digits of every spelling a number answers to."""
+    return {
+        digits
+        for variant in number_search_variants(number)
+        if (digits := _significant_digits(variant))
+    }
+
+
+def _person_view(person: dict[str, Any]) -> _PersonView:
     names = person.get("names")
     displays = list(_strings(names, "displayName"))
     givens = list(_strings(names, "givenName"))
@@ -103,22 +127,30 @@ def _entries_of(person: dict[str, Any]) -> Iterator[RecipientEntry]:
     phones = {
         digits
         for number in _strings(person.get("phoneNumbers"), "value")
-        for variant in number_search_variants(number)
-        if (digits := _significant_digits(variant))
+        for digits in _number_digits(number)
     }
-    label = displays[0] if displays else " ".join((*givens[:1], *families[:1]))
+    return _PersonView(
+        label=displays[0] if displays else " ".join((*givens[:1], *families[:1])),
+        words=tuple(words),
+        compacts=tuple(sorted(compacts)),
+        phones=tuple(sorted(phones)),
+    )
+
+
+def _entries_of(person: dict[str, Any]) -> Iterator[RecipientEntry]:
+    view = _person_view(person)
     for email in _strings(person.get("emailAddresses"), "value"):
         local = email.split("@", 1)[0]
-        name = label or email
+        name = view.label or email
         yield RecipientEntry(
             name=name,
             email=email,
             sort_key=(fold_name(name), fold_email(email)),
-            words=tuple(words),
-            compacts=tuple(sorted(compacts)),
+            words=view.words,
+            compacts=view.compacts,
             address=fold_email(email),
             address_words=_words(local),
-            phones=tuple(sorted(phones)),
+            phones=view.phones,
         )
 
 
@@ -137,7 +169,17 @@ def project_directory(persons: Iterable[Any]) -> list[RecipientEntry]:
     ]
 
 
-def _name_matches(entry: RecipientEntry, query_words: tuple[str, ...]) -> bool:
+class _Named(Protocol):
+    """What a name match reads of an entry, whatever it offers."""
+
+    @property
+    def words(self) -> tuple[str, ...]: ...
+
+    @property
+    def compacts(self) -> tuple[str, ...]: ...
+
+
+def _name_matches(entry: _Named, query_words: tuple[str, ...]) -> bool:
     if all(any(word.startswith(typed) for word in entry.words) for typed in query_words):
         return True
     compact = "".join(query_words)
@@ -173,6 +215,11 @@ def _query_parts(query: str, min_chars: int) -> tuple[str, tuple[str, ...], str 
         return typed, (), _phone_digits(typed)
     words = _words(typed) if len(typed) >= min_chars else ()
     return typed, words, None
+
+
+def reads_as_number(query: str) -> bool:
+    """Whether a query is a number: digits and phone punctuation, three digits at least."""
+    return _phone_digits(query.strip()) is not None
 
 
 def is_searchable(query: str, min_chars: int) -> bool:
@@ -233,6 +280,101 @@ def match_recipients(
             continue
         seen.add(entry.address)
         suggestions.append(RecipientSuggestion(name=entry.name, email=entry.email))
+        if len(suggestions) == limit:
+            break
+    return suggestions
+
+
+@dataclass(frozen=True, slots=True)
+class LineSuggestion:
+    """One line of the SMS recipient list: who, and the E.164 line that goes in the field."""
+
+    name: str
+    line: str
+
+
+@dataclass(frozen=True, slots=True)
+class LineEntry:
+    """One mobile line of one contact, with everything a query is compared to."""
+
+    name: str
+    line: str
+    sort_key: tuple[str, str]
+    words: tuple[str, ...]
+    compacts: tuple[str, ...]
+    phones: tuple[str, ...]
+
+
+def _lines_of(person: dict[str, Any]) -> Iterator[LineEntry]:
+    view = _person_view(person)
+    seen: set[str] = set()
+    for number in _strings(person.get("phoneNumbers"), "value"):
+        line = mobile_line(number)
+        if line is None or line in seen:
+            continue
+        seen.add(line)
+        name = view.label or line
+        yield LineEntry(
+            name=name,
+            line=line,
+            sort_key=(fold_name(name), line),
+            words=view.words,
+            compacts=view.compacts,
+            phones=tuple(sorted(_number_digits(line))),
+        )
+
+
+def project_mobile_lines(persons: Iterable[Any]) -> list[LineEntry]:
+    """Every number of the directory that can receive an SMS, with what a query is compared to.
+
+    Args:
+        persons: People-shape contacts (``clients/contact_directory``); a malformed one is
+            skipped, never fatal.
+
+    Returns:
+        One entry per mobile line of each contact (``mobile_line``); a landline, whatever
+        its label, has none.
+    """
+    return [entry for person in persons if isinstance(person, dict) for entry in _lines_of(person)]
+
+
+def _line_rank(entry: LineEntry, words: tuple[str, ...], digits: str | None) -> int:
+    """0 name, 2 number, 3 no match — the order the list shows them in."""
+    if words and _name_matches(entry, words):
+        return 0
+    if digits and any(digits in phone for phone in entry.phones):
+        return 2
+    return 3
+
+
+def match_lines(
+    entries: list[LineEntry], query: str, *, limit: int, min_chars: int
+) -> list[LineSuggestion]:
+    """The lines to offer for one query: names first, then numbers, each line once.
+
+    Args:
+        entries: The projected lines.
+        query: What is being typed in the field (one recipient).
+        limit: The published number of suggestions.
+        min_chars: The published minimum length of a name query.
+
+    Returns:
+        At most ``limit`` suggestions, in a stable order.
+    """
+    _typed, words, digits = _query_parts(query, min_chars)
+    if not words and digits is None:
+        return []
+    ranked = sorted(
+        ((rank, entry) for entry in entries if (rank := _line_rank(entry, words, digits)) < 3),
+        key=lambda pair: (pair[0], pair[1].sort_key),
+    )
+    seen: set[str] = set()
+    suggestions: list[LineSuggestion] = []
+    for _rank, entry in ranked:
+        if entry.line in seen:
+            continue
+        seen.add(entry.line)
+        suggestions.append(LineSuggestion(name=entry.name, line=entry.line))
         if len(suggestions) == limit:
             break
     return suggestions

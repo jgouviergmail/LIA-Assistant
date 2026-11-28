@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 
 import { Card } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -129,8 +129,7 @@ function OwnedPeerConnectionsSettings({ lng }: BaseSettingsProps) {
   // this subtree for a spinner then would unmount the discovery block under a
   // user mid-search — losing their typed query, their results and their
   // keyboard focus. Refreshes are announced with aria-busy instead.
-  const commandClass =
-    'rounded-[var(--lia-radius-lg)] border border-border px-4 [&>summary]:min-h-11';
+  const commandClass = 'rounded-surface border border-border px-4 [&>summary]:min-h-11';
   const content =
     (error || retrying) && !hasCompleteData ? null : initialLoading ? (
       <div className="space-y-4" aria-busy="true">
@@ -223,7 +222,7 @@ function OwnedPeerConnectionsSettings({ lng }: BaseSettingsProps) {
           titleClassName="whitespace-normal break-words"
           badge={requests.length}
           badgeClassName="bg-primary/10 text-primary"
-          className="rounded-2xl border-border px-4 [&>summary]:min-h-12 sm:px-5"
+          className="rounded-surface border-border px-4 [&>summary]:min-h-12 sm:px-5"
         >
           <PeerRequestsBlock
             lng={lng}
@@ -297,14 +296,9 @@ function OwnedPeerConnectionsSettings({ lng }: BaseSettingsProps) {
         <Alert variant="error" className="mb-5">
           <div className="space-y-3" aria-busy={retrying}>
             <p>{t('settings.peers.load_error')}</p>
-            <Button
-              type="button"
-              variant="outline"
-              aria-disabled={retrying}
-              onClick={() => void retry()}
-            >
+            <RetryButton type="button" busy={retrying} onRetry={() => void retry()}>
               {t('common.retry')}
-            </Button>
+            </RetryButton>
           </div>
         </Alert>
       )}

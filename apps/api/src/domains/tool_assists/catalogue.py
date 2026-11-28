@@ -20,6 +20,7 @@ from src.domains.agents.emails.reply_drafting import LLM_TYPE as MAIL_WRITING_SL
 SECTION_MAIL: Final = "mail"
 SECTION_FILES: Final = "files"
 SECTION_CONTACTS: Final = "contacts"
+SECTION_SMS: Final = "sms"
 
 
 class ToolAssist(str, Enum):
@@ -52,6 +53,7 @@ class ToolAssist(str, Enum):
     SELECTION_INTERNET = "selection_internet"
     READ_ALOUD = "read_aloud"
     WRITING_STYLE_LEARN = "writing_style_learn"
+    SMS_REPLY = "sms_reply"
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,9 @@ ASSISTS: Final[dict[ToolAssist, AssistSpec]] = {
     # The person's click in the settings: their sent mail read, how they write learned by
     # the slot that writes their e-mails (ADR-383 amendment 2026-11-16).
     ToolAssist.WRITING_STYLE_LEARN: AssistSpec(slot=MAIL_WRITING_SLOT, sections=(SECTION_MAIL,)),
+    # The assistant's one SMS writer, on its slot: the same words as reply_sms_tool, read from
+    # the archive with the person's SMS assistant consent (spec 2026-11-18, § 5.9).
+    ToolAssist.SMS_REPLY: AssistSpec(slot=MAIL_WRITING_SLOT, sections=(SECTION_SMS,)),
 }
 
 

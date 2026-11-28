@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Date**: 2026-11-14
-**Application**: LIA v5.1.0
+**Application**: LIA v6.0.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Nearly all of the code was written by an AI. My job was to direct it: a written 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some sixty backend domain packages | **1,238,386** |
-| Automated tests inventoried, in suites matched to commits and to releases | **89,444** |
-| Documented architecture decisions (ADR) | **389** |
-| Versions shipped at a steady pace | **298** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,409,638** |
+| Automated tests inventoried, in suites matched to commits and to releases | **99,139** |
+| Documented architecture decisions (ADR) | **399** |
+| Versions shipped at a steady pace | **299** |
 | Languages, with parity checked automatically | **6** |
 | Technical audit across 24 areas | **7.9/10** |
 
@@ -29,7 +29,7 @@ What I take from it: AI-assisted development can already be industrialized. What
 
 I applied the same discipline to the product. Sometimes LIA hands a small decision to a model, such as choosing a route or a format. When she does, she limits the possible choices, measures what that costs and keeps the authority to check and confirm the result. These decisions are optional, and a model's confidence never becomes a permission.
 
-The features built for long-term use show their limits too. A decision can be found again in the full minutes of a meeting. Reusable know-how can be passed on to a trusted person: a shared capability arrives switched off, without the sender's credentials. LIA can assess an email, but that assessment remains a clue and does not prove the email is safe. She can show the places she suggests together on one map; opening that interactive map remains the person's choice, and its cost is shown. A place picked on the map gives its details and a route, billed once and counted.
+The features built for long-term use show their limits too. A decision can be found again in the full minutes of a meeting. Reusable know-how can be passed on to a trusted person: a shared capability arrives switched off, without the sender's credentials. LIA can assess an email, but that assessment remains a clue and does not prove the email is safe. She can show the places she suggests together on one map; opening that interactive map remains the person's choice, and its cost is shown. A place picked on the map gives its details and a route, billed once and counted. In Writing, a proposal from LIA concerns the revision she read and arrives as tracked changes that only the person's acceptance writes; a rehearsal or a language session, for its part, feeds neither memory nor journals.
 
 LIA can also open a personal discussion on her own, but only at the hours, from the sources and on the topics the person has allowed. She shows why she is writing, what context she relies on and what it costs, and four reactions let the person answer. SMS messages relayed by a phone go into a private archive, which the assistant reads only with a separate consent.
 
@@ -64,7 +64,7 @@ The shared world gives the assistant places: a library for knowledge, a multimed
 
 I also wanted using an assistant to leave room for doing things yourself. The Tools workspace uses the same connected services, but a gesture by hand there calls no model and is not recorded as LIA’s act; what a click asks of it stays a proposal, traced and billed to whoever asked. Delegation and direct control can share an interface while keeping clear who decided, who acted and what was approved.
 
-Here are three structural decisions, among the 389 documented.
+Here are three structural decisions, among the 399 documented.
 
 The first is about **sovereignty**: I did not want any irreversible dependency on a vendor. The AI models (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity and local models through Ollama) all go through the same abstraction, so each use can switch provider through configuration alone, with costs compared. On the services side, Google, Apple and Microsoft are interchangeable in each category, whether mail, calendar or contacts. Self-hosting gives control of the server: account data is stored on the instance and connector credentials are encrypted. The remote services the person chooses still receive the data they need for their part of the request.
 
@@ -82,7 +82,7 @@ What a stranger sends, an email or its attachment, remains data to read and neve
 
 I fly this system on instruments.
 
-- **Observability**: about thirty dashboards cover application health, service commitments, AI costs, agent behavior and infrastructure. They rest on more than 600 metrics, centralized structured logs and end-to-end distributed tracing. Logs, metrics and traces keep facts only, never people's words or names. More than fifty operating procedures are written down, for diagnosis, remediation and restoration. The instruments reach down to the processes: each API worker publishes how much memory it holds, so a container's total can be read process by process. An instrument also measures what it says it measures: the latency alert counts only the turns a person waits for, and the server's daily report starts with what monitoring recorded, rather than with a snapshot.
+- **Observability**: about thirty dashboards cover application health, service commitments, AI costs, agent behavior and infrastructure. They rest on more than 700 metrics, centralized structured logs and end-to-end distributed tracing. Logs, metrics and traces keep facts only, never people's words or names. More than fifty operating procedures are written down, for diagnosis, remediation and restoration. The instruments reach down to the processes: each API worker publishes how much memory it holds, so a container's total can be read process by process. An instrument also measures what it says it measures: the latency alert counts only the turns a person waits for, and the server's daily report starts with what monitoring recorded, rather than with a snapshot.
 - **Self-diagnosis**: the assistant reads this telemetry herself. She checks herself at regular intervals, remembers the incidents she has diagnosed using those procedures, and works around a known outage in her answers. Every diagnosis shows the evidence it rests on.
 - **Delivery**: containerized deployment, automated schema migrations, images published for two hardware architectures (amd64 and arm64).
 - **Supply chain**: every building block of the server is pinned by its digest and inventoried with every version. A weekly watch reads the security advisories each dependency publishes, including those no public database relays. An update waits out a cooling-off period and never moves backwards, and every version is installed on clean machines before it is published.

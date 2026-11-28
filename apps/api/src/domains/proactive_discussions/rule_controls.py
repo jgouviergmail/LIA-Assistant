@@ -12,8 +12,12 @@ from typing import Annotated
 from pydantic import AwareDatetime, Field, StrictBool, StrictInt
 
 from src.core.config import settings
-from src.core.constants import DISCUSSION_RULE_REFUSAL_FIRST_WAIT_INTERVALS
+from src.core.constants import (
+    DISCUSSION_QUOTE_MAX_CHARS,
+    DISCUSSION_RULE_REFUSAL_FIRST_WAIT_INTERVALS,
+)
 from src.domains.shared.discussion_sources import DiscussionValue, NonEmpty, SourceKey
+from src.infrastructure.llm.output_schema import OutputSchema
 
 #: A support is a whole first-party statement: a procedural memory with its nuance
 #: and topic, or a reply (up to a chat message). The token budgets bound the set;
@@ -32,11 +36,11 @@ class ControlSupport(DiscussionValue):
 class DeniedSource(DiscussionValue):
     source: SourceKey
     support_id: NonEmpty
-    quote: Annotated[str, Field(min_length=1, max_length=400)]
+    quote: Annotated[str, Field(min_length=1, max_length=DISCUSSION_QUOTE_MAX_CHARS)]
 
 
 # MODEL-FACING (rule compiler): the denied sources, or an abstention from reading.
-class RuleCompilation(DiscussionValue):
+class RuleCompilation(OutputSchema, DiscussionValue):
     abstain: StrictBool
     denied: Annotated[tuple[DeniedSource, ...], Field(max_length=len(SourceKey))]
 

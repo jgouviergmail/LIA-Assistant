@@ -15,7 +15,8 @@
  * - a plain string — the common case (`ResourceNotFoundError`, `ConflictError`…);
  * - `{"errors": [{"field": ..., "message": ...}]}` — `ConnectorValidationError`;
  * - a list of `{"loc": ..., "msg": ...}` — Pydantic/`StructuredValidationError`;
- * - `{"code": ..., "message": ...}` — a coded refusal (live mode, ADR-299).
+ * - `{"code": ..., "message": ...}` — a coded refusal (live mode, ADR-299);
+ * - `{"error_code": ...}` — a refused command (application commands, training).
  *
  * @module api-error
  */
@@ -145,6 +146,53 @@ export function getApiErrorFields(error: unknown): Readonly<Record<string, unkno
   }
   const code = data.detail.code;
   return typeof code === 'string' && code.trim() ? data.detail : undefined;
+}
+
+/**
+ * The code of a service this instance has not set up (`raise_service_not_set_up`, held equal
+ * to `SERVICE_NOT_SET_UP_ERROR_CODE` by `test_media_frontend_sync.py`): a retry cannot change
+ * the answer, only the operator can, so a page says so and offers no Retry.
+ */
+export const SERVICE_NOT_SET_UP = 'service_not_set_up';
+
+/**
+ * The code of a refusal written in the COMMAND envelope (`detail: { error_code }`),
+ * the shape the application-command and training doors answer with
+ * (`domains/training/errors.refuse`).
+ *
+ * Kept apart from `getApiErrorCode` on purpose: its callers translate the
+ * `detail.code` family, and are never handed another one unasked.
+ *
+ * @param error - Anything a `catch` block received.
+ * @returns The code, or `undefined` when the refusal names none in that envelope.
+ */
+export function getApiCommandErrorCode(error: unknown): string | undefined {
+  if (!isRecord(error)) {
+    return undefined;
+  }
+  const data = (error as { data?: unknown }).data;
+  if (!isRecord(data) || !isRecord(data.detail)) {
+    return undefined;
+  }
+  const code = data.detail.error_code;
+  return typeof code === 'string' && code.trim() ? code : undefined;
+}
+
+/** A request failed validation solely within this body field, including its nested values. */
+export function onlyBodyFieldInvalid(error: unknown, field: string): boolean {
+  if (!isRecord(error) || !isRecord(error.data)) return false;
+  const details = error.data.detail;
+  return (
+    Array.isArray(details) &&
+    details.length > 0 &&
+    details.every(
+      issue =>
+        isRecord(issue) &&
+        Array.isArray(issue.loc) &&
+        issue.loc[0] === 'body' &&
+        issue.loc[1] === field
+    )
+  );
 }
 
 /**

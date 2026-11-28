@@ -90,14 +90,14 @@ class LLMTypeConfig(BaseModel):
     info: LLMTypeInfo
     effective: LLMAgentConfig  # Merged: defaults + overrides
     overrides: dict[str, Any]  # Non-null override fields from DB
-    defaults: LLMAgentConfig  # Code constants (LLM_DEFAULTS)
+    defaults: LLMAgentConfig  # Effective defaults before persisted overrides
     is_overridden: bool  # True if at least one DB override exists
 
 
 class LLMTypeConfigUpdate(BaseModel):
     """Request to update an LLM type's config (full replace semantics).
 
-    Each PUT replaces the entire override row. null = use code default.
+    Each PUT replaces the entire override row. null = inherit the default.
     The frontend always sends the complete state of overrides.
     """
 
@@ -123,6 +123,15 @@ class LLMTypeConfigUpdate(BaseModel):
     frequency_penalty: float | None = Field(None, ge=-2.0, le=2.0)
     presence_penalty: float | None = Field(None, ge=-2.0, le=2.0)
     max_tokens: int | None = Field(None, gt=0)
+    writing_input_tokens: int | None = Field(
+        default=None, gt=0, le=2**31 - 1, description="Override the Writing input token ceiling"
+    )
+    writing_framing_tokens: int | None = Field(
+        default=None,
+        gt=0,
+        le=2**31 - 1,
+        description="Override the Writing framing margin in tokens",
+    )
     timeout_seconds: int | None = Field(None, gt=0)
     # ADR-278: a property of THIS slot, not of the instance. Pre-filled from
     # what the model declares; an operator only stores a value they meant to

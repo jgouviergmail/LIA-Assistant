@@ -12,15 +12,18 @@
  * cannot sit in a date field: it is named beside it, and goes by its button. What LIA
  * found opens filled in, changed from the card as it stands; a new contact can start from
  * a photographed card or a sentence, typed or dictated, and its notes are written with LIA
- * (ADR-372, 2026-11-07). Either way the person saves it, or not.
+ * (ADR-372, 2026-11-07). Either way the person saves it, or not. Its groups are chosen here
+ * too, where the provider holds groups, and saved with it (owner request 2026-11-26): a change
+ * reads the ones it is in first, and sends them only when the set changed.
  */
 import { Plus, X } from '@/lib/icons';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useWorkbenchItem } from '@/hooks/useWorkbenchItem';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import {
@@ -42,13 +45,21 @@ import {
 } from '@/lib/workbench/contacts';
 import type { ProposedValue } from '@/lib/workbench/assist';
 import { workbenchRefusal } from '@/lib/workbench/errors';
-import type { WorkbenchContact } from '@/lib/workbench/types';
+import type { WorkbenchContact, WorkbenchContactGroup } from '@/lib/workbench/types';
 import { cn, generateUUID } from '@/lib/utils';
 
 import { FieldAssist } from '../assist/FieldAssist';
 import { NewContactAssist } from '../assist/NewContactAssist';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CancelButton, TOOL_FORM_SCREEN, ToolActions, ToolDialogHeader } from '../ToolForm';
+import { ContactGroupsPicker } from './ContactGroupsPicker';
+
+/** Where the provider holds groups: the account's, and how many one save may name. */
+export interface ContactEditorGroups {
+  known: readonly WorkbenchContactGroup[];
+  max: number;
+  nameMax: number | undefined;
+}
 
 export interface ContactEditorProps {
   lng: Language;
@@ -59,6 +70,8 @@ export interface ContactEditorProps {
   /** What the person kept of what LIA found: the form opens with it, unsaved. */
   found?: readonly ProposedValue[];
   bounds: Readonly<Record<string, number>>;
+  /** Present where the provider holds groups. */
+  groups?: ContactEditorGroups;
   onCreate: (body: NewContactBody) => Promise<unknown>;
   onUpdate: (body: ContactChangeBody) => Promise<unknown>;
   onClose: () => void;
@@ -70,11 +83,15 @@ export function ContactEditor({
   prefill,
   found,
   bounds,
+  groups,
   onCreate,
   onUpdate,
   onClose,
 }: ContactEditorProps) {
   const { t } = useTranslation(lng);
+  const held = useHeldGroups(contact, groups !== undefined);
+  // Null until the person touches the groups: an untouched set is never sent.
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const [initial] = useState(() =>
     contact ? fieldsOfContact(contact) : { ...EMPTY_CONTACT, ...prefill }
   );
@@ -88,7 +105,8 @@ export function ContactEditor({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (busy.current || !displayNameOf(fields)) return;
-    const change = contact ? contactChange(contact.id, initial, fields) : null;
+    const choice = held.names && chosen ? { held: held.names, chosen } : undefined;
+    const change = contact ? contactChange(contact.id, initial, fields, choice) : null;
     if (contact && change === null) {
       onClose();
       return;
@@ -97,7 +115,7 @@ export function ContactEditor({
     setSaving(true);
     setProblem(null);
     try {
-      await (change ? onUpdate(change) : onCreate(newContactBody(fields, key)));
+      await (change ? onUpdate(change) : onCreate(newContactBody(fields, key, chosen ?? [])));
       onClose();
     } catch (error: unknown) {
       const refusal = workbenchRefusal(error);
@@ -166,6 +184,18 @@ export function ContactEditor({
               onChange={event => set({ job_title: event.target.value })}
             />
           </div>
+          {groups && (
+            <ContactGroupsPicker
+              lng={lng}
+              value={chosen ?? held.names ?? []}
+              onChange={setChosen}
+              known={groups.known}
+              max={groups.max}
+              nameMax={groups.nameMax}
+              loading={held.loading}
+              unavailable={held.failed}
+            />
+          )}
           {(['emails', 'phones', 'addresses'] as const).map(list => (
             <MultiValueField
               key={list}
@@ -219,6 +249,29 @@ export function ContactEditor({
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * The groups a contact is in, read when its form opens; a new contact is in none.
+ *
+ * @returns Their names once read, whether the read is under way, and whether it failed.
+ */
+function useHeldGroups(
+  contact: WorkbenchContact | undefined,
+  offered: boolean
+): { names: readonly string[] | undefined; loading: boolean; failed: boolean } {
+  const params = useMemo(() => ({ id: contact?.id ?? '' }), [contact]);
+  const member = useWorkbenchItem<{ groups: WorkbenchContactGroup[] }>(
+    contact && offered ? '/workbench/contacts/member-of' : null,
+    params
+  );
+  const names = useMemo(() => member.item?.groups.map(group => group.name), [member.item]);
+  if (!contact) return { names: [], loading: false, failed: false };
+  return {
+    names,
+    loading: names === undefined && !member.error,
+    failed: names === undefined && Boolean(member.error),
+  };
 }
 
 /** A birthday: a day with its year, or one with none, named and removable. */

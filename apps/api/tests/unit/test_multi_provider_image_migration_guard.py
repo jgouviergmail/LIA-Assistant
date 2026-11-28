@@ -72,7 +72,7 @@ def test_the_seed_parser_reads_every_row() -> None:
     """A parser that matched nothing would make every check below vacuous."""
     rows = _seed_prices()
     assert len(rows) == _IMAGE_SEED.read_text(encoding="utf-8").count("gen_random_uuid()")
-    assert {row.group("provider") for row in rows} == {"openai", "qwen"}
+    assert {row.group("provider") for row in rows} == {"openai", "qwen", "gemini"}
 
 
 def test_every_migrated_catalogue_row_equals_its_seed_row() -> None:

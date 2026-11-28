@@ -1,6 +1,6 @@
 # Web search — who finds the links, and the instance's own search
 
-LIA searches the web in four places. This document says which service answers each of
+LIA searches the web on several explicit surfaces. This document says which service answers each of
 them, how the instance's keyless search (SearXNG) is run, and how to tell what it did.
 The decision and its measurements: [ADR-382](../architecture/ADR-382-The-Instance-Searches-The-Web-For-Who-Has-No-Key.md);
 the keyless frame it extends: [ADR-307](../architecture/ADR-307-Keyless-Connectors-Belong-To-The-Instance.md).
@@ -14,9 +14,18 @@ the keyless frame it extends: [ADR-307](../architecture/ADR-307-Keyless-Connecto
 | Interest sweep (`interests/services/content_sources`) | Brave, Perplexity | SearXNG (source `searxng`) | the reflection |
 | Tools — research a selection (`tool_assists/selection_research`) | Brave, then Perplexity | SearXNG | Wikipedia |
 | Radio — interest stories (`radio/interest_search`) | Brave, then Perplexity | — (a story is filed by its date; SearXNG gives none) | — |
+| Theatre — opted-in private preparation or written exchange (`training/research`) | Brave | SearXNG | — |
 
 The person's own key always wins: the instance answers only for whoever configured none,
 as Google Weather answers only for whoever configured no weather provider (ADR-307).
+
+Theatre has independent before/during switches, off by default. An explicit click
+owns a query-planning run through `theatre_research`, then one native public search.
+The result states `used`, `empty`, `unavailable` or `not_needed`; a failed search
+never becomes an empty success and is never silently handed to another provider.
+Query-planning tokens belong to that repetition's platform bill, including a paid
+query whose subsequent search failed. Consultations use `training:brave` or
+`training:searxng`. See [the private Theatre contract](THEATRE.md).
 
 In the chat's unified search, a link service that failed — the person's Brave as much as
 the instance's SearXNG — is said in what the model reads (« did not answer this time »),

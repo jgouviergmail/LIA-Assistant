@@ -80,23 +80,21 @@ class FeatureErrorBoundaryBase extends Component<Props, State> {
       return (
         <Card className="p-6">
           <div className="text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-yellow-100 mb-3">
-              <AlertTriangle className="h-6 w-6 text-yellow-600" aria-hidden="true" />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-warning/10 mb-3">
+              <AlertTriangle className="h-6 w-6 text-warning" aria-hidden="true" />
             </div>
 
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
+            <h3 className="text-lg font-semibold text-foreground mb-1">
               {t('errors.featureErrorBoundary.title', { feature })}
             </h3>
 
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+            <p className="text-sm text-muted-foreground mb-4">
               {t('errors.featureErrorBoundary.description')}
             </p>
 
             {process.env.NODE_ENV === 'development' && error && (
               <div className="mb-4 rounded-lg bg-muted p-3 text-left">
-                <p className="text-xs font-mono text-gray-800 dark:text-gray-200 break-all">
-                  {error.message}
-                </p>
+                <p className="text-xs font-mono text-foreground break-all">{error.message}</p>
               </div>
             )}
 

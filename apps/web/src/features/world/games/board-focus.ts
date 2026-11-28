@@ -21,7 +21,8 @@ export function useBoardFocus(count: number, columns: number, isCurrent: () => b
   useEffect(() => {
     if (placed.current || !isCurrent()) return;
     placed.current = true;
-    nodes.current[0]?.focus({ preventScroll: true });
+    if (!nodes.current.some(node => node === document.activeElement))
+      nodes.current[0]?.focus({ preventScroll: true });
   }, [isCurrent]);
   function keyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (!isCurrent() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

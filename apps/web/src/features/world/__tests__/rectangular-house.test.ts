@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
 import { WORLD, groundAt } from '../definition';
 import { compileNavigation, findRoute } from '../navigation';
+import { HOUSE_ZONES } from '../house-layout';
 
-const rooms = WORLD.zones.filter(z => z.covered && z.id !== 'home');
+const rooms = WORLD.zones.filter(
+  z => z.covered && z.id !== 'home' && HOUSE_ZONES.some(h => h.id === z.id)
+);
 const bounds = {
   x: Math.min(...rooms.map(z => z.x)),
   y: Math.min(...rooms.map(z => z.y)),

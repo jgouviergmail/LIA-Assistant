@@ -13,13 +13,16 @@ import { openChatDeepLink } from '@/lib/chat-deep-link';
 import { z } from '@/lib/zod';
 
 export type DashboardDestination =
+  | { kind: 'language' }
+  | { kind: 'theatre' }
+  | { kind: 'focus' }
   | { kind: 'settings'; token: SettingsSectionToken | null }
   | { kind: 'draft'; draft: string }
   | { kind: 'workboard'; filters: BoardFilters; ticketId?: string }
   | { kind: 'meeting'; id: string }
   | { kind: 'gallery'; tab: GeneratedAssetTab }
   | { kind: 'registers' }
-  | { kind: 'sms'; messageId: string };
+  | { kind: 'sms'; messageId: string; reply?: boolean };
 export type DashboardNavigate = (destination: DashboardDestination) => boolean;
 const Navigation = createContext<DashboardNavigate | undefined>(undefined);
 export function DashboardNavigationProvider({
@@ -38,6 +41,9 @@ type DestinationReader = (parts: string[], params: URLSearchParams) => Dashboard
 
 /** The segments the dashboard opens in place, each with its own reader (one per segment). */
 const DESTINATION_READERS: Readonly<Record<string, DestinationReader>> = {
+  language: parts => (parts.length === 1 ? { kind: 'language' } : null),
+  theatre: parts => (parts.length === 1 ? { kind: 'theatre' } : null),
+  focus: parts => (parts.length === 1 ? { kind: 'focus' } : null),
   settings: (parts, params) => (parts.length === 1 ? settingsDestination(params) : null),
   chat: (parts, params) => (parts.length === 1 ? draftDestination(params) : null),
   workboard: (parts, params) => workboardDestination(parts, params),
@@ -48,7 +54,9 @@ const DESTINATION_READERS: Readonly<Record<string, DestinationReader>> = {
   actions: parts => (parts.length === 1 ? { kind: 'registers' } : null),
   sms: (parts, params) => {
     const messageId = parts.length === 1 ? decodeId(params.get('message') ?? undefined) : null;
-    return messageId ? { kind: 'sms', messageId } : null;
+    return messageId
+      ? { kind: 'sms', messageId, ...(params.get('reply') === '1' ? { reply: true } : {}) }
+      : null;
   },
 };
 
@@ -82,7 +90,9 @@ function settingsDestination(params: URLSearchParams): DashboardDestination | nu
   if (!isSettingsSectionToken(token)) return null;
   if (token === 'sms' && params.has('message')) {
     const messageId = decodeId(params.get('message') ?? undefined);
-    return messageId ? { kind: 'sms', messageId } : null;
+    return messageId
+      ? { kind: 'sms', messageId, ...(params.get('reply') === '1' ? { reply: true } : {}) }
+      : null;
   }
   return { kind: 'settings', token };
 }

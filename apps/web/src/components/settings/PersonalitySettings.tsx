@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Palette, RefreshCw, Sparkles } from '@/lib/icons';
 import { AnimatedEmoji } from '@/components/ui/animated-emoji';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { OptionCard } from '@/components/ui/option-card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,7 +24,6 @@ interface StyleChoiceProps {
   selected: boolean;
   blocked: boolean;
   pending: boolean;
-  selectedLabel: string;
   defaultLabel: string;
   onSelect: (id: string) => void;
 }
@@ -34,18 +33,16 @@ function StyleChoice({
   selected,
   blocked,
   pending,
-  selectedLabel,
   defaultLabel,
   onSelect,
 }: StyleChoiceProps) {
   const id = useId();
   const [active, setActive] = useState(false);
   return (
-    <button
-      type="button"
+    <OptionCard
       aria-label={personality.title}
       aria-describedby={id}
-      aria-pressed={selected}
+      selected={selected}
       aria-disabled={blocked}
       aria-busy={pending || undefined}
       onClick={() => {
@@ -55,42 +52,33 @@ function StyleChoice({
       onMouseLeave={() => setActive(false)}
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
-      className={cn(
-        'flex min-h-20 min-w-0 items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-disabled:cursor-wait motion-reduce:transition-none sm:p-4',
-        selected ? 'bg-primary/10' : 'bg-background hover:bg-primary/5'
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary"
-      >
-        {pending ? (
-          <LoadingSpinner />
-        ) : (
-          <AnimatedEmoji
-            glyph={personality.emoji}
-            animate={active}
-            imgClassName="size-7 object-contain"
-            spanClassName="text-2xl"
-          />
-        )}
-      </span>
-      <span className="min-w-0 flex-1 space-y-2 [overflow-wrap:anywhere]">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-semibold leading-relaxed">{personality.title}</span>
-          {selected && <Badge size="sm">{selectedLabel}</Badge>}
+      className="min-h-20 [overflow-wrap:anywhere] motion-reduce:transition-none"
+      icon={
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary/8">
+          {pending ? (
+            <LoadingSpinner />
+          ) : (
+            <AnimatedEmoji
+              glyph={personality.emoji}
+              animate={active}
+              imgClassName="size-7 object-contain"
+              spanClassName="text-2xl"
+            />
+          )}
         </span>
-        <span
-          id={id}
-          className="block whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground"
-        >
+      }
+      title={personality.title}
+      description={
+        <span id={id} className="whitespace-pre-wrap">
           {personality.description}
         </span>
-        {personality.is_default && (
-          <span className="block text-xs text-muted-foreground">{defaultLabel}</span>
-        )}
-      </span>
-    </button>
+      }
+      detail={
+        personality.is_default ? (
+          <span className="text-xs text-muted-foreground">{defaultLabel}</span>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -197,7 +185,7 @@ function PersonalitySettingsContent({
           {selected && (
             <section
               aria-label={t('personality.current')}
-              className="flex min-w-0 items-start gap-4 rounded-2xl border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:flex-col xl:p-5"
+              className="flex min-w-0 items-start gap-4 rounded-lg border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:flex-col xl:p-5"
             >
               <span
                 aria-hidden="true"
@@ -274,7 +262,6 @@ function PersonalitySettingsContent({
                       selected={selected?.id === personality.id}
                       blocked={updating || pendingId !== null || !ownerId}
                       pending={pendingId === personality.id}
-                      selectedLabel={t('personality.selected')}
                       defaultLabel={t('personality.instance_default')}
                       onSelect={id => void selectStyle(id)}
                     />

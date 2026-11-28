@@ -17,6 +17,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy import CheckConstraint, UniqueConstraint
 
 from src.domains.workboard.constants import (
     CLOSED_STATUSES,
@@ -33,6 +34,7 @@ from src.domains.workboard.models import (
     WorkboardComment,
     WorkboardTicket,
     WorkboardTicketEvent,
+    WorkboardTicketLink,
 )
 
 pytestmark = pytest.mark.unit
@@ -78,6 +80,9 @@ class TestVocabulary:
             "run_started",
             "run_finished",
             "follow_changed",
+            # Lot 29a: an order between two tickets, added or removed.
+            "link_added",
+            "link_removed",
         }
 
     def test_run_outcomes_separate_a_refusal_from_a_failure(self) -> None:
@@ -101,6 +106,9 @@ class TestVocabulary:
         columns = WorkboardTicket.__table__.c
         assert columns.status.comment == " | ".join(STATUS_ORDER)
         assert columns.last_run_outcome.comment == " | ".join(o.value for o in RunOutcome)
+        assert WorkboardTicketEvent.__table__.c.kind.comment == " | ".join(
+            k.value for k in TicketEventKind
+        )
 
     def test_every_vocabulary_value_fits_its_column(self) -> None:
         """A value longer than its column would fail at INSERT, in production."""
@@ -281,3 +289,41 @@ class TestCategoryTable:
 
     def test_a_lane_is_read_through_an_index(self) -> None:
         assert WorkboardTicket.__table__.c.category_id.index is True
+
+
+class TestLinkTable:
+    """« After » orders two tickets of one board; a deleted ticket takes its links (lot 29a)."""
+
+    def test_table_name(self) -> None:
+        assert WorkboardTicketLink.__tablename__ == "workboard_ticket_links"
+
+    def test_both_ends_cascade_from_their_ticket(self) -> None:
+        for column in ("predecessor_id", "successor_id"):
+            fk = next(iter(WorkboardTicketLink.__table__.c[column].foreign_keys))
+            assert fk.column.table.name == "workboard_tickets", column
+            assert fk.ondelete == "CASCADE", column
+
+    def test_one_link_per_pair_read_from_both_sides(self) -> None:
+        """The pair leads with the follower (« what does this wait for »), and the
+        other end's own index serves « what waits for it » and the cascade."""
+        table = WorkboardTicketLink.__table__
+        uniques = [c for c in table.constraints if isinstance(c, UniqueConstraint)]
+        assert [[column.name for column in unique.columns] for unique in uniques] == [
+            ["successor_id", "predecessor_id"]
+        ]
+        assert ["predecessor_id"] in [list(index.columns.keys()) for index in table.indexes]
+
+    def test_a_ticket_cannot_follow_itself(self) -> None:
+        """Both columns are foreign keys, and both actions CASCADE: a deletion
+        removes the row, so the check never meets an intermediate state — the
+        defect ``test_no_cross_column_check_can_survive_a_cascade`` guards
+        against needs a SET NULL. Proven on PostgreSQL by deleting a parent
+        whose two linked sub-tickets cascade at once (``test_links_db``)."""
+        checks = [
+            c for c in WorkboardTicketLink.__table__.constraints if isinstance(c, CheckConstraint)
+        ]
+        assert [str(check.sqltext) for check in checks] == ["successor_id <> predecessor_id"]
+
+    def test_a_link_is_added_or_removed_never_edited(self) -> None:
+        assert "updated_at" not in WorkboardTicketLink.__table__.c
+        assert "created_at" in WorkboardTicketLink.__table__.c

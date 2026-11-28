@@ -33,8 +33,8 @@ from src.domains.agents.display.components.base import (
 from src.domains.agents.display.components.map_hero import render_map_hero
 from src.domains.agents.display.components.route_journey import (
     render_route_alternatives,
-    render_route_clocks,
     render_route_details,
+    render_route_ends,
     render_route_steps,
     render_route_tolls,
     render_waypoint_links,
@@ -60,10 +60,11 @@ class RouteCard(BaseComponent):
     Modern route card component v3.0.
 
     Design (Mobile-First):
-    - Header: Travel mode icon + "Origin → Destination"
-    - Primary info: Duration (large) + Distance badge
+    - Header: Travel mode icon + "→ Destination" (the destination is said here alone)
+    - Primary info: Duration and distance
     - Traffic badge (if available)
     - Route modifiers badges (tolls, highways, ferries avoided)
+    - Ends: the departure's label and clock over its place; the arrival's clock
     - Collapsible turn-by-turn steps
     - Action button: Open in Maps
     """
@@ -259,8 +260,6 @@ class RouteCard(BaseComponent):
             subtitle_html=escape_html(V3Messages.get_travel_mode(ctx.language, travel_mode)),
         )
 
-        chip_row_1 = render_route_clocks(data, ctx)
-
         # --- Chip row 2: traffic + duration + distance + avoidances (with separator below) ---
         chips_row2 = []
         if traffic_conditions:
@@ -304,10 +303,6 @@ class RouteCard(BaseComponent):
                 )
         extra_html = "\n".join(extra_rows)
 
-        # --- Endpoints (preserved existing structure) ---
-        origin_label = V3Messages.get_origin(ctx.language)
-        dest_label = V3Messages.get_destination_label(ctx.language)
-
         waypoints_html = ""
         if waypoints:
             via_label = V3Messages.get_via(ctx.language)
@@ -315,6 +310,9 @@ class RouteCard(BaseComponent):
                 f'<span class="lia-route__waypoint">{escape_html(wp)}</span>' for wp in waypoints
             ]
             waypoints_html = f'<div class="lia-route__waypoints">{icon(Icons.FLAG_START, size="sm")} {via_label}{label_separator(ctx.language)}{", ".join(waypoint_items)}</div>'
+
+        # What stands between the two ends: the waypoints, linked when many.
+        between = waypoints_html + (render_waypoint_links(data, ctx) if len(waypoints) > 3 else "")
 
         # Collapsible steps (preserved existing format)
         collapsible_html = render_route_details(data, ctx) + render_route_alternatives(
@@ -325,28 +323,10 @@ class RouteCard(BaseComponent):
 {hero_html}
 {card_top_html}
 {route_summary(data, duration_formatted, ctx)}
-{chip_row_1}
 {chip_row_2}
 {extra_html}
 {render_route_tolls(data.get("toll_estimates"), ctx)}
-<div class="lia-route__endpoints">
-<div class="lia-route__endpoint">
-<span class="lia-route__endpoint-icon">{icon(Icons.FLAG_START, size="sm", domain="route")}</span>
-<div class="lia-route__endpoint-content">
-<span class="lia-route__endpoint-label">{origin_label}</span>
-<span class="lia-route__endpoint-value">{escape_html(origin) if origin else V3Messages.get_my_location(ctx.language)}</span>
-</div>
-</div>
-{waypoints_html}
-{render_waypoint_links(data, ctx) if len(waypoints) > 3 else ""}
-<div class="lia-route__endpoint">
-<span class="lia-route__endpoint-icon">{icon(Icons.FLAG_END, size="sm", domain="route")}</span>
-<div class="lia-route__endpoint-content">
-<span class="lia-route__endpoint-label">{dest_label}</span>
-<span class="lia-route__endpoint-value">{escape_html(str(destination))}</span>
-</div>
-</div>
-</div>
+{render_route_ends(data, origin, between, ctx)}
 {collapsible_html}
 </div>"""
 

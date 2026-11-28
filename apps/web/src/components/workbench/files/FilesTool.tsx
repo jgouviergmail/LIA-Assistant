@@ -140,7 +140,7 @@ function ReadyFiles({
       <section
         aria-label={t('workbench.tools.files.label')}
         className={cn(
-          'flex min-h-[28rem] overflow-hidden rounded-lg border bg-card',
+          'flex min-h-[28rem] overflow-hidden rounded-surface border bg-card',
           WORKBENCH_PANE_HEIGHT
         )}
       >
@@ -254,6 +254,7 @@ function FilePane({
         closeRef={closeRef}
         onClose={address.closeFile}
         onRetry={() => void open.refresh()}
+        retrying={open.refreshing}
         inTrash={inTrash}
         onTrash={() => open.item && void trash.trashOpen(open.item)}
         onRestore={file => void trash.restoreOpen(file)}

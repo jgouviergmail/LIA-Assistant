@@ -109,7 +109,7 @@ _SENSITIVE_QUERY_PARAMS = (
     "api_key",
     "apikey",
     # Provider keys carried in the query string itself: Google Maps Platform
-    # (`?key=AIza…`) and OpenWeatherMap (`?appid=…`). An httpx status error
+    # (`?key=AIza…`) and the common `?appid=…` credential name. An httpx status error
     # renders the full request URL, so a failed call logged `error=str(e)`
     # with the platform's key in it.
     "key",
@@ -141,7 +141,7 @@ _SENSITIVE_QUERY_PARAMS = (
 # address, a subject. Not credentials, so DEBUG keeps them (contents at DEBUG);
 # above it the value is withheld like any other content (inventory of
 # 2026-09-24: Gmail `q=`, Brave `q=`, Wikipedia `srsearch=`, Microsoft Graph
-# `$search=`/`$filter=`, OpenWeatherMap geocoding `q=<city>`).
+# `$search=`/`$filter=`, a geocoding `q=<city>`).
 _CONTENT_QUERY_PARAMS = (
     "q",
     "query",

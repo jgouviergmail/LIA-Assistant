@@ -89,6 +89,7 @@ from src.domains.skill_library.schemas import (
 )
 from src.domains.skills.exceptions import ImportRefusalKind, import_refusal_kind
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,7 +109,7 @@ _IMPORT_REFUSALS: Final[dict[ImportRefusalKind, str]] = {
 
 def _client() -> httpx.AsyncClient:
     """One client per operation: owned by it, closed with it."""
-    return httpx.AsyncClient()
+    return PinnedAsyncClient()
 
 
 def _preview_of(

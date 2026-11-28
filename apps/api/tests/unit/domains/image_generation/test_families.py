@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from src.domains.image_generation.families import (
+    GEMINI_IMAGE_SIZES,
+    GEMINI_NANO_BANANA,
     OPENAI_GPT_IMAGE,
     QWEN_IMAGE_3,
     resolve_image_family,
@@ -26,11 +28,18 @@ class TestResolveImageFamily:
     def test_qwen_image_3_models(self, model: str) -> None:
         assert resolve_image_family("qwen", model) is QWEN_IMAGE_3
 
+    def test_gemini_nano_banana_2_1(self) -> None:
+        assert resolve_image_family("gemini", "gemini-nano-banana-2.1") is GEMINI_NANO_BANANA
+
     @pytest.mark.parametrize(
         ("provider", "model"),
         [
-            # Another vendor's image model: no client serves it.
+            # Gemini image models whose sizes and tokens differ (a 0.5K tier on
+            # 3.1 Flash Image, another token count on the Pro): not declared.
             ("gemini", "gemini-2.5-flash-image"),
+            ("gemini", "gemini-3.1-flash-image"),
+            ("gemini", "gemini-3-pro-image"),
+            ("openai", "gemini-nano-banana-2.1"),
             # A Qwen image model on another API shape (async DashScope, other params).
             ("qwen", "qwen-image-plus"),
             # The right name under the wrong provider is not the same model.
@@ -121,6 +130,71 @@ class TestQwenFamily:
         """The vendor documents 2048 px per edge as its input ceiling, whatever the output."""
         assert QWEN_IMAGE_3.source_box(ImageSize(1024, 1024)) == ImageSize(2048, 2048)
         assert QWEN_IMAGE_3.source_max_bytes == 10 * 1024 * 1024
+
+
+#: Rows of the vendor's table (ai.google.dev/gemini-api/docs/image-generation,
+#: « Nano Banana 2.1 », read 2026-11-18): (ratio, 1K, 2K, 4K).
+_GEMINI_TABLE: tuple[tuple[str, str, str, str], ...] = (
+    ("1:1", "1024x1024", "2048x2048", "4096x4096"),
+    ("1:4", "512x2048", "1024x4096", "2048x8192"),
+    ("1:8", "384x3072", "768x6144", "1536x12288"),
+    ("2:3", "848x1264", "1696x2528", "3392x5056"),
+    ("3:2", "1264x848", "2528x1696", "5056x3392"),
+    ("3:4", "896x1200", "1792x2400", "3584x4800"),
+    ("4:1", "2048x512", "4096x1024", "8192x2048"),
+    ("4:3", "1200x896", "2400x1792", "4800x3584"),
+    ("4:5", "928x1152", "1856x2304", "3712x4608"),
+    ("5:4", "1152x928", "2304x1856", "4608x3712"),
+    ("8:1", "3072x384", "6144x768", "12288x1536"),
+    ("9:16", "768x1376", "1536x2752", "3072x5504"),
+    ("16:9", "1376x768", "2752x1536", "5504x3072"),
+    ("21:9", "1584x672", "3168x1344", "6336x2688"),
+)
+_GEMINI_ROWS: tuple[tuple[str, str, str], ...] = tuple(
+    (size, ratio, resolution)
+    for ratio, *sizes in _GEMINI_TABLE
+    for size, resolution in zip(sizes, ("1K", "2K", "4K"), strict=True)
+)
+
+
+@pytest.mark.unit
+class TestGeminiNanoBananaFamily:
+    """Gemini answers a size as (ratio, resolution), prices it by its resolution,
+    and bills an edit's reference image in tokens."""
+
+    def test_the_size_table_is_the_vendor_s(self) -> None:
+        expected = {
+            ImageSize.parse(size): (ratio, resolution) for size, ratio, resolution in _GEMINI_ROWS
+        }
+        assert dict(GEMINI_IMAGE_SIZES) == expected
+
+    @pytest.mark.parametrize(("size", "ratio", "resolution"), _GEMINI_ROWS)
+    def test_every_vendor_size_is_accepted_in_its_tier(
+        self, size: str, ratio: str, resolution: str
+    ) -> None:
+        assert GEMINI_NANO_BANANA.refusal("standard", size) is None
+        assert GEMINI_NANO_BANANA.tier_of(ImageSize.parse(size)) == resolution.lower()
+
+    @pytest.mark.parametrize("size", ["1536x1024", "1024x1536", "512x512", "2000x2000"])
+    def test_a_size_the_vendor_does_not_draw_is_refused(self, size: str) -> None:
+        refusal = GEMINI_NANO_BANANA.refusal("standard", size)
+        assert refusal is not None and "gemini_nano_banana" in refusal
+
+    def test_its_one_quality_says_nothing_of_a_price(self) -> None:
+        """The vendor has no quality setting: the size alone sets the price."""
+        assert GEMINI_NANO_BANANA.qualities == ("standard",)
+        refusal = GEMINI_NANO_BANANA.refusal("high", "1024x1024")
+        assert refusal is not None and "standard" in refusal
+
+    def test_a_reference_image_is_billed_in_tokens_not_per_image(self) -> None:
+        assert GEMINI_NANO_BANANA.bills_reference_images_per_image is False
+        refusal = GEMINI_NANO_BANANA.pricing_refusal("standard", "1024x1024", has_input_price=True)
+        assert refusal is not None and "must be empty" in refusal
+
+    def test_the_source_fits_the_output_and_the_request_ceiling(self) -> None:
+        """A whole request is capped at 20 MB; base64 inflates the image by a third."""
+        assert GEMINI_NANO_BANANA.source_box(ImageSize(1264, 848)) == ImageSize(1264, 848)
+        assert GEMINI_NANO_BANANA.source_max_bytes * 4 / 3 < 20_000_000
 
 
 @pytest.mark.unit

@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertsViewActions } from '@/components/notifications/AlertsViewActions';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { HeadingRule } from '@/components/ui/heading-rule';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -154,9 +155,9 @@ function OwnedActivityTimeline({ lng }: ActivityTimelineProps) {
         <Alert variant="error">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{t('activity.error_description')}</span>
-            <Button variant="outline" size="sm" onClick={refetch}>
+            <RetryButton size="sm" busy={loading} onRetry={refetch}>
               {t('activity.retry')}
-            </Button>
+            </RetryButton>
           </div>
         </Alert>
       ) : firstLoad ? (
@@ -182,6 +183,7 @@ function OwnedActivityTimeline({ lng }: ActivityTimelineProps) {
               filtered={filtered}
               failed={failedKinds.length > 0}
               retry={refetch}
+              retrying={loading}
               clear={() => setCriteria(DEFAULT_ACTIVITY_QUERY)}
             />
           ) : (
@@ -235,7 +237,7 @@ function TimelineRow({ item, time, label }: TimelineRowProps) {
   const Icon = KIND_ICONS[item.kind] ?? AlertTriangle;
 
   return (
-    <li className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3">
+    <li className="flex items-start gap-3 rounded-surface border bg-card px-4 py-3">
       <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>

@@ -7,7 +7,7 @@
  * how the same ticket comes to read differently on two screens.
  */
 import type { EventRow, TicketRow } from '@/types/workboard';
-import { CLOSED_STATUSES } from '@/types/workboard';
+import { CLOSED_STATUSES, CONTRACT_OUTCOMES } from '@/types/workboard';
 
 /** A connected peer, reduced to what a name lookup needs. */
 export interface PeerName {
@@ -206,27 +206,61 @@ export function runState(
  * « Colonne changée » would hide that their word moved it. The hand-over to
  * LIA that follows keeps its own wording — it is the same hand-over as ever.
  *
+ * A ticket that no longer comes after another (lot 29a) says why: the owner
+ * removed the order, or the ticket before was deleted — « Ne vient plus après
+ * un ticket » alone would hide that the wait ended with a deletion.
+ *
+ * A run whose contract was checked (lot 29b) says what the check DECIDED: «
+ * LIA a terminé » alone would hide why the ticket went back to work, or who
+ * closed it. A decision this build does not know keeps the run's plain wording
+ * — never a key built from it.
+ *
  * Reads the payload the service writes; an event with no payload keeps the
- * kind's own wording.
+ * kind's own wording. One rule per kind (`DERIVED_WORDINGS`), each answering a
+ * wording or nothing: the function itself only falls back.
  */
 export function eventLabelKey(event: Pick<EventRow, 'kind' | 'payload'>): string {
-  if (event.kind === 'status_changed' && event.payload) {
-    if (event.payload.reason === 'approve') return 'workboard.events.approved';
-    if (event.payload.reason === 'amend') return 'workboard.events.amended';
-    if (event.payload.reason === 'refuse') return 'workboard.events.refused';
-  }
-  if (event.kind === 'assigned' && event.payload) {
-    if (event.payload.reason === 'connection_removed') return 'workboard.events.released';
-    // A run that stopped on a question, or delivered a result to validate,
-    // gave the ticket back — « Confié » would say the opposite, and a bare
-    // « Rendu » said nothing (owner, 2026-09-09): it names LIA and the reader.
-    if (event.payload.reason === 'handed_back') return 'workboard.events.returned_by_run';
-    if (event.payload.from_user && !event.payload.to_user && event.payload.to_kind === 'human') {
-      return 'workboard.events.returned';
-    }
-  }
-  return `workboard.events.${event.kind}`;
+  const derived = event.payload ? DERIVED_WORDINGS[event.kind]?.(event.payload) : null;
+  return derived ?? `workboard.events.${event.kind}`;
 }
+
+/** What an event's payload makes of its wording; null keeps the kind's own. */
+type WordingRule = (payload: Record<string, unknown>) => string | null;
+
+/** A person's answer to a confirmation, by the reason the service filed. */
+const ANSWER_WORDINGS: Record<string, string> = {
+  approve: 'workboard.events.approved',
+  amend: 'workboard.events.amended',
+  refuse: 'workboard.events.refused',
+};
+
+/** A run whose contract was checked: the decision, and that it closed the ticket. */
+function contractWording(payload: Record<string, unknown>): string | null {
+  const decision = payload.contract;
+  if (typeof decision !== 'string') return null;
+  if (!(CONTRACT_OUTCOMES as readonly string[]).includes(decision)) return null;
+  if (decision === 'met' && payload.closed === true) return 'workboard.events.contract_met_closed';
+  return `workboard.events.contract_${decision}`;
+}
+
+/** The three ways a ticket comes BACK to its owner, told from a hand-over. */
+function returnWording(payload: Record<string, unknown>): string | null {
+  if (payload.reason === 'connection_removed') return 'workboard.events.released';
+  // A run that stopped on a question, or delivered a result to validate, gave
+  // the ticket back — « Confié » would say the opposite, and a bare « Rendu »
+  // said nothing (owner, 2026-09-09): it names LIA and the reader.
+  if (payload.reason === 'handed_back') return 'workboard.events.returned_by_run';
+  const handedBack = !!payload.from_user && !payload.to_user && payload.to_kind === 'human';
+  return handedBack ? 'workboard.events.returned' : null;
+}
+
+const DERIVED_WORDINGS: Record<string, WordingRule> = {
+  link_removed: payload => (payload.reason === 'deleted' ? 'workboard.events.link_deleted' : null),
+  run_finished: contractWording,
+  status_changed: payload =>
+    (typeof payload.reason === 'string' && ANSWER_WORDINGS[payload.reason]) || null,
+  assigned: returnWording,
+};
 
 /**
  * Which option of the « who holds it » control is the current one.
@@ -332,4 +366,42 @@ export function eventChanges(event: Pick<EventRow, 'kind' | 'payload'>): EventCh
     default:
       return [];
   }
+}
+
+/** The wordings that only say WHICH field changed: the change line names that field too. */
+const LABELS_THE_CHANGE_STATES: ReadonlySet<string> = new Set([
+  'workboard.events.status_changed',
+  'workboard.events.priority_changed',
+  'workboard.events.dates_changed',
+  'workboard.events.follow_changed',
+  'workboard.events.assigned',
+]);
+
+/**
+ * Whether an event's wording repeats what its change lines already say.
+ *
+ * « Colonne changée » above « Colonne : À faire → En cours » says one fact twice;
+ * a phone draws the change alone so the entry keeps to one line (owner request
+ * 2026-11-24), the wording still read to the ear. A wording that says MORE than
+ * the change (an approval, a hand-back, a run, a creation) is always drawn, and
+ * so is any wording of an event that carries no change line.
+ */
+export function eventLabelRepeatsChanges(event: Pick<EventRow, 'kind' | 'payload'>): boolean {
+  return LABELS_THE_CHANGE_STATES.has(eventLabelKey(event)) && eventChanges(event).length > 0;
+}
+
+/**
+ * When an event happened, as a phone writes it: day and month, the year only
+ * when it is not the reader's current one, then the time. The same instant as
+ * the full stamp, in fewer characters (owner request 2026-11-24).
+ */
+export function compactEventStamp(instant: string, locale: string, currentYear: number): string {
+  const date = new Date(instant);
+  return new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    ...(date.getFullYear() === currentYear ? {} : { year: '2-digit' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
 }

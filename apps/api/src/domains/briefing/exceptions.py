@@ -20,7 +20,7 @@ class ConnectorNotConfiguredError(Exception):
     setup line names it with a link to where it gets configured.
 
     Attributes:
-        source: Logical source name (e.g. "openweathermap", "calendar").
+        source: Logical source name (e.g. "google_weather", "calendar").
         error_code: Stable code — ERROR_CODE_CONNECTOR_NOT_CONFIGURED here,
             the missing piece's own code in a subclass.
     """

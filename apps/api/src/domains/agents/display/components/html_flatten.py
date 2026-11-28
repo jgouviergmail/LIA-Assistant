@@ -151,6 +151,11 @@ def html_to_text(html_content: str | None, preserve_links: bool = False) -> str:
         r"</(?:dd|dl|summary|details|figcaption|caption)>", "\n", text, flags=re.IGNORECASE
     )
     text = re.sub(r"</span>\s*(?=<span)", " ", text, flags=re.IGNORECASE)
+    # A time is a token of its own, and a row's title is followed by its detail:
+    # « 18:30Lesson » and « DigestTen topics » are what a timeline entry and a
+    # row read as otherwise (measured 2026-11-23 on the enriched vocabulary).
+    text = re.sub(r"</time>", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"</strong>\s*(?=<span)", "</strong> ", text, flags=re.IGNORECASE)
 
     # 8. Bold/italic → keep text, remove tags
     text = re.sub(r"</?(?:b|strong)[^<>]*>", "", text, flags=re.IGNORECASE)

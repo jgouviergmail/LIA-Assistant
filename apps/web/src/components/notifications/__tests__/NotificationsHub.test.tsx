@@ -267,7 +267,10 @@ describe('NotificationsHub', () => {
     renderWithProviders(<NotificationsHub lng="fr" />);
 
     expect(screen.queryByText('notifications_hub.sections.peer_messages.title')).toBeNull();
-    expect(screen.queryByText('notifications_hub.sections.proactive.title')).toBeNull();
+    expect(
+      screen.queryByText('notifications_hub.sections.proactive.title', { selector: 'summary span' })
+    ).toBeNull();
+    expect(screen.getByText('notifications_hub.sections.official_weather.title')).toBeVisible();
     // The three that do not depend on an instance flag are still there.
     expect(
       screen.getByText('notifications_hub.sections.interests.title', { selector: 'summary span' })

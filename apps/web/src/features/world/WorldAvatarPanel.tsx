@@ -19,11 +19,22 @@ export function WorldAvatarPanel({
   const { t } = useTranslation(lng);
   const profile = useWorldAvatar(ownerId, true);
   const [editor, setEditor] = useState(0);
+  // A Retry the person pressed: the editor that replaces it takes the focus.
+  const [asked, setAsked] = useState(false);
   if (profile.failed)
     return (
       <div role="alert" className="space-y-3 p-6">
         <p>{t('world.avatar.failed')}</p>
-        <Button onClick={() => void profile.refresh()}>{t('world.retry')}</Button>
+        {/* The failure stays said while its read is on its way: the Retry says so. */}
+        <Button
+          isLoading={profile.refreshing}
+          onClick={() => {
+            setAsked(true);
+            void profile.refresh();
+          }}
+        >
+          {t('world.retry')}
+        </Button>
       </div>
     );
   if (!profile.avatar) return <Skeleton className="m-4 h-80" />;
@@ -39,6 +50,7 @@ export function WorldAvatarPanel({
         refresh={async () => {
           if (await profile.reload()) setEditor(current => current + 1);
         }}
+        takeFocus={editor > 0 || asked}
         onSaved={onDone}
         onCancel={onDone}
       />

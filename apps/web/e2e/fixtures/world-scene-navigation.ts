@@ -2,7 +2,6 @@
 import { expect, type Page } from '@playwright/test';
 import { WORLD } from '../../src/features/world/definition';
 import type { WorldProp } from '../../src/features/world/types';
-import { compactWorld } from './world-admission';
 export async function frameWorldProp(page: Page, prop: WorldProp, label: (id: string) => string) {
   const zone = WORLD.zones.find(
     z => prop.x >= z.x && prop.y >= z.y && prop.x < z.x + z.width && prop.y < z.y + z.height
@@ -10,14 +9,9 @@ export async function frameWorldProp(page: Page, prop: WorldProp, label: (id: st
   if (!zone) throw new Error('Object has no authored place');
   const summary = page.locator('[data-world-place-menu]');
   const toggle = page.locator('.world-hud-toggle');
-  // A desktop HUD still mounting its map has no toggle: reading the folded
-  // state from the summary's visibility clicked a control that never appears.
-  let reveal = false;
-  if (await compactWorld(page)) {
-    await expect(toggle).toBeVisible();
-    reveal = (await toggle.getAttribute('aria-expanded')) === 'false';
-    if (reveal) await toggle.click();
-  }
+  await expect(toggle).toBeVisible();
+  const reveal = (await toggle.getAttribute('aria-expanded')) === 'false';
+  if (reveal) await toggle.click();
   await summary.click();
   await page
     .locator('.world-map-directory')
@@ -55,7 +49,7 @@ export async function frameWorldProp(page: Page, prop: WorldProp, label: (id: st
       await restoreControls();
       return point;
     }
-    // The expanded phone toolbar can cover the drag origin. A gesture swallowed
+    // The expanded World menu can cover the drag origin. A gesture swallowed
     // by the HUD must never be mistaken for a successful camera displacement.
     if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'true')
       await toggle.click();

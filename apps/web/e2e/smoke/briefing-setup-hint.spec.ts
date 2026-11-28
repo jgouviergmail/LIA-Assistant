@@ -90,14 +90,21 @@ test.describe('an unconfigured dashboard says so', () => {
       timeout: 30_000,
     });
 
-    // Seven cards are unconfigured; each is named once and links to its own
-    // settings section.
-    await expect(setupLinks).toHaveCount(7);
+    // Seven cards are unconfigured; six wait for the person, each named once
+    // and linked to its own settings section. The weather's provider is the
+    // instance's Google Weather (ADR-307): only a missing ADDRESS is the
+    // person's to fix (`PERSON_FIXABLE_ONLY`), so a weather card with no
+    // provider names nothing they could switch on.
+    await expect(setupLinks).toHaveCount(6);
+    await expect(
+      setupLinks.and(page.locator('[href*="section=location"]')),
+      'a weather card the instance withholds is not the person to configure'
+    ).toHaveCount(0);
 
     // The health card is gated by a toggle, not a connector: sending its owner
     // to the connectors page would be a dead end.
     await expect(setupLinks.and(page.locator('[href*="section=health-metrics"]'))).toHaveCount(1);
-    await expect(setupLinks.and(page.locator('[href*="section=connectors"]'))).toHaveCount(6);
+    await expect(setupLinks.and(page.locator('[href*="section=connectors"]'))).toHaveCount(5);
   });
 
   test('following a named card opens the settings section that configures it', async ({

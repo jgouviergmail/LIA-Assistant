@@ -40,6 +40,41 @@ it('keeps received entries and focus when a refresh fails, with an additive aler
   expect(entry).toHaveFocus();
 });
 
+it('keeps the retry focused and asks once while it reads again', async () => {
+  const onRetry = vi.fn();
+  const failed: HubSectionProps = { ...props, error: new Error('offline'), onRetry };
+  const { user, rerender } = renderWithProviders(<HubSection {...failed} />);
+  await user.click(screen.getByText('Rappels'));
+  const retry = screen.getByRole('button', { name: 'common.retry' });
+  await user.click(retry);
+  expect(onRetry).toHaveBeenCalledTimes(1);
+
+  rerender(<HubSection {...failed} loading />);
+
+  // Busy, never disabled: the button pressed keeps the keyboard.
+  expect(screen.getByRole('button', { name: 'common.retry' })).toBe(retry);
+  expect(retry).toHaveFocus();
+  expect(retry).not.toBeDisabled();
+  expect(retry).toHaveAttribute('aria-busy', 'true');
+  await user.click(retry);
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+it('hands the keyboard its retry held to the section once the read lands', async () => {
+  const onRetry = vi.fn();
+  const failed: HubSectionProps = { ...props, error: new Error('offline'), onRetry };
+  const { user, rerender } = renderWithProviders(<HubSection {...failed} />);
+  await user.click(screen.getByText('Rappels'));
+  await user.click(screen.getByRole('button', { name: 'common.retry' }));
+
+  // The read landed: the failure, and its Retry, leave.
+  rerender(<HubSection {...props} onRetry={onRetry} />);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(screen.queryByRole('button', { name: 'common.retry' })).toBeNull();
+  expect(document.body).not.toHaveFocus();
+});
+
 it('distinguishes an initial failure from an empty list', async () => {
   const { user } = renderWithProviders(
     <HubSection {...props} isEmpty error={new Error('offline')} />

@@ -1,5 +1,5 @@
 import { Conversation } from '@elevenlabs/client';
-import type { PartialOptions, VoiceConversation } from '@elevenlabs/client';
+import type { PartialOptions } from '@elevenlabs/client';
 import { setWebRTCAudioAdapterFactory } from '@elevenlabs/client/internal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,10 +38,33 @@ describe('ElevenLabsWebRtcTransport', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(Conversation.startSession).mockImplementation(async incoming => {
+    vi.mocked(Conversation.startSession, { partial: true }).mockImplementation(async incoming => {
       sdkOptions = incoming;
-      return { endSession, sendUserMessage, setMicMuted } as unknown as VoiceConversation;
+      return { endSession, sendUserMessage, setMicMuted };
     });
+  });
+
+  it('retains an unjoined SDK connection and joins concurrent retries once', async () => {
+    const transport = new ElevenLabsWebRtcTransport();
+    await transport.connect(options, {});
+    endSession.mockRejectedValueOnce(new Error('Join failed'));
+    await expect(transport.close()).rejects.toThrow('Join failed');
+    expect(transport.isOpen).toBe(true);
+    let join: (() => void) | undefined;
+    endSession.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          join = resolve;
+        })
+    );
+    const first = transport.close();
+    const second = transport.close();
+    expect(endSession).toHaveBeenCalledTimes(2);
+    join?.();
+    await Promise.all([first, second]);
+    expect(transport.isOpen).toBe(false);
+    await transport.close();
+    expect(endSession).toHaveBeenCalledTimes(2);
   });
 
   it('uses native WebRTC audio and preserves the prompt, transcripts, tool results and closure', async () => {

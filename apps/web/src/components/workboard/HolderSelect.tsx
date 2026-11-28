@@ -31,6 +31,8 @@ export interface HolderSelectProps {
   /** Visually hide the label; it stays in the accessibility tree. */
   hideLabel?: boolean;
   id?: string;
+  /** The keyboard's mark on a list a re-read moves (`GlyphSelect`). */
+  focusKey?: string;
   className?: string;
 }
 
@@ -44,6 +46,7 @@ export function HolderSelect({
   onChange,
   hideLabel = true,
   id,
+  focusKey,
   className,
 }: HolderSelectProps) {
   const { t } = useTranslation();
@@ -75,6 +78,7 @@ export function HolderSelect({
   return (
     <GlyphSelect
       id={id}
+      focusKey={focusKey}
       label={label}
       hideLabel={hideLabel}
       value={value}

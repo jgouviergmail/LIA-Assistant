@@ -118,13 +118,13 @@ export function usePeerConnections(enabled = true) {
   const { isCurrent, ownerId } = me;
 
   const queries = [me, requests, connections, blocks, accessLog];
-  const anyLoading = queries.some(query => query.loading);
+  // Any read in flight, a re-read of what is shown included.
+  const anyLoading = queries.some(query => query.loading || query.refreshing);
   // Monotone by construction — and that is the whole point. `useApiQuery`
   // only ever SETS `data` (a refetch never clears it, and never clears it on
   // failure either), so once one query has answered this flips to false and
-  // stays false. Deriving it from `error` instead would not be monotone: a
-  // refetch resets `error` to null, which would resurrect the very unmount
-  // this exists to prevent.
+  // stays false. Deriving it from `error` instead would not say it: an error
+  // says a read failed, not that nothing is on screen.
   const neverAnswered = queries.every(query => query.data === undefined);
 
   const postMutation = useApiMutation({ method: 'POST', componentName: 'usePeerConnections' });
@@ -281,7 +281,8 @@ export function usePeerConnections(enabled = true) {
     // `loading`, and swapping the section for a spinner then would unmount
     // the discovery block mid-use: the typed query, the results and the
     // keyboard focus would all be lost.
-    initialLoading: neverAnswered && anyLoading,
+    // A retry of a failed first read keeps its error on screen: not a load.
+    initialLoading: neverAnswered && queries.some(query => query.loading),
     mutating,
     setDiscovery,
     setEmailVisible,

@@ -140,6 +140,26 @@ class TestRouterDoesNotTouchMessages:
             assert f'"{key}"' not in emitted
 
 
+class TestRouterRepairsAnEarlierLoopsReasoning:
+    """A checkpoint written before ADR-310's 2026-11-24 amendment still holds loop
+    answers carrying ``<thought>`` reasoning; every later model call read them
+    back, and Claude refused the whole conversation. The turn start removes it,
+    by the message's id, before any model of the turn reads the history."""
+
+    async def test_an_earlier_turns_reasoning_is_replaced_by_its_id(self) -> None:
+        earlier = AIMessage(content="<thought>internal</thought>\nCity: Lyon", id="draft-1")
+        state = _state(
+            HumanMessage(content="météo ?", id="h1"),
+            earlier,
+            HumanMessage(content="cherche jean", id="h2"),
+        )
+
+        update = await router_node_v3(state, _config())
+
+        repaired = [m for m in update.get(STATE_KEY_MESSAGES, []) if m.id == "draft-1"]
+        assert [m.content for m in repaired] == ["City: Lyon"]
+
+
 class TestRouterClearsPerTurnState:
     """Stale per-turn values are how a previous turn's verdict leaks forward."""
 

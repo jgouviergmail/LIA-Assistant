@@ -38,6 +38,10 @@ ACCEPTS_A_BREAKPOINT = (
     # Not measured: no paid call was made. OpenAI's prompt-caching guide, read
     # 2026-11-06, states explicit breakpoints for « GPT-5.6 and later » and names it.
     "gpt-6.1-terra",
+    # Not measured either: the same guide, read 2026-11-18, names both models and
+    # writes its explicit-breakpoint examples on gpt-6.2-sol.
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
 )
 
 #: Measured the same day: each answers 400 « prompt_cache_breakpoint is not
@@ -183,9 +187,11 @@ class TestOnlyTheGenerationThatAcceptsIt:
 
     def test_a_point_release_is_a_family_of_its_own(self) -> None:
         """``gpt-6.1-sol`` does not continue ``gpt-6`` with a dash: it is
-        declared on its own measurement, never inherited by a shared prefix."""
+        declared on its own evidence, never inherited by a shared prefix -- and
+        so is ``gpt-6.2``, while a point release nobody declared gets none."""
         assert supports_cache_breakpoints("gpt-6.1-sol")
-        assert not supports_cache_breakpoints("gpt-6.2-sol")
+        assert supports_cache_breakpoints("gpt-6.2-sol")
+        assert not supports_cache_breakpoints("gpt-6.3-sol")
 
     def test_a_dated_snapshot_belongs_to_its_generation(self) -> None:
         assert supports_cache_breakpoints("gpt-6-luna-2026-08-15")

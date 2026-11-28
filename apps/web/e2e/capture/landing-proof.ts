@@ -58,6 +58,7 @@ async function capture(page: Page, input: CaptureInput) {
       await route.abort();
     } else await route.continue();
   });
+  // A data route is JSON: Playwright types `json` only when it is truthy, so `null` would arrive as text.
   for (const fixture of input.routes) {
     const url = typeof fixture.url === 'string' ? fixture.url : new RegExp(fixture.url.regex);
     await page.route(url, route => {
@@ -65,7 +66,7 @@ async function capture(page: Page, input: CaptureInput) {
       return route.fulfill(
         fixture.status === 204
           ? { status: 204, body: '' }
-          : { status: fixture.status ?? 200, json: fixture.json }
+          : { status: fixture.status ?? 200, contentType: 'application/json', json: fixture.json }
       );
     });
   }
@@ -191,6 +192,19 @@ async function capture(page: Page, input: CaptureInput) {
       await page.getByRole('button', { name: 'Hide the eyes', exact: true }).click();
       if (await page.locator('.lia-eyes-widget [data-character]').count())
         throw new Error('The companion was not minimized');
+      // The restore dot stays where the companion was placed, which can sit on this
+      // view's text: carry it, as a person would, into the free right-hand gutter.
+      const dot = page.getByRole('button', { name: 'Show the eyes', exact: true });
+      const from = await dot.boundingBox();
+      if (!from) throw new Error('The restore dot is not drawn');
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(1590, 720, { steps: 16 });
+      await page.mouse.up();
+      const to = await dot.boundingBox();
+      if (!to || to.x < 1500) throw new Error('The restore dot did not move to the gutter');
+      if (await page.locator('.lia-eyes-widget [data-character]').count())
+        throw new Error('Moving the restore dot showed the companion again');
     }
     await page.mouse.move(800, 440);
     await page.evaluate(() => {
@@ -221,7 +235,7 @@ async function capture(page: Page, input: CaptureInput) {
     if (/\bsk-[\w-]{16,}|\bAIza[\w-]{20,}/.test(text))
       throw new Error(`Credential-like text in ${name}`);
     if (
-      /Something went wrong|Error in (?:chat|dashboard)|Failed to load|\bNaN\b|\b(?:settings|capabilities)\.[\w.]+/.test(
+      /Something went wrong(?:\.|$| while)|Error in (?:chat|dashboard)|Failed to load|\bNaN\b|\b(?:settings|capabilities)\.[\w.]+/m.test(
         text
       )
     )

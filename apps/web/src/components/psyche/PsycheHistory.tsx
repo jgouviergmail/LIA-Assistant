@@ -2,7 +2,15 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Activity, CalendarDays, Heart, RotateCw, Sparkles, TrendingUp } from '@/lib/icons';
+import {
+  Activity,
+  CalendarDays,
+  Heart,
+  RotateCw,
+  Sparkles,
+  TrendingUp,
+  ChartLine,
+} from '@/lib/icons';
 import {
   Area,
   AreaChart,
@@ -15,7 +23,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
 import { useTranslation } from '@/i18n/client';
@@ -81,7 +91,7 @@ export function PsycheHistory({ lng, isOpen, refreshKey = 0 }: PsycheHistoryProp
   const { t } = useTranslation(lng, 'translation');
   const [activeRange, setActiveRange] = useState<TimeRange>('7d');
   const [activeTab, setActiveTab] = useState<ChartTab>('pad');
-  const { data, loading, error, refetch, ownerId } = useApplicationAccountQuery<
+  const { data, loading, refreshing, error, refetch, ownerId } = useApplicationAccountQuery<
     PsycheHistoryEntry[]
   >(
     `/psyche/history?limit=${RANGE_LIMITS[activeRange]}&hours=${RANGE_HOURS[activeRange]}`,
@@ -180,34 +190,24 @@ export function PsycheHistory({ lng, isOpen, refreshKey = 0 }: PsycheHistoryProp
       {error && (
         <div
           role="alert"
-          className="flex flex-col items-start gap-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4 text-sm"
+          className="flex flex-col items-start gap-3 rounded-surface border border-destructive/25 bg-destructive/5 p-4 text-sm"
         >
           <p>{t('psyche.history.loadError')}</p>
-          <Button
-            variant="outline"
+          <RetryButton
             size="sm"
-            aria-disabled={loading}
-            onClick={() => {
-              if (!loading) void refetch().catch(() => {});
-            }}
+            busy={loading || refreshing}
+            onRetry={() => void refetch().catch(() => {})}
           >
             <RotateCw aria-hidden="true" className="size-4" />
             {t('psyche.history.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
       {loading && !data && (
-        <div
-          role="status"
-          className="flex min-h-64 items-center justify-center rounded-xl bg-card text-sm text-muted-foreground"
-        >
-          {t('psyche.history.loading')}
-        </div>
+        <Skeleton className="h-64 w-full rounded-surface" label={t('psyche.history.loading')} />
       )}
       {!loading && !error && history.points.length === 0 && (
-        <p className="rounded-xl border border-dashed bg-card px-5 py-12 text-center text-sm text-muted-foreground">
-          {t('psyche.history.empty')}
-        </p>
+        <EmptyState icon={ChartLine} description={t('psyche.history.empty')} />
       )}
       {history.points.length > 0 && (
         <HistoryChart
@@ -217,7 +217,7 @@ export function PsycheHistory({ lng, isOpen, refreshKey = 0 }: PsycheHistoryProp
           data={history.points}
           resets={history.resets}
           series={seriesByTab[activeTab]}
-          busy={loading}
+          busy={loading || refreshing}
         />
       )}
     </div>
@@ -256,7 +256,7 @@ function HistoryChart({ lng, label, activeTab, data, resets, series, busy }: His
       aria-label={label}
       aria-busy={busy}
       aria-describedby={descriptionId}
-      className="min-w-0 rounded-xl border border-border bg-card p-2 pt-5 sm:p-4"
+      className="min-w-0 rounded-surface border border-border bg-card p-2 pt-5 sm:p-4"
     >
       <p id={descriptionId} className="sr-only">
         {t('psyche.history.chartDescription')}

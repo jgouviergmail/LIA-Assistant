@@ -103,7 +103,7 @@ function useChosenFile() {
 
 function ChosenSummary({ lng, chosen }: { lng: Language; chosen: Chosen }) {
   const { t } = useTranslation(lng);
-  const parts = [chosen.file.name, formatFileSize(chosen.file.size)];
+  const parts = [chosen.file.name, formatFileSize(chosen.file.size, lng)];
   if (chosen.duration !== null) parts.push(formatElapsed(chosen.duration));
   return (
     <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -137,9 +137,14 @@ function UploadProgress({ lng, progress }: { lng: Language; progress: Progress }
   );
 }
 
-function refusalText(t: TextTranslator, limits: MeetingImportLimits, refusal: string): string {
+function refusalText(
+  t: TextTranslator,
+  limits: MeetingImportLimits,
+  refusal: string,
+  lng: Language
+): string {
   return t(`meetings.import.refusal_${refusal}`, {
-    size: formatFileSize(limits.max_bytes),
+    size: formatFileSize(limits.max_bytes, lng),
     minutes: limits.max_duration_minutes,
   });
 }
@@ -236,14 +241,14 @@ function ImportForm({
           />
           <p id={`${id}-bounds`} className="text-xs text-muted-foreground">
             {t('meetings.import.bounds', {
-              size: formatFileSize(limits.max_bytes),
+              size: formatFileSize(limits.max_bytes, lng),
               minutes: limits.max_duration_minutes,
             })}
           </p>
           {chosen && <ChosenSummary lng={lng} chosen={chosen} />}
           {refusal && (
             <p role="alert" className="text-sm text-destructive">
-              {refusalText(t, limits, refusal)}
+              {refusalText(t, limits, refusal, lng)}
             </p>
           )}
         </div>

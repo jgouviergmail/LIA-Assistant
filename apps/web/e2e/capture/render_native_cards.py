@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -128,6 +129,53 @@ def payloads() -> dict:
     }
 
 
+#: What the skill frame of the captures passes through, hashed beside the renderers.
+SKILL_FRAME_SOURCES = (
+    "apps/web/e2e/capture/render_trip_budget.py",
+    "apps/api/src/domains/skills/output_builder.py",
+    "apps/api/src/domains/skills/script_output.py",
+    "apps/api/src/domains/shared/frame_policy.py",
+)
+
+
+def _served_skill_frame(repo: Path, inputs: dict, build, parse) -> dict:
+    """The trip-budget frame as the API serves it to the chat.
+
+    The fixture's stdout goes through the skill runner's parser and the production
+    output builder (a user skill: content policy and auto-resize injected), so the
+    captured frame sizes itself to its content as it does for a person.
+
+    Args:
+        repo: The repository root.
+        inputs: The fixture payloads; the emitted envelope is recorded there.
+        build: ``build_skill_app_output``.
+        parse: ``parse_skill_stdout``.
+
+    Returns:
+        The served frame: its title, aspect ratio and HTML.
+    """
+    source = repo / SKILL_FRAME_SOURCES[0]
+    spec = importlib.util.spec_from_file_location("render_trip_budget", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {source}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    emitted = module.envelope()
+    inputs["skill"] = emitted
+    output = build(
+        parse(json.dumps(emitted, ensure_ascii=False)), "weekend-budget-studio", False
+    )
+    (item,) = output.registry_updates.values()
+    payload = item.payload
+    if not payload.get("html_content") or "size-changed" not in payload["html_content"]:
+        raise RuntimeError("The skill frame must be served with its auto-resize bridge")
+    return {
+        "title": payload["title"],
+        "aspect_ratio": payload["aspect_ratio"],
+        "html": payload["html_content"],
+    }
+
+
 def render(repo: Path) -> dict:
     # Imports happen only after main() removed inherited credentials and moved
     # into an empty directory; settings cannot discover a workspace .env.
@@ -137,6 +185,8 @@ def render(repo: Path) -> dict:
     from src.domains.agents.display.components.place_card import PlaceCard
     from src.domains.agents.display.components.location_card import LocationCard
     from src.domains.agents.display.components.route_card import RouteCard
+    from src.domains.skills.output_builder import build_skill_app_output
+    from src.domains.skills.script_output import parse_skill_stdout
 
     class CaptureDateTimeMeta(type):
         def __instancecheck__(cls, instance):
@@ -194,7 +244,12 @@ def render(repo: Path) -> dict:
         raise RuntimeError(
             "Native appointment time formatting must match the real renderer"
         )
-    sources = sorted((repo / "apps/api/src/domains/agents/display").rglob("*.py"))
+    skill_frame = _served_skill_frame(
+        repo, inputs, build_skill_app_output, parse_skill_stdout
+    )
+    sources = sorted((repo / "apps/api/src/domains/agents/display").rglob("*.py")) + [
+        repo / source for source in SKILL_FRAME_SOURCES
+    ]
     return {
         "fixtureTime": FIXTURE_TIME,
         "language": "en",
@@ -203,6 +258,7 @@ def render(repo: Path) -> dict:
         "dossierHtml": dossier,
         "geography": geography,
         "weatherHtml": weather,
+        "skillFrame": skill_frame,
         "payloads": inputs,
         "renderers": [
             {
@@ -211,7 +267,7 @@ def render(repo: Path) -> dict:
             }
             for source in sources
         ],
-        "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML. Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read.",
+        "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML; the skill frame through parse_skill_stdout and build_skill_app_output (user skill). Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read.",
     }
 
 

@@ -6,7 +6,8 @@ param(
     [ValidatePattern('^\.next-[a-zA-Z0-9-]+$')]
     [string]$DistDirectory = '.next-public-screenshots',
     [switch]$Publish,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [ValidateRange(10, 900)][int]$ReadySeconds = 180
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -57,8 +58,13 @@ try {
     Invoke-Docker -DockerArgs @('exec', $browser, 'sh', '-c',
         'cp /repo/apps/web/e2e/package*.json /capture/; cp -r /repo/apps/web/e2e/capture /repo/apps/web/e2e/fixtures /repo/apps/web/e2e/scripts /capture/; npm ci --no-audit --no-fund')
     if (-not $Publish) {
-        Invoke-Docker -DockerArgs @('exec', $browser, 'node', '-e',
-            "(async()=>{for(let i=0;i<50;i++){try{await fetch('http://127.0.0.1:$Port/en');return}catch{await new Promise(r=>setTimeout(r,200))}}process.exit(1)})()")
+        # A cold standalone server loads its modules over the host bind mount: measured
+        # 2026-11-28, its port opened after 15 s and its first page answered after 32 s.
+        & docker exec $browser node -e "(async()=>{const end=Date.now()+$ReadySeconds*1000;while(Date.now()<end){try{await fetch('http://127.0.0.1:$Port/en',{signal:AbortSignal.timeout(Math.max(1000,end-Date.now()))});return}catch{await new Promise(r=>setTimeout(r,500))}}process.exit(1)})()"
+        if ($LASTEXITCODE -ne 0) {
+            & docker exec $WebContainer tail -n 40 "/tmp/public-screenshots-$Port.log"
+            throw "The isolated server did not answer on port $Port within $ReadySeconds s."
+        }
         foreach ($campaign in $campaigns) {
             Invoke-Docker -DockerArgs @('exec', $browser, 'node', "/capture/capture/$($campaign.Runner)",
                 'capture', '/repo', $campaign.Output, "http://127.0.0.1:$Port")

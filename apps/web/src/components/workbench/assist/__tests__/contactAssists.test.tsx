@@ -3,7 +3,15 @@
  * ticking what they keep, nothing reaching the card by itself; and a photographed card filling a
  * new contact's form under their eyes.
  */
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -408,13 +416,44 @@ describe('NewContactAssist', () => {
     const { onRead } = draw();
     const { input, dialog, user } = await openReading();
     await user.upload(input, picture);
-    expect(within(dialog).getByRole('button', { name: CAMERA })).toBeDisabled();
-    expect(within(dialog).getByRole('button', { name: LIBRARY })).toBeDisabled();
+    // Busy, never disabled: both sources refuse a second picture and stay in the tab order.
+    for (const name of [CAMERA, LIBRARY]) {
+      const source = within(dialog).getByRole('button', { name });
+      expect(source).toHaveAttribute('aria-disabled', 'true');
+      expect(source).not.toBeDisabled();
+    }
+    const opened = vi.spyOn(input, 'click');
+    await user.click(within(dialog).getByRole('button', { name: LIBRARY }));
+    expect(opened).not.toHaveBeenCalled();
+    opened.mockRestore();
     await user.keyboard('{Escape}');
     expect(post.mock.calls[0][2].signal.aborted).toBe(true);
     await act(async () => complete({ contact: CARD, usage: null }));
     expect(onRead).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: FROM_CARD })).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: WRITE })).toHaveFocus());
+  });
+
+  it('keeps the focus on the source the picture came from while the card is read', async () => {
+    const reading = Promise.withResolvers<{ contact: ProposedContact; usage: null }>();
+    post.mockReturnValueOnce(reading.promise);
+    const { onRead } = draw();
+    const { input, dialog, user } = await openReading();
+    const library = within(dialog).getByRole('button', { name: LIBRARY });
+
+    // The picker opens from the button and gives the focus back to it once a picture is chosen.
+    await user.click(library);
+    fireEvent.change(input, { target: { files: [picture] } });
+
+    await waitFor(() => expect(library).toHaveAttribute('aria-busy', 'true'));
+    expect(library).not.toBeDisabled();
+    expect(library).toHaveFocus();
+    const opened = vi.spyOn(input, 'click');
+    await user.keyboard('{Enter}');
+    expect(opened).not.toHaveBeenCalled();
+    opened.mockRestore();
+    await act(async () => reading.resolve({ contact: CARD, usage: null }));
+    await waitFor(() => expect(onRead).toHaveBeenCalledWith(CARD));
+    expect(post).toHaveBeenCalledOnce();
   });
 });

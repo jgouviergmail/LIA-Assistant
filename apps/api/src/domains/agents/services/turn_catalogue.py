@@ -13,7 +13,9 @@ withholds:
    spec names (``CapabilitySpec.agents`` / ``tools``); the ReAct loop used to
    bind them while only the pipeline planner dropped them. A switch that closes
    its routes alone (workboard, peers, MCP, skills) names none;
-3. minus the tools no connector of the account would run (RC2.1);
+3. minus the tools no connector of the account would run (RC2.1), the SMS tools whose
+   live conditions do not hold, and the inbox analysis' reading while the person's analysis
+   is off (``emails/inbox_analysis_availability``);
 4. minus the application operations the account may not use.
 
 What it knows about a source it keeps is said there too: a category tool no
@@ -29,6 +31,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from src.domains.agents.emails.inbox_analysis_availability import without_unanalysed_inbox
 from src.domains.agents.sms.availability import without_unconsented_sms
 
 if TYPE_CHECKING:
@@ -71,8 +74,9 @@ async def build_turn_catalogue(
         build_request_tool_manifests(registry), registry
     )
     connected = without_unconnected_tools(offered, active_connector_types)
-    consented = await without_unconsented_sms(connected, user_id)
-    allowed = await filter_application_manifests(consented, user_id)
+    consented = await without_unconsented_sms(connected, user_id, active_connector_types)
+    analysed = await without_unanalysed_inbox(consented, user_id)
+    allowed = await filter_application_manifests(analysed, user_id)
     # A category tool nothing of the account serves stays offered (its « no provider
     # is connected » is the honest answer); the turn's COPY says so, the registry's
     # manifest being every account's.

@@ -1,0 +1,21 @@
+# One-line scaffolds for what a person did in their private workspaces (Focus
+# sessions, Theatre rehearsals), `key|template` per line; blank lines and
+# #-comments are ignored (ADR-284: prose never lives in a .py).
+#
+# Rendered by ONE module (`domains/shared/private_sessions.render_sessions`) for
+# every surface that tells a model about them. The boundary is what these lines
+# can say: how many, how long, under which title, when last — never a word of
+# what was written, exchanged or reviewed there. Identical titles are one line.
+# Technical English: only a model reads this.
+
+focus_header|FOCUS SESSIONS (last {days} days): {count} session(s), {duration} of focused time
+focus_header_untimed|FOCUS SESSIONS (last {days} days): {count} session(s)
+focus_group|- "{title}": {count} session(s), {duration}, last on {date}
+focus_group_untimed|- "{title}": {count} session(s), last on {date}
+theatre_header|THEATRE REHEARSALS (last {days} days): {count} rehearsal(s), {duration} from start to stop
+theatre_header_untimed|THEATRE REHEARSALS (last {days} days): {count} rehearsal(s)
+theatre_group|- "{title}": {count} rehearsal(s), {duration}, last on {date}
+theatre_group_untimed|- "{title}": {count} rehearsal(s), last on {date}
+other_titles|- and {count} other title(s)
+unread|- {count} earlier one(s) of the period not read
+untitled|(untitled)

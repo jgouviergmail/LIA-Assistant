@@ -15,7 +15,7 @@ export function RadioSourceLogo({ url }: { url: string }) {
   }
 
   return (
-    <span className="flex min-h-9 w-9 shrink-0 self-stretch items-center justify-center overflow-hidden rounded-md border bg-background">
+    <span className="flex min-h-9 w-9 shrink-0 self-stretch items-center justify-center overflow-hidden rounded-lg border bg-background">
       {favicon && !failed ? (
         // The images are tiny remote site marks; image optimization cannot know their hosts.
         // eslint-disable-next-line @next/next/no-img-element

@@ -58,9 +58,17 @@ export interface WorkbenchUnavailableProps {
   tool?: WorkbenchToolId;
   /** What « Try again » does (the `error` situation). */
   onRetry?: () => void;
+  /** Its read is on its way again: « Try again » says so and refuses another press. */
+  retrying?: boolean;
 }
 
-export function WorkbenchUnavailable({ lng, kind, tool, onRetry }: WorkbenchUnavailableProps) {
+export function WorkbenchUnavailable({
+  lng,
+  kind,
+  tool,
+  onRetry,
+  retrying = false,
+}: WorkbenchUnavailableProps) {
   const { t } = useTranslation(lng);
   const situation = SITUATIONS[kind];
   const values = tool ? { tool: t(toolSpec(tool).labelKey) } : undefined;
@@ -74,7 +82,11 @@ export function WorkbenchUnavailable({ lng, kind, tool, onRetry }: WorkbenchUnav
         icon={situation.icon}
         title={title}
         description={description}
-        action={{ label: t('workbench.states.retry'), onClick: () => onRetry?.() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => onRetry?.(),
+          busy: retrying,
+        }}
       />
     );
   }

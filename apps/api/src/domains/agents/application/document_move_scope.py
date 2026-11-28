@@ -23,20 +23,20 @@ from src.domains.agents.effects.digest import payload_digest
 from src.domains.rag_spaces.document_access import raise_document_managed
 from src.domains.rag_spaces.document_move_files import destination_taken
 from src.domains.rag_spaces.document_ops import document_move_refusal
+from src.domains.rag_spaces.generation_repository import RAGGenerationRepository
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument
-from src.domains.rag_spaces.reindex import get_reindex_status
 from src.domains.rag_spaces.ui_queries import owned_space
 
 
-async def require_move_idle() -> None:
-    if (await get_reindex_status()).get("in_progress"):
+async def require_move_idle(db: AsyncSession) -> None:
+    if await RAGGenerationRepository(db).has_unfinished_rebuilds():
         raise CommandRejected("BUSY")
 
 
 async def document_move_selection(
     db: AsyncSession, actor_id: UUID, request: DocumentMoveInput
 ) -> DocumentMoveSelection:
-    await require_move_idle()
+    await require_move_idle(db)
     selected = await document_deletion_selection(
         db,
         actor_id,
@@ -67,7 +67,12 @@ async def document_move_selection(
             raise_document_managed(document.source_type)
         if await asyncio.to_thread(destination_taken, actor_id, target.id, document.filename):
             raise CommandRejected("STALE_STATE")
-    if source.serving_embedding_model or target.serving_embedding_model:
+    if (
+        source.serving_embedding_model
+        or target.serving_embedding_model
+        or source.embedding_rebuild is not None
+        or target.embedding_rebuild is not None
+    ):
         raise CommandRejected("BUSY")
     if await db.scalar(
         select(func.count(RAGChunk.id)).where(

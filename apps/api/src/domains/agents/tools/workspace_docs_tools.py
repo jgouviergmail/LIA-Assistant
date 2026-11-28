@@ -14,11 +14,12 @@ user confirms.
 
 Count doctrine: a sheet's grid rowCount is a CAPACITY (default grids are
 1000 rows), not a data count — the tools state how many rows they returned
-and whether the read was truncated, never a derived total.
+and whether the read was truncated, never a derived total. A document is read by
+stated windows sized to the slot that reads it (``text_window``, owner request
+2026-11-26): its whole length and where the next window starts, never a fixed cut
+the model could take for the end of the file.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from typing import Annotated, Any, Final
 from uuid import UUID
 
@@ -32,39 +33,45 @@ from src.core.constants import (
     SHEETS_READ_MAX_ROWS,
     SHEETS_WRITE_MAX_ROWS,
     WORKSPACE_DOC_APPEND_MAX_CHARS,
-    WORKSPACE_DOC_READ_MAX_CHARS,
 )
-from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_SUCCESS
 from src.core.i18n import resolve_language
 from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
+from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 from src.domains.agents.tools.base import ConnectorTool
-from src.domains.agents.tools.common import connector_not_activated_refusal
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.drive_file_reading import (
+    READING_REFUSALS,
+    read_drive_file,
+    turn_billing,
+)
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.runtime_helpers import get_user_preferences
+from src.domains.agents.tools.text_window import (
+    TextWindow,
+    read_window_budget,
+    window_fields,
+    window_message,
+    window_of,
+)
 from src.domains.connectors.clients.google_drive_client import GoogleDriveClient
-from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOneDriveClient
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
-from src.domains.connectors.clients.workspace_content import documents_of, spreadsheets_of
+from src.domains.connectors.clients.workspace_content import (
+    documents_of,
+    opened_by_its_drive,
+    spreadsheets_of,
+)
 from src.domains.connectors.models import ConnectorType
+from src.domains.rag_spaces.document_reading import OcrBilling
 
 logger = structlog.get_logger(__name__)
 
 _FILES: Final = "files"
-#: The drives a confirmed act writes to, one active at most.
-_DRIVES: Final = {
-    ConnectorType.GOOGLE_DRIVE: GoogleDriveClient,
-    ConnectorType.MICROSOFT_ONEDRIVE: MicrosoftOneDriveClient,
-}
-#: What a confirmation card reads when a file refuses the write (``i18n_draft_refusals``).
-FILE_CHANGED: Final = "FILE_CHANGED"
-FILE_LOCKED: Final = "FILE_LOCKED"
-FILE_REFUSED: Final = "FILE_REFUSED"
 #: What a refusal tells the model (ADR-256: technical English).
-_REFUSAL_MESSAGES: Final[dict[OfficeRefusal, str]] = {
+REFUSAL_MESSAGES: Final[dict[OfficeRefusal, str]] = {
     OfficeRefusal.NOT_THIS_FORMAT: (
         "This drive reads .xlsx and .xlsm workbooks and .docx documents, and this file is "
         "neither: nothing was read."
@@ -84,7 +91,7 @@ _REFUSAL_MESSAGES: Final[dict[OfficeRefusal, str]] = {
     OfficeRefusal.LOCKED: "The file is locked by someone: nothing was written.",
 }
 # Raised, not asserted, so the guard survives -O (ADR-085 pattern).
-if set(_REFUSAL_MESSAGES) != set(OfficeRefusal):
+if set(REFUSAL_MESSAGES) != set(OfficeRefusal):
     raise RuntimeError("Every OfficeRefusal must say what it tells the model")
 
 
@@ -93,7 +100,7 @@ def _office_refusal(refusal: OfficeRefusal) -> dict[str, Any]:
     return {
         "success": False,
         "error": refusal.value,
-        "message": _REFUSAL_MESSAGES[refusal],
+        "message": REFUSAL_MESSAGES[refusal],
     }
 
 
@@ -216,25 +223,47 @@ class ReadDocumentTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Fetch the document and extract its structural text."""
+        """Fetch the document and hand the window of its text that starts at ``offset``."""
         file_id: str = str(kwargs.get("file_id") or "").strip()
+        # A negative or absent offset is the start (repaired, never refused).
+        offset = max(0, int(kwargs.get("offset") or 0))
         try:
-            async with documents_of(client, user_id) as documents:
-                document = await documents.read_text(file_id)
+            item = await client.get_file_metadata(file_id)
+            if opened_by_its_drive(client, item):
+                async with documents_of(client, user_id) as documents:
+                    document = await documents.read_text(file_id)
+            else:
+                # A PDF, a picture, a Word file on Google Drive: its bytes, through the door.
+                reading = await read_drive_file(client, item, billing=await self._billing(user_id))
+                if reading.refusal is not None:
+                    error, message = READING_REFUSALS[reading.refusal]
+                    return {"success": False, "error": error, "message": message}
+                document = {"title": str(item.get("name") or ""), "content": reading.text}
         except OfficeContentRefusedError as refused:
             return _office_refusal(refused.refusal)
-        content = document["content"]
-        truncated = len(content) > WORKSPACE_DOC_READ_MAX_CHARS
-        if truncated:
-            content = content[:WORKSPACE_DOC_READ_MAX_CHARS]
+        window = window_of(document["content"], offset, read_window_budget())
 
-        logger.info("document_read", user_id=str(user_id), chars=len(content))
+        logger.info(
+            "document_read",
+            user_id=str(user_id),
+            chars=len(window.content),
+            total_chars=window.total_chars,
+            continues=window.next_offset is not None,
+        )
         return {
             "success": True,
             "title": document["title"],
-            "content": content,
-            "truncated": truncated,
+            "content": window.content,
+            **window_fields(window),
         }
+
+    async def _billing(self, user_id: UUID) -> OcrBilling:
+        """The turn's billing: its config carries the tracker, its account both ceilings."""
+        runtime = self.runtime
+        if runtime is None:
+            return turn_billing(user_id, None, resolve_language())
+        _, language, _ = await get_user_preferences(runtime)
+        return turn_billing(user_id, getattr(runtime, "config", None), language)
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Structured data only (rendered by the response LLM)."""
@@ -243,12 +272,17 @@ class ReadDocumentTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 message=result.get("message", "Document read failed"),
                 error_code=result.get("error"),
             )
+        window = TextWindow(
+            content=result["content"],
+            offset=result["offset"],
+            end=result["end"],
+            total_chars=result["total_chars"],
+            next_offset=result["next_offset"],
+        )
         return UnifiedToolOutput.data_success(
-            message=(
-                f"Document '{result['title']}' read"
-                + (" (truncated)" if result["truncated"] else "")
-            ),
-            structured_data={key: result[key] for key in ("title", "content", "truncated")},
+            message=window_message(result["title"], window),
+            structured_data={"title": result["title"], "content": window.content}
+            | window_fields(window),
         )
 
 
@@ -295,19 +329,23 @@ async def read_spreadsheet_tool(
 )
 async def read_document_tool(
     file_id: Annotated[str, "File id of the document (from get_files_tool)"],
+    offset: Annotated[int, READ_OFFSET_DESCRIPTION] = 0,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
-    Read a document's content as structured text (headings, lists, tables): a Google
-    Doc, or a Word file on OneDrive.
+    Read a document's content as text: a Google Doc, a Word file, a PDF, a
+    presentation, an OpenDocument, a picture of a page. Pages whose words are
+    pictures (a scan) are read by OCR, the first ones in this turn and the rest
+    named in the text.
 
     Use to answer about a document's content, summarize it, or compare it
-    with other data. Long documents are truncated with an explicit flag.
+    with other data. A long document comes in windows: 'next_offset' says where the
+    next one starts, null once the end is read.
 
     Returns:
-        UnifiedToolOutput with the document title and markdown-ish content.
+        UnifiedToolOutput with the document title, a window of its text and where it lies.
     """
-    return await _read_document_instance.execute(runtime=runtime, file_id=file_id)
+    return await _read_document_instance.execute(runtime=runtime, file_id=file_id, offset=offset)
 
 
 # ============================================================================
@@ -688,148 +726,3 @@ async def replace_document_text_tool(
     return await _replace_document_text_instance.execute(
         runtime=runtime, file_id=file_id, text=text
     )
-
-
-# ============================================================================
-# DRAFT EXECUTORS (invoked on user confirmation)
-# ============================================================================
-
-
-@asynccontextmanager
-async def _confirmed_drive(user_id: UUID, deps: Any) -> AsyncIterator[Any | None]:
-    """What a confirmed act writes to: the drive active NOW, or nothing to say so."""
-    connector_service = await deps.get_connector_service()
-    for connector_type, client_class in _DRIVES.items():
-        credentials = await connector_service.get_connector_credentials(user_id, connector_type)
-        if credentials is None:
-            continue
-        drive = client_class(user_id, credentials, connector_service)
-        try:
-            yield drive
-        finally:
-            await drive.close()
-        return
-    yield None
-
-
-def _refused(code: str, message: str) -> dict[str, Any]:
-    """A confirmed write the file refused — nothing was written."""
-    return {FIELD_SUCCESS: False, FIELD_ERROR_CODE: code, FIELD_ERROR: message}
-
-
-def _card_refusal(refused: OfficeContentRefusedError) -> dict[str, Any]:
-    """What a confirmation card reads for a file that refused the write."""
-    message = _REFUSAL_MESSAGES[refused.refusal]
-    if refused.refusal is OfficeRefusal.CHANGED:
-        return _refused(FILE_CHANGED, message)
-    if refused.refusal is OfficeRefusal.LOCKED:
-        return _refused(FILE_LOCKED, message)
-    return _refused(FILE_REFUSED, message)
-
-
-async def execute_spreadsheet_write_draft(
-    draft_content: dict[str, Any],
-    user_id: UUID,
-    deps: Any,
-) -> dict[str, Any]:
-    """Execute a confirmed SPREADSHEET_WRITE draft: perform the write.
-
-    Registered in ``draft_executor_registry.ensure_executors_registered()``.
-
-    Args:
-        draft_content: SpreadsheetWriteDraftInput content.
-        user_id: Draft owner.
-        deps: ToolDependencies (the drive's credentials come through it).
-
-    Returns:
-        {"success", "mode", "updated_rows"/"updated_cells"} on write; a typed
-        refusal when no drive is active any more, or the file refuses.
-    """
-    file_id = draft_content["file_id"]
-    sheet = draft_content.get("sheet_name", "")
-    values = draft_content.get("values") or []
-    async with _confirmed_drive(user_id, deps) as drive:
-        if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
-        try:
-            async with spreadsheets_of(drive, user_id) as spreadsheets:
-                if draft_content.get("mode") == "update":
-                    cells = await spreadsheets.write_range(
-                        file_id, sheet, draft_content.get("a1_range", ""), values
-                    )
-                    result = {"success": True, "mode": "update", "updated_cells": cells}
-                else:
-                    rows = await spreadsheets.append_rows(file_id, sheet, values)
-                    result = {"success": True, "mode": "append", "updated_rows": rows}
-        except OfficeContentRefusedError as refused:
-            return _card_refusal(refused)
-
-    logger.info(
-        "spreadsheet_write_draft_executed",
-        user_id=str(user_id),
-        mode=result["mode"],
-    )
-    return result
-
-
-async def execute_document_append_draft(
-    draft_content: dict[str, Any],
-    user_id: UUID,
-    deps: Any,
-) -> dict[str, Any]:
-    """Execute a confirmed DOCUMENT_APPEND draft: append the text.
-
-    Registered in ``draft_executor_registry.ensure_executors_registered()``.
-
-    Args:
-        draft_content: DocumentAppendDraftInput content.
-        user_id: Draft owner.
-        deps: ToolDependencies (the drive's credentials come through it).
-
-    Returns:
-        {"success": True} on write; typed failure otherwise.
-    """
-    async with _confirmed_drive(user_id, deps) as drive:
-        if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
-        try:
-            async with documents_of(drive, user_id) as documents:
-                await documents.append_text(draft_content["file_id"], draft_content.get("text", ""))
-        except OfficeContentRefusedError as refused:
-            return _card_refusal(refused)
-
-    logger.info("document_append_draft_executed", user_id=str(user_id))
-    return {"success": True}
-
-
-async def execute_document_replace_draft(
-    draft_content: dict[str, Any],
-    user_id: UUID,
-    deps: Any,
-) -> dict[str, Any]:
-    """Execute a confirmed DOCUMENT_REPLACE draft: write the text the card showed.
-
-    Registered in ``draft_executor_registry.ensure_executors_registered()``.
-
-    Args:
-        draft_content: DocumentReplaceDraftInput content.
-        user_id: Draft owner.
-        deps: ToolDependencies (the drive's credentials come through it).
-
-    Returns:
-        {"success": True} on write; typed failure otherwise, a file changed since the card among
-        them.
-    """
-    async with _confirmed_drive(user_id, deps) as drive:
-        if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
-        try:
-            async with documents_of(drive, user_id) as documents:
-                await documents.replace_text(
-                    draft_content["file_id"], draft_content.get("text", ""), draft_content["tag"]
-                )
-        except OfficeContentRefusedError as refused:
-            return _card_refusal(refused)
-
-    logger.info("document_replace_draft_executed", user_id=str(user_id))
-    return {"success": True}

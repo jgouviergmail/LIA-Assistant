@@ -1,0 +1,31 @@
+{
+  "about": "One oracle for a place's Google Maps link, read by BOTH sides: the API emits it (apps/api/src/domains/agents/display/urls.py, build_place_url) and the browser admits it into the Position map (src/lib/place-position-data.ts). A link one side accepts and the other refuses costs the whole map (2026-11-26).",
+  "accepted": [
+    "https://maps.google.com/?cid=10281119596374313554",
+    "https://maps.google.com/?cid=10281119596374313554&g_mp=CiVnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLkdldFBsYWNl",
+    "https://MAPS.GOOGLE.COM/?cid=1",
+    "https://maps.google.com:443/?cid=1",
+    "https://www.google.com/maps/search/?api=1&query=Le%20Comptoir%2C%20Paris&query_place_id=ChIJabc",
+    "https://www.google.com/maps/place/?q=place_id:ChIJabc",
+    "https://www.google.com/maps/place/Le+Comptoir/@48.85,2.33,17z",
+    "https://google.com/maps?cid=123",
+    "https://maps.app.goo.gl/AbCdEf123"
+  ],
+  "refused": [
+    "",
+    "javascript:alert(1)",
+    "http://maps.google.com/?cid=1",
+    "//maps.google.com/?cid=1",
+    "https://evil.test/maps/",
+    "https://www.google.com.evil.test/maps/",
+    "https://maps.google.com.evil.test/?cid=1",
+    "https://maps.google.com./?cid=1",
+    "https://goo.gl/maps/abc",
+    "https://x@www.google.com/maps/",
+    "https://user:pass@maps.google.com/?cid=1",
+    "https://maps.google.com:8443/?cid=1",
+    "https://maps.google.com\\@evil.test/",
+    "https://maps.google.com/?cid=1 2",
+    "https://maps.google.com/?cid=1\n"
+  ]
+}

@@ -22,6 +22,11 @@ disclosed cost. Mount the interactive map after the existing explicit paid
 admission; do not reserve a tall empty canvas before activation. Configuration
 and provider failures keep a readable explanation and the source links.
 
+> Amended 2026-11-23 ([ADR-352](ADR-352-Position-Before-Places-In-Every-Display-Mode.md),
+> its amendment): the map now comes by itself once the card is looked at, and
+> the stage holds its place meanwhile. The compact form and its activation
+> action remain what the card shows where its own load was refused.
+
 Selection from the list or a marker opens the same details and selects the same
 place. Desktop uses the map's native anchored InfoWindow, with the title in its
 header and the native body as its only vertical scrolling region. On narrow

@@ -25,7 +25,6 @@ const PLAIN_ROOM = {
   mirek_min: null,
   mirek_max: null,
 } as const;
-const STILL = { dynamic: false, playing: false };
 
 function light(id: string, overrides: Partial<WorkbenchLight> = {}): WorkbenchLight {
   return {
@@ -62,8 +61,8 @@ describe('a room and a zone', () => {
   });
 
   it("keeps a zone's scenes with the zone", () => {
-    const held = { id: 's1', name: 'Calm', room_id: 'z1', active: false, ...STILL };
-    const lost = { id: 's2', name: 'Calm', room_id: 'gone', active: false, ...STILL };
+    const held = { id: 's1', name: 'Calm', room_id: 'z1', active: false };
+    const lost = { id: 's2', name: 'Calm', room_id: 'gone', active: false };
 
     expect(
       scenesOutsideRooms({ rooms: [zone], lights: [], scenes: [held, lost] }).map(item => item.id)
@@ -154,8 +153,8 @@ describe('inNameOrder', () => {
       light('c', { name: 'Applique' }),
     ],
     scenes: [
-      { id: 's2', name: 'Lecture', room_id: 'r1', active: false, ...STILL },
-      { id: 's1', name: 'Détente', room_id: 'r1', active: true, ...STILL },
+      { id: 's2', name: 'Lecture', room_id: 'r1', active: false },
+      { id: 's1', name: 'Détente', room_id: 'r1', active: true },
     ],
   };
 

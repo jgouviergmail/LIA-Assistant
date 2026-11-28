@@ -37,6 +37,9 @@ import { AttachmentList } from '../AttachmentList';
 
 const MB = 1024 * 1024;
 
+/** A text as `toHaveTextContent` reads it: each run of spaces, no-break ones included, one space. */
+const asShown = (text: string): string => text.replace(/\s+/g, ' ');
+
 beforeEach(() => {
   pdf.openPdf.mockResolvedValue({ pages: 2, draw: vi.fn(), close: vi.fn() });
 });
@@ -381,6 +384,24 @@ describe('AttachmentList — what LIA can do on a file', () => {
   });
 });
 
+describe('AttachmentList — through a re-read', () => {
+  it('keeps a file’s row and its focus when the provider renames its handle (Gmail, ADR-296)', () => {
+    const read = (id: string): MailAttachment[] => [
+      { id, filename: 'report.pdf', mime_type: 'application/pdf', size: 2048 },
+    ];
+    const view = list(read('handle-1'));
+    const link = screen.getAllByRole('link')[0];
+    link.focus();
+
+    view.rerender(
+      <AttachmentList lng="en" messageId="m1" attachments={read('handle-2')} maxBytes={25 * MB} />
+    );
+
+    expect(screen.getAllByRole('link')[0]).toBe(link);
+    expect(link).toHaveFocus();
+  });
+});
+
 describe('AttachmentList', () => {
   it('shows nothing for a message without files', () => {
     const { container } = list([]);
@@ -426,7 +447,7 @@ describe('AttachmentList', () => {
     const big = screen.getByText('video.mp4').closest('li') as HTMLElement;
     expect(within(big).queryByRole('link')).toBeNull();
     expect(big).toHaveTextContent(
-      `workbench.mail.attachment_too_large(${fileSize(25 * MB, 'en')})`
+      asShown(`workbench.mail.attachment_too_large(${fileSize(25 * MB, 'en')})`)
     );
     // Exactly the ceiling is still served.
     expect(screen.getAllByRole('link')).toHaveLength(1);

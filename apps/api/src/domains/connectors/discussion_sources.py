@@ -29,6 +29,7 @@ from src.domains.shared.discussion_sources import (
     closed_source,
     source_snapshot,
 )
+from src.domains.shared.sms_command_mail import is_sms_command_message
 
 
 class ProviderPage(BaseModel):
@@ -202,6 +203,11 @@ async def _mail_page(
     )
 
 
+def _is_sms_command(row: object) -> bool:
+    """Whether a read row is one of LIA's own SMS command e-mails."""
+    return isinstance(row, Mapping) and is_sms_command_message(row)
+
+
 def _with_mailbox_mark(row: object) -> object:
     """A message with what its own mailbox marks of it, as its evidence tells it (ADR-379)."""
     if isinstance(row, Mapping) and (said := answered_mark(row)):
@@ -249,6 +255,9 @@ class EmailDiscussionSource:
                 rows = (raw,)
             else:
                 rows, cursor = await _mail_page(opened.client, request)
+            # LIA's own SMS command e-mails are never evidence (spec 2026-11-18): their
+            # subject is the sending code, and a discussion's model reads its evidence.
+            rows = tuple(row for row in rows if not _is_sms_command(row))
             result = _snapshot(
                 request,
                 tuple(map(_with_mailbox_mark, rows)),

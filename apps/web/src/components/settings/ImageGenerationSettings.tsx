@@ -13,7 +13,7 @@
  *
  * The qualities and sizes come from what the configured model offers (ADR-305):
  * each vendor has its own vocabulary, and a size carries its orientation and,
- * for a vendor that bills by resolution, its tier (1K/2K).
+ * for a vendor that bills by resolution, its tier (1K/2K/4K).
  */
 
 import { useId, useState } from 'react';

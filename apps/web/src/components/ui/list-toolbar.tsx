@@ -50,7 +50,7 @@ export function ListSearch({
         maxLength={maxLength}
         placeholder={searchLabel}
         aria-label={searchLabel}
-        className="h-11 rounded-full"
+        className="h-11"
       />
     </div>
   );
@@ -112,7 +112,7 @@ export function ListChoice<T extends string>({
           const choice = options.find(option => option.value === event.target.value);
           if (choice) onChange(choice.value);
         }}
-        className="h-11 w-full min-w-0 rounded-lg border border-input bg-[color:var(--lia-field-background,var(--color-background))] px-3 text-base text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
+        className="h-11 w-full min-w-0 rounded-lg border border-input bg-[color:var(--lia-field-background,var(--color-background))] px-3 text-base text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
       >
         {options.map(option => (
           <option key={option.value} value={option.value}>

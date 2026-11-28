@@ -61,6 +61,7 @@ from src.domains.agents.domain_schemas import RouterOutput
 from src.domains.agents.effects.decisions import note_engine
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.draft_sequence import draft_turn_reset
+from src.domains.agents.nodes.react_final_message import turn_start_history_repairs
 from src.domains.agents.nodes.router_tool_scoring import score_tools_for_turn
 from src.domains.agents.services.analysis.jev_execution_mode import judge_request_shape
 from src.domains.agents.services.engine_resolution import EngineReason, resolve_engine
@@ -395,9 +396,10 @@ async def router_node_v3(
     # reducer, where dangling tool_calls are a legitimate mid-run state.
     # (HITL resumptions resume the interrupted node via Command(resume) and
     # never re-enter the router, so pending approvals are unaffected.)
-    from src.domains.agents.utils.message_filters import sanitize_stale_dangling_tool_calls
-
-    _dangling_ops = sanitize_stale_dangling_tool_calls(state.get("messages", []))
+    # The same pass removes the loop reasoning a checkpoint written before
+    # ADR-310's 2026-11-24 amendment still holds: read back, Claude refuses the
+    # whole conversation. One list, so one id gets one operation.
+    _history_repairs = turn_start_history_repairs(state.get("messages", []))
 
     # Build state update.
     # turn_type is normalized to the lowercase canonical form so state
@@ -487,14 +489,15 @@ async def router_node_v3(
     else:
         state_update[STATE_KEY_RESOLVED_CONTEXT] = None
 
-    # ADR-117 Lot 3: apply the dangling-tool_calls repair operations through
-    # the messages reducer (same-id replacement / RemoveMessage).
-    if _dangling_ops:
-        state_update["messages"] = _dangling_ops
+    # ADR-117 Lot 3 and ADR-310 (amendment 2026-11-24): apply the history
+    # repair operations through the messages reducer (same-id replacement /
+    # RemoveMessage).
+    if _history_repairs:
+        state_update["messages"] = _history_repairs
         logger.warning(
-            "router_sanitized_stale_dangling_tool_calls",
+            "router_repaired_history",
             run_id=run_id,
-            operations=len(_dangling_ops),
+            operations=len(_history_repairs),
         )
 
     logger.info(

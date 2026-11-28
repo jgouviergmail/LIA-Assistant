@@ -1,0 +1,128 @@
+'use client';
+
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Undo2, Redo2, Minus, Plus, Maximize2 } from '@/lib/icons';
+import { useTranslation } from '@/i18n/client';
+import type { Language } from '@/i18n/settings';
+import type { NativeEditorState, NativeWordSession } from '@/lib/writing/native-editor';
+import { WordFormatBar } from './WordFormatBar';
+import { WordDocumentTools } from './WordInsertBar';
+import { WritingToolSlot } from './WritingTools';
+
+export function NativeWordTools({
+  lng,
+  state,
+  session,
+  run,
+  readOnly,
+  insertImage,
+  cellLimit,
+}: {
+  lng: Language;
+  state: NativeEditorState;
+  session: NativeWordSession | null;
+  run: (action: (port: NativeWordSession) => Promise<void>) => Promise<void>;
+  readOnly: boolean;
+  insertImage: (file: File) => void;
+  cellLimit: number;
+}) {
+  const { t } = useTranslation(lng);
+  const disabled = readOnly || !session;
+  const icon = (Icon: typeof Minus, label: string, blocked: boolean, action: () => void) => (
+    <Button
+      type="button"
+      size="icon"
+      variant="outline"
+      className="size-8"
+      aria-label={label}
+      title={label}
+      aria-disabled={blocked}
+      onMouseDown={event => event.preventDefault()}
+      onClick={() => {
+        if (!blocked) action();
+      }}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </Button>
+  );
+  return (
+    <div className="sticky top-[var(--writing-header-bottom,0px)] z-30 space-y-2 bg-card pb-2">
+      <WritingToolSlot name="format" lng={lng}>
+        {/* What acts on the whole view (its history, its zoom) stands in the middle of the bar. */}
+        <div className="mb-2 flex flex-wrap items-center justify-center gap-1">
+          {icon(
+            Undo2,
+            t('writing.native.undo'),
+            disabled || !state.canUndo,
+            () => void run(port => port.command('undo'))
+          )}
+          {icon(
+            Redo2,
+            t('writing.native.redo'),
+            disabled || !state.canRedo,
+            () => void run(port => port.command('redo'))
+          )}
+          <span className="mx-1 h-5 border-l" aria-hidden="true" />
+          {icon(Minus, t('writing.native.zoomOut'), !session || state.zoom <= 25, () =>
+            session?.zoom(state.zoom - 10)
+          )}
+          <div className="w-20">
+            <NativeSelect
+              aria-label={t('writing.native.zoom')}
+              className="h-8 px-1 text-sm"
+              value={Math.round(state.zoom)}
+              disabled={!session}
+              onChange={event => session?.zoom(Number(event.target.value))}
+            >
+              {[...new Set([25, 50, 75, 100, 125, 150, 200, 250, 300, Math.round(state.zoom)])]
+                .sort((a, b) => a - b)
+                .map(value => (
+                  <option key={value} value={value}>
+                    {value}%
+                  </option>
+                ))}
+            </NativeSelect>
+          </div>
+          {icon(Plus, t('writing.native.zoomIn'), !session || state.zoom >= 300, () =>
+            session?.zoom(state.zoom + 10)
+          )}
+          {icon(Maximize2, t('writing.native.fit'), !session, () => session?.fit())}
+        </div>
+        <WordFormatBar
+          lng={lng}
+          disabled={disabled || !state.hasCursor}
+          hasSelection={state.hasSelection}
+          formatting={state.formatting}
+          paragraph={state.paragraph}
+          onFormat={patch => void run(port => port.format(patch))}
+          onParagraph={patch => void run(port => port.paragraph(patch))}
+          tools={
+            <WordDocumentTools
+              lng={lng}
+              hasCursor={state.hasCursor}
+              insertion={{
+                image: insertImage,
+                table: (rows, columns) => {
+                  void run(port => port.table(rows, columns));
+                },
+                disabled: disabled || !state.hasCursor,
+                busy: false,
+                failed: false,
+                retryable: false,
+                retry: () => {},
+                cellLimit,
+                message: t('writing.insertion.hint'),
+              }}
+              page={{
+                value: state.orientation,
+                disabled,
+                onChange: value => void run(port => port.orientation(value)),
+              }}
+            />
+          }
+        />
+      </WritingToolSlot>
+    </div>
+  );
+}

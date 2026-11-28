@@ -27,6 +27,7 @@ import type {
 } from '@/types/workboard';
 
 const BASE = '/workboard';
+export const WORKBOARD_TICKETS_PATH = `${BASE}/tickets`;
 
 /** What the tickets must BE to be on the board: column, rank, holder, lateness, words. */
 function narrowingParams(filters: BoardFilters): Record<string, QueryParamValue> {
@@ -79,7 +80,7 @@ export function boardParams(filters: BoardFilters): Record<string, QueryParamVal
 
 export const workboardApi = {
   board: (filters: BoardFilters) =>
-    apiClient.get<BoardPage>(`${BASE}/tickets`, { params: boardParams(filters) }),
+    apiClient.get<BoardPage>(WORKBOARD_TICKETS_PATH, { params: boardParams(filters) }),
   summary: () => apiClient.get<BoardSummary>(`${BASE}/summary`),
   needsMe: (limit: number, offset: number) =>
     apiClient.get<NeedsMePage>(`${BASE}/needs-me`, { params: { limit, offset } }),

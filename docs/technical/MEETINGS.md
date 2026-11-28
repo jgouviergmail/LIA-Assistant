@@ -60,7 +60,8 @@ par `read_owned_events` ; le calendrier par défaut reste celui des créations.
 | `reformat.py` | `POST /meetings/{id}/reformat` : `replace` (réécrit en place) ou `new` (nouvelle ligne pointant la source, indexée comme son propre document) |
 | `bulk.py` | `POST /meetings/bulk-delete` : chaque id supprimé ou ignoré avec un code (`meeting_in_progress`, `meeting_not_found`, `delete_failed`) |
 | `render.py` | UN sérialiseur : Markdown (espace RAG), contenu sectionné (PDF via ADR-226), HTML (e-mail) |
-| `indexing.py` | espace trouvé par RÔLE (`rag_spaces.kind='meetings'`), un document RAG par réunion réécrit en place — et supprimé (morceaux, ligne, fichier) avec la réunion : l'espace est une projection, jamais une seconde copie |
+| `indexing.py` | espace trouvé par RÔLE (`rag_spaces.kind='meetings'`), un document RAG par réunion ; le remplacement est préparé à côté de la version servie, puis publié avec ses passages dans une transaction ; la suppression enregistre le retrait durable du fichier avec celle des lignes |
+| `index_publication.py`, `index_repository.py`, `index_recovery.py` | le rendu actuel, son en-tête et sa langue sont revalidés dans la transaction de publication ; le verdict `indexed` y est enregistré aussi. Une modification pendant l'indexation refuse l'ancien candidat ; le reaper reprend la version en attente quand aucun traitement ne la détient |
 | `processing.py` | le job : claim → normalisation → transcription → enrichissement → synthèse → `ready` → index/notification/e-mail/purge (ces effets sont gardés : un échec après `ready` est journalisé, jamais requalifié en échec de la réunion) |
 | `enrichment.py` | événement d'agenda chevauchant (indice, jamais un fait) et libellé du lieu, en mode meilleur effort |
 | `delivery.py` | PDF, et e-mail envoyé par la plateforme (`APPLICATION_SMTP_FROM`, `EmailService` hors boucle d'événements) à l'adresse du compte — sujet « Compte rendu de réunion · Titre » |
@@ -265,7 +266,8 @@ distantes, les tokens par `track_proactive_tokens` sous un `run_id` que le messa
 porte (la jointure avec `token_usage_logs` fonctionne comme pour toute notification
 proactive). La ligne `meetings` garde la dépense propre au compte rendu (`synthesis_model`,
 `synthesis_tokens_*`, `synthesis_cost_eur`, cumulés à chaque régénération) ; la page
-affiche le total exact et sa décomposition, la liste le total, la carte du chat les deux
+et la liste affichent le total exact (la décomposition a quitté la page à la demande du
+propriétaire, 2026-11-25), la carte du chat les deux
 unités et leur somme quand l'utilisateur affiche les coûts. Un modèle sans tarif administré
 donne `null`, jamais zéro (ADR-185 : un montant est exact ou absent). Les tarifs des deux moteurs STT
 OpenAI sont livrés par la migration `seed_meetings_stt_pricing` (la production ne rejoue pas le lot de

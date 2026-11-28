@@ -42,6 +42,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { HEADER_BADGE_TONE, HEADER_CONTROL_SHAPE } from '@/components/chat/header-chrome';
 import { useVoiceMode } from '@/hooks/useVoiceMode';
 import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/lib/api-client';
@@ -85,20 +86,20 @@ const PHASE_ICONS: Record<BadgePhase, React.ReactNode> = {
 };
 
 /**
- * Off, the badge takes the header's discreet pill tone (the spaces indicator's
- * own classes) — greyed, not hidden; on, the green family it always had.
+ * Off, the badge takes the header's neutral tone (`header-chrome.ts`, shared
+ * with the spaces indicator) — greyed, not hidden; on, the green family it
+ * always had.
  */
-const DISCREET_CLASSES =
-  'border border-border/60 bg-muted/50 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground';
+const DISCREET_CLASSES = `${HEADER_BADGE_TONE} hover:bg-muted hover:text-foreground`;
 
 const PHASE_CLASSES: Record<BadgePhase, string> = {
   unsupported: DISCREET_CLASSES,
   off: DISCREET_CLASSES,
-  initializing: 'bg-amber-500 text-white cursor-wait',
-  listening: 'bg-green-500 text-white hover:bg-green-600',
-  recording: 'bg-green-500 text-white hover:bg-green-600 animate-pulse',
-  processing: 'bg-green-500/80 text-white cursor-wait',
-  speaking: 'bg-green-600 text-white hover:bg-green-700',
+  initializing: 'bg-warning text-warning-foreground cursor-wait',
+  listening: 'bg-success text-success-foreground hover:bg-success/90',
+  recording: 'bg-success text-success-foreground hover:bg-success/90 animate-pulse',
+  processing: 'bg-success/80 text-success-foreground cursor-wait',
+  speaking: 'bg-success text-success-foreground hover:bg-success/90',
 };
 
 /**
@@ -409,7 +410,10 @@ export function VoiceModeBadge({
         // language has to join two sentences with punctuation of ours.
         title={isOn ? `${label}\n${t('chat.voice_mode.hold_to_disable')}` : label}
         className={cn(
-          'px-2 sm:px-3 py-1.5 rounded-full touch-manipulation transition-all duration-200',
+          // The header's one shape (`header-chrome.ts`): the discussion
+          // selector's height, square while it holds a single glyph.
+          HEADER_CONTROL_SHAPE,
+          'min-w-10 px-2 sm:px-3 touch-manipulation transition-all duration-200',
           PHASE_CLASSES[phase],
           isLongPressing && 'scale-95 opacity-80',
           className

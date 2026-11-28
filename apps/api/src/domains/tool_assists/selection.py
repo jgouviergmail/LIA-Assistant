@@ -8,7 +8,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from src.core.config import settings
-from src.core.constants import TOOL_ASSIST_LANGUAGE_MAX_CHARS
+from src.core.constants import (
+    MEMORY_TRIGGER_TOPIC_MAX_CHARS,
+    MEMORY_USAGE_NUANCE_MAX_CHARS,
+    TOOL_ASSIST_LANGUAGE_MAX_CHARS,
+)
 from src.core.external_content import wrap_external_content
 from src.core.i18n import get_language_name
 from src.core.i18n_selection import quoted_selection
@@ -31,6 +35,7 @@ from src.domains.tool_assists.text import RewriteTone, rewrite_text, translate_t
 from src.domains.users.models import User
 from src.domains.workbench.availability import read_availability
 from src.domains.workbench.errors import ASSIST_NOT_FOUND, NOT_CONNECTED, refuse
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class SelectionAction(str, Enum):
@@ -168,7 +173,7 @@ SelectionProposal = Annotated[
 ]
 
 
-class MemoryProposalDraft(MemoryCreate):
+class MemoryProposalDraft(OutputSchema, MemoryCreate):
     """An attributable fact, with a literal witness in the selected passage."""
 
     evidence: SelectionWords = Field(description="An exact nonblank quotation supporting the fact.")
@@ -268,6 +273,8 @@ async def propose_selection(
         language=get_language_name(run.language),
         content_max_chars=settings.memory_content_max_chars
         - len(quoted_selection("", run.language)),
+        trigger_topic_max_chars=MEMORY_TRIGGER_TOPIC_MAX_CHARS,
+        usage_nuance_max_chars=MEMORY_USAGE_NUANCE_MAX_CHARS,
         source=external,
     )
     draft = await ask_slot(run, prompt, MemoryProposalDraft)

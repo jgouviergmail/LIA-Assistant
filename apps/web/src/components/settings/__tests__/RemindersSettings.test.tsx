@@ -29,6 +29,18 @@ const { toast } = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 vi.mock('sonner', () => ({ toast }));
+const sources = vi.hoisted(() => ({
+  keep: vi.fn(),
+  shown: new Map<string, { id: string; record_id: string }[]>(),
+}));
+vi.mock('@/hooks/useRecordSources', () => ({
+  useKeepRecordSource: () => sources.keep,
+  useRecordSources: () => sources.shown,
+}));
+vi.mock('@/components/workbench/RecordSourceBadges', () => ({
+  RecordSourceBadges: ({ sources: shown }: { sources: readonly unknown[] }) =>
+    shown.length > 0 ? <span>{`${shown.length} source(s)`}</span> : null,
+}));
 
 import { RemindersSettings } from '../RemindersSettings';
 
@@ -86,6 +98,7 @@ function hook(over: Partial<Hook> = {}): Hook {
 beforeEach(() => {
   account.id = 'owner';
   vi.clearAllMocks();
+  sources.shown = new Map();
   useReminders.mockReturnValue(hook());
 });
 afterEach(() => setHandoffOwner(null));
@@ -372,5 +385,46 @@ describe('a cap is stated, never applied in silence', () => {
     renderWithProviders(<RemindersSettings lng="fr" />);
 
     expect(screen.queryByText('reminders.settings.capped')).not.toBeInTheDocument();
+  });
+});
+
+describe('the mail a reminder came from', () => {
+  it('is kept as its source once a reminder handed from a mail is saved', async () => {
+    // Owner, 2026-11-25: what a mail makes shows its « Source », recorded at the save.
+    setHandoffOwner('owner');
+    const { user } = renderWithProviders(<RemindersSettings lng="en" />);
+    act(() => {
+      handOff('owner', {
+        kind: 'reminder',
+        reminder: { content: 'Buy flowers', recurrence: spec() },
+        source: { message_id: 'm-1' },
+      });
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'common.save' }));
+
+    await waitFor(() =>
+      expect(sources.keep).toHaveBeenCalledWith(
+        { kind: 'reminder', container: '', id: 'r1' },
+        'created',
+        { message_id: 'm-1' }
+      )
+    );
+  });
+
+  it('is never kept for a reminder made by hand, and each row shows its own', async () => {
+    sources.shown = new Map([['r1', [{ id: 's1', record_id: 'r1' }]]]);
+    useReminders.mockReturnValue(
+      hook({ reminders: [reminder(), reminder({ id: 'r2', content: 'arroser' })], total: 2 })
+    );
+    const { user } = renderWithProviders(<RemindersSettings lng="en" />);
+
+    expect(screen.getAllByText('1 source(s)')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /reminders.create/ }));
+    await user.type(screen.getByLabelText('reminders.field_content'), 'By hand');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(sources.keep).not.toHaveBeenCalled();
   });
 });

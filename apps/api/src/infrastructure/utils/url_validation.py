@@ -38,6 +38,8 @@ import structlog
 
 from src.infrastructure.observability.log_facts import url_host
 from src.infrastructure.utils.bounded_read import ACCEPT_ENCODING_HEADER
+from src.infrastructure.utils.http_cookies import drop_unsendable_cookies
+from src.infrastructure.utils.pinned_transport import PINNED_ADDRESS_EXTENSION, PinnedAsyncClient
 
 logger = structlog.get_logger(__name__)
 
@@ -357,10 +359,7 @@ def pinned_request_parts(
     logical = httpx.URL(verdict.url)
     pinned = logical.copy_with(host=target)
     wire_name = logical.raw_host.decode("ascii")
-    host_header = wire_name
-    if logical.port is not None:
-        host_header = f"{host_header}:{logical.port}"
-    headers = {"Host": host_header}
+    headers = {"Host": logical.netloc.decode("ascii")}
     extensions: dict[str, Any] = {}
     if logical.scheme == "https":
         extensions["sni_hostname"] = wire_name
@@ -392,6 +391,10 @@ async def pinned_stream(
     budget), not an answer (an error status included), not an exception the
     caller's own block raises.
 
+    A cookie an earlier hop set and no header can carry is dropped from the
+    client's jar first (:func:`drop_unsendable_cookies`): kept, it made every
+    later request of the client fail to build.
+
     Args:
         client: The caller's client.
         method: The HTTP method.
@@ -415,6 +418,9 @@ async def pinned_stream(
     """
     if not verdict.valid or not verdict.resolved_ips:
         raise ValueError("a request is made on a valid verdict that carries an address")
+    if not isinstance(client, PinnedAsyncClient):
+        raise TypeError("A checked URL requires PinnedAsyncClient")
+    drop_unsendable_cookies(client.cookies, verdict.url)
     caller_headers = {k: v for k, v in (headers or {}).items() if k.lower() != "host"}
     if not any(name.lower() == "accept-encoding" for name in caller_headers):
         caller_headers["Accept-Encoding"] = ACCEPT_ENCODING_HEADER
@@ -422,9 +428,10 @@ async def pinned_stream(
     refusals: list[httpx.ConnectError] = []
     for attempt, address in enumerate(verdict.resolved_ips, start=1):
         url, pin_headers, extensions = pinned_request_parts(verdict, address=address)
+        extensions[PINNED_ADDRESS_EXTENSION] = address
         request = client.build_request(
             method,
-            url,
+            verdict.url,
             headers={**caller_headers, **pin_headers},
             content=content,
             extensions=extensions,

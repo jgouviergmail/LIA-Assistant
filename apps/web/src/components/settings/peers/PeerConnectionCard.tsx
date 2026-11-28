@@ -14,14 +14,7 @@
 
 import { useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Calendar,
-  ListTodo,
-  ShieldOff,
-  UserMinus,
-} from '@/lib/icons';
+import { ArrowDownLeft, ArrowUpRight, Calendar, ListTodo, ShieldOff, UserMinus } from '@/lib/icons';
 
 import {
   Accordion,
@@ -149,7 +142,7 @@ export function PeerConnectionCard({
                 aria-label={t('settings.peers.shares.their_named_title', {
                   name: connection.peer_display_name,
                 })}
-                className="min-w-0 space-y-4 rounded-xl border border-border bg-primary/5 p-4"
+                className="min-w-0 space-y-4 rounded-lg border border-border bg-primary/5 p-4"
               >
                 <p className="flex items-start gap-2 text-sm font-semibold">
                   <ArrowDownLeft

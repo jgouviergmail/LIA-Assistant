@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -294,18 +294,23 @@ class TestProjection:
         service.db.commit = AsyncMock(side_effect=lambda: order.append("commit"))
         bookmarks.delete = AsyncMock(side_effect=lambda _row: order.append("delete"))
 
-        async def _discard(db: object, bookmark: object) -> str:
+        retirement = uuid4()
+
+        async def _discard(db: object, bookmark: object) -> UUID:
             order.append("discard")
-            return "path"
+            return retirement
 
         with (
             patch(f"{MODULE}.settings", settings),
             patch(f"{MODULE}.discard_index", side_effect=_discard),
-            patch(f"{MODULE}.unlink_quietly", side_effect=lambda p: order.append(f"unlink:{p}")),
+            patch(
+                f"{MODULE}.cleanup_index",
+                new=AsyncMock(side_effect=lambda p: order.append(f"cleanup:{p}")),
+            ),
         ):
             await service.remove(uuid4(), uuid4())
 
-        assert order == ["discard", "delete", "commit", "unlink:path"]
+        assert order == ["discard", "delete", "commit", f"cleanup:{retirement}"]
 
     async def test_removing_by_message_discards_the_projection_too(
         self, repositories: tuple[MagicMock, MagicMock]
@@ -318,11 +323,11 @@ class TestProjection:
         with (
             patch(f"{MODULE}.settings", settings),
             patch(f"{MODULE}.discard_index", discard),
-            patch(f"{MODULE}.unlink_quietly") as unlink,
+            patch(f"{MODULE}.cleanup_index", new_callable=AsyncMock) as unlink,
         ):
             removed = await _service(repositories).remove_by_message(uuid4(), uuid4())
 
         assert removed is True
         discard.assert_awaited_once()
         bookmarks.delete.assert_awaited_once_with(row)
-        unlink.assert_called_once_with(None)
+        unlink.assert_awaited_once_with(None)

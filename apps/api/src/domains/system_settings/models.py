@@ -10,7 +10,7 @@ Created: 2026-01-16
 import enum
 import uuid
 
-from sqlalchemy import Enum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, Enum, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.models import BaseModel
@@ -75,6 +75,7 @@ class SystemSettingKey(str, enum.Enum):
     CAPABILITY_TELEPHONY_ENABLED = "capability_telephony_enabled"
     CAPABILITY_MEETINGS_ENABLED = "capability_meetings_enabled"
     CAPABILITY_SMS_ENABLED = "capability_sms_enabled"
+    CAPABILITY_SMS_SENDING_ENABLED = "capability_sms_sending_enabled"
     CAPABILITY_LIVE_ENABLED = "capability_live_enabled"
     CAPABILITY_AVATAR_ENABLED = "capability_avatar_enabled"
     # B7 — thirteen features an operator could neither see nor switch off.
@@ -103,12 +104,25 @@ class SystemSettingKey(str, enum.Enum):
     # ADR-324 — the personal radio and its newsroom.
     CAPABILITY_RADIO_ENABLED = "capability_radio_enabled"
     CAPABILITY_WORLD_ENABLED = "capability_world_enabled"
+    CAPABILITY_FOCUS_ENABLED = "capability_focus_enabled"
+    CAPABILITY_WRITING_ENABLED = "capability_writing_enabled"
+    CAPABILITY_FOCUS_COACHING_ENABLED = "capability_focus_coaching_enabled"
+    CAPABILITY_LANGUAGE_QUARTER_ENABLED = "capability_language_quarter_enabled"
+    CAPABILITY_THEATRE_ENABLED = "capability_theatre_enabled"
     # ADR-327 — skills found on a portal and installed from their repository.
     CAPABILITY_SKILL_LIBRARY_ENABLED = "capability_skill_library_enabled"
     # ADR-369 — the person's own door onto their connected services (« Tools »).
     CAPABILITY_WORKBENCH_ENABLED = "capability_workbench_enabled"
     # ADR-386 — a routine started by another system's signed call.
     CAPABILITY_ROUTINE_WEBHOOKS_ENABLED = "capability_routine_webhooks_enabled"
+    # 2026-11-20 — thresholds on the places' weather and the authorities' warnings.
+    CAPABILITY_WEATHER_ALERTS_ENABLED = "capability_weather_alerts_enabled"
+    # 2026-11-24 — every mail of the inbox sorted, the ones worth reading briefed.
+    CAPABILITY_MAIL_ANALYSIS_ENABLED = "capability_mail_analysis_enabled"
+    # 2026-11-26 — the Media section: TV guides and the cinema.
+    CAPABILITY_MEDIA_ENABLED = "capability_media_enabled"
+    # 2026-11-27 — the Media section's AI: four clicks asking the instance's models.
+    CAPABILITY_MEDIA_AI_ENABLED = "capability_media_ai_enabled"
 
     # Whether the landing advertises the public demonstrator. Off by default:
     # a fresh instance never advertises a demonstrator it does not run. Read
@@ -186,6 +200,10 @@ class SystemSetting(BaseModel):
         nullable=False,
     )
 
+    # Absence has revision zero; the first stored value starts at one. Only an
+    # actual administrative value change advances it (including off then on).
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, server_default="1")
+
     # Track who last updated this setting
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -200,7 +218,10 @@ class SystemSetting(BaseModel):
     )
 
     # Unique key (enforced by the constraint; its backing index serves lookups).
-    __table_args__ = (UniqueConstraint("key", name="uq_system_settings_key"),)
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_system_settings_key"),
+        CheckConstraint("revision > 0", name="ck_system_settings_revision_positive"),
+    )
 
     def __repr__(self) -> str:
         return f"<SystemSetting(key={self.key.value}, value={self.value})>"

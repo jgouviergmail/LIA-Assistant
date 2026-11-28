@@ -432,6 +432,17 @@ _FLAG_GATED_TOOL_MODULES: tuple[tuple[str, str, str], ...] = (
     # Health Metrics (v1.17.2): seven tools owned by the unified health_agent.
     ("health_metrics_enabled", "src.domains.agents.tools.health_tools", "health_tools"),
     ("sms_enabled", "src.domains.agents.tools.sms_tools", "sms_tools"),
+    # The Media section (lot F): the TV guide's and the cinema's tools, under its flag.
+    ("media_enabled", "src.domains.agents.tools.media_tools", "media_tools"),
+    ("media_enabled", "src.domains.agents.tools.media_watchlist_tools", "media_watchlist_tools"),
+    # The inbox analysis read for the assistant (L10b), under its router's flag.
+    (
+        "mail_analysis_enabled",
+        "src.domains.agents.tools.mail_analysis_tools",
+        "mail_analysis_tools",
+    ),
+    # Sending through the iPhone (spec 2026-11-18): offered per turn by its live conditions.
+    ("sms_enabled", "src.domains.agents.tools.sms_send_tools", "sms_send_tools"),
     # Telephony: agentic outbound calls (per-user connector) and the owner's own.
     ("telephony_enabled", "src.domains.agents.tools.telephony_tools", "telephony_tools"),
     (
@@ -628,6 +639,10 @@ def _import_tool_modules() -> None:
         ("src.domains.agents.tools.application_export_tools", "application_export_tools"),
         ("src.domains.agents.tools.application_routine_tools", "application_routine_tools"),
         ("src.domains.agents.tools.application_reminder_tools", "application_reminder_tools"),
+        (
+            "src.domains.agents.tools.application_weather_alert_tools",
+            "application_weather_alert_tools",
+        ),
         ("src.domains.agents.tools.application_session_tools", "application_session_tools"),
         ("src.domains.agents.tools.application_phone_tools", "application_phone_tools"),
         (

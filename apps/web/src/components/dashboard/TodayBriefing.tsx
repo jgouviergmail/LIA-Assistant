@@ -37,6 +37,7 @@ import { MailsCard } from './cards/MailsCard';
 import { RemindersCard } from './cards/RemindersCard';
 import { WeatherCard } from './cards/WeatherCard';
 import { WorkboardCard } from './cards/WorkboardCard';
+import { MediaCard } from './cards/MediaCard';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { CardSkeleton, CardsGridSkeleton, SynthesisSkeleton } from './BriefingSkeleton';
 import { BriefingTextRecovery } from './BriefingTextRecovery';
@@ -51,7 +52,7 @@ import { BriefingTextRecovery } from './BriefingTextRecovery';
  * Layout (top → bottom):
  *   1. Civil date, then compact welcome with greeting and Chat/Services
  *   2. Independent radio (`aboveBriefing`, ADR-324), still available on briefing failure
- *   3. Quick Access (Help, Capabilities, Workboard, Registers, Settings)
+ *   3. Quick Access (Help, Capabilities, LIA World where offered, Registers, Settings)
  *   4. "Mon dashboard" commands, synthesis and preference-ordered, scrollable cards
  */
 /**
@@ -95,6 +96,7 @@ const CARD_RENDERERS: Record<
   tasks: (c, p) => <TasksCard section={c.tasks} {...p} />,
   documents: (c, p) => <DocumentsCard section={c.documents} {...p} />,
   workboard: (c, p) => <WorkboardCard section={c.workboard} {...p} />,
+  media: (c, p) => <MediaCard section={c.media} {...p} />,
 };
 
 /**
@@ -256,7 +258,7 @@ export function TodayBriefing({ aboveBriefing, briefing }: TodayBriefingProps) {
         </div>
 
         {(text || textLoading) && (
-          <div className="rounded-2xl border border-primary/15 bg-card p-4 sm:p-5">
+          <div className="rounded-surface border border-primary/15 bg-card p-4 sm:p-5">
             <BriefingPoint text={text} loading={textLoading} />
           </div>
         )}
@@ -270,7 +272,7 @@ export function TodayBriefing({ aboveBriefing, briefing }: TodayBriefingProps) {
         {error && cards && (
           <p
             role="alert"
-            className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-foreground"
+            className="rounded-surface border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-foreground"
           >
             {t('dashboard.briefing.refresh_error')}
           </p>

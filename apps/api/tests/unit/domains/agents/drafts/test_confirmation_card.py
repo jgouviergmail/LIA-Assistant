@@ -171,7 +171,12 @@ class TestTheBody:
 
         header, _, body = card.partition("\n\n")
         assert header == "📧 **Tout va bien**"
-        assert body == render_detailed_preview(draft, "fr", "Europe/Paris")
+        # The preview under its title, less the subject row the title already
+        # says (owner request 2026-11-24); a ticket's comment, titled by nothing
+        # above its preview, keeps every row.
+        preview = render_detailed_preview(draft, "fr", "Europe/Paris")
+        assert "**Objet**" in preview and "**Objet**" not in body
+        assert body == "\n".join(line for line in preview.split("\n") if "**Objet**" not in line)
 
     def test_no_html_break_and_no_blank_edge(self) -> None:
         card = render_confirmation_card(Draft(type=DraftType.EMAIL, content=EMAIL), "fr")

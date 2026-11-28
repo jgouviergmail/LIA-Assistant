@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from '@/i18n/client';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TimelineDayGroup } from '@/components/ui/timeline-group';
 import { CallHistoryRow } from './CallHistoryRow';
@@ -29,13 +29,15 @@ export function FocusedCall({
     data: fetched,
     error,
     loading,
+    refreshing,
     refetch,
   } = useApplicationAccountQuery<TelephonyCallSummary>(
     `/telephony/calls/${encodeURIComponent(callId)}`,
     'FocusedCall',
     !currentCall,
     undefined,
-    { deps: [refreshVersion] }
+    // The section's Refresh reads the same call again, in place: what is shown stays meanwhile.
+    { refreshOn: [refreshVersion] }
   );
   const data = currentCall ?? fetched;
   const summary = useRef<HTMLElement>(null);
@@ -56,15 +58,9 @@ export function FocusedCall({
         <p role="alert" className="text-sm text-destructive">
           {t('settings.telephony.calls.load_error')}
         </p>
-        <Button
-          variant="outline"
-          aria-disabled={loading}
-          onClick={() => {
-            if (!loading) void refetch().catch(() => {});
-          }}
-        >
+        <RetryButton busy={loading || refreshing} onRetry={() => void refetch().catch(() => {})}>
           {t('common.retry')}
-        </Button>
+        </RetryButton>
       </div>
     );
   const day = data ? projectCallTimeline([data], lng).days[0] : undefined;

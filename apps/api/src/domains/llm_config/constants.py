@@ -14,8 +14,27 @@ from dataclasses import dataclass
 
 from src.core.constants import (
     EMAIL_DIGEST_MAX_OUTPUT_TOKENS,
+    FOCUS_COACH_MAX_OUTPUT_TOKENS,
     IMAGE_PROMPT_ENHANCEMENT_MAX_OUTPUT_TOKENS,
+    LANGUAGE_COACH_MAX_OUTPUT_TOKENS,
+    MAIL_ANALYSIS_BRIEF_LLM_TYPE,
+    MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS,
+    MAIL_ANALYSIS_SORT_LLM_TYPE,
+    MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS,
+    MEDIA_CURATOR_LLM_TYPE,
+    MEDIA_CURATOR_MAX_OUTPUT_TOKENS,
+    MEDIA_TRANSLATION_LLM_TYPE,
+    MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS,
     TOOL_ASSIST_MAX_OUTPUT_TOKENS,
+    TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
+    TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS,
+    TRAINING_MODEL_TIMEOUT_SECONDS,
+    TRAINING_RESEARCH_MAX_OUTPUT_TOKENS,
+    TRAINING_RESEARCH_TIMEOUT_SECONDS,
+    WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
+    WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS,
+    WRITING_ASSIST_OUTPUT_TOKENS,
+    WRITING_ASSIST_SLOT,
 )
 from src.core.llm_agent_config import LLMAgentConfig
 from src.core.reasoning_intent import ReasoningIntent
@@ -77,11 +96,75 @@ LLM_CATEGORIES_ORDER = [
 
 
 LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
+    "theatre_research": LLMTypeMetadata(
+        llm_type="theatre_research",
+        display_name="Theatre Research",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.theatre_research",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "language_partner": LLMTypeMetadata(
+        llm_type="language_partner",
+        display_name="Language Partner",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.language_partner",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "theatre_actor": LLMTypeMetadata(
+        llm_type="theatre_actor",
+        display_name="Theatre Actor",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.theatre_actor",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "language_coach": LLMTypeMetadata(
+        llm_type="language_coach",
+        display_name="Language Coach",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.language_coach",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "theatre_feedback": LLMTypeMetadata(
+        llm_type="theatre_feedback",
+        display_name="Theatre Coach",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.theatre_feedback",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "focus_coach": LLMTypeMetadata(
+        llm_type="focus_coach",
+        display_name="Focus Coach",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.focus_coach",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    WRITING_ASSIST_SLOT: LLMTypeMetadata(
+        llm_type=WRITING_ASSIST_SLOT,
+        display_name="Writing Assistant",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.writing_assist",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
     "world_message_translator": LLMTypeMetadata(
         llm_type="world_message_translator",
         display_name="World Message Translator",
         category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.world_message_translator",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    "world_companion_remarks": LLMTypeMetadata(
+        llm_type="world_companion_remarks",
+        display_name="World Companion Remarks",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.world_companion_remarks",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
     ),
@@ -324,6 +407,15 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         required_capabilities=["vision"],
         power_tier=POWER_TIER_MEDIUM,
     ),
+    # Documents whose words are pictures, read one page per call (owner request 2026-11-26).
+    "document_ocr": LLMTypeMetadata(
+        llm_type="document_ocr",
+        display_name="Document OCR",
+        category=CATEGORY_SPECIALIZED,
+        description_key="settings.admin.llmConfig.types.document_ocr",
+        required_capabilities=["vision"],
+        power_tier=POWER_TIER_MEDIUM,
+    ),
     "skill_description_translator": LLMTypeMetadata(
         llm_type="skill_description_translator",
         display_name="Skill Description Translator",
@@ -463,6 +555,61 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_LOW,
     ),
+    # The inbox analysis of the Tools (2026-11-24): two short structured calls about one
+    # mail, out of any turn. A slot each, so an administrator sizes the sort, asked for every
+    # mail, apart from the brief, asked for a mail worth reading about which something is known.
+    MAIL_ANALYSIS_SORT_LLM_TYPE: LLMTypeMetadata(
+        llm_type=MAIL_ANALYSIS_SORT_LLM_TYPE,
+        display_name="Mail Analysis Sort",
+        category=CATEGORY_BACKGROUND,
+        description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_SORT_LLM_TYPE}",
+        # The call asks the model for a schema.
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_LOW,
+    ),
+    MAIL_ANALYSIS_BRIEF_LLM_TYPE: LLMTypeMetadata(
+        llm_type=MAIL_ANALYSIS_BRIEF_LLM_TYPE,
+        display_name="Mail Analysis Brief",
+        category=CATEGORY_BACKGROUND,
+        description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_BRIEF_LLM_TYPE}",
+        # The call asks the model for a schema.
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_LOW,
+    ),
+    # The Media section's AI (lot H): what a click asks about tonight's programmes and films —
+    # the reasons of tonight's picks, a search's filters, why watch a work — and, apart, the
+    # translation of a synopsis in another language than the reader's. A row each, so an
+    # administrator sizes the curator apart from the translation.
+    MEDIA_CURATOR_LLM_TYPE: LLMTypeMetadata(
+        llm_type=MEDIA_CURATOR_LLM_TYPE,
+        display_name="Media Curator",
+        category=CATEGORY_SPECIALIZED,
+        description_key=f"settings.admin.llmConfig.types.{MEDIA_CURATOR_LLM_TYPE}",
+        # The call asks the model for a schema.
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_LOW,
+    ),
+    MEDIA_TRANSLATION_LLM_TYPE: LLMTypeMetadata(
+        llm_type=MEDIA_TRANSLATION_LLM_TYPE,
+        display_name="Media Translation",
+        category=CATEGORY_SPECIALIZED,
+        description_key=f"settings.admin.llmConfig.types.{MEDIA_TRANSLATION_LLM_TYPE}",
+        # The call asks the model for a schema.
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_LOW,
+    ),
+    # The contract « Terminé quand… » of a ticket (lot 29b): after a run that ran to its end,
+    # one short structured call judges each point the owner wrote against the answer and the
+    # acts the register holds. A row of its own: it decides whether LIA runs again.
+    WORKBOARD_CONTRACT_JUDGE_LLM_TYPE: LLMTypeMetadata(
+        llm_type=WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
+        display_name="Workboard Contract Judge",
+        category=CATEGORY_BACKGROUND,
+        description_key=f"settings.admin.llmConfig.types.{WORKBOARD_CONTRACT_JUDGE_LLM_TYPE}",
+        # The call asks the model for a schema.
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_MEDIUM,
+    ),
     "document_generation": LLMTypeMetadata(
         llm_type="document_generation",
         display_name="Document Generation",
@@ -592,6 +739,76 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
 
 
 LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
+    "theatre_research": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=TRAINING_RESEARCH_MAX_OUTPUT_TOKENS,
+        timeout_seconds=TRAINING_RESEARCH_TIMEOUT_SECONDS,
+    ),
+    "language_partner": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
+        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+    ),
+    "theatre_actor": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
+        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+    ),
+    "language_coach": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=LANGUAGE_COACH_MAX_OUTPUT_TOKENS,
+        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+    ),
+    "theatre_feedback": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS,
+        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+    ),
+    "focus_coach": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=FOCUS_COACH_MAX_OUTPUT_TOKENS,
+        timeout_seconds=60.0,
+    ),
+    WRITING_ASSIST_SLOT: LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=WRITING_ASSIST_OUTPUT_TOKENS,
+        timeout_seconds=60.0,
+    ),
     "world_message_translator": LLMAgentConfig(
         provider="openai",
         model="gpt-4.1-mini",
@@ -601,6 +818,18 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         presence_penalty=0.0,
         max_tokens=2048,
         timeout_seconds=8.0,
+    ),
+    # A handful of one-line remarks in the companion's voice: the slot's own
+    # ``max_tokens`` is the cap of the whole lot (``short_answer_config``).
+    "world_companion_remarks": LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1000,
+        timeout_seconds=15.0,
     ),
     # --- Pipeline ---
     "compaction": LLMAgentConfig(
@@ -1200,6 +1429,18 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         timeout_seconds=60.0,
         reasoning_effort=ReasoningIntent(level="minimal"),
     ),
+    # One page per call: a dense page of small print runs to a few thousand tokens.
+    "document_ocr": LLMAgentConfig(
+        provider="openai",
+        model="gpt-5-mini",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=8000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="minimal"),
+    ),
     "voice_comment": LLMAgentConfig(
         provider="openai",
         model="gpt-4.1-mini",
@@ -1348,6 +1589,39 @@ for _discussion_slot, _discussion_name, _discussion_capabilities, _discussion_ou
             "reasoning_effort": ReasoningIntent(level="none"),
         },
     )
+
+# The inbox analysis (2026-11-24) starts on the e-mail digest's default — the slot the bench
+# measured it on. Reached only by an instance with no row for these slots: the seed and the
+# migration both give one, because this default needs a key the installer never asks for.
+# Only the output cap is its own. A copy, so one slot's configuration never mutates another's.
+for _mail_slot, _mail_output in (
+    (MAIL_ANALYSIS_SORT_LLM_TYPE, MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS),
+    (MAIL_ANALYSIS_BRIEF_LLM_TYPE, MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS),
+):
+    LLM_DEFAULTS[_mail_slot] = LLM_DEFAULTS["email_digest"].model_copy(
+        deep=True, update={"max_tokens": _mail_output}
+    )
+
+# The Media section's AI (lot H) starts on the Tools' assists' default: the same class of call,
+# a short structured answer someone waits for on a page. Reached only by an instance with no row
+# for these slots: the seed and the migration both give one. Only the output cap is its own; a
+# copy, so one slot's configuration never mutates another's.
+for _media_slot, _media_output in (
+    (MEDIA_CURATOR_LLM_TYPE, MEDIA_CURATOR_MAX_OUTPUT_TOKENS),
+    (MEDIA_TRANSLATION_LLM_TYPE, MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS),
+):
+    LLM_DEFAULTS[_media_slot] = LLM_DEFAULTS["tool_assist"].model_copy(
+        deep=True, update={"max_tokens": _media_output}
+    )
+
+# The contract check of a ticket (lot 29b) judges what a run produced against what was asked: it
+# starts on the slot that already does that (``semantic_validator``), its output cap its own.
+# Reached only by an instance with no row for it: the seed and the migration give one, copied from
+# that slot — the one every turn runs, so one the instance surely pays for, which the unused
+# ``evaluator`` slot (no row of its own, a code default no installer asks a key for) is not.
+LLM_DEFAULTS[WORKBOARD_CONTRACT_JUDGE_LLM_TYPE] = LLM_DEFAULTS["semantic_validator"].model_copy(
+    deep=True, update={"max_tokens": WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS}
+)
 
 # Validate that REGISTRY and DEFAULTS are synchronized
 assert set(LLM_TYPES_REGISTRY.keys()) == set(LLM_DEFAULTS.keys()), (

@@ -9,8 +9,9 @@
  * its own paper when it has one (D3; its text a click away), else the provider's
  * clean text in the theme's colours — and the files. What the list it came from
  * says of leaving it sits under the sender. The
- * toolbar answers, forwards, marks unread or read and labels (Gmail); « … » archives,
- * moves, reports spam and takes it to another tool; like every bar it ends on the
+ * toolbar answers, forwards, marks unread or read and labels (Gmail), and on a large screen
+ * moves and reports spam (owner request 2026-11-27); « … » archives, moves and reports spam
+ * below that width, and takes it to another tool; like every bar it ends on the
  * trash, then the question to LIA.
  * On a phone the answers end the page, each on its own line and the whole width, and stand
  * again above the message, for a pane taller than the screen; beyond, they sit in a bar under
@@ -18,7 +19,8 @@
  * the screen passes as the conversation: outside the message, it stays while the next
  * one loads.
  * Below `xl` the reader replaces the list, so its first control leads back to
- * the folder, and it takes the focus when it opens below `lg`.
+ * the folder, and it takes the focus when it opens below `lg`. From `xl` it always shows a
+ * message, the list's first unless one is asked: it has nothing to close to.
  *
  * A passage of the text can be acted on with LIA (owner, 2026-11-07): selected in the text view,
  * it opens the shared selection bubble, which answers beside it or proposes a native form. The original layout stays in its isolated frame, whose selection the page
@@ -44,7 +46,6 @@ import {
   TextSelect,
   Trash2,
   UserPlus,
-  X,
   type LucideIcon,
 } from '@/lib/icons';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -59,6 +60,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { LinkedText } from '@/components/ui/linked-text';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -71,6 +73,7 @@ import {
   type MailMoves,
   type MailSendAct,
 } from '@/lib/workbench/mail';
+import { WORKBENCH_DESKTOP } from '@/lib/workbench/tools';
 import type {
   MailAddress,
   MailAttachment,
@@ -87,6 +90,9 @@ import { AttachmentList } from './AttachmentList';
 import { LabelMenu } from './LabelMenu';
 import { OriginalLayout } from './OriginalLayout';
 import type { MailBulkAct } from './MailSelectionBar';
+
+/** The refusal of a mail no longer in the mailbox. */
+const GONE = 'workbench.errors.item_gone';
 
 /** Which act of the reader is on its way, if any. */
 export type ReaderAct = MailBulkAct;
@@ -113,6 +119,8 @@ export interface MessageReaderProps {
   focusOnOpen: boolean;
   onClose: () => void;
   onRetry: () => void;
+  /** The retry's read is on its way: the Retry says so and refuses another press. */
+  retrying?: boolean;
   onReply: (all: boolean) => void;
   onForward: () => void;
   onToggleRead: (read: boolean) => void;
@@ -234,12 +242,21 @@ export function MessageReader(props: MessageReaderProps) {
   } else if (loading) content = <ReaderSkeleton />;
   else {
     const refusal = workbenchRefusal(error);
-    content = (
+    // A mail no longer found (an old link, a source followed late) is said plainly; trying
+    // again would find nothing more.
+    const gone = refusal?.key === GONE;
+    content = gone ? (
+      <EmptyState description={t('workbench.mail.message_gone')} />
+    ) : (
       <EmptyState
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.mail.read_failed')
         }
-        action={{ label: t('workbench.states.retry'), onClick: onRetry }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: onRetry,
+          busy: props.retrying ?? false,
+        }}
       />
     );
   }
@@ -259,15 +276,8 @@ export function MessageReader(props: MessageReaderProps) {
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span className="min-w-0 max-w-[12rem] truncate">{backLabel}</span>
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onClose}
-          className="hidden xl:inline-flex"
-          aria-label={t('workbench.mail.close_message')}
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </Button>
+        {/* From `xl` the reader always shows a message (the list's first unless one is asked):
+            there is nothing to close it to, and Escape gives the list the keyboard back. */}
         {message && <ReaderToolbar {...props} assist={view.offer} message={message} />}
       </div>
       {conversation}
@@ -276,14 +286,21 @@ export function MessageReader(props: MessageReaderProps) {
   );
 }
 
-/** What sends the message out of its folder, from « … »; each acts once the last one is done. */
+/**
+ * What sends the message out of its folder, from « … »; each acts once the last one is done.
+ * On a large screen « Move to » and « Report spam » stand in the toolbar (`ReaderMoves`) and
+ * leave the menu, which would otherwise say them twice.
+ */
 function FolderLines({
   lng,
   busy,
   moves,
   onSend,
   onMove,
-}: Pick<MessageReaderProps, 'lng' | 'busy' | 'moves' | 'onSend' | 'onMove'>) {
+  laidOut,
+}: Pick<MessageReaderProps, 'lng' | 'busy' | 'moves' | 'onSend' | 'onMove'> & {
+  laidOut: boolean;
+}) {
   const { t } = useTranslation(lng);
   return (
     <>
@@ -293,17 +310,57 @@ function FolderLines({
           {t('workbench.mail.archive')}
         </DropdownMenuItem>
       )}
-      {moves.move && (
+      {moves.move && !laidOut && (
         <DropdownMenuItem onSelect={whileIdle(busy, onMove)}>
           <FolderInput className="h-4 w-4" aria-hidden="true" />
           {t('workbench.mail.move_to')}
         </DropdownMenuItem>
       )}
-      {moves.spam && (
+      {moves.spam && !laidOut && (
         <DropdownMenuItem onSelect={whileIdle(busy, () => onSend('spam'))}>
           <OctagonAlert className="h-4 w-4" aria-hidden="true" />
           {t('workbench.mail.report_spam')}
         </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
+/** « Move to » and « Report spam » in the toolbar of a large screen (owner request 2026-11-27). */
+function ReaderMoves({
+  lng,
+  busy,
+  moves,
+  onSend,
+  onMove,
+}: Pick<MessageReaderProps, 'lng' | 'busy' | 'moves' | 'onSend' | 'onMove'>) {
+  const { t } = useTranslation(lng);
+  return (
+    <>
+      {moves.move && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-disabled={busy !== null || undefined}
+          onClick={whileIdle(busy, onMove)}
+          aria-label={t('workbench.mail.move_to')}
+          title={t('workbench.mail.move_to')}
+        >
+          <FolderInput className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
+      {moves.spam && (
+        <Button
+          variant="ghost"
+          size="icon"
+          isLoading={busy === 'spam'}
+          aria-disabled={(busy !== null && busy !== 'spam') || undefined}
+          onClick={whileIdle(busy, () => onSend('spam'))}
+          aria-label={t('workbench.mail.report_spam')}
+          title={t('workbench.mail.report_spam')}
+        >
+          <OctagonAlert className="h-4 w-4" aria-hidden="true" />
+        </Button>
       )}
     </>
   );
@@ -316,12 +373,15 @@ function listsAnything({
   bridges,
   onPrint,
   moves,
+  laidOut,
 }: Pick<MessageReaderProps, 'bridges' | 'onPrint' | 'moves'> & {
   message: MailMessage;
+  /** « Move to » and « Report spam » stand in the toolbar. */
+  laidOut: boolean;
 }): boolean {
   const { toTask, toEvent, toContact } = bridges;
   const elsewhere = toTask || toEvent || onPrint || (toContact && message.sender);
-  return moves.archive || moves.move || moves.spam || Boolean(elsewhere);
+  return moves.archive || (!laidOut && (moves.move || moves.spam)) || Boolean(elsewhere);
 }
 
 /** What is less common: leaving the folder, another tool, the printer. */
@@ -334,10 +394,11 @@ function BridgeMenu({
   moves,
   onSend,
   onMove,
+  laidOut,
 }: Pick<
   MessageReaderProps,
   'lng' | 'bridges' | 'onPrint' | 'busy' | 'moves' | 'onSend' | 'onMove'
-> & { message: MailMessage }) {
+> & { message: MailMessage; laidOut: boolean }) {
   const { t } = useTranslation(lng);
   const { toTask, toEvent, toContact } = bridges;
   return (
@@ -346,14 +407,22 @@ function BridgeMenu({
         <Button
           variant="ghost"
           size="icon"
-          isLoading={busy === 'archive' || busy === 'spam'}
+          // Only the control that was pressed spins: laid out, « Report spam » is its own icon.
+          isLoading={busy === 'archive' || (busy === 'spam' && !laidOut)}
           aria-label={t('workbench.mail.more_actions')}
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <FolderLines lng={lng} busy={busy} moves={moves} onSend={onSend} onMove={onMove} />
+        <FolderLines
+          lng={lng}
+          busy={busy}
+          moves={moves}
+          onSend={onSend}
+          onMove={onMove}
+          laidOut={laidOut}
+        />
         {toTask && (
           <DropdownMenuItem onSelect={() => toTask(message)}>
             <ListPlus className="h-4 w-4" aria-hidden="true" />
@@ -402,6 +471,8 @@ function ReaderToolbar({
   onPrint,
 }: MessageReaderProps & { message: MailMessage }) {
   const { t } = useTranslation(lng);
+  // A large screen has the room for « Move to » and « Report spam » beside the others.
+  const laidOut = useMediaQuery(WORKBENCH_DESKTOP);
   return (
     <span data-testid="reader-acts" className="ml-auto flex shrink-0 items-center gap-0.5">
       {/* From 2xl the reader is wide enough for the answers in words; below, they sit in the bar under the message. */}
@@ -455,8 +526,11 @@ function ReaderToolbar({
           onApply={onLabels}
         />
       )}
+      {laidOut && (
+        <ReaderMoves lng={lng} busy={busy} moves={moves} onSend={onSend} onMove={onMove} />
+      )}
       <ReaderWaysBack lng={lng} busy={busy} moves={moves} onSend={onSend} />
-      {listsAnything({ message, bridges, onPrint, moves }) && (
+      {listsAnything({ message, bridges, onPrint, moves, laidOut }) && (
         <BridgeMenu
           lng={lng}
           message={message}
@@ -466,6 +540,7 @@ function ReaderToolbar({
           moves={moves}
           onSend={onSend}
           onMove={onMove}
+          laidOut={laidOut}
         />
       )}
       <ReaderDeletions lng={lng} busy={busy} moves={moves} onSend={onSend} onForever={onForever} />
@@ -665,7 +740,7 @@ function ReaderBody({
         <div
           role="group"
           aria-label={t('workbench.mail.answer_bar')}
-          className="rounded-md border lg:hidden"
+          className="rounded-lg border lg:hidden"
         >
           <AnswerButtons lng={lng} onReply={onReply} onForward={onForward} />
         </div>
@@ -869,14 +944,16 @@ function AnswerButton({
   onClick: () => void;
   children: ReactNode;
 }) {
+  // On a phone the bar above the message speaks in glyphs: the same three answers
+  // close the page in words, one per line (owner request 2026-11-24).
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-sm:h-11"
     >
       {children}
-      {label}
+      <span className="max-sm:sr-only">{label}</span>
     </button>
   );
 }

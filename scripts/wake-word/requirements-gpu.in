@@ -16,9 +16,13 @@ onnxscript==0.7.2
 # manifest, never in a lockfile alone).
 aiohttp>=3.14.4  # via datasets, fsspec: the eight advisories published with 3.14.4 (GHSA-9xw5-w5jj-pvcg among them)
 opentelemetry-api>=1.45.1  # GHSA-xcq7-p3pf-p88h (unbounded tracestate parsing), pulled by fastapi
-filelock>=4.2.1  # GHSA-v4x8-3wr5-3wq8 (high) and thirteen more advisories fixed in 4.2.1, pulled by torch, datasets, huggingface-hub and modelscope
+filelock>=4.3.0  # four advisories of November 2026 fixed in 4.3.0 (GHSA-jcf5-mpj4-xfg8, medium; GHSA-386w-3w6q-9c53, GHSA-69rv-9gxw-r2jh, GHSA-gvhc-qmqx-22pq), after GHSA-v4x8-3wr5-3wq8 (high) and thirteen more fixed in 4.2.1; pulled by torch, datasets, huggingface-hub and modelscope
 certifi>=2026.10.18  # GHSA-6q48-6c7w-9gw2 (critical, distrusted emSign roots removed), pulled by requests and httpx
 setuptools>=84.1.0  # GHSA-xmj3-9gf7-h52w (low, Windows path escape via namespace_packages.txt), pulled by torch
 brotli>=1.2.1  # GHSA-9v8h-qqgm-4m35 (critical, out-of-bounds write in the decoder), pulled by aiohttp
 hydra-core>=1.3.8  # GHSA-757g-8w3h-hp29 (unsafe PyYAML targets), pulled by VoxCPM -> FunASR
 websockets>=17.4  # GHSA-6m5v-9gmr-5665: bounded fragmented-message frame buffering
+gradio>=6.32.0  # pulled by VoxCPM: the first Gradio 6 that accepts Pillow 13 (pillow<14); every earlier one caps pillow<13
+pillow>=13.0.0  # the 43 Pillow advisories fixed in 13.0.0 (GHSA-v9pv-5gc8-w2m6 and the global ones, GHSA-w889-685w-c8fh critical among them), pulled by gradio and matplotlib
+fastapi>=0.163.2  # GHSA-f56c-v883-vx8r (quadratic request-parameter extraction), pulled by gradio
+pydantic>=2.14.3  # GHSA-3r8g-cqwr-jr29, GHSA-gj4f-r7mf-jjxh, GHSA-qpmf-fgh3-ff25, GHSA-955g-x97g-8mcp, pulled by gradio and fastapi

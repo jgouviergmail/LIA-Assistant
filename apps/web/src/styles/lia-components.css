@@ -33,6 +33,16 @@
   --lia-info-light: #60a5fa;
   --lia-info-subtle: rgba(59, 130, 246, 0.08);
 
+  /* Official weather alert levels: the authorities' ramp (red, orange, yellow,
+     blue). Extreme and severe take the theme's status inks; moderate is a YELLOW
+     the orange of severe cannot be mistaken for (amber sat 4 degrees of hue
+     from it), minor a sky blue: fixed inks, contrast measured on the card. */
+  --lia-alert-extreme: var(--color-destructive);
+  --lia-alert-severe: var(--color-warning);
+  --lia-alert-moderate: oklch(46% 0.095 95);
+  --lia-alert-minor: oklch(50% 0.134 242.7);
+  --lia-alert-unknown: var(--color-muted-foreground);
+
   /* Domain accent colors - all use user theme color */
   --lia-email-accent: var(--lia-primary);
   --lia-email-gradient: linear-gradient(135deg, var(--lia-primary), var(--lia-primary-light));
@@ -154,6 +164,10 @@
   --lia-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --lia-shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
   --lia-shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  /* Official weather alert levels on a dark card (see :root). */
+  --lia-alert-moderate: oklch(87% 0.15 95);
+  --lia-alert-minor: oklch(82.8% 0.111 230.3);
 
   /* Weather gradients for dark mode */
   --lia-weather-sunny: linear-gradient(135deg, #c77a30 0%, #b8941f 100%);
@@ -5060,6 +5074,12 @@ a.lia-email__sender-email:hover {
   line-height: 1.2; /* Ensure consistent line height for icon alignment */
 }
 
+/* The separator that follows a title already draws its line: one, not two. */
+.lia-section__title:has(+ hr) {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 /* Icons in section titles - ensure vertical alignment */
 .lia-section__title .lia-icon {
   flex-shrink: 0;
@@ -5237,26 +5257,9 @@ a.lia-email__sender-email:hover {
     background: transparent;
   }
 
-  /* Response wrapper and action buttons (outside card containers) */
-  .lia-response-wrapper {
-    gap: var(--lia-space-xs);
-  }
-
-  .lia-assistant-comment {
-    padding: var(--lia-space-xs) var(--lia-space-sm);
-    font-size: var(--lia-text-xs);
-  }
-
-  .lia-suggested-actions {
-    gap: var(--lia-space-sm);
-    padding: var(--lia-space-md) var(--lia-space-sm) var(--lia-space-lg);
-    margin-top: var(--lia-space-xs);
-  }
-
-  .lia-action-btn {
-    padding: var(--lia-space-xs) var(--lia-space-md);
-    font-size: var(--lia-text-xs);
-  }
+  /* The response wrapper and its actions take no phone rule here: written
+     before the rules they meant to override, these never applied (measured
+     2026-11-24). A phone's card actions are lia-cards.css's. */
 }
 
 /* =============================================================================
@@ -6040,10 +6043,13 @@ details.lia-collapsible > summary::marker {
   .lia-weather .lia-weather__right .lia-weather__date {
     font-size: var(--lia-text-base);
     font-weight: 600;
+    align-self: stretch;
+    text-align: center;
   }
 
   .lia-weather .lia-weather__right .lia-weather__city {
-    font-size: var(--lia-text-sm);
+    font-size: var(--lia-text-base);
+    font-weight: 400;
     color: var(--lia-text-secondary);
   }
 
@@ -6467,10 +6473,16 @@ details.lia-collapsible > summary::marker {
   }
 }
 
-/* Focus visible for keyboard navigation */
+/* Focus visible for keyboard navigation. A link that is a MENU ITEM is left out: the menu
+   draws its own highlight on the focused item (`ui/dropdown-menu.tsx`, `focus:bg-accent`), and
+   this unlayered rule beat the item's `outline-none`, framing the highlight in a second, offset
+   ring (owner, 2026-11-20: the header's « Dévelop. personnel » menu, the logo's menu). A
+   destination of the header's row is left out for the same reason: its ring is drawn on its
+   tile, which the dock wave scales, and this one stayed behind around the still link
+   (`DashboardHeaderNav`, measured 2026-11-26). */
 .lia-card:focus-visible,
 .lia-btn:focus-visible,
-a:focus-visible {
+a:focus-visible:not([role='menuitem']):not([data-dock-item]) {
   outline: 2px solid var(--lia-primary);
   outline-offset: 2px;
 }
@@ -7356,14 +7368,26 @@ img.lia-route__map-image {
    by apps/api/tests/unit/domains/agents/prompts/test_html_directive_css_sync.py.
    ============================================================================= */
 
+/* The page a model writes stands on the same paper, ink and line as the data
+   cards under it (`--lia-craft-*`, lia-cards-craft.css), so the two read as
+   one product. It reads in the font and the text scale of the person's
+   settings, headings and figures included: this sheet shapes an answer by
+   size, weight, case and spacing, and never chooses a typeface (owner rule
+   2026-11-24). Only code keeps its monospace. */
 .lia-response {
-  font-family:
-    system-ui,
-    -apple-system,
-    sans-serif;
-  line-height: 1.7;
-  color: var(--lia-text, #1e293b);
+  font-family: inherit;
+  line-height: 1.65;
+  color: var(--lia-craft-ink);
   max-width: 100%;
+}
+/* A COMPOSED page (anything beyond paragraphs) is laid out on its own width:
+   its bubble spans the column (globals.css, `.message-bubble-assistant`) and
+   its components query that width, never the screen's — the chat column is a
+   fraction of the viewport. An answer of plain paragraphs keeps a bubble as
+   wide as its words, so it is no container: a contained box lends its bubble
+   no width at all. */
+.lia-response:has(> :not(p)) {
+  container-type: inline-size;
 }
 .lia-response > :first-child {
   margin-top: 0;
@@ -7371,17 +7395,59 @@ img.lia-route__map-image {
 .lia-response > :last-child {
   margin-bottom: 0;
 }
+/* A section: its sign in a tile, its title set larger and bolder, a rule that
+   runs to the edge (the product's heading idiom). The heading stays a block
+   of INLINE content — a model writes emphasis, a chip or code in it, and a
+   flex container would part each run by its gap. The rule is an inline box
+   as wide as the heading, pulled back by its own margin and clipped at the
+   edge: it starts after the last word, on the last line. */
 .lia-response h2 {
-  font-size: 1.3em;
-  color: var(--lia-primary, #3b82f6);
-  border-bottom: 2px solid var(--lia-primary, #3b82f6);
-  padding-bottom: 0.3em;
-  margin: 1.2em 0 0.6em;
+  margin: 1.9em 0 0.85em;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  font-size: 1.28em;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--lia-craft-ink);
 }
+.lia-response h2::after {
+  content: '';
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  margin-right: -100%;
+  margin-left: 0.6em;
+  vertical-align: middle;
+  background: var(--lia-craft-line);
+}
+.lia-response h2 > .material-symbols-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.55em 0 0;
+  padding: 0.3em;
+  border-radius: 9px;
+  background: var(--lia-craft-tint);
+  color: var(--lia-craft-accent);
+  font-size: 1em;
+  line-height: 1.05em;
+  vertical-align: middle;
+  /* A name the icon font does not know spells itself out: the tile clips it. */
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* A subsection names what follows; it does not compete with the section. */
 .lia-response h3 {
-  font-size: 1.1em;
-  color: var(--lia-text, #1e293b);
-  margin: 1em 0 0.4em;
+  margin: 1.4em 0 0.5em;
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lia-text-secondary);
 }
 .lia-response p {
   margin: 0.6em 0;
@@ -7399,6 +7465,9 @@ img.lia-route__map-image {
 }
 .lia-response li {
   margin: 0.35em 0;
+}
+.lia-response li::marker {
+  color: var(--lia-craft-accent);
 }
 .lia-response strong {
   color: var(--lia-text, #1e293b);
@@ -7432,18 +7501,31 @@ img.lia-route__map-image {
   margin: 0.8em 0;
   font-size: 0.9em;
 }
+/* Ink on paper: a quiet band names the columns, a hairline parts the rows. */
+.lia-response .table-wrapper {
+  border-color: var(--lia-craft-line);
+  border-radius: var(--lia-radius-lg);
+  background: var(--lia-craft-paper);
+  box-shadow: none;
+}
 .lia-response th {
-  background: var(--lia-primary, #3b82f6);
-  color: white;
-  padding: 0.6em 1em;
+  background: color-mix(in srgb, var(--lia-craft-accent) 6%, var(--lia-craft-paper));
+  color: var(--lia-craft-ink);
+  padding: 0.7em 1em 0.6em;
+  border-bottom: 1px solid var(--lia-craft-line);
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.07em;
   text-align: left;
+  text-transform: uppercase;
 }
 .lia-response td {
-  padding: 0.5em 1em;
-  border-bottom: 1px solid var(--lia-border, #e2e8f0);
+  padding: 0.6em 1em;
+  border-bottom: 1px solid var(--lia-craft-line);
+  font-variant-numeric: tabular-nums;
 }
-.lia-response tbody tr:nth-child(even) td {
-  background: var(--lia-surface-hover, rgba(0, 0, 0, 0.02));
+.lia-response tbody tr:last-child td {
+  border-bottom: 0;
 }
 .lia-response tr:hover td {
   background: var(--lia-surface-active, rgba(0, 0, 0, 0.04));
@@ -7556,9 +7638,9 @@ img.lia-route__map-image {
   border: 0;
   overflow-wrap: anywhere;
 }
-/* The rows' zebra and hover wash paint CELLS: on a card that is a lighter
-   block inset in its own padding. A card is told apart by its rule line.
-   Same specificity as `.lia-response tbody tr:nth-child(even) td`, later. */
+/* The rows' hover wash paints CELLS: on a card that is a lighter block inset
+   in its own padding. A card is told apart by its rule line. More specific
+   than `.lia-response tr:hover td`, and later. */
 .table-frame[data-stacked='true'] tbody tr td,
 .table-frame[data-stacked='true'] tbody tr th {
   background: transparent;
@@ -7575,6 +7657,16 @@ img.lia-route__map-image {
   border-top: 1px solid var(--lia-border, #e2e8f0);
   margin: 1.2em 0;
 }
+/* A section heading draws its own rule: a rule written just before or after
+   one, or under the lead, would be a second line a few pixels away. The
+   `:has()` form stands alone: an engine without it drops a whole list. */
+.lia-response h2 + hr,
+.lia-response .lia-lead + hr {
+  display: none;
+}
+.lia-response hr:has(+ h2) {
+  display: none;
+}
 .lia-response a {
   color: var(--lia-primary, #3b82f6);
   text-decoration: none;
@@ -7582,30 +7674,61 @@ img.lia-route__map-image {
 .lia-response a:hover {
   text-decoration: underline;
 }
+/* A callout is the product's notice: a wash of its tone, a thick side in it,
+   and a sign drawn here — a disc and one character, no font and no asset to
+   wait for. A callout with no kind reads as information. */
 .lia-response .lia-callout {
-  padding: 0.8em 1em;
-  border-radius: 8px;
-  margin: 0.8em 0;
-}
-.lia-response .lia-callout .lia-callout__title {
-  font-weight: 600;
-  margin: 0 0 0.3em;
+  --lia-tone: var(--lia-info);
+  margin: 1em 0;
+  padding: 0.85em 1.1em 0.9em;
+  border: 1px solid color-mix(in srgb, var(--lia-tone) 30%, var(--lia-craft-paper));
+  border-left: 4px solid var(--lia-tone);
+  border-radius: var(--lia-radius-md);
+  background: color-mix(in srgb, var(--lia-tone) 8%, var(--lia-craft-paper));
 }
 .lia-response .lia-callout-info {
-  background: var(--lia-info-subtle, #eff6ff);
-  border-left: 4px solid var(--lia-info, #3b82f6);
+  --lia-tone: var(--lia-info);
 }
 .lia-response .lia-callout-success {
-  background: var(--lia-success-subtle, #f0fdf4);
-  border-left: 4px solid var(--lia-success, #22c55e);
+  --lia-tone: var(--lia-success);
 }
 .lia-response .lia-callout-warning {
-  background: var(--lia-warning-subtle, #fffbeb);
-  border-left: 4px solid var(--lia-warning, #f59e0b);
+  --lia-tone: var(--lia-warning);
 }
 .lia-response .lia-callout-error {
-  background: var(--lia-danger-subtle, #fef2f2);
-  border-left: 4px solid var(--lia-danger, #ef4444);
+  --lia-tone: var(--lia-danger);
+}
+.lia-response .lia-callout .lia-callout__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0 0 0.25em;
+  font-size: 1.05em;
+  font-weight: 600;
+  color: var(--lia-craft-ink);
+}
+.lia-response .lia-callout .lia-callout__title::before {
+  content: 'i';
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lia-tone) 45%, var(--lia-craft-ink));
+  color: var(--lia-craft-paper);
+  font-size: 0.7em;
+  font-weight: 700;
+  line-height: 1.5em;
+  text-align: center;
+}
+.lia-response .lia-callout-success .lia-callout__title::before {
+  content: '\2713';
+}
+.lia-response .lia-callout-warning .lia-callout__title::before,
+.lia-response .lia-callout-error .lia-callout__title::before {
+  content: '!';
+}
+.lia-response .lia-callout > :last-child {
+  margin-bottom: 0;
 }
 
 /* =============================================================================
@@ -7647,10 +7770,10 @@ img.lia-route__map-image {
 
 /* Collapsible (details/summary) */
 .lia-response .lia-collapsible {
-  border: 1px solid var(--lia-border);
-  border-radius: var(--lia-radius-md);
+  border: 1px solid var(--lia-craft-line);
+  border-radius: var(--lia-radius-lg);
   margin: 0.8em 0;
-  background: var(--lia-surface);
+  background: var(--lia-craft-paper);
   overflow: hidden;
 }
 .lia-response .lia-collapsible summary {
@@ -7686,46 +7809,69 @@ img.lia-route__map-image {
   margin: 0.6em 1em;
 }
 
-/* Key-value list.
+/* Key-value list: quiet labels, ruled rows.
    Sized so LLM output can never crush the value column (prod 2026-08-05):
    - fit-content(40%) caps the key track by its content, never by free space
      (minmax(6em, max-content) let one long <dt> take the whole row, and
      fit-content() is invalid inside minmax());
    - explicit grid-column pins every <dd> to the value track — multiple <dd>
      per <dt> is valid HTML and used to auto-flow into the key column,
-     inflating its max-content to the full bubble width (value track = 0px). */
+     inflating its max-content to the full bubble width (value track = 0px).
+   And contained, so that a list the model never closed degrades instead of
+   exploding (prod 2026-11-23: every block after it became a grid cell, a
+   461 px empty column on a desktop, 76 elements cut past a phone's bubble):
+   - minmax(0, 1fr), never a bare 1fr, whose `auto` minimum takes the widest
+     child's — a table's — as the track's;
+   - a block that is neither a label nor a value takes the whole row. */
+/* Rows parted by space, not by a rule each: the label column and its small
+   capitals already read as a table (owner, 2026-11-23). */
 .lia-response .lia-kv {
   display: grid;
-  grid-template-columns: fit-content(40%) 1fr;
-  gap: 0.35em 1.25em;
-  margin: 0.8em 0;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 0 1.5em;
+  margin: 0.9em 0;
+}
+.lia-response .lia-kv dt,
+.lia-response .lia-kv dd {
+  padding: 0.3em 0;
+  overflow-wrap: anywhere;
 }
 .lia-response .lia-kv dt {
-  color: var(--lia-text-secondary);
-  font-size: 0.9em;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
   grid-column: 1;
-  /* floor of the former minmax(6em, …) track, resolved in dt's 0.9em font */
+  /* floor of the former minmax(6em, …) track, resolved in dt's own font */
   min-width: 6em;
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--lia-text-secondary);
 }
 .lia-response .lia-kv dd {
   margin: 0;
   min-width: 0;
   grid-column: 2;
-  overflow-wrap: anywhere;
 }
-@media (max-width: 479px) {
+.lia-response .lia-kv > :not(dt):not(dd) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+@container (max-width: 30rem) {
   .lia-response .lia-kv {
-    grid-template-columns: 1fr;
-    gap: 0.1em;
+    grid-template-columns: minmax(0, 1fr);
   }
   .lia-response .lia-kv dt,
   .lia-response .lia-kv dd {
-    /* forced columns would recreate a phantom 2nd track in the 1fr stack */
+    /* forced columns would recreate a phantom 2nd track in the one-track stack */
     grid-column: auto;
   }
+  .lia-response .lia-kv dt {
+    padding-bottom: 0;
+  }
   .lia-response .lia-kv dd {
-    margin-bottom: 0.5em;
+    padding-top: 0.1em;
+    padding-bottom: 0.5em;
   }
 }
 
@@ -7771,31 +7917,245 @@ img.lia-route__map-image {
   justify-content: center;
 }
 
-/* Stat tiles */
+/* Stat tiles: the label names, the figure speaks. The figure is written
+   first (it is what a reader of the source meets), and drawn under its label. */
 .lia-response .lia-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
-  gap: var(--lia-space-sm);
-  margin: 0.8em 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: 0.6rem;
+  margin: 0.9em 0 1em;
 }
 .lia-response .lia-stat {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15em;
-  padding: 0.8em 0.6em;
-  border: 1px solid var(--lia-border);
-  border-radius: var(--lia-radius-md);
-  background: var(--lia-surface);
-  text-align: center;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 0.2em;
+  min-width: 0;
+  padding: 0.85em 1em 0.8em;
+  border: 1px solid var(--lia-craft-line);
+  border-radius: var(--lia-radius-lg);
+  background: var(--lia-craft-paper);
 }
 .lia-response .lia-stat__value {
-  font-size: 1.35em;
-  font-weight: 700;
-  color: var(--lia-primary);
-  line-height: 1.1;
+  font-size: 1.75em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: var(--lia-craft-ink);
+  overflow-wrap: anywhere;
 }
 .lia-response .lia-stat__label {
-  font-size: 0.8em;
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--lia-craft-ink);
+}
+/* A tile may carry the tone of what its figure means. */
+.lia-response .lia-stat--good {
+  --lia-tone: var(--lia-success);
+}
+.lia-response .lia-stat--warn {
+  --lia-tone: var(--lia-warning);
+}
+.lia-response .lia-stat--bad {
+  --lia-tone: var(--lia-danger);
+}
+.lia-response .lia-stat--info {
+  --lia-tone: var(--lia-info);
+}
+.lia-response .lia-stat[class*='lia-stat--'] {
+  border-color: color-mix(in srgb, var(--lia-tone) 35%, var(--lia-craft-paper));
+  background: color-mix(in srgb, var(--lia-tone) 8%, var(--lia-craft-paper));
+}
+.lia-response .lia-stat[class*='lia-stat--'] .lia-stat__value {
+  color: color-mix(in srgb, var(--lia-tone) 40%, var(--lia-craft-ink));
+}
+@container (max-width: 30rem) {
+  .lia-response .lia-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lia-response .lia-stat__value {
+    font-size: 1.45em;
+  }
+}
+
+/* Lead: what the answer says, before how it is laid out. No rule under it: the
+   first section's heading draws one a few lines below (owner, 2026-11-23:
+   lines must not pile up; space parts what a line need not). */
+.lia-response .lia-lead {
+  margin: 0.2em 0 1.4em;
+  padding: 0;
+}
+.lia-response .lia-lead > p {
+  margin: 0;
   color: var(--lia-text-secondary);
+}
+.lia-response .lia-lead > .lia-lead__kicker {
+  margin-bottom: 1em;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lia-craft-accent);
+}
+.lia-response .lia-lead > .lia-lead__title {
+  margin-bottom: 0.45em;
+  font-size: 1.55em;
+  line-height: 1.28;
+  color: var(--lia-craft-ink);
+  text-wrap: balance;
+}
+/* The key fact is underlined by a wash, as a pen would mark it. */
+.lia-response .lia-lead__title strong {
+  font-weight: 600;
+  background: linear-gradient(transparent 62%, var(--lia-craft-tint) 62%);
+}
+
+/* Timeline: moments on a rail. The times share one column across the entries
+   (subgrid); each entry's blocks stand beside its time. */
+.lia-response ol.lia-timeline {
+  display: grid;
+  grid-template-columns: max-content 1.6em minmax(0, 1fr);
+  list-style: none;
+  margin: 0.9em 0;
+  padding: 0;
+}
+.lia-response .lia-timeline > li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 0 1em;
+}
+.lia-response .lia-timeline > li:last-child {
+  padding-bottom: 0;
+}
+.lia-response .lia-timeline > li::before {
+  content: '';
+  grid-column: 2;
+  grid-row: 1 / span 9;
+  justify-self: center;
+  width: 2px;
+  margin-top: 0.55em;
+  border-radius: 1px;
+  background: var(--lia-craft-line);
+}
+.lia-response .lia-timeline > li::after {
+  content: '';
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: center;
+  z-index: 1;
+  width: 0.6em;
+  height: 0.6em;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--lia-craft-accent);
+  box-shadow:
+    0 0 0 3px var(--lia-craft-paper),
+    0 0 0 4px var(--lia-craft-tint);
+}
+.lia-response .lia-timeline > li > time {
+  grid-column: 1;
+  grid-row: 1 / span 9;
+  font-size: 1.05em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lia-craft-ink);
+}
+.lia-response .lia-timeline > li > :not(time) {
+  grid-column: 3;
+  min-width: 0;
+  margin: 0 0 0.15em;
+}
+.lia-response .lia-timeline > li > p + p {
+  font-size: 0.93em;
+  color: var(--lia-text-secondary);
+}
+
+/* Rows: a set of things of one kind, one line each, a qualifier at the end.
+   The rows share their tracks (subgrid), so every title starts on one edge
+   whatever the length of the times; each part names its own track, and a track
+   no row fills takes no room. */
+.lia-response ul.lia-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  list-style: none;
+  margin: 0.9em 0;
+  padding: 0;
+  border: 1px solid var(--lia-craft-line);
+  border-radius: var(--lia-radius-lg);
+  background: var(--lia-craft-paper);
+  overflow: hidden;
+}
+.lia-response .lia-rows > li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.65em 1em;
+  border-bottom: 1px solid var(--lia-craft-line);
+}
+.lia-response .lia-rows > li:last-child {
+  border-bottom: 0;
+}
+.lia-response .lia-rows > li > time {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  padding-right: 1em;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--lia-text-secondary);
+}
+.lia-response .lia-rows > li > strong {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lia-response .lia-rows > li > .lia-rows__meta {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  font-size: 0.9em;
+  color: var(--lia-text-secondary);
+  overflow-wrap: anywhere;
+}
+.lia-response .lia-rows > li > .lia-chip {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin-left: 0.9em;
+}
+@container (max-width: 30rem) {
+  .lia-response .lia-lead > .lia-lead__title {
+    font-size: 1.3em;
+  }
+  /* The time stands above its entry, the rail to their left. */
+  .lia-response ol.lia-timeline {
+    grid-template-columns: 1.4em minmax(0, 1fr);
+  }
+  .lia-response .lia-timeline > li::before,
+  .lia-response .lia-timeline > li::after {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .lia-response .lia-timeline > li::before {
+    margin-left: calc(0.3em - 1px);
+  }
+  .lia-response .lia-timeline > li > time,
+  .lia-response .lia-timeline > li > :not(time) {
+    grid-column: 2;
+    grid-row: auto;
+  }
+  /* The qualifier comes under the line it qualifies. */
+  .lia-response .lia-rows > li > .lia-chip {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+    margin: 0.35em 0 0;
+  }
 }

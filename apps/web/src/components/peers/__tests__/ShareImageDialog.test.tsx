@@ -10,7 +10,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import type { ConnectionView } from '@/hooks/usePeerConnections';
 import { ApiError } from '@/lib/api-client';
 
@@ -29,6 +29,13 @@ vi.mock('sonner', () => ({ toast }));
 import { ShareImageDialog } from '../ShareImageDialog';
 
 type Peer = Pick<ConnectionView, 'id' | 'peer_display_name'>;
+
+/** What `POST /peers/connections/{id}/images` answers. */
+interface ShareAnswer {
+  id: string;
+  recipient_display_name: string;
+  delivered: boolean;
+}
 
 const PEERS: Peer[] = [
   { id: 'c1', peer_display_name: 'Gérard Dupont' },
@@ -64,7 +71,9 @@ describe('ShareImageDialog — who can receive it', () => {
     recipientsState.mockReturnValue(state({ recipients: [], loading: true }));
     renderDialog();
 
-    expect(screen.getByRole('status')).toHaveTextContent('settings.peers.recipients.loading');
+    expect(
+      screen.getByRole('status', { name: 'settings.peers.recipients.loading' })
+    ).toBeInTheDocument();
     expect(screen.queryByText(/no_connection/)).not.toBeInTheDocument();
   });
 
@@ -160,6 +169,42 @@ describe('ShareImageDialog — sending', () => {
       expect(toast.error).toHaveBeenCalledWith('settings.peers.errors.image_quota_reached')
     );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it('keeps the keyboard where it is while the image leaves, and sends it once', async () => {
+    let settle: ((view: ShareAnswer) => void) | undefined;
+    post.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = resolve;
+        })
+    );
+    const { user, onOpenChange } = renderDialog();
+    await user.click(screen.getByRole('radio', { name: 'Claire Lefèvre' }));
+    const box = screen.getByRole('textbox');
+    await user.type(box, 'Pour toi');
+
+    // Sent by a click that moves no focus (Safari, an iPhone): the comment keeps it.
+    fireEvent.click(submit());
+
+    expect(box).toHaveFocus();
+    expect(box).not.toBeDisabled();
+    expect(box).toHaveAttribute('readonly');
+    expect(submit()).not.toBeDisabled();
+    expect(submit()).toHaveAttribute('aria-disabled', 'true');
+    expect(submit()).toHaveAttribute('aria-busy', 'true');
+    const group = screen.getByRole('group', { name: 'settings.peers.share_image.recipient' });
+    expect(group).not.toBeDisabled();
+    expect(group).toHaveAttribute('aria-disabled', 'true');
+    await user.type(box, ' !');
+    expect(box).toHaveValue('Pour toi');
+    await user.click(screen.getByRole('radio', { name: 'Gérard Dupont' }));
+    expect(screen.getByRole('radio', { name: 'Claire Lefèvre' })).toBeChecked();
+    fireEvent.click(submit());
+    expect(post).toHaveBeenCalledTimes(1);
+
+    settle?.({ id: 's1', recipient_display_name: 'Claire Lefèvre', delivered: true });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it('can be driven from the keyboard', async () => {

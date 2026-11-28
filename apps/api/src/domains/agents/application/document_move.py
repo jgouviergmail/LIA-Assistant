@@ -31,17 +31,18 @@ from src.domains.agents.application.draft_models import ApplicationActionDraftCo
 from src.domains.agents.application.space_delete import _access
 from src.domains.agents.application.space_update import _source_row
 from src.domains.agents.effects.digest import payload_digest
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
 from src.domains.rag_spaces.document_move_files import (
     StagedDocumentFile,
-    rollback_staged_file,
+    publish_staged_file,
     stage_document_file,
 )
 from src.domains.rag_spaces.document_ops import relocate_document_rows
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files, close_failed_file
 from src.domains.rag_spaces.models import RAGDocument
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.file_writers import account_file_write
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -87,29 +88,19 @@ async def _verify_parents(
         raise ResourceConflictError("document_move", detail={"error_code": "STALE_STATE"})
 
 
-async def _rollback_copies(staged: list[StagedDocumentFile]) -> None:
+async def _rollback_copies(db: AsyncSession, staged: list[StagedDocumentFile]) -> None:
+    """Release the transaction before reconciling its exact files, including an empty batch."""
+    await db.rollback()
     for file in staged:
-        try:
-            if not await rollback_staged_file(file):
-                logger.warning("document_move_staging_cleanup_pending")
-        except (Exception, asyncio.CancelledError) as error:
-            logger.warning("document_move_staging_cleanup_pending", error_type=type(error).__name__)
+        await close_failed_file(db, file.file_ticket)
 
 
-async def _clean_originals(actor_id: UUID, selected: DocumentMoveSelection) -> bool:
-    complete = True
-    for file in selected.documents.files:
-        try:
-            cleaned = await cleanup_deleted_document_file(
-                actor_id, selected.request.space_id, file.stored_filename, file.file_digest
-            )
-        except (Exception, asyncio.CancelledError) as error:
-            logger.warning(
-                "document_move_original_cleanup_pending", error_type=type(error).__name__
-            )
-            cleaned = False
-        complete = complete and cleaned
-    return complete
+async def _clean_originals(retirements: list[UUID]) -> bool:
+    try:
+        return await cleanup_retired_files(only_ids=retirements)
+    except (Exception, asyncio.CancelledError) as error:
+        logger.warning("document_move_original_cleanup_pending", error_type=type(error).__name__)
+        return False
 
 
 async def _stage_sources(
@@ -165,7 +156,7 @@ async def execute_document_move(
 
         async def check() -> None:
             await _access(db, actor_id)
-            await require_move_idle()
+            await require_move_idle(db)
             if datetime.now(UTC) >= draft.expires_at:
                 raise CommandRejected("EXPIRED")
 
@@ -179,7 +170,7 @@ async def execute_document_move(
         if await document_move_selection(db, actor_id, selected.request) != selected:
             raise ResourceConflictError("document_move", detail={"error_code": "STALE_STATE"})
         staged: list[StagedDocumentFile] = []
-        committing = False
+        retirements: list[UUID] = []
         try:
             await _stage_sources(actor_id, selected, staged, check)
             await check()
@@ -190,18 +181,17 @@ async def execute_document_move(
             ):
                 raise ResourceConflictError("document_move", detail={"error_code": "STALE_STATE"})
             await _move_index_rows(db, actor_id, selected)
+            for file in staged:
+                retirements.append(await publish_staged_file(db, file))
             await check()
-            committing = True
             try:
                 await db.commit()
             except (Exception, asyncio.CancelledError) as error:
                 raise CommandRejected("COMPLETION_UNKNOWN") from error
         except BaseException:
-            if not committing:
-                await db.rollback()
-                await _rollback_copies(staged)
+            await finish_owned_task(asyncio.create_task(_rollback_copies(db, staged)))
             raise
         receipt.committed = True
         public = {**selected.public_scope(after=True), "moved": True, "file_cleanup_pending": True}
         receipt.values = {"documents_to_move": public}
-        public["file_cleanup_pending"] = not await _clean_originals(actor_id, selected)
+        public["file_cleanup_pending"] = not await _clean_originals(retirements)

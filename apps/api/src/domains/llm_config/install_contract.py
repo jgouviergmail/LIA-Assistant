@@ -46,6 +46,15 @@ OPTIONAL_SEEDED_CAPABILITIES: dict[str, str] = {
     "voice_transcription": "elevenlabs",
     "voice_tts": "fishaudio",
     "radio_voice": "fishaudio",
+    # Focus and Theatre (2026-11-17): their coach, actor, feedback and research slots are
+    # seeded on a provider outside the core, so they stay degraded without its key.
+    "focus_coach": "openai",
+    "writing_assist": "openai",
+    "language_partner": "openai",
+    "language_coach": "openai",
+    "theatre_actor": "openai",
+    "theatre_feedback": "openai",
+    "theatre_research": "openai",
 }
 
 #: What else stays degraded without a key: the embeddings behind memory

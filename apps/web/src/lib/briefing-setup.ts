@@ -38,10 +38,10 @@ import { type SettingsSectionToken } from '@/lib/settings-sections';
  * Where each card gets configured.
  *
  * Verified against the fetchers, one raise site at a time:
- *  - weather      → a provider (the instance's Google Weather since ADR-307,
- *                   else the person's OpenWeatherMap key) — the connectors;
- *                   a missing ADDRESS says so with its own code and goes to
- *                   the location settings instead ({@link targetOf})
+ *  - weather      → the person's ADDRESS (`location_not_configured`), the one
+ *                   piece they own: the provider is the instance's Google
+ *                   Weather (ADR-307), so any other `not_configured` is the
+ *                   INSTANCE's ({@link PERSON_FIXABLE_ONLY})
  *  - agenda/mails/birthdays/tasks/documents → the corresponding connector
  *  - health       → the `health-metrics` toggle (or the server-side flag)
  *  - reminders/for_you → local tables, never `not_configured`, hence `null`
@@ -56,7 +56,7 @@ import { type SettingsSectionToken } from '@/lib/settings-sections';
 export const SECTION_SETTINGS_TARGET: Readonly<
   Record<BriefingSection, SettingsSectionToken | null>
 > = {
-  weather: 'connectors',
+  weather: 'location',
   agenda: 'connectors',
   mails: 'connectors',
   birthdays: 'connectors',
@@ -67,6 +67,8 @@ export const SECTION_SETTINGS_TARGET: Readonly<
   reminders: null,
   for_you: null,
   workboard: null,
+  // The person's country and favourite channels have defaults: nothing to set up first.
+  media: null,
 };
 
 /**
@@ -78,7 +80,30 @@ export const INSTANCE_GATED_SECTIONS: ReadonlySet<BriefingSection> = new Set<Bri
   'workboard',
   // SMS returns not_configured only when the deployment disables it.
   'sms',
+  // So does Media: the section switched off by the instance, or a country it no longer serves.
+  'media',
 ]);
+
+/**
+ * Cards that reach the hint only with ONE error code: the piece the person
+ * owns. Any other `not_configured` of such a card is the instance's decision —
+ * the weather's provider is the instance's Google Weather (ADR-307), so a card
+ * the instance withholds names nothing the person could switch on.
+ */
+export const PERSON_FIXABLE_ONLY: ReadonlyMap<BriefingSection, string> = new Map<
+  BriefingSection,
+  string
+>([['weather', ERROR_CODE_LOCATION_NOT_CONFIGURED]]);
+
+/** Whether a `not_configured` card waits for the PERSON, not the instance. */
+function waitsForThePerson(
+  section: BriefingSection,
+  errorCode: string | null | undefined
+): boolean {
+  if (INSTANCE_GATED_SECTIONS.has(section)) return false;
+  const only = PERSON_FIXABLE_ONLY.get(section);
+  return only === undefined || errorCode === only;
+}
 
 /**
  * Where ONE unconfigured card sends the person.
@@ -122,7 +147,8 @@ export function unconfiguredCards(
   return visible
     .filter(
       section =>
-        cards[section]?.status === 'not_configured' && !INSTANCE_GATED_SECTIONS.has(section)
+        cards[section]?.status === 'not_configured' &&
+        waitsForThePerson(section, cards[section]?.error_code)
     )
     .map(section => ({ section, target: targetOf(section, cards[section]?.error_code) }));
 }

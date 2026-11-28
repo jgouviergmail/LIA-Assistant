@@ -516,6 +516,8 @@ class MeetingRepository(MeetingRegenerationRepositoryMixin, BaseRepository[Meeti
         values: dict[str, Any] = {
             "report_current": report,
             "report_edited_at": edited_at,
+            "index_state": MeetingIndexState.PENDING,
+            "indexed_at": None,
         }
         if touch_location:
             values["location_label"] = location_label
@@ -527,27 +529,6 @@ class MeetingRepository(MeetingRegenerationRepositoryMixin, BaseRepository[Meeti
         )
         if commit:
             await self.db.commit()
-
-    async def set_index_state(
-        self,
-        meeting_id: UUID,
-        *,
-        state: MeetingIndexState,
-        rag_document_id: UUID | None,
-        indexed_at: datetime | None,
-    ) -> None:
-        """Record where the minutes stand in the knowledge space."""
-        await self.db.execute(
-            update(Meeting)
-            .where(Meeting.id == meeting_id)
-            .values(
-                index_state=state,
-                rag_document_id=rag_document_id,
-                indexed_at=indexed_at,
-            )
-            .execution_options(synchronize_session=False)
-        )
-        await self.db.commit()
 
     async def set_email_sent(self, meeting_id: UUID, *, sent_at: datetime) -> None:
         """Remember that the minutes were emailed."""

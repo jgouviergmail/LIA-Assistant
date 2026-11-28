@@ -2,6 +2,8 @@
 
 import { useMemo, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { LeavingButton } from '@/components/ui/leaving-button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import apiClient from '@/lib/api-client';
 import { getApiErrorDetail } from '@/lib/api-error';
@@ -13,6 +15,7 @@ import { useApplicationConnectors } from '@/hooks/useApplicationConnectors';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useAuth } from '@/hooks/useAuth';
 import { useApiMutation } from '@/hooks/useApiMutation';
+import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { useTranslation } from '@/i18n/client';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import {
@@ -85,6 +88,8 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
   const [reconnectingConnector, setReconnectingConnector] = useState<string | null>(null);
   // W4a: connector awaiting disconnect confirmation (id), or null.
   const [pendingDisconnect, setPendingDisconnect] = useState<string | null>(null);
+  // The connector whose disconnection is on its way: its card alone says so, the others refuse.
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   // Apple credential form: list of services to connect (null = form hidden)
   const [appleConnectTarget, setAppleConnectTarget] = useState<string[] | null>(null);
 
@@ -96,6 +101,9 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
 
   // Ref for the section container to observe visibility
   const sectionRef = useRef<HTMLDivElement>(null);
+  // A disconnected card leaves holding the focus its confirmation gave back: the keyboard goes
+  // to the disconnect button now at its place, else to the section's first control.
+  useFocusKeeper(sectionRef, { fallbacks: () => [sectionRef.current] });
   // Track last fetch time to avoid too frequent refetches.
   // 0 is a sentinel replaced by the mount timestamp in the effect below:
   // Date.now() must not run during render (render-purity rule).
@@ -216,8 +224,9 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
   // typography and the app's language, and blocks the thread. This runs AFTER
   // the user confirmed.
   const handleDisconnect = async (connectorId: string) => {
-    if (deleteLoading || !isCurrent()) return;
+    if (disconnectingId !== null || deleteLoading || !isCurrent()) return;
     setPendingDisconnect(null);
+    setDisconnectingId(connectorId);
 
     try {
       const removed = data?.connectors.find(c => c.id === connectorId);
@@ -237,8 +246,16 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
       if (removed?.connector_type === 'simli') bumpRevision('avatar');
     } catch {
       if (isCurrent()) toast.error(t('settings.connectors.disconnect_error'));
+    } finally {
+      setDisconnectingId(null);
     }
   };
+
+  /** A card's disconnect button: busy for its own connector, refusing while another goes. */
+  const disconnectState = (connectorId: string) => ({
+    deleteLoading: disconnectingId === connectorId,
+    disconnectRefused: disconnectingId !== null && disconnectingId !== connectorId,
+  });
 
   // Every connector activated here takes the person's own key: the keyless
   // ones are provided by the instance and never listed (ADR-307).
@@ -430,12 +447,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
   const content = (
     <div ref={sectionRef} className="space-y-6">
       {loading ? (
-        <div className="p-6 flex items-center justify-center">
-          <div className="flex items-center gap-3">
-            <LoadingSpinner size="md" />
-            <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-          </div>
-        </div>
+        <ListSkeleton rows={3} label={t('common.loading')} />
       ) : (
         <Accordion type="multiple" defaultValue={[]} className="space-y-2">
           {/* ===================== CONNECTED SECTIONS ===================== */}
@@ -463,7 +475,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                       connector={connector}
                       lng={lng}
                       t={t}
-                      deleteLoading={deleteLoading}
+                      {...disconnectState(connector.id)}
                       onDisconnect={setPendingDisconnect}
                       savedPrefs={savedPrefs[connector.id]}
                       savingPreference={savingPreference}
@@ -498,7 +510,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                       connector={connector}
                       lng={lng}
                       t={t}
-                      deleteLoading={deleteLoading}
+                      {...disconnectState(connector.id)}
                       onDisconnect={setPendingDisconnect}
                       savedPrefs={savedPrefs[connector.id]}
                       savingPreference={savingPreference}
@@ -533,7 +545,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                       connector={connector}
                       lng={lng}
                       t={t}
-                      deleteLoading={deleteLoading}
+                      {...disconnectState(connector.id)}
                       onDisconnect={setPendingDisconnect}
                       savedPrefs={savedPrefs[connector.id]}
                       savingPreference={savingPreference}
@@ -568,7 +580,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                       connector={connector}
                       lng={lng}
                       t={t}
-                      deleteLoading={deleteLoading}
+                      {...disconnectState(connector.id)}
                       onDisconnect={setPendingDisconnect}
                     />
                   ))}
@@ -967,22 +979,22 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                             }))
                           }
                           className="flex-1"
-                          disabled={isActivating}
+                          // Read-only while its key is checked: the keyboard stays where it is.
+                          readOnly={isActivating}
                         />
-                        <Button
+                        {/* The key accepted, the row leaves for the connected list: its Save
+                            hands the keyboard on rather than to the page. */}
+                        <LeavingButton
                           variant="ghost"
                           size="icon"
                           onClick={() => handleActivateApiKeyConnector(connector.type)}
-                          disabled={isActivating || !apiKeyInputs[connector.type]?.trim()}
+                          isLoading={isActivating}
+                          disabled={!apiKeyInputs[connector.type]?.trim()}
                           className="text-primary hover:text-primary hover:bg-primary/10"
                           title={t('settings.connectors.api_key.activate')}
                         >
-                          {isActivating ? (
-                            <LoadingSpinner size="default" />
-                          ) : (
-                            <Save className="h-4 w-4" />
-                          )}
-                        </Button>
+                          <Save className="h-4 w-4" />
+                        </LeavingButton>
                       </div>
 
                       <p className="text-xs text-muted-foreground">

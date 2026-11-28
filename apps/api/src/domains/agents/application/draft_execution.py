@@ -116,6 +116,12 @@ from src.domains.agents.application.space_create import execute_space_creation
 from src.domains.agents.application.space_delete import execute_space_deletion
 from src.domains.agents.application.space_update import execute_space_update
 from src.domains.agents.application.state_changes import publish_preference_change
+from src.domains.agents.application.weather_alerts import (
+    execute_weather_alert_preferences,
+    execute_weather_alert_rule_creation,
+    execute_weather_alert_rule_removal,
+    execute_weather_alert_rule_update,
+)
 from src.domains.agents.application.workboard_comment import execute_workboard_comment
 from src.domains.agents.application.workboard_create import execute_workboard_creation
 from src.domains.agents.application.workboard_delete import execute_workboard_delete
@@ -292,6 +298,10 @@ async def _apply_approved_action(
             "reminder.update": execute_reminder_update,
             "reminder.delete": execute_reminder_removal,
             "reminder.create": execute_reminder_creation,
+            "weather_alert_preferences.update": execute_weather_alert_preferences,
+            "weather_alert_rule.create": execute_weather_alert_rule_creation,
+            "weather_alert_rule.update": execute_weather_alert_rule_update,
+            "weather_alert_rule.delete": execute_weather_alert_rule_removal,
             "routine_state.update": execute_routine_state,
             "routine.create": execute_routine_creation,
             "routine.delete": execute_routine_removal,

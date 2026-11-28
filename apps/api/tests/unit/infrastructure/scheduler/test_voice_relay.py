@@ -18,6 +18,7 @@ import pytest
 
 import src.infrastructure.scheduler.voice_relay as relay
 from src.core.config import settings
+from src.domains.conversations.live_authority import native_admission
 from src.domains.telephony.budget import token_count
 from src.domains.telephony.schemas import SelfCallData, SelfCallRelay
 from src.domains.voice_sessions.session import VoiceCarrier
@@ -404,7 +405,7 @@ async def test_a_browser_relay_names_its_bill_under_the_generation_its_reservati
         conversation_id=annex,
         language="fr",
         timezone="Europe/Paris",
-        reservation=ReservedWork(admission, uuid4(), uuid4(), uuid4(), "relay"),
+        reservation=ReservedWork(native_admission(admission), uuid4(), uuid4(), uuid4(), "relay"),
     )
     assert session.conversation_revision is None  # the generation is the reservation's
 

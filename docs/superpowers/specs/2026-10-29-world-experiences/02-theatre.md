@@ -3,9 +3,32 @@
 [Master plan](README.md) · [Contracts](contracts.md) ·
 [Decisions](decisions.md) · [Launch prompt](prompts/02-theatre.md)
 
-**Status:** first-release direction accepted on 2026-11-03; detailed design only.
+**Status:** first-release direction accepted on 2026-11-03; detailed framing
+completed on 2026-11-17, documentation only. No implementation or qualification.
 Business implementation is not authorized by this framing request.
 **Accepted decisions:** D01, D03–D07, D09–D11.
+
+## Detailed framing and implementation handoff
+
+- [Product, UX and dedicated World design](02-theatre-design.md): needs, S0–S6,
+  first/return journeys, Focus B1–B10 traceability and east-terrace pavilion study.
+- [Current-source integration map](02-theatre-source-refresh.md): Focus C01–C15
+  verified anew, native authorities, Live/provider paths and actual gaps.
+- [Technical and lifecycle contracts](02-theatre-contracts.md): private data,
+  purpose-aware Live, accounting, concurrency, retention and explicit real draft.
+- [Qualification contract](02-theatre-qualification.md): unchanged THE-01–THE-12,
+  concrete UX/World oracles and provider/transport/browser/device evidence required.
+- [Ordered T0–T8 plan](../../plans/2026-11-17-world-theatre.md) and
+  [critical review](02-theatre-critical-review.md): dependencies, corrected gaps,
+  remaining external evidence and documentary verification.
+- [Minimal shared training contract](training-contract.md) with documented
+  Language fixtures; [complete owner request](02-theatre-owner-request.md).
+
+The recommendation is a recognizable pavilion east of the terrace and one private
+native workspace, with preparation, rehearsal, separate optional coaching and one
+History. True Live requires a native purpose/destination adaptation, not a prompt
+override or the ordinary direct mode. Detailed choices are proposals; accepted
+direction and acceptance IDs below remain unchanged. G2 and G3 are not passed.
 
 ## Job and useful result
 

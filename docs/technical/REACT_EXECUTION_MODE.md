@@ -372,6 +372,14 @@ allowed, a web search never tried). A turn is now judged on its result
   a budget that stops it with calls pending — hands the last draft back as the final message,
   since the draft left the thread at the pass. A fact still unresolved reaches the response node
   inside the final message, which says it is missing, with what was tried — never an estimate.
+- **The reasoning stays in the loop** (ADR-310 amendment 2026-11-24). The final message wraps
+  its reasoning in `<thought>` blocks, as the prompt asks; `react_finalize` hands the synthesis
+  the answer without them and repairs the turn's messages by id, a draft hand-off does the same,
+  and the router's turn start mends what an older checkpoint holds (`nodes/react_final_message.py`).
+  Read back as earlier assistant turns, those blocks made Claude refuse the whole conversation
+  (`stop_reason: refusal`, `reasoning_extraction`). The `<unresolved>` declarations they held are
+  kept, a recovery pass shows its draft without them, and each message the turn start mends counts
+  on `langgraph_history_repairs_total{shape="reasoning_scratchpad"}`.
 
 #### Canonical requested outcomes (ADR-336)
 

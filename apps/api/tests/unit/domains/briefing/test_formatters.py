@@ -10,20 +10,26 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.core.recurrence import RecurrenceSpec
-from src.domains.briefing.formatters import (
+from src.domains.briefing.daily_strip import (
     WEATHER_EMOJI_DEFAULT,
     WEATHER_EMOJI_MAP,
+)
+from src.domains.briefing.forecast_alert import (
     ForecastAlertRule,
-    _format_event_time,
     detect_forecast_alert,
+)
+from src.domains.briefing.formatters import (
+    _format_event_time,
     format_agenda_event,
     format_email_item,
     format_reminder_item,
-    format_weather_data,
     make_health_summary_item,
     upcoming_birthdays_from_connections,
 )
 from src.domains.briefing.schemas import ForecastAlert, ForecastAlertKind, WeatherData
+from src.domains.briefing.weather_section import (
+    format_weather_data,
+)
 
 # Birthday computation moved to the neutral connectors home (P7) — the
 # private occurrence helper is imported from its new module; the public
@@ -55,6 +61,7 @@ class TestFormatWeatherData:
             user_tz=PARIS,
             daily_forecast_days=5,
             now=ALERT_NOW,
+            daily_summaries=[],
         )
         assert out.temperature_c == 18.4
         assert out.condition_code == "Clear"
@@ -94,7 +101,7 @@ class TestFormatWeatherData:
             ("2026-10-29", 4.5, 12.0),
             ("2026-10-30", 3.0, 9.0),
         ]
-        # The day's most severe condition, as the slot aggregation picks it.
+        # The day's most severe condition: the day's and the night's.
         assert out.daily_forecast[0].condition_code == "Rain"
         assert out.daily_forecast[0].icon_emoji == WEATHER_EMOJI_MAP["Rain"]
 
@@ -125,6 +132,7 @@ class TestFormatWeatherData:
             user_tz=PARIS,
             daily_forecast_days=5,
             now=ALERT_NOW,
+            daily_summaries=[],
         )
         assert out.icon_emoji == WEATHER_EMOJI_DEFAULT
 
@@ -136,6 +144,7 @@ class TestFormatWeatherData:
             user_tz=PARIS,
             daily_forecast_days=5,
             now=ALERT_NOW,
+            daily_summaries=[],
         )
         assert out.condition_code == "Unknown"
         assert out.description == "Unknown"
@@ -339,6 +348,7 @@ class TestTheCardsAlert:
             user_tz=PARIS,
             daily_forecast_days=5,
             now=ALERT_NOW,
+            daily_summaries=[],
         )
 
     def test_a_change_tomorrow_morning_is_on_the_card(self) -> None:

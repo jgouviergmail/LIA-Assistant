@@ -71,7 +71,7 @@ without opening a provider. The window is
 | | `/mail/reply` · `/mail/compose` · `/mail/subject` | A reply, a whole message or a subject, proposed |
 | | `/mail/translate` | A received message in the reader's language |
 | | `/mail/search` · `/mail/filter` | Search criteria or a filter's form, read from a sentence |
-| | `/mail/triage` | What the messages on screen weigh |
+| | `/mail/triage` | What the messages on screen weigh — not asked where the inbox analysis covers the list: its categories are read instead ([MAIL_ANALYSIS.md](MAIL_ANALYSIS.md)) |
 | | `/mail/event` · `/mail/task` | The event or the task a message describes, for its form; `focus` names the passage or the act to read it for, a task is read against the person's `lists` |
 | Files | `/files/summary` | A drive's file, in a few lines |
 | Calendar | `/calendar/from-words` | An event said in a sentence, for the editor |
@@ -207,6 +207,11 @@ frame before choosing free space. Its current CSS position and measured rectangl
 that translation directly, including an iOS keyboard pan; no browser-name offset is
 assumed. The shared calculation covers the editing menu, caret Dictate and answer bubble,
 and remeasures on viewport scrolling/resizing without accumulating a previous correction.
+The translation is ONE function, `fixedFrameOffset` in
+[selection-position.ts](../../apps/web/src/lib/selection-position.ts); `clientViewport`
+reads it on a fixed marker for what has no fixed element of its own (the world's quick
+conversation bar, the companion's travel bounds). A client rectangle is compared with
+`clientViewport`, never with the layout offsets `selectionViewport` returns.
 
 Caret dictation mounts the existing `DictationAct` only after its explicit click; mere
 focus opens neither the microphone nor the STT socket. The result uses native plain-text

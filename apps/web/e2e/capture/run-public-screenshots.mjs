@@ -114,14 +114,11 @@ if (['capture', 'typecheck'].includes(mode)) {
     console.log('Public capture fixtures match the frontend contracts.');
     process.exit(0);
   }
-  const skillFrame = JSON.parse(
-    run('python3', [path.join(repo, 'apps/web/e2e/capture/render_trip_budget.py')], {
-      input: JSON.stringify({ parameters: { _lang: 'en' } }),
-    })
-  ).frame;
   const nativeCards = JSON.parse(
     fs.readFileSync(path.join(repo, 'apps/web/e2e/fixtures/native-cards.json'), 'utf8')
   );
+  // The trip-budget frame as the API serves it (render_native_cards.py), auto-resize included.
+  const skillFrame = nativeCards.skillFrame;
   for (const source of nativeCards.renderers) {
     if (sha256(fs.readFileSync(path.join(repo, source.source))) !== source.sha256)
       throw new Error(`Regenerate native card fixtures after changing ${source.source}`);

@@ -219,12 +219,15 @@ docker-compose restart api
 
 ---
 
-**Option 3: Increase cache TTL to improve hit rate**
+**Option 3: Increase the LLM cache lifetime (small effect)**
 
-**File**: `apps/api/.env`
+`LLM_CACHE_TTL_SECONDS` (default 300 s, bounded 60-3600) only governs the semantic-pivot
+cache, the one cached LLM call: raising it saves at most the repeated translations of an
+identical query. Like any `.env` value, it takes effect when the API restarts.
+
+**File**: `.env`
 ```bash
-# Extend cache TTL from 1h to 24h
-LLM_CACHE_TTL_SECONDS=86400
+LLM_CACHE_TTL_SECONDS=3600
 ```
 
 ---

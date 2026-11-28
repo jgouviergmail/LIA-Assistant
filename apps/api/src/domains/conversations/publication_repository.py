@@ -49,12 +49,13 @@ class ConversationPublicationRepository(BaseRepository[ConversationMessage]):
         if isinstance(destination, PinnedReservationPublication):
             if authority is not None:
                 raise ExecutionRevoked()
+            live = destination.work.admission
+            target = live.require_ordinary()
             await ConversationReservationRepository(self.db).require_current(destination.work)
-            admission = destination.work.admission
-            return admission.target.id, {
-                FIELD_RUN_ID: admission.run_id,
-                FIELD_STREAM_ID: admission.stream_id,
-                FIELD_CONVERSATION_REVISION: admission.target.revision,
+            return target.id, {
+                FIELD_RUN_ID: live.run_id,
+                FIELD_STREAM_ID: live.stream_id,
+                FIELD_CONVERSATION_REVISION: target.revision,
             }
         if isinstance(destination, CurrentPrimaryPublication):
             if authority is not None:

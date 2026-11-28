@@ -50,6 +50,7 @@ from src.domains.connectors.mail_reply_states import reply_states_of
 from src.domains.relations.providers.classification import capture_source, qualify_rows
 from src.domains.relations.providers.client import open_category_client
 from src.domains.relations.providers.schemas import ExchangedEmail
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -172,8 +173,13 @@ async def _search_one(
         )
         return []
     found = []
-    for message in response.get("messages") or []:
-        if isinstance(message, dict) and (email := to_exchanged_email(message, direction)):
+    # LIA's own SMS command e-mails are never an exchange with anyone (spec 2026-11-18):
+    # their subject is the sending code, and the overview and the debrief are models.
+    listed, _commands = without_sms_commands(
+        message for message in response.get("messages") or [] if isinstance(message, dict)
+    )
+    for message in listed:
+        if email := to_exchanged_email(message, direction):
             found.append((email, message))
     return found
 

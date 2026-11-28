@@ -9,7 +9,9 @@ regression there is a wrong answer with no error.
 
 import pytest
 
+from src.core.i18n import resolve_language
 from src.domains.agents.display.components.base import RenderContext
+from src.domains.agents.display.components.weather_bands import aqi_band, uv_band
 from src.domains.agents.display.components.weather_card import WeatherCard
 
 pytestmark = pytest.mark.unit
@@ -196,28 +198,41 @@ class TestWeatherVisual:
 # ============================================================================
 
 
-class TestUvLabel:
+class TestUvBand:
+    """The bands are card labels (core/i18n_cards), never words held by the card."""
+
     @pytest.mark.parametrize(
-        ("uv", "fragment_fr"),
-        [(1, "Faible"), (2, "Faible"), (3, "Modéré"), (5, "Modéré")],
+        ("uv", "expected_fr"),
+        [
+            (0, "Faible"),
+            (1, "Faible"),
+            (2, "Faible"),
+            (3, "Modéré"),
+            (5, "Modéré"),
+            (6, "Élevé"),
+            (8, "Très élevé"),
+            (11, "Extrême"),
+        ],
     )
-    def test_low_and_moderate_bands(self, card: WeatherCard, uv: float, fragment_fr: str) -> None:
-        assert card._get_uv_label(uv, "fr") == fragment_fr
+    def test_every_band(self, uv: float, expected_fr: str) -> None:
+        assert uv_band(uv, "fr") == expected_fr
 
-    def test_band_edges_are_inclusive(self, card: WeatherCard) -> None:
+    def test_band_edges_are_inclusive(self) -> None:
         """A UV of exactly 2 is 'Faible', 2.1 is not."""
-        assert card._get_uv_label(2, "fr") == "Faible"
-        assert card._get_uv_label(2.1, "fr") != "Faible"
+        assert uv_band(2, "fr") == "Faible"
+        assert uv_band(2.1, "fr") == "Modéré"
+        assert uv_band("10", "fr") == "Très élevé"
+        assert uv_band("10.1", "fr") == "Extrême"
 
-    def test_unknown_language_falls_back_to_english(self, card: WeatherCard) -> None:
-        assert card._get_uv_label(1, "pt") == "Low"
+    def test_an_undeclared_language_reads_like_every_card_label(self) -> None:
+        assert uv_band(1, "pt") == uv_band(1, resolve_language("pt"))
 
-    @pytest.mark.parametrize("bad", ["N/A", None, ""])
-    def test_unparsable_uv_is_blank(self, card: WeatherCard, bad: object) -> None:
-        assert card._get_uv_label(bad, "fr") == ""
+    @pytest.mark.parametrize("bad", ["N/A", None, "", -1, True, "NaN", {"uv": 3}])
+    def test_unreadable_uv_has_no_band(self, bad: object) -> None:
+        assert uv_band(bad, "fr") == ""
 
 
-class TestAqiLabel:
+class TestAqiBand:
     @pytest.mark.parametrize(
         ("aqi", "expected_fr"),
         [
@@ -230,19 +245,25 @@ class TestAqiLabel:
             (400, "Dangereux"),
         ],
     )
-    def test_every_band(self, card: WeatherCard, aqi: int, expected_fr: str) -> None:
-        assert card._get_aqi_label(aqi, "fr") == expected_fr
+    def test_every_band(self, aqi: int, expected_fr: str) -> None:
+        assert aqi_band(aqi, "fr") == expected_fr
 
-    def test_band_edge_is_inclusive(self, card: WeatherCard) -> None:
-        assert card._get_aqi_label(50, "fr") == "Bon"
-        assert card._get_aqi_label(51, "fr") == "Modéré"
+    def test_band_edge_is_inclusive(self) -> None:
+        assert aqi_band(50, "fr") == "Bon"
+        assert aqi_band(51, "fr") == "Modéré"
 
-    def test_chinese_uses_the_backend_canonical_table(self, card: WeatherCard) -> None:
-        assert card._get_aqi_label(10, "zh-CN") == "良好"
+    def test_chinese_uses_the_backend_canonical_table(self) -> None:
+        assert aqi_band(10, "zh-CN") == "良好"
 
-    @pytest.mark.parametrize("bad", ["N/A", None])
-    def test_unparsable_aqi_is_blank(self, card: WeatherCard, bad: object) -> None:
-        assert card._get_aqi_label(bad, "fr") == ""
+    @pytest.mark.parametrize("bad", ["N/A", None, -5])
+    def test_unparsable_aqi_is_blank(self, bad: object) -> None:
+        assert aqi_band(bad, "fr") == ""
+
+    def test_a_legacy_numeric_reading_is_named_by_its_band_on_the_card(
+        self, card: WeatherCard
+    ) -> None:
+        markup = card.render({"location": "Lyon", "aqi": 75}, RenderContext(language="fr"))
+        assert "75 (Modéré)" in markup
 
 
 # ============================================================================

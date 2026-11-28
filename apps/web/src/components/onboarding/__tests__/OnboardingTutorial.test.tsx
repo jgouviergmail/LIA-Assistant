@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { OnboardingTutorial } from '@/components/onboarding/OnboardingTutorial';
@@ -114,6 +114,50 @@ describe('OnboardingTutorial — completion persistence', () => {
     expect(pushMock).toHaveBeenCalledWith(
       `/dashboard/chat?draft=${encodeURIComponent('Exemple contacts')}`
     );
+  });
+
+  it('a pressed page 7 example keeps the focus and opens the chat once', async () => {
+    let answer: (value: unknown) => void = () => {};
+    await renderAtLastPage(vi.fn());
+    await userEvent.click(
+      screen.getByRole('button', { name: /onboarding\.page7\.categories\.contacts\.title/ })
+    );
+    const example = screen.getByRole('button', { name: /Exemple contacts/ });
+    patchMock.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+
+    await userEvent.click(example);
+
+    // Busy, never disabled: the example pressed keeps the keyboard.
+    expect(example).toHaveFocus();
+    expect(example).not.toBeDisabled();
+    expect(example).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(example);
+    expect(patchMock).toHaveBeenCalledTimes(1);
+
+    answer({ data: {} });
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the busy skip button focused and saves once while the completion is on its way', async () => {
+    let answer: (value: unknown) => void = () => {};
+    patchMock.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    const onComplete = vi.fn();
+    render(<OnboardingTutorial lng="fr" open onComplete={onComplete} />);
+    const skip = screen.getByRole('button', { name: /onboarding\.skip/ });
+
+    await userEvent.click(skip);
+
+    // Busy, never disabled: the button pressed keeps the keyboard.
+    expect(skip).toHaveFocus();
+    expect(skip).not.toBeDisabled();
+    expect(skip).toHaveAttribute('aria-busy', 'true');
+    // Moving on waits disabled: that button holds no focus.
+    expect(screen.getByRole('button', { name: /common\.next/ })).toBeDisabled();
+    await userEvent.click(skip);
+    expect(patchMock).toHaveBeenCalledTimes(1);
+
+    answer({ data: {} });
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
   });
 
   it('the skip button persists too (unchanged behavior)', async () => {

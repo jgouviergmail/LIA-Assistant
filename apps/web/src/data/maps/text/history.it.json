@@ -845,8 +845,8 @@
     },
     "150": {
       "title": "Cercare durante una reindicizzazione",
-      "summary": "Reindicizzare uno spazio lo rendeva parzialmente vuoto. Due generazioni convivono, e un puntatore passa alla nuova solo quando è pronta.",
-      "src": "d478f783ae28"
+      "summary": "La generazione precedente resta consultabile mentre si prepara quella successiva, anche se cambia la dimensione dei vettori. Il passaggio avviene solo quando il nuovo insieme è pronto, e un indice compatto identifica le generazioni senza rileggere tutti i passaggi.",
+      "src": "2ecc35a656aa"
     },
     "151": {
       "title": "La CI chiama ciò che lo sviluppatore lancia",
@@ -905,8 +905,8 @@
     },
     "162": {
       "title": "Un solo worker indicizza la FAQ di sistema",
-      "summary": "Quattro worker reindicizzavano la conoscenza di sistema nello stesso momento e saturavano il fornitore. Uno solo ottiene il diritto di indicizzare, e la sua cache sopravvive al deploy.",
-      "src": "bc751adfff36"
+      "summary": "Un lease PostgreSQL assegna l'indicizzazione a un worker e si rinnova senza tenere aperta una transazione durante le chiamate al fornitore. Il corpus precedente resta disponibile; solo il proprietario ancora valido può pubblicarne il sostituto. La cache degli strumenti sopravvive al deploy.",
+      "src": "1245439d67d0"
     },
     "163": {
       "title": "Un solo worker calcola gli embedding degli strumenti",
@@ -1620,8 +1620,8 @@
     },
     "305": {
       "title": "Più fornitori di immagini",
-      "summary": "Ogni famiglia di modelli di immagine dichiara ciò che accetta e come viene fatturata: OpenAI e Qwen Image passano da un solo client, e un'immagine può essere ritoccata.",
-      "src": "a06d68d95f8a"
+      "summary": "Ogni famiglia di modelli di immagine dichiara ciò che accetta e come viene fatturata: OpenAI, Qwen Image e Gemini passano ciascuno da un solo client, e un'immagine può essere ritoccata.",
+      "src": "d828ed16be52"
     },
     "306": {
       "title": "I modelli Claude, fatturati al giusto prezzo",
@@ -1850,8 +1850,8 @@
     },
     "352": {
       "title": "Situare i luoghi prima dei dettagli",
-      "summary": "Posizione raggruppa i Google Places selezionati prima delle loro schede, anche in HTML e Markdown. La mappa interattiva aspetta un clic con costo visibile; l’elenco delle fonti resta utilizzabile se Maps non è disponibile.",
-      "src": "b00abdd45dc8"
+      "summary": "Posizione raggruppa i Google Places selezionati prima delle loro schede, anche in HTML e Markdown. La mappa interattiva si carica da sola appena la scheda viene guardata sullo schermo, con il costo accanto, e mai per una scheda rimasta fuori schermo; un caricamento rifiutato restituisce un pulsante per richiederla. L’elenco delle fonti resta utilizzabile se Maps non è disponibile.",
+      "src": "21df2f5aaf04"
     },
     "353": {
       "title": "Bloccare temporaneamente le scansioni dell’API",
@@ -1870,8 +1870,8 @@
     },
     "356": {
       "title": "Una mappa leggibile con gli stessi numeri nell’elenco e sui segnaposto",
-      "summary": "La mappa attende un’attivazione esplicita senza riservare un grande spazio vuoto. Gli stessi dettagli si aprono in un popup sul computer e in una finestra di dialogo sul telefono, ciascuno con una sola area di scorrimento. L’elenco e i segnaposto condividono i numeri dell’ordine originale; un luogo senza coordinate conserva il suo numero e il suo collegamento senza spostare gli altri. Se il contenuto non cambia, una mappa attivata resta attiva durante gli aggiornamenti automatici della visualizzazione.",
-      "src": "86fdd7895d3b"
+      "summary": "La mappa conserva il suo posto mentre si carica e si ripiega, senza un grande spazio vuoto, quando il suo caricamento viene rifiutato. Gli stessi dettagli si aprono in un popup sul computer e in una finestra di dialogo sul telefono, ciascuno con una sola area di scorrimento. L’elenco e i segnaposto condividono i numeri dell’ordine originale; un luogo senza coordinate conserva il suo numero e il suo collegamento senza spostare gli altri. Se il contenuto non cambia, una mappa caricata resta caricata durante gli aggiornamenti automatici della visualizzazione.",
+      "src": "42323a21a192"
     },
     "357": {
       "title": "Acquisizione generica dal telefono e SMS personali",
@@ -2047,6 +2047,56 @@
       "title": "ntfy porta le notifiche su qualsiasi dispositivo",
       "summary": "ntfy offre un'altra strada alle notifiche di LIA: ogni persona può abbonarsi sul server dell'istanza o su uno pubblico il cui indirizzo viene verificato prima di ogni invio. Per impostazione predefinita esce solo un avviso senza contenuto; il testo completo è una scelta della persona e gli argomenti sensibili restano nascosti. Temi degli abbonamenti e token rimangono cifrati, perché un tema può fungere da password.",
       "src": "6854697b101e"
+    },
+    "392": {
+      "title": "La concentrazione mantiene privato il tempo e assegna la responsabilità di esecuzione",
+      "summary": "Il timer funziona senza modello. Ogni persona avvia il proprio tempo, mantiene private le note e richiede separatamente aiuto a pagamento. Una risposta persa non richiama il modello; cancellare le parole non libera un’esecuzione dalla chiusura sconosciuta.",
+      "src": "6ab3344eff05"
+    },
+    "393": {
+      "title": "Fish Audio, un secondo servizio vocale",
+      "summary": "Puoi tenere una sessione Live o Live diretto, e far fare a LIA le sue chiamate, con il tuo agente Fish Audio come con ElevenLabs. Su Fish Audio un agente usa la sua ultima versione pubblicata: LIA vi pubblica i suoi strumenti solo quando serve, mai sopra le tue impostazioni in sospeso, e allora ti dice cosa fare. La telefonia passa ora per una cucitura comune ai due servizi; con Fish Audio non è ancora stata fatta nessuna chiamata reale.",
+      "src": "396ffb8aa144"
+    },
+    "394": {
+      "title": "Un SMS parte dal tuo iPhone",
+      "summary": "Puoi scrivere e rispondere a un SMS da LIA. Non lo invia lei: scrive un’e-mail di comando dalla tua casella e un comando rapido del tuo iPhone lo invia dal tuo numero. L’invio si attiva nelle impostazioni, l’indirizzo sorvegliato si dimostra con un codice e LIA dice «consegnato al tuo iPhone», mai «inviato». L’assistente prepara un SMS su una scheda che confermi e può suggerire una risposta.",
+      "src": "b340866dce71"
+    },
+    "395": {
+      "title": "I tuoi file sopravvivono agli aggiornamenti",
+      "summary": "Gli originali dei documenti dei tuoi spazi di conoscenza vivevano dentro il container dell'applicazione e sparivano a ogni aggiornamento, senza che la ricerca lo mostrasse. Ogni cartella in cui LIA conserva file è ora dichiarata e tenuta su un volume che sopravvive agli aggiornamenti, e l'applicazione si rifiuta di partire se una non lo è. Un documento che ha perso il suo originale lo dice; quelli che vengono da Drive, da Gmail, da una riunione o da una risposta conservata possono tornare con un clic dell'amministrazione, ed eliminare il tuo account cancella anche i tuoi archivi di esportazione.",
+      "src": "77269ffd7733"
+    },
+    "396": {
+      "title": "Esercitarsi senza conversazione: il Teatro e il Quartiere delle lingue",
+      "summary": "Provi una conversazione delicata o pratichi una lingua con LIA, ma una sessione non è una discussione: non alimenta né la tua memoria né i tuoi diari, e le altre schermate vedono solo quante, per quanto tempo e con quali titoli nella settimana. A voce, una sessione usa la tua chiave Live, su un agente di prova vuoto. Preparare, ripassare il quaderno e rispondere agli esercizi non costa nulla; ogni chiamata a pagamento mostra il suo costo.",
+      "src": "67e6b7149919"
+    },
+    "397": {
+      "title": "Allerte meteo senza modello",
+      "summary": "Fissi le tue soglie sul meteo dei tuoi luoghi — gelo, raffiche, pioggia probabile — e il livello delle allerte ufficiali che ti riguardano. Un controllo regolare le verifica senza chiamare alcun modello e ti avvisa una sola volta per evento, entro i tuoi orari di notifica; una regola critica o un'allerta estrema li ignora. LIA può gestirle per te nella chat, e una regola viene scritta solo dopo la tua conferma.",
+      "src": "2ab338d65fe6"
+    },
+    "398": {
+      "title": "Le proposte di scrittura si riferiscono a una versione",
+      "summary": "LIA lavora su una versione salvata. La persona rivede il passaggio prima di accettare la modifica. L’originale e le versioni precedenti restano disponibili.",
+      "src": "759c7a5e1f42"
+    },
+    "399": {
+      "title": "Ogni e-mail giudicata una sola volta",
+      "summary": "Ogni e-mail che arriva nella tua casella viene classificata una volta — urgente, azione attesa, importante, informazione, fatturazione o superflua — e riassunta con ciò che LIA sa del mittente e di ciò che cambia nel tuo calendario. Il pannello sopra la casella negli Strumenti, l'ordinamento dell'elenco, l'assistente e le impostazioni leggono tutti lo stesso giudizio: nulla viene pagato due volte. La tua correzione vince sempre, e puoi darla per tutte le e-mail di un mittente.",
+      "src": "900a437a6209"
+    },
+    "400": {
+      "title": "Un documento letto per intero, anche scansionato",
+      "summary": "Un documento ora si legge per intero, in parti annunciate, invece di essere tagliato senza dirlo. Un PDF scansionato, la foto di una pagina o un Word fatto di scansioni incollate viene letto da un modello di IA che legge le immagini, pagina per pagina, ovunque LIA legga un documento: spazi di conoscenza, file del Drive, allegati. Ciò che costa viene contato per la persona e ogni lettura è iscritta nel registro; una pagina che non è stato possibile leggere viene indicata.",
+      "src": "a72df8aa53c6"
+    },
+    "401": {
+      "title": "La TV e il cinema, mai all’ora sbagliata",
+      "summary": "LIA legge la guida TV di ogni paese da una fonte dichiarata, verificata su programmi a orario fisso, e i film in sala da TMDB; la pagina, l’assistente e le sue schede leggono gli stessi fatti, e ciò che LIA non sa viene detto, mai indovinato. Un film tenuto nella tua lista viene annunciato al massimo una volta per giornata televisiva, nelle tue ore, quando va in onda.",
+      "src": "93bed5b3d64c"
     }
   }
 }

@@ -42,11 +42,6 @@ export function WorldMessageList({
         className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border border-border bg-background/50 p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onScroll={event => remember(event.currentTarget)}
       >
-        {messages.length === 0 && (
-          <p className="p-5 text-center text-sm text-foreground/80">
-            {t(publicMode ? 'world.public.empty' : 'world.messages.empty')}
-          </p>
-        )}
         {messages.map(message => (
           <MessageBubble
             key={message.id}

@@ -126,7 +126,7 @@ def _check_image_bounds(source: Attachment) -> None:
         raise_attachment_too_large(source.file_size, max_bytes)
 
 
-async def _live_generated(
+async def live_generated_file_source(
     db: AsyncSession, user_id: uuid.UUID, attachment_id: uuid.UUID
 ) -> tuple[Attachment, Path]:
     """The caller's live generated file and where it lies, or a 404."""
@@ -172,7 +172,7 @@ async def copy_generated(
         BaseAPIException: 404 when the file is not the caller's live generated
             file; 413/415 when an image passes the bounds an upload must pass.
     """
-    source, path = await _live_generated(db, user_id, attachment_id)
+    source, path = await live_generated_file_source(db, user_id, attachment_id)
     image = source.content_type == AttachmentContentType.IMAGE
     if image:
         _check_image_bounds(source)

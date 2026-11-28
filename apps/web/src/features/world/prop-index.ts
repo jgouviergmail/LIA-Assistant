@@ -1,5 +1,4 @@
-import { project } from './geometry';
-import { spriteFrame } from './art/painter';
+import { propBounds } from './art/prop-frame';
 import type { Rect, WorldProp } from './types';
 import { cosmeticPropTarget } from './cosmetic-interactions';
 
@@ -39,14 +38,7 @@ export class WorldPropIndex {
   constructor(props: readonly WorldProp[]) {
     for (const [order, prop] of props.entries()) {
       if (!hasPickSurface(prop)) continue;
-      const at = project(prop),
-        frame = spriteFrame(prop.width, prop.depth, Math.max(prop.height, 2.5));
-      const bounds = {
-        x: at.x - frame.anchorX,
-        y: at.y - frame.anchorY,
-        width: frame.width,
-        height: frame.height,
-      };
+      const bounds = propBounds(prop);
       if (!valid(bounds)) throw new RangeError('world_prop_bounds_invalid');
       const entry = { prop, bounds, order };
       this.entries.push(entry);

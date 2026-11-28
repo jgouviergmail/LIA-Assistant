@@ -300,6 +300,13 @@ const ANSWER_REMARK_PLUGINS: PluggableList = [
 // Markdown. Module-level so the identity is stable across streaming renders.
 const USER_REMARK_PLUGINS: PluggableList = [remarkLiteralHtml, ...ANSWER_REMARK_PLUGINS];
 
+/**
+ * The class of a heading: a LIA component's own (a card's title, a section's),
+ * which its stylesheet sizes, or the prose style of a heading the answer writes.
+ */
+const headingClass = (className: string | undefined, prose: string): string =>
+  className?.startsWith('lia-') ? className : prose;
+
 export const MarkdownContent: React.FC<MarkdownContentProps> = memo(
   ({ content, isUser = false, className, searchHighlight }) => {
     // Search highlight (QW-2): appended LAST so KaTeX output is already in
@@ -335,7 +342,11 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = memo(
     const source = useMemo(() => prepareMarkdownSource(content, isUser), [content, isUser]);
 
     return (
-      <div className={cn('markdown-content text-px-13 mobile:text-sm leading-relaxed', className)}>
+      // One size at every width (owner, 2026-11-26): 13 px below 880 px made a
+      // phone's text smaller exactly where its bubble gained the avatar's room,
+      // so a sentence unwrapped as the window narrowed. The person's text scale
+      // is the only lever.
+      <div className={cn('markdown-content text-sm leading-relaxed', className)}>
         <ReactMarkdown
           remarkPlugins={isUser ? USER_REMARK_PLUGINS : ANSWER_REMARK_PLUGINS}
           remarkRehypeOptions={{ allowDangerousHtml: true }}
@@ -372,28 +383,54 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = memo(
           components={{
             span: MarkdownIconSpan,
             button: MarkdownCardButton,
-            // Headings
-            h1: ({ children }) => (
-              <h1 className="text-2xl font-bold mt-6 mb-4 first:mt-0 border-b border-border pb-2">
+            // Headings: the answer's prose style, unless the heading belongs to
+            // a LIA component, which styles it by its own class (as a paragraph).
+            h1: ({ className, children }) => (
+              <h1
+                className={headingClass(
+                  className,
+                  'text-2xl font-bold mt-6 mb-4 first:mt-0 border-b border-border pb-2'
+                )}
+              >
                 {children}
               </h1>
             ),
-            h2: ({ children }) => (
-              <h2 className="text-xl font-semibold mt-5 mb-3 first:mt-0 border-b border-border/50 pb-1.5">
+            h2: ({ className, children }) => (
+              <h2
+                className={headingClass(
+                  className,
+                  'text-xl font-semibold mt-5 mb-3 first:mt-0 border-b border-border/50 pb-1.5'
+                )}
+              >
                 {children}
               </h2>
             ),
-            h3: ({ children }) => (
-              <h3 className="text-lg font-semibold mt-4 mb-2 first:mt-0">{children}</h3>
+            h3: ({ className, children }) => (
+              <h3 className={headingClass(className, 'text-lg font-semibold mt-4 mb-2 first:mt-0')}>
+                {children}
+              </h3>
             ),
-            h4: ({ children }) => (
-              <h4 className="text-base font-semibold mt-3 mb-2 first:mt-0">{children}</h4>
+            h4: ({ className, children }) => (
+              <h4
+                className={headingClass(className, 'text-base font-semibold mt-3 mb-2 first:mt-0')}
+              >
+                {children}
+              </h4>
             ),
-            h5: ({ children }) => (
-              <h5 className="text-sm font-semibold mt-3 mb-1.5 first:mt-0">{children}</h5>
+            h5: ({ className, children }) => (
+              <h5
+                className={headingClass(className, 'text-sm font-semibold mt-3 mb-1.5 first:mt-0')}
+              >
+                {children}
+              </h5>
             ),
-            h6: ({ children }) => (
-              <h6 className="text-sm font-semibold mt-3 mb-1.5 first:mt-0 text-muted-foreground">
+            h6: ({ className, children }) => (
+              <h6
+                className={headingClass(
+                  className,
+                  'text-sm font-semibold mt-3 mb-1.5 first:mt-0 text-muted-foreground'
+                )}
+              >
                 {children}
               </h6>
             ),

@@ -124,7 +124,7 @@ export function AttachablePicker({
             )}
           />
         ) : (
-          <ul className="max-h-80 divide-y overflow-y-auto rounded-md border">
+          <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
             {items.map(file => {
               const held = refusal(file);
               const picked = chosenIds.has(file.id);

@@ -22,7 +22,7 @@ from src.domains.agents.drafts.preview_renderer import (
     _render_document_append,
     _render_spreadsheet_write,
 )
-from src.domains.agents.tools.workspace_docs_tools import (
+from src.domains.agents.tools.workspace_docs_executors import (
     execute_document_append_draft,
     execute_document_replace_draft,
     execute_spreadsheet_write_draft,
@@ -102,7 +102,7 @@ class TestPreviews:
         assert "Décision: reporter la réunion." in joined
 
 
-_TOOLS = "src.domains.agents.tools.workspace_docs_tools"
+_TOOLS = "src.domains.agents.tools.workspace_docs_executors"
 
 
 def _deps(connected: ConnectorType = ConnectorType.GOOGLE_DRIVE) -> MagicMock:

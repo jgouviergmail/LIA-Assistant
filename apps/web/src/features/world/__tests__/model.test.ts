@@ -182,10 +182,13 @@ describe('local simulation', () => {
     const sim = createSimulation(WORLD);
     for (let i = 0; i < 1800; i++) {
       stepSimulation(sim, 1 / 30, { x: 0, y: 0 });
-      expect(isWalkable(sim.navigation, sim.bip.position)).toBe(true);
+      // On its feet it stands on open ground; at rest it is exactly where its seat is.
+      if (sim.bip.pose) expect(sim.bip.position).toEqual(sim.bip.pose.position);
+      else expect(isWalkable(sim.navigation, sim.bip.position)).toBe(true);
     }
     callBip(sim);
-    for (let i = 0; i < 900; i++) stepSimulation(sim, 1 / 60, { x: 0, y: 0 });
+    // Its own day may have taken LIA anywhere on the map: it runs back, in under half a minute.
+    for (let i = 0; i < 1500; i++) stepSimulation(sim, 1 / 60, { x: 0, y: 0 });
     expect(
       Math.hypot(
         sim.player.position.x - sim.bip.position.x,

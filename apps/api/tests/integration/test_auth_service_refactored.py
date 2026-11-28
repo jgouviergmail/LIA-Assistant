@@ -24,6 +24,10 @@ from src.core.config import settings
 from src.domains.auth.google_identity import GoogleSignInRefusedError
 from src.domains.auth.repository import AuthRepository
 from src.domains.auth.service import AuthService
+from src.domains.briefing.constants import (
+    NEW_ACCOUNT_VISIBLE_SECTIONS,
+    SECTION_DISPLAY_ORDER_DEFAULT,
+)
 from src.domains.users.models import User
 from src.infrastructure.cache.redis import get_redis_session
 from src.infrastructure.cache.session_store import SessionStore
@@ -435,7 +439,11 @@ class TestFindOrCreateGoogleUser:
         assert user.exchange_rhythm == "occasional"
         assert user.briefing_preferences is not None
         assert "weather" not in user.briefing_preferences["hidden"]
-        assert len(user.briefing_preferences["hidden"]) == 10
+        # Every other card starts hidden, counted from the declared grid: a card
+        # a release adds is hidden for a new account too.
+        assert set(user.briefing_preferences["hidden"]) == set(SECTION_DISPLAY_ORDER_DEFAULT) - set(
+            NEW_ACCOUNT_VISIBLE_SECTIONS
+        )
         smtp_transport.sendmail.assert_called_once()
         assert smtp_transport.sendmail.call_args.args[1] == "brandnew@example.com"
 

@@ -470,3 +470,33 @@ async def test_the_sentence_reaches_the_model_and_the_form_is_held_to_it(
     assert SAID in seen["prompt"]
     assert seen["schema"] is WordsDraft
     assert (proposal.given_name, proposal.phones) == ("Inès", [])
+
+
+async def test_lia_s_own_sms_command_email_never_reaches_the_model(
+    mailbox: _Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-11-18, § 5.5: its subject is the sending code; this assist is a model."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    code = mint_code()
+    read: list[str] = []
+    listed = mailbox.search_emails
+
+    async def search(query: str, **kwargs: Any) -> dict[str, Any]:
+        page = await listed(query, **kwargs)
+        command = {"id": "command", "subject": code, "from": "Me <ana@acme.example>"}
+        return {"messages": [{**command, "to": "ana@acme.example"}, *page["messages"]]}
+
+    fetch = mailbox.get_message
+
+    async def get_message(message_id: str, *, use_cache: bool) -> dict[str, Any]:
+        read.append(message_id)
+        return await fetch(message_id, use_cache=use_cache)
+
+    monkeypatch.setattr(mailbox, "search_emails", search)
+    monkeypatch.setattr(mailbox, "get_message", get_message)
+    prompts = _answers(monkeypatch, FoundValues(values=[_found("organization", "Acme Ltd")]))
+
+    await complete_contact(_run(), "c1")
+
+    assert "command" not in read and code not in prompts[0]

@@ -27,6 +27,9 @@ def indexer(mock_db):
             with patch("src.domains.rag_spaces.system_indexer.RAGChunkRepository"):
                 idx = SystemSpaceIndexer(mock_db)
                 idx.service = AsyncMock()
+                idx.service.space_repo.get_system_space_by_name.return_value.embedding_rebuild = (
+                    None
+                )
                 idx.doc_repo = AsyncMock()
                 idx.chunk_repo = AsyncMock()
                 # "Up to date" now means matching hash AND an intact corpus, so
@@ -237,6 +240,7 @@ class TestIndexFaqSpace:
         space = MagicMock()
         space.id = "space-uuid"
         space.content_hash = current_hash
+        space.embedding_rebuild = None
         indexer.service.space_repo.get_system_space_by_name = AsyncMock(return_value=space)
 
         with patch.object(indexer, "_resolve_knowledge_dir", return_value=knowledge_dir):

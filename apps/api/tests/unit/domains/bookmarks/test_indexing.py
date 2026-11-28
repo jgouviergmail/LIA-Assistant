@@ -20,7 +20,6 @@ import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -42,8 +41,9 @@ from src.domains.bookmarks.models import BookmarkIndexState
 from src.domains.bookmarks.projection import derived_index_state, index_usage_of
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.rag_spaces.models import RAGDocumentStatus
+from tests.helpers.account_file_writes import account_writer_sql_stub as account_writer_sql_stub
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("account_writer_sql_stub")]
 
 BACKSLASH = chr(92)
 ANSWERED = datetime(2026, 9, 12, 8, 30, tzinfo=UTC)
@@ -237,6 +237,7 @@ class _Harness:
         self.db = AsyncMock()
         self.bookmarks = AsyncMock()
         self.bookmarks.claim_for_projection.return_value = True
+        self.bookmarks.set_index_state.return_value = 1
         self.bookmarks.get_for_user.return_value = bookmark
         self.bookmarks.get_by_id.return_value = bookmark
         self.users = AsyncMock()
@@ -247,6 +248,7 @@ class _Harness:
             is_active=True,
             is_deleted=False,
         )
+        self.users.get_by_id_for_preference_update.return_value = self.users.get_by_id.return_value
         self.space = SimpleNamespace(id=uuid.uuid4(), kind=BOOKMARKS_SPACE_KIND)
         self.spaces = AsyncMock()
         self.spaces.get_by_kind_for_user.return_value = self.space
@@ -366,75 +368,8 @@ async def test_a_storage_failure_settles_error_without_raising(harness: _Harness
     harness.process.assert_not_awaited()
 
 
-async def test_a_link_that_fails_takes_the_created_document_back(
-    harness: _Harness, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """A committed document no bookmark points at would be an orphan the sweep
-    would double: the projection takes it back before settling ``error``."""
-    created = SimpleNamespace(
-        id=harness.document_id,
-        user_id=harness.bookmark.user_id,
-        space_id=harness.space.id,
-        filename="abc.md",
-    )
-    documents = AsyncMock()
-    documents.get_by_id.return_value = created
-    monkeypatch.setattr(indexing, "RAGDocumentRepository", lambda db: documents)
-    # The path builder reads the REAL settings (document_access), not the
-    # harness's stand-in.
-    from src.domains.rag_spaces import document_access
-
-    monkeypatch.setattr(document_access.settings, "rag_spaces_storage_path", str(tmp_path))
-    stored = tmp_path / str(created.user_id) / str(created.space_id) / "abc.md"
-    stored.parent.mkdir(parents=True)
-    stored.write_text("x", encoding="utf-8")
-
-    async def _link(*args: Any, **kwargs: Any) -> None:
-        if kwargs.get("rag_document_id") is not None:
-            raise RuntimeError("db gone")
-
-    harness.bookmarks.set_index_state.side_effect = _link
-
-    assert await index_bookmark(harness.bookmark.id) is False
-
-    documents.delete.assert_awaited_once_with(created)
-    assert not stored.exists()
-    harness.process.assert_not_awaited()
-
-
-async def test_a_bookmark_deleted_while_its_document_was_created_takes_it_back(
-    harness: _Harness, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The second click lands between the document's commit and the link's.
-
-    The link then updates NO row: without the take-back, the space would keep
-    a document no bookmark points at — one the sweep cannot see (the bookmark
-    is gone) and the person cannot delete (it is managed by role).
-    """
-    created = SimpleNamespace(
-        id=harness.document_id,
-        user_id=harness.bookmark.user_id,
-        space_id=harness.space.id,
-        filename="abc.md",
-    )
-    documents = AsyncMock()
-    documents.get_by_id.return_value = created
-    monkeypatch.setattr(indexing, "RAGDocumentRepository", lambda db: documents)
-    from src.domains.rag_spaces import document_access
-
-    monkeypatch.setattr(document_access.settings, "rag_spaces_storage_path", str(tmp_path))
-    stored = tmp_path / str(created.user_id) / str(created.space_id) / "abc.md"
-    stored.parent.mkdir(parents=True)
-    stored.write_text("x", encoding="utf-8")
-    harness.bookmarks.set_index_state.return_value = 0  # the row is gone
-
-    assert await index_bookmark(harness.bookmark.id) is False
-
-    documents.delete.assert_awaited_once_with(created)
-    assert not stored.exists()
-    harness.process.assert_not_awaited()
-    # Nothing to settle on a row that no longer exists: the link was the last write.
-    assert harness.bookmarks.set_index_state.await_count == 1
+# Atomic creation/link and lost-ACK recovery use real PostgreSQL and files in
+# integration/domains/bookmarks/test_projection_file_transactions.py.
 
 
 async def test_a_bookmark_that_vanished_after_the_claim_does_nothing(harness: _Harness) -> None:
@@ -446,33 +381,6 @@ async def test_a_bookmark_that_vanished_after_the_claim_does_nothing(harness: _H
 # ---------------------------------------------------------------------------
 # discard_index — in the caller's transaction
 # ---------------------------------------------------------------------------
-
-
-async def test_discarding_deletes_the_chunks_and_the_row_and_hands_back_the_path(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    document = SimpleNamespace(
-        id=uuid.uuid4(),
-        user_id=uuid.uuid4(),
-        space_id=uuid.uuid4(),
-        filename="doc.md",
-        source_type="bookmark",
-    )
-    documents = AsyncMock()
-    documents.get_by_id.return_value = document
-    chunks = AsyncMock()
-    monkeypatch.setattr(indexing, "RAGDocumentRepository", lambda db: documents)
-    monkeypatch.setattr(indexing, "RAGChunkRepository", lambda db: chunks)
-    monkeypatch.setattr(indexing.settings, "rag_spaces_storage_path", str(tmp_path))
-    db = AsyncMock()
-    db.scalar.side_effect = [document.user_id, 0, 0, 0]
-
-    path = await discard_index(db, _bookmark(user_id=document.user_id, rag_document_id=document.id))
-
-    chunks.delete_by_document.assert_awaited_once_with(document.id)
-    documents.delete.assert_awaited_once_with(document)
-    db.commit.assert_not_awaited()
-    assert path == (tmp_path / str(document.user_id) / str(document.space_id) / "doc.md")
 
 
 async def test_discarding_a_bookmark_without_projection_touches_nothing(

@@ -165,3 +165,37 @@ it('preserves the rejected draft on a CAS conflict and explicitly reloads withou
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   expect(save).toHaveBeenCalledTimes(1);
 });
+it('takes the focus on its first field when drawn in place of the control the person pressed', () => {
+  render(
+    <WorldAvatarEditor
+      lng="en"
+      initial={{ ...initial, needs_setup: false }}
+      saving={false}
+      save={vi.fn()}
+      refresh={vi.fn()}
+      onSaved={vi.fn()}
+      takeFocus
+    />
+  );
+  expect(screen.getByRole('combobox', { name: 'world.avatar.presets.label' })).toHaveFocus();
+});
+it('never takes a focus the person put elsewhere meanwhile', () => {
+  const view = render(<button type="button">elsewhere</button>);
+  const elsewhere = screen.getByRole('button', { name: 'elsewhere' });
+  elsewhere.focus();
+  view.rerender(
+    <>
+      <button type="button">elsewhere</button>
+      <WorldAvatarEditor
+        lng="en"
+        initial={{ ...initial, needs_setup: false }}
+        saving={false}
+        save={vi.fn()}
+        refresh={vi.fn()}
+        onSaved={vi.fn()}
+        takeFocus
+      />
+    </>
+  );
+  expect(elsewhere).toHaveFocus();
+});

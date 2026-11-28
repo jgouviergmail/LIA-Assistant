@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-import { renderWithProviders, screen } from '@/__tests__/test-utils';
+import { act, fireEvent, renderWithProviders, screen } from '@/__tests__/test-utils';
 import { ConnectedConnectorCard } from '../ConnectedConnectorCard';
 import { makeConnector as connector } from '@/__tests__/factories';
 
@@ -27,19 +27,42 @@ describe('ConnectedConnectorCard', () => {
     expect(onDisconnect).toHaveBeenCalledWith('c1');
   });
 
-  it('disables the disconnect button while deleting', () => {
-    renderWithProviders(
+  it('says a disconnection is on its way, keeping its name and taking the focus back', () => {
+    const onDisconnect = vi.fn();
+    const { rerender } = renderWithProviders(
+      <ConnectedConnectorCard
+        connector={connector()}
+        lng="en"
+        t={t}
+        deleteLoading={false}
+        onDisconnect={onDisconnect}
+      />
+    );
+    const disconnect = screen.getByRole('button', {
+      name: 'settings.connectors.google.disconnect',
+    });
+    // The confirmation it opened holds the focus while the disconnection starts.
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    act(() => elsewhere.focus());
+    rerender(
       <ConnectedConnectorCard
         connector={connector()}
         lng="en"
         t={t}
         deleteLoading
-        onDisconnect={vi.fn()}
+        onDisconnect={onDisconnect}
       />
     );
-    // While deleting, the button's accessible name is the spinner's ("Loading…"),
-    // so query the sole button rather than by the disconnect title.
-    expect(screen.getByRole('button')).toBeDisabled();
-    expect(screen.getByRole('status')).toBeInTheDocument();
+
+    // Closing, the confirmation hands the focus back to the button that opened it.
+    act(() => disconnect.focus());
+    expect(disconnect).toHaveFocus();
+    expect(disconnect).not.toBeDisabled();
+    expect(disconnect).toHaveAttribute('aria-busy', 'true');
+    expect(disconnect).toHaveAccessibleName('settings.connectors.google.disconnect');
+    fireEvent.click(disconnect);
+    expect(onDisconnect).not.toHaveBeenCalled();
+    elsewhere.remove();
   });
 });

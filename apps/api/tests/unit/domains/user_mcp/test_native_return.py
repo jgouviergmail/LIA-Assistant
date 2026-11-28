@@ -25,6 +25,7 @@ from src.core.constants import MCP_USER_OAUTH_STATE_REDIS_PREFIX
 from src.core.native_client import native_client_scope
 from src.core.oauth.flow_handler import NATIVE_FLOW_METADATA_KEY
 from src.domains.user_mcp.router import mcp_return_is_native, oauth_callback
+from src.infrastructure.mcp.oauth_scopes import RESOURCE_SCOPES_KEY
 
 pytestmark = pytest.mark.unit
 
@@ -65,6 +66,7 @@ class TestTheFlowRemembersTheShell:
                     "authorization_endpoint": "https://auth.example.com/authorize",
                     "token_endpoint": "https://auth.example.com/token",
                     "code_challenge_methods_supported": ["S256"],
+                    RESOURCE_SCOPES_KEY: None,
                 },
                 client_id="client-abc",
             )

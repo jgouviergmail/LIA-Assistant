@@ -79,6 +79,8 @@ EMAIL_AGENT_MANIFEST = AgentManifest(
     tools=[
         "get_emails_tool",  # Unified tool (v2.0 - replaces search + details)
         "get_email_attachment_tool",  # One attachment, read (text or vision)
+        # What the inbox analysis shows (L10b); registered where the analysis ships.
+        "get_inbox_analysis_tool",
         "send_email_tool",
         "send_email_to_me_tool",  # To the user themselves: no draft (ADR-314)
         # The person's mailbox drafts (ADR-344): saved, edited, trashed unconfirmed
@@ -204,8 +206,8 @@ WEATHER_AGENT_MANIFEST = AgentManifest(
     name="weather_agent",
     description=(
         "Agent specialised in weather information: current conditions, multi-day and hourly "
-        "forecasts — temperature, humidity, precipitation, wind, etc. Served by the weather "
-        "provider in use (Google Weather by default, OpenWeatherMap when configured)."
+        "forecasts — temperature, humidity, precipitation, wind, etc. Served by the "
+        "instance's Google Weather."
     ),
     tools=[
         "get_current_weather_tool",

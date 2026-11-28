@@ -259,6 +259,15 @@ EVENT_ID = SemanticType(
     used_in_tools=["get_events_tool", "update_event_tool", "delete_event_tool"],
 )
 
+TMDB_FILM_ID = SemanticType(
+    name="tmdb_film_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description="TMDB's identifier of a film (a film at the cinema, or matched to a broadcast)",
+    source_domains=["broadcast", "film"],
+    used_in_tools=["get_film_details_tool"],
+)
+
 CALENDAR_ID = SemanticType(
     name="calendar_id",
     parent="Identifier",
@@ -928,6 +937,7 @@ def load_core_types(registry: TypeRegistry) -> None:
     registry.register(IDENTIFIER)
     registry.register(EVENT_ID)
     registry.register(CALENDAR_ID)
+    registry.register(TMDB_FILM_ID)
     registry.register(CONTACT_ID)
     registry.register(FILE_ID)
     registry.register(FOLDER_ID)

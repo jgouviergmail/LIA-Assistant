@@ -23,7 +23,7 @@ from src.domains.agents.application.document_delete_scope import (
 from src.domains.agents.application.document_delete_spec import DOCUMENT_DELETE_OPERATION
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.application.space_delete import _access
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -69,17 +69,12 @@ async def _verify_deleted_documents(db: AsyncSession, selected: DocumentDeleteSe
         raise ResourceConflictError("document_delete", detail={"error_code": "STALE_STATE"})
 
 
-async def _cleanup(actor_id: UUID, expected: DocumentDeleteSelection) -> bool:
-    complete = True
-    for file in expected.files:
-        try:
-            cleaned = await cleanup_deleted_document_file(
-                actor_id, expected.space.id, file.stored_filename, file.file_digest
-            )
-        except (Exception, asyncio.CancelledError) as error:
-            logger.warning("document_file_cleanup_pending", error_type=type(error).__name__)
-            cleaned = False
-        complete = complete and cleaned
+async def _cleanup(expected: DocumentDeleteSelection, retirements: tuple[UUID, ...]) -> bool:
+    try:
+        complete = await cleanup_retired_files(only_ids=retirements)
+    except (Exception, asyncio.CancelledError) as error:
+        logger.warning("document_file_cleanup_pending", error_type=type(error).__name__)
+        complete = False
     for item in expected.items:
         try:
             rag_documents_total_count.labels(status=item.status).dec()
@@ -114,7 +109,7 @@ async def execute_document_deletion(
     await check()
     if await document_deletion_selection(db, actor_id, selected.request) != selected:
         raise ResourceConflictError("document_delete", detail={"error_code": "STALE_STATE"})
-    await service.delete_selected_document_rows(
+    retirements = await service.delete_selected_document_rows(
         selected.space.id, selected.request.document_ids, actor_id
     )
     await db.flush()
@@ -127,4 +122,4 @@ async def execute_document_deletion(
     receipt.committed = True
     public = {**selected.public_scope(after=True), "removed": True, "file_cleanup_pending": True}
     receipt.values = {"documents_to_delete": public}
-    public["file_cleanup_pending"] = not await _cleanup(actor_id, selected)
+    public["file_cleanup_pending"] = not await _cleanup(selected, retirements)

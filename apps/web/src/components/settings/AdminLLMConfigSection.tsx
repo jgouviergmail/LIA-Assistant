@@ -16,6 +16,7 @@ import {
   EyeOff,
 } from '@/lib/icons';
 import { Badge } from '@/components/ui/badge';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,6 +39,7 @@ import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useLLMConfig } from '@/hooks/useLLMConfig';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useVoiceLanguageFilter } from '@/hooks/useVoiceLanguageFilter';
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { VoiceLanguageFilter } from '@/components/voice/VoiceLanguageFilter';
 import { fromK, toK } from '@/lib/llm-config/context-window';
 import { useTranslation } from '@/i18n/client';
@@ -102,6 +104,8 @@ function ProviderKeyRow({
   t: (key: string) => string;
 }) {
   const [editing, setEditing] = useState(false);
+  // One flag for every provider row: only the button pressed here says it is on its way.
+  const act = usePressedButton<'save' | 'delete'>(updating);
   const [keyValue, setKeyValue] = useState('');
   const [showKey, setShowKey] = useState(false);
   const isOllama = provider.provider === 'ollama';
@@ -182,7 +186,7 @@ function ProviderKeyRow({
                 {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
             </div>
-            <Button size="sm" onClick={handleSave} disabled={updating || !keyValue.trim()}>
+            <Button size="sm" {...act('save', handleSave, !keyValue.trim())}>
               <Save className="h-3.5 w-3.5" />
             </Button>
             <Button
@@ -206,8 +210,7 @@ function ProviderKeyRow({
                 size="sm"
                 variant="outline"
                 className="text-destructive hover:text-destructive"
-                onClick={handleDelete}
-                disabled={updating}
+                {...act('delete', handleDelete)}
                 aria-label={t('settings.admin.llmConfig.providers.deleteKey')}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -222,12 +225,16 @@ function ProviderKeyRow({
 
 // --- LLM Type Config Card ---
 
-/** Background style per power tier — pastel tints for at-a-glance identification. */
+/**
+ * Background style per power tier — a pale tint for at-a-glance identification, in the
+ * theme's tokens (owner rule 2026-11-24): the four tiers keep their order of hues
+ * (alarm, caution, accent, calm) and follow the theme, light, dark and OLED.
+ */
 const POWER_TIER_STYLES: Record<string, string> = {
-  critical: 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/40',
-  high: 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/40',
-  medium: 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/40',
-  low: 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-900/40',
+  critical: 'bg-destructive/5 border-destructive/30',
+  high: 'bg-warning/5 border-warning/30',
+  medium: 'bg-primary/5 border-primary/20',
+  low: 'bg-success/5 border-success/30',
 };
 
 function LLMTypeCard({
@@ -315,7 +322,7 @@ function ParamTooltip({ text }: { text: string }) {
   return (
     <span className="group relative inline-flex ml-1">
       <HelpCircle className="h-3.5 w-3.5 text-muted-foreground cursor-help" />
-      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-56 rounded-md bg-popover px-3 py-2 text-px-11 text-popover-foreground shadow-md border opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity z-50 leading-relaxed">
+      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-56 rounded-xl bg-popover px-3 py-2 text-px-11 text-popover-foreground shadow-md border opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity z-50 leading-relaxed">
         {text}
       </span>
     </span>
@@ -849,7 +856,7 @@ function TTSProviderConfigBlock({
   const voices = voicesData?.voices ?? [];
 
   return (
-    <div className="space-y-4 rounded-md border p-3 bg-background [--lia-field-background:var(--color-card)]">
+    <div className="space-y-4 rounded-lg border p-3 bg-background [--lia-field-background:var(--color-card)]">
       <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
         {t('settings.admin.llmConfig.voiceTts.sectionTitle')}
       </div>
@@ -883,12 +890,12 @@ function TTSProviderConfigBlock({
       )}
 
       {voicesData?.source === 'live' && provider === 'elevenlabs' && (
-        <p className="text-px-11 text-emerald-500">
+        <p className="text-px-11 text-success">
           {t('settings.admin.llmConfig.voiceTts.liveCatalogue')}
         </p>
       )}
       {voicesData?.source === 'live' && provider === 'fishaudio' && (
-        <p className="text-px-11 text-emerald-500">
+        <p className="text-px-11 text-success">
           {t('settings.admin.llmConfig.voiceTts.liveCatalogueFish')}
         </p>
       )}
@@ -1053,7 +1060,7 @@ function OllamaCatalogueNote({
   const undescribed = data.undescribed?.length ?? 0;
   return (
     <>
-      <p className={`text-px-11 mt-1 ${live ? 'text-emerald-500' : 'text-amber-500'}`}>
+      <p className={`text-px-11 mt-1 ${live ? 'text-success' : 'text-warning'}`}>
         {t(`settings.admin.llmConfig.ollama.${live ? 'live' : 'fallback'}`)}
       </p>
       {/* Tags the server listed and described NOTHING about carry no
@@ -1061,7 +1068,7 @@ function OllamaCatalogueNote({
           offer them — but the field above still accepts a typed name, and a
           silent absence would read as "the server does not have it". */}
       {undescribed > 0 && (
-        <p className="text-px-11 mt-1 text-amber-500">
+        <p className="text-px-11 mt-1 text-warning">
           {t('settings.admin.llmConfig.ollama.undescribed', { count: undescribed })}
         </p>
       )}
@@ -1180,6 +1187,7 @@ function SamplingFields({
   isModified,
   discoveredWindow,
   outputCap,
+  defaults,
   t,
 }: {
   form: LLMTypeConfigUpdate;
@@ -1190,6 +1198,7 @@ function SamplingFields({
   discoveredWindow?: OllamaModelCapabilities;
   /** The output cap the budget exceeds (`exceededOutputCap`), or null. */
   outputCap: number | null;
+  defaults: LLMTypeConfig['defaults'];
   t: TextTranslator;
 }) {
   return (
@@ -1216,6 +1225,7 @@ function SamplingFields({
         tooltipKey="settings.admin.llmConfig.tooltips.maxTokens"
         modified={isModified('max_tokens')}
         value={form.max_tokens}
+        placeholder={String(defaults.max_tokens)}
         warning={
           outputCap !== null
             ? t('settings.admin.llmConfig.config.maxTokensAboveCap', { cap: outputCap })
@@ -1224,6 +1234,7 @@ function SamplingFields({
         onValueChange={raw => setForm({ ...form, max_tokens: parseInt(raw) || null })}
         t={t}
       />
+      <WritingBudgetFields defaults={defaults} form={form} setForm={setForm} t={t} />
 
       {/* Top P — shown only if the model accepts it (DB-driven). */}
       {visibility.showTopP && (
@@ -1313,13 +1324,49 @@ function SamplingFields({
         {discoveredWindow && !discoveredWindow.is_cloud && (
           // Said only for a LOCAL tag: the cap protects THIS machine's memory,
           // and there is none of ours to protect on somebody else's.
-          <p className="text-px-11 text-amber-600 dark:text-amber-500">
+          <p className="text-px-11 text-warning">
             {t('settings.admin.llmConfig.fields.contextWindowLocalCap')}
           </p>
         )}
       </div>
     </>
   );
+}
+
+const WRITING_BUDGET_CONTROLS = {
+  writing_input_tokens: 'writingInputTokens',
+  writing_framing_tokens: 'writingFramingTokens',
+} as const;
+
+function WritingBudgetFields({
+  defaults,
+  form,
+  setForm,
+  t,
+}: {
+  defaults: LLMTypeConfig['defaults'];
+  form: LLMTypeConfigUpdate;
+  setForm: (form: LLMTypeConfigUpdate) => void;
+  t: TextTranslator;
+}) {
+  const fields = ['writing_input_tokens', 'writing_framing_tokens'] as const;
+  return fields.map(field => {
+    const inherited = defaults[field];
+    if (inherited == null) return null;
+    const name = WRITING_BUDGET_CONTROLS[field];
+    return (
+      <NumberField
+        key={field}
+        labelKey={`settings.admin.llmConfig.fields.${name}`}
+        tooltipKey={`settings.admin.llmConfig.tooltips.${name}`}
+        modified={form[field] != null}
+        value={form[field]}
+        placeholder={String(inherited)}
+        onValueChange={raw => setForm({ ...form, [field]: raw ? Number(raw) : null })}
+        t={t}
+      />
+    );
+  });
 }
 
 function LLMConfigDialog({
@@ -1347,6 +1394,8 @@ function LLMConfigDialog({
   // (thinkingBudgetBelowFloor carries {{floor}}/{{maxTokens}} from the ctx).
   t: TextTranslator;
 }) {
+  // Save and Reset share `saving`: only the one pressed says it is on its way.
+  const press = usePressedButton<'reset' | 'save'>(saving);
   const [form, setForm] = useState<LLMTypeConfigUpdate>({});
   // Parsed ``provider_config`` JSONB blob — only consumed when the LLM type's
   // required_kind is ``tts``. Stored as an object so the form can bind to
@@ -1550,6 +1599,7 @@ function LLMConfigDialog({
               isModified={isModified}
               discoveredWindow={discoveredWindow}
               outputCap={outputCap}
+              defaults={config.defaults}
               t={t}
             />
           )}
@@ -1570,8 +1620,7 @@ function LLMConfigDialog({
           <Button
             variant="outline"
             size="sm"
-            onClick={handleReset}
-            disabled={saving || !config.is_overridden}
+            {...press('reset', handleReset, !config.is_overridden)}
           >
             <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
             {t('settings.admin.llmConfig.config.resetButton')}
@@ -1580,7 +1629,7 @@ function LLMConfigDialog({
             <Button variant="outline" onClick={handleClose}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
+            <Button {...press('save', handleSave)}>
               <Save className="h-3.5 w-3.5 mr-1.5" />
               {t('common.save')}
             </Button>
@@ -1624,7 +1673,7 @@ export default function AdminLLMConfigSection({ lng }: BaseSettingsProps) {
   // (refetches set loading=true which would unmount the entire content and cause focus loss)
   const content =
     loading && configs.length === 0 ? (
-      <div className="animate-pulse text-sm text-muted-foreground">{t('common.loading')}</div>
+      <ListSkeleton rows={6} label={t('common.loading')} />
     ) : (
       <div className="space-y-8">
         {/* Provider Keys Section */}

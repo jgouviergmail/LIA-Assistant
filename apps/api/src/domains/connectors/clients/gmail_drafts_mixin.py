@@ -38,9 +38,14 @@ from src.core.constants import (
     GOOGLE_GMAIL_UPLOAD_BASE_URL,
 )
 from src.core.exceptions import ConnectorAPIError
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_MAILBOX_DRAFT_REVISION
+from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
+    FIELD_MAILBOX_DRAFT_ID,
+    FIELD_MAILBOX_DRAFT_REVISION,
+)
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 from src.domains.connectors.clients.gmail_compose import ComposedForward, ComposedReply
+from src.domains.connectors.clients.gmail_html_mixin import inline_html_body
 from src.domains.connectors.clients.gmail_send_mixin import (
     multipart_related,
     stamp_sender,
@@ -157,6 +162,8 @@ class GmailDraftsMixin:
             raise MailboxDraftNotFoundError(draft_id)
         if fmt in (GMAIL_FORMAT_FULL, GMAIL_FORMAT_METADATA):
             self._normalize_message_fields(message, fmt, keep_quoted=True)
+        if fmt == GMAIL_FORMAT_FULL:
+            message[FIELD_MAILBOX_DRAFT_HTML] = inline_html_body(message.get("payload") or {})
         message[FIELD_MAILBOX_DRAFT_ID] = resource.get("id", draft_id)
         # Gmail replaces the underlying immutable message on every draft edit.
         revision = message.get("id")

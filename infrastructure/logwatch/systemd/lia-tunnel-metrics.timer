@@ -1,0 +1,14 @@
+# Every minute: the tunnel's counters and outage periods for the alerting chain
+# (ADR-119 amendment 2026-11-20). See lia-tunnel-metrics.service.
+
+[Unit]
+Description=Every minute: LIA tunnel metrics for node-exporter (ADR-119)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+Unit=lia-tunnel-metrics.service
+
+[Install]
+WantedBy=timers.target

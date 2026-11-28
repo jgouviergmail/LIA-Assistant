@@ -6,8 +6,9 @@ import type { Locator, Page } from '@playwright/test';
 import type { PlacePositionData } from '../../src/lib/place-position-data';
 import { test, expect, waitForHydration, waitForMockGate, type MockRoute } from '../fixtures';
 import { loadedChatRoutes } from '../fixtures/chat';
+import { lookAt } from '../fixtures/reader-scroll';
 import { minimizeCompanion } from '../fixtures/companion';
-import { awaitStyledPage, expectNoOverflow } from './overflow-report';
+import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 
 const reference: { html: string; html_mode: string; markdown: string; classified_at: string } =
   JSON.parse(
@@ -137,9 +138,10 @@ async function openPosition(page: Page) {
   await awaitStyledPage(page, 'position details and route');
   await page.getByText('Voir le détail', { exact: true }).click();
   const card = page.locator('.lia-places-position');
-  await expectCompactPosition(card);
-  await card.getByRole('button', { name: 'Explorer la carte' }).click();
+  // Looking at the card is what asks for its map (ADR-352 amendment 2026-11-23): nobody clicks.
+  await lookAt(page, card.locator('.lia-place-position__content'));
   await expect(card).toContainText('LOCAL_POSITION_MAP');
+  await expect(card.getByRole('button', { name: 'Explorer la carte' })).toHaveCount(0);
   return card;
 }
 
@@ -346,13 +348,22 @@ for (const mode of ['html', 'markdown'] as const) {
   test(`Position precedes content in ${mode} mode`, async ({ page, authenticate, mockApi }) => {
     await minimizeCompanion(page);
     await authenticate({ language: 'fr', response_display_mode: mode });
-    let scripts = 0;
+    let scripts = 0,
+      admissions = 0;
     await page.route('https://maps.googleapis.com/**', async route => {
       scripts++;
       await route.abort('failed');
     });
     await mockApi([
       ...loadedChatRoutes(),
+      {
+        // The map this card asks for by itself is refused: too many this minute.
+        url: '**/api/v1/connectors/google-maps/load-admissions*',
+        handler: async route => {
+          admissions++;
+          await route.fulfill({ status: 429, json: { detail: 'Too many map loads' } });
+        },
+      },
       {
         url: '**/api/v1/config',
         json: {
@@ -388,7 +399,11 @@ for (const mode of ['html', 'markdown'] as const) {
     await awaitStyledPage(page, `compact position in ${mode} mode`);
     const card = page.locator('.lia-places-position');
     await expect(card.getByText('Position', { exact: true })).toBeVisible();
+    await lookAt(page, card.locator('.lia-place-position__content'));
+    // Refused, the load nobody asked for says nothing and the card keeps its compact form.
+    await expect.poll(() => admissions).toBe(1);
     await expectCompactPosition(card);
+    await expect(card.getByRole('alert')).toHaveCount(0);
     await expect(page.locator('.lia-card.lia-place')).toHaveCount(0);
     expect(
       await page.locator('main').evaluate(element => {
@@ -397,6 +412,7 @@ for (const mode of ['html', 'markdown'] as const) {
       })
     ).toBe(true);
     expect(scripts).toBe(0);
+    expect(admissions).toBe(1);
     await card.screenshot({
       animations: 'disabled',
       path: test.info().outputPath('position-before-activation.png'),
@@ -410,7 +426,7 @@ for (const sample of [
   { width: 390, theme: 'light', failure: false, reduced: false },
   { width: 390, theme: 'dark', failure: false, reduced: true },
   { width: 320, theme: 'oled', failure: true, reduced: false },
-]) {
+] as const) {
   test(`native qualifications and places ${sample.width} ${sample.theme}`, async ({
     page,
     authenticate,
@@ -419,7 +435,10 @@ for (const sample of [
     await page.setViewportSize({ width: sample.width, height: 1200 });
     if (sample.width >= 1024) await minimizeCompanion(page);
     await page.emulateMedia({ reducedMotion: sample.reduced ? 'reduce' : 'no-preference' });
-    await authenticate({ language: 'fr', response_display_mode: 'cards' });
+    // The theme is set before the page: the map comes by itself, and its colour
+    // scheme is the one of the moment it is built.
+    await prepareTheme(page, sample.theme);
+    await authenticate({ language: 'fr', theme: sample.theme, response_display_mode: 'cards' });
     let scripts = 0,
       admissions = 0,
       reports = 0;
@@ -524,7 +543,8 @@ for (const sample of [
     ]);
     await page.route('https://maps.googleapis.com/maps/api/js*', async route => {
       scripts++;
-      if (sample.failure && scripts === 1) {
+      // The map's own load fails, then the first load the person asks for.
+      if (sample.failure && scripts <= 2) {
         await route.abort('failed');
         return;
       }
@@ -568,19 +588,21 @@ for (const sample of [
       card.getByRole('link', { name: 'Lieu sans coordonnées', exact: true })
     ).toBeVisible();
     await expect(card).toContainText('0,006');
-    expect(scripts).toBe(0);
-    expect(admissions).toBe(0);
-    expect(reports).toBe(0);
-    await expectCompactPosition(card);
     const activate = card.getByRole('button', { name: 'Explorer la carte' });
-    await activate.focus();
-    await expect(activate).toBeFocused();
-    await card.screenshot({
-      animations: 'disabled',
-      path: test.info().outputPath('position-compact-card.png'),
-    });
-    await activate.press('Enter');
+    // Looking at the card is what asks for its map: nobody clicks.
+    await lookAt(page, card.locator('.lia-place-position__content'));
     if (sample.failure) {
+      // Its own load refused: nothing is said, the card takes its compact form, the person is asked.
+      await expectCompactPosition(card);
+      await expect(card.getByRole('alert')).toHaveCount(0);
+      expect(reports).toBe(0);
+      await activate.focus();
+      await expect(activate).toBeFocused();
+      await card.screenshot({
+        animations: 'disabled',
+        path: test.info().outputPath('position-compact-card.png'),
+      });
+      await activate.press('Enter');
       await expect(card.getByRole('alert')).toContainText('La carte est indisponible');
       await expectCompactPosition(card);
       await expect(activate).toBeFocused();
@@ -599,8 +621,11 @@ for (const sample of [
     expect((await stage.boundingBox())?.height).toBeGreaterThanOrEqual(240);
     await expect(card.getByRole('region', { name: 'Position des lieux' })).toBeVisible();
     await expectNumberedMapPins(card);
-    await expect(activate).toBeFocused();
-    await expect(activate).toHaveAttribute('aria-disabled', 'true');
+    // Come by itself, the map leaves nothing to click for; asked for, its control keeps the focus.
+    if (sample.failure) {
+      await expect(activate).toBeFocused();
+      await expect(activate).toHaveAttribute('aria-disabled', 'true');
+    } else await expect(activate).toHaveCount(0);
     expect(routeBodies).toEqual([]);
     await card.screenshot({
       animations: 'disabled',
@@ -824,7 +849,7 @@ for (const sample of [
       colorScheme: sample.theme === 'light' ? 'LIGHT' : 'DARK',
     });
     expect(witness.bounds[0]).toMatchObject({ north: 1, south: 0, west: 179.9, east: -179.9 });
-    expect(admissions).toBe(sample.failure ? 2 : 1);
+    expect(admissions).toBe(sample.failure ? 3 : 1);
     for (const button of await card.getByRole('button').all())
       expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await expectNoOverflow(page, 'positions and badges');
@@ -843,6 +868,34 @@ for (const sample of [
     });
   });
 }
+
+test("Google's own place links keep the Position map", async ({ page, authenticate, mockApi }) => {
+  // build_place_url hands Google's `googleMapsUri` since 2026-11-25; the browser refused it
+  // and every Position map of the next day fell back to its source list (2026-11-26).
+  const ownLinks = [
+    'https://maps.google.com/?cid=101',
+    'https://maps.google.com/?cid=202&g_mp=Cidnb29nbGU',
+    'https://maps.app.goo.gl/AbC',
+    'https://www.google.com/maps/search/?api=1&query=Lieu&query_place_id=missing',
+  ];
+  const html = editPosition(detailsHtml, wire => {
+    wire.places.forEach((place, index) => (place.url = ownLinks[index]));
+  });
+  await authenticate({ language: 'fr', response_display_mode: 'cards' });
+  await mockPositionSdk(page);
+  await mockApi(positionRoutes(html));
+  const card = await openPosition(page);
+  await expectNumberedMapPins(card);
+  const choices = card.getByRole('list', { name: 'Lieux de la réponse' });
+  await expect(choices.getByRole('button', { name: 'Lieu Est', exact: true })).toBeVisible();
+  await expect(
+    choices.getByRole('link', { name: 'Ouvrir Lieu Est dans Google Maps', exact: true })
+  ).toHaveAttribute('href', ownLinks[0]);
+  await expect(
+    choices.getByRole('link', { name: 'Lieu sans coordonnées', exact: true })
+  ).toHaveAttribute('href', ownLinks[3]);
+  await expect(card.locator('.lia-place-position__fallback')).toHaveCount(0);
+});
 
 test('numbered pins keep source positions around an unlocated place on mobile', async ({
   page,

@@ -25,6 +25,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from src.core.exceptions import UsageLimitExceededError
 from src.infrastructure.startup import integrations as integrations_module
 
 
@@ -110,6 +111,23 @@ def enabled(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.unit
 class TestOutcomeReporting:
     """Each outcome gets exactly one line, at the right level."""
+
+    async def test_budget_refusal_defers_indexing_without_failing_boot(
+        self, monkeypatch: pytest.MonkeyPatch, captured_logs: dict[str, list[Any]]
+    ) -> None:
+        """The background transport reports a pause, not a database/provider failure."""
+        session = AsyncMock()
+        lifecycle = _install_session(monkeypatch, session)
+        indexer = AsyncMock()
+        indexer.index_faq_space.side_effect = UsageLimitExceededError(limit_name="instance_budget")
+        _install_indexer(monkeypatch, indexer)
+
+        await integrations_module.index_system_rag_spaces()
+
+        session.rollback.assert_awaited_once()
+        assert lifecycle == ["exited_cleanly"]
+        assert captured_logs["info"] == [("system_rag_startup_skipped", {"reason": "usage_limit"})]
+        assert not captured_logs["warning"] and not captured_logs["error"]
 
     async def test_success_reports_the_chunk_count(
         self, monkeypatch: pytest.MonkeyPatch, captured_logs: dict[str, list[Any]]

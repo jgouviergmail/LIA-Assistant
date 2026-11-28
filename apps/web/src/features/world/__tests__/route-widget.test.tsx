@@ -17,6 +17,7 @@ function control(overrides: Partial<WorldExperienceControl> = {}): WorldExperien
       },
     },
     loading: false,
+    refreshing: false,
     failed: false,
     saving: false,
     save: vi.fn(async () => true),
@@ -61,11 +62,15 @@ it('clears a failed write only after a re-read lands, with touch-sized recovery 
   expect(state.reload).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('status')).toHaveTextContent('world.experience.failed');
   vi.mocked(state.reload).mockResolvedValueOnce(true);
+  const again = screen.getByRole('button', { name: 'world.retry' });
+  again.focus();
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'world.retry' }));
+    fireEvent.click(again);
   });
   expect(state.reload).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  // The Retry left with the notice: the keyboard it held went on, never to the page.
+  expect(document.body).not.toHaveFocus();
 });
 it('offers a touch-sized repair for an unreadable document and keeps its focus while saving', () => {
   const base = control();

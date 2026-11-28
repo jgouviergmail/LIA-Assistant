@@ -44,6 +44,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeepRecordSource } from '@/hooks/useRecordSources';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { WorkbenchItemState } from '@/hooks/useWorkbenchItem';
@@ -58,6 +59,7 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
 import { workbenchRefusal } from '@/lib/workbench/errors';
+import { takeChange } from '@/lib/workbench/record-sources';
 import { dayIn, openCount, placementOf, siblingsOf, taskTree } from '@/lib/workbench/tasks';
 import { WORKBENCH_DESKTOP, WORKBENCH_PANE_HEIGHT } from '@/lib/workbench/tools';
 import { pageSelectionState } from '@/lib/selection';
@@ -238,7 +240,7 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
       <section
         aria-label={t('workbench.tools.tasks.label')}
         className={cn(
-          'flex min-h-[28rem] overflow-hidden rounded-lg border bg-card',
+          'flex min-h-[28rem] overflow-hidden rounded-surface border bg-card',
           WORKBENCH_PANE_HEIGHT
         )}
       >
@@ -338,7 +340,14 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
         onScreen={shownListId}
         today={today}
         timezone={timezone}
-        addTask={body => act(() => state.addTask(body).then(viewChanged))}
+        addTask={async body => {
+          let created: WorkbenchTask | undefined;
+          await act(async () => {
+            created = await state.addTask(body);
+            viewChanged();
+          });
+          return created;
+        }}
       />
       {confirmDialog}
     </>
@@ -590,6 +599,8 @@ function OpenTaskPane({
   onMove,
 }: OpenTaskPaneProps) {
   const { listId, lists, tasks } = state;
+  const { user } = useAuth();
+  const keep = useKeepRecordSource(lng);
   const addStep = stepAdder(tool, openTask, state, acts, act);
   const { panel: assistPanel, ...assist } = useTaskAssist(lng, openTask, addStep, timezone);
   const quiet = (run: () => Promise<unknown>) => void act(run).catch(() => undefined);
@@ -608,12 +619,17 @@ function OpenTaskPane({
         pane={pane}
         lng={lng}
         task={openTask}
+        listId={listId}
         subtasks={tasks.items.filter(item => item.parent === openTask.id)}
         tool={tool}
         pending={state.pending}
-        onSave={(task, change) => {
+        onSave={async (task, change) => {
           const save = () => state.saveTask(task, change);
-          return showsInViews(change) ? shown(save) : act(save);
+          await (showsInViews(change) ? shown(save) : act(save));
+          // A change a proposal of the analysis opened this task for keeps its mail.
+          const record = { kind: 'task' as const, container: listId ?? '', id: task.id };
+          const source = user ? takeChange(user.id, record) : null;
+          if (source) void keep(record, 'modified', source);
         }}
         onToggle={(task, completed) =>
           void shown(() => state.setCompleted(task, completed)).catch(() => undefined)
@@ -777,7 +793,11 @@ function TaskList({
     return tasks.error ? (
       <EmptyState
         description={t('workbench.tasks.failed')}
-        action={{ label: t('workbench.states.retry'), onClick: () => void tasks.refresh() }}
+        action={{
+          label: t('workbench.states.retry'),
+          onClick: () => void tasks.refresh(),
+          busy: tasks.refreshing,
+        }}
       />
     ) : (
       <EmptyState

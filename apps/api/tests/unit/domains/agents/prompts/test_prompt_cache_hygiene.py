@@ -61,6 +61,7 @@ MARKER_REQUIRED: tuple[str, ...] = (
     "image_prompt_enhancement_prompt",
     # Mailbox drafts (ADR-344): the reply's rules first, the received e-mail in the tail
     "mailbox_reply_draft_prompt",
+    "sms_content_prompt",
     # Writing style (ADR-383): the request first, the person's sent e-mails in the tail
     "writing_style_profile_prompt",
     # The Tools (ADR-372): the rules first, the person's words in the tail
@@ -98,6 +99,23 @@ MARKER_REQUIRED: tuple[str, ...] = (
     "radio_analyst_prompt",
     "radio_verifier_prompt",
     "radio_translator_prompt",
+    # The inbox analysis: one prefix for every mail of every reader, the mail below.
+    "mail_analysis_sort",
+    "mail_analysis_brief",
+    # The Media section's AI (lot H): one prefix for every click of a deployment, the picks,
+    # the work, the words or the text below.
+    "media_tonight",
+    "media_search",
+    "media_why",
+    "media_translate",
+    # A ticket's contract check (lot 29b): one prefix for every check of a deployment,
+    # the points, the acts and the answer below.
+    "workboard_contract_judge_prompt",
+    # Training (owner decision 2026-11-25): the calls a session repeats keep their
+    # instructions and the session's scene above the marker, the conversation below.
+    "theatre_actor_prompt",
+    "language_partner_prompt",
+    "language_help_prompt",
 )
 
 # Placeholders deliberately allowed BEFORE the marker, per prompt.
@@ -128,6 +146,27 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     ),
     # The count the assist cuts to: a constant, the same in every request (ADR-184).
     "tool_assist_steps_prompt": frozenset({"steps_max"}),
+    # The bounds each draft is held to: constants, the same in every request (ADR-184; the
+    # model-output bounds guard holds each to the validator's value).
+    "tool_assist_event_prompt": frozenset({"description_max_chars"}),
+    "tool_assist_task_prompt": frozenset({"notes_max_chars"}),
+    "tool_assist_memory_prompt": frozenset({"trigger_topic_max_chars", "usage_nuance_max_chars"}),
+    # The urgent window, the summary's bound and the things a mail may bring that the sort is
+    # held to: constants, identical for every mail of a deployment (ADR-184: the bound
+    # enforced is the bound published).
+    "mail_analysis_sort": frozenset({"urgent_days", "summary_max_chars", "items_max"}),
+    # The brief's bounds: constants too, identical for every mail of a deployment.
+    "mail_analysis_brief": frozenset({"brief_max_chars", "actions_max"}),
+    # The Media section's AI (lot H): each bound a constant, and the moments their start
+    # times from the guide's own table — identical for every click of a deployment. The
+    # origins (lot O) are the cinema's closed vocabulary, listed from its enum: the same
+    # line for every request, so the file never holds a list the code could outgrow.
+    "media_tonight": frozenset({"reason_max_chars"}),
+    "media_why": frozenset({"brief_max_chars"}),
+    "media_search": frozenset({"title_words_max_chars", "moments", "origins"}),
+    # The lengths a contract check's notes and question are cut to: constants, the same for
+    # every check of a deployment (ADR-184: the bound the verdict enforces is the one stated).
+    "workboard_contract_judge_prompt": frozenset({"evidence_max_chars", "question_max_chars"}),
     # Expert identity must be established up front; stable per delegated task type.
     # The bound tools and the round budget (ADR-083 amendment 2026-10-13 b) come
     # from the whitelist and a setting: identical for every request of a deployment.
@@ -211,6 +250,38 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
         {"station_name", "language_name", "min_points", "max_points", "editorial_policy"}
     ),
     "radio_verifier_prompt": frozenset({"editorial_policy"}),
+    # A training session's repeated calls (a counterpart's or a partner's reply, a language
+    # help): the scene (preparation, documents, card, research) and what the session froze at
+    # its start (scenario, languages, level, correction and help rules) are one value per
+    # session; the bounds and the answer's schema are constants. Every turn of a session thus
+    # sends one prefix — the conversation, the only thing that grows, is below the marker.
+    # A help's rule depends on the kind of help asked: one prefix per kind and session.
+    "theatre_actor_prompt": frozenset({"scenario", "reply_max_chars", "response_schema", "scene"}),
+    "language_partner_prompt": frozenset(
+        {
+            "target_language",
+            "variant_name",
+            "level",
+            "level_guidance",
+            "correction_rule",
+            "reply_max_chars",
+            "response_schema",
+            "scene",
+        }
+    ),
+    "language_help_prompt": frozenset(
+        {
+            "target_language",
+            "variant_name",
+            "level",
+            "explanation_language",
+            "help_rule",
+            "answer_max_chars",
+            "example_max_chars",
+            "response_schema",
+            "scene",
+        }
+    ),
 }
 
 

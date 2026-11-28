@@ -30,7 +30,15 @@ _POLICIES = MappingProxyType(
             "sms:write",
             "pi_",
             managed_tokens=True,
-            keyed_state_tables=("sms_sender_blocks", "sms_sender_identities"),
+            # Rows whose digests the owner key computed: a key minted while one of them
+            # exists would orphan it. A sent SMS (no ingestion source behind it) and the
+            # sending destination are keyed too (spec 2026-11-18).
+            keyed_state_tables=(
+                "sms_sender_blocks",
+                "sms_sender_identities",
+                "sms_messages",
+                "sms_sending_settings",
+            ),
         ),
     }
 )

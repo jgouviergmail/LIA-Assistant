@@ -44,7 +44,7 @@ import {
 } from '@/components/chat/ChatDiscussionHost';
 import { ChatWorkspaceToolbar } from '@/components/chat/ChatWorkspaceToolbar';
 import { DiscussionReset } from '@/components/chat/DiscussionReset';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { getApiErrorStatus } from '@/lib/api-error';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -250,6 +250,8 @@ function ChatWorkspaceView({
   // One-shot requests wait until this exact generation has loaded.
   const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [historyAttempt, setHistoryAttempt] = useState(0);
+  // A failed read stays said while its retry reads: its Retry says so and keeps the keyboard.
+  const [historyRetrying, setHistoryRetrying] = useState(false);
   const historySettled = historyState === 'ready';
 
   const {
@@ -755,6 +757,8 @@ function ChatWorkspaceView({
         const status = getApiErrorStatus(error);
         if (status === 404 || status === 409) refreshTarget();
         setHistoryState(selection ? 'failed' : 'ready');
+      } finally {
+        if (!lifetime.signal.aborted) setHistoryRetrying(false);
       }
     };
     void loadData();
@@ -873,7 +877,7 @@ function ChatWorkspaceView({
             beneath them, as before. */}
         {/* The glass panel is a stacking context. A pending decision or browser
             transfer must lift that context above the floating companion. */}
-        <div className="relative has-[[data-application-action-priority=true]]:z-40 flex flex-col flex-1 min-w-0 rounded-xl border border-border/50 bg-background/35 shadow-lg backdrop-blur-md overflow-hidden">
+        <div className="relative has-[[data-application-action-priority=true]]:z-40 flex flex-col flex-1 min-w-0 rounded-surface border border-border/50 bg-background/35 shadow-lg backdrop-blur-md overflow-hidden">
           {/* Messages area. The header + search + banner block is STICKY INSIDE
               this scroll container (2026-07-30): backdrop-blur only renders
               what actually passes behind the surface, and this chat shell is a
@@ -964,17 +968,17 @@ function ChatWorkspaceView({
                   className="flex flex-wrap items-center justify-center gap-2 border-b bg-card p-2 text-sm"
                 >
                   <span>{t('chat.discussions.history_error')}</span>
-                  <Button
+                  <RetryButton
                     type="button"
-                    variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setHistoryState('loading');
+                    busy={historyRetrying}
+                    onRetry={() => {
+                      setHistoryRetrying(true);
                       setHistoryAttempt(attempt => attempt + 1);
                     }}
                   >
                     {t('common.retry')}
-                  </Button>
+                  </RetryButton>
                 </div>
               )}
               <UsageBanners

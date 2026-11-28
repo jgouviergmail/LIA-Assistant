@@ -29,6 +29,22 @@ export function gameStatus(game: GameView, t: GameText): string {
     ? t('world.arcade.computer_turn')
     : t('world.arcade.other_turn', { player });
 }
+export type GameOutcome = 'won' | 'lost' | 'draw' | 'ended';
+/** How a finished round ended for the person looking at it; null while it is played. */
+export function gameOutcome(game: GameView): GameOutcome | null {
+  if (game.phase !== 'finished') return null;
+  if (game.winner !== null) return game.winner === game.your_number ? 'won' : 'lost';
+  return game.reason === 'draw' ? 'draw' : 'ended';
+}
+/** Whether the board waits for the person looking at it, and nothing holds the round. */
+export function isYourTurn(game: GameView): boolean {
+  return (
+    (game.phase === 'playing_human' || game.phase === 'playing_computer') &&
+    !game.needs_rejoin &&
+    !game.paused &&
+    game.position.turn === game.your_number
+  );
+}
 /** The instant the visible countdown runs to: a reconnection window first, then the round's own. */
 export function clockDeadline(game: GameView): number {
   return game.reconnect_until ?? (game.phase === 'waiting' ? game.expires_at : game.turn_until);

@@ -95,7 +95,7 @@ function ResultRow({ row, excerptTerm, held, elsewhere, locale, onJump }: Result
             ? t('chat.search.jump_other_aria', { name, date: dateLabel })
             : t('chat.search.jump_aria', { date: dateLabel })
         }
-        className="w-full text-left px-3 py-2 rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+        className="w-full text-left px-3 py-2 rounded-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
         <span className="block text-px-11 font-semibold text-muted-foreground">
           {dateLabel}
@@ -141,13 +141,13 @@ function MobileSearchRow(props: ChatSearchBarProps) {
         }}
         placeholder={t('conversations.search_placeholder')}
         aria-label={t('conversations.search_placeholder')}
-        className="flex-1 h-8 px-2 text-xs rounded-full bg-background border border-border focus:outline-none focus:ring-1 focus:ring-ring"
+        className="flex-1 h-8 px-2 text-xs rounded-lg bg-background border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <button
         type="button"
         onClick={props.onCloseMobile}
         aria-label={t('chat.search.close_mobile')}
-        className="p-1.5 rounded-full hover:bg-muted"
+        className="p-1.5 rounded-lg hover:bg-muted"
       >
         <X className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
@@ -221,7 +221,7 @@ function ResultsPanel(props: ChatSearchBarProps) {
           type="button"
           onClick={props.onClosePanel}
           aria-label={t('chat.search.close_panel')}
-          className="p-1 rounded-full hover:bg-muted"
+          className="p-1 rounded-lg hover:bg-muted"
         >
           <X className="h-3.5 w-3.5 text-muted-foreground" />
         </button>

@@ -15,7 +15,7 @@
 
 import { X, FileText, Loader2 } from '@/lib/icons';
 import type { PendingAttachment } from '@/hooks/useFileUpload';
-import { formatFileSize } from '@/lib/utils/image-compress';
+import { formatFileSize } from '@/lib/format';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
@@ -25,7 +25,7 @@ interface AttachmentPreviewProps {
 }
 
 export default function AttachmentPreview({ attachments, onRemove }: AttachmentPreviewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (attachments.length === 0) return null;
 
   return (
@@ -73,7 +73,7 @@ export default function AttachmentPreview({ attachments, onRemove }: AttachmentP
               <button
                 type="button"
                 onClick={() => onRemove(att.tempId)}
-                className="absolute top-0.5 right-0.5 rounded-full bg-background/80 p-0.5 opacity-100 mobile:opacity-0 mobile:group-hover:opacity-100 mobile:focus:opacity-100 transition-opacity hover:bg-destructive hover:text-destructive-foreground"
+                className="absolute top-0.5 right-0.5 rounded-lg bg-background/80 p-0.5 opacity-100 mobile:opacity-0 mobile:group-hover:opacity-100 mobile:focus:opacity-100 transition-opacity hover:bg-destructive hover:text-destructive-foreground"
                 aria-label={t('chat.attachments.remove')}
               >
                 <X className="h-3 w-3" />
@@ -83,8 +83,10 @@ export default function AttachmentPreview({ attachments, onRemove }: AttachmentP
           </Tooltip>
 
           {/* File size badge */}
-          <div className="absolute bottom-0.5 left-0.5 bg-background/80 rounded px-1">
-            <span className="text-px-8 text-muted-foreground">{formatFileSize(att.size)}</span>
+          <div className="absolute bottom-0.5 left-0.5 bg-background/80 rounded-full px-1">
+            <span className="text-px-8 text-muted-foreground">
+              {formatFileSize(att.size, i18n.language)}
+            </span>
           </div>
         </div>
       ))}

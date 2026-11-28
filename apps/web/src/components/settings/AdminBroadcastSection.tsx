@@ -268,7 +268,7 @@ export default function AdminBroadcastSection({ lng }: BaseSettingsProps) {
 
                 {/* Dropdown Results */}
                 {showDropdown && searchQuery.length >= 2 && !searchLoading && (
-                  <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-y-auto">
+                  <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {filteredResults.length > 0 ? (
                       filteredResults.map(user => (
                         <button
@@ -307,6 +307,7 @@ export default function AdminBroadcastSection({ lng }: BaseSettingsProps) {
         {/* Message Input */}
         <div className="space-y-3">
           <Label htmlFor="broadcast-message">{t('settings.admin.broadcast.message_label')}</Label>
+          {/* Read-only while the message is sent: the send empties it once done. */}
           <Textarea
             id="broadcast-message"
             value={message}
@@ -315,6 +316,7 @@ export default function AdminBroadcastSection({ lng }: BaseSettingsProps) {
             maxLength={1000}
             rows={4}
             className="resize-none"
+            readOnly={loading}
           />
           <div className="flex justify-end">
             <span className="text-xs text-muted-foreground">{message.length}/1000</span>
@@ -338,9 +340,14 @@ export default function AdminBroadcastSection({ lng }: BaseSettingsProps) {
             </Select>
           </div>
 
+          {/* Busy, never disabled: the confirmation hands the focus back here while it sends,
+              and the form it empties once sent leaves nothing to send — said, not disabled. */}
           <Button
-            onClick={() => setShowConfirm(true)}
-            disabled={loading || !canSend}
+            onClick={() => {
+              if (canSend) setShowConfirm(true);
+            }}
+            aria-disabled={!canSend || undefined}
+            isLoading={loading}
             className="sm:w-auto w-full"
           >
             <Send className="h-4 w-4 mr-2" />
@@ -374,7 +381,7 @@ export default function AdminBroadcastSection({ lng }: BaseSettingsProps) {
               </p>
               <div className="flex flex-wrap gap-1">
                 {selectedUsers.map(user => (
-                  <Badge key={user.id} variant="secondary" size="sm">
+                  <Badge key={user.id} size="sm">
                     {user.full_name || user.email}
                   </Badge>
                 ))}

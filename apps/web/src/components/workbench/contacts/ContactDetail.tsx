@@ -7,9 +7,7 @@
  * a number calls, each can be copied; a place opens on a map), the job and the
  * organization, the website (followed only as `LinkedText` allows: a contact's
  * words come from anyone), the birthday, the notes. « See the relationship »
- * opens the Relations page on this person ONLY when the contact's name folds
- * EXACTLY to a known relation's: both keys are folded by the API (`fold_name`,
- * folding has one implementation), the page compares them and infers nothing.
+ * opens the Relations page when the API resolves the contact's name to a known relation.
  * A contact met in mail is read-only, and says so: Google changes none of them.
  * What the two exchanged (`ContactHistory`), by its addresses and its numbers, stands beside
  * the card where the panel has the room, and under it elsewhere.
@@ -34,7 +32,7 @@ import Link from 'next/link';
 import { useState, type ReactNode, type Ref } from 'react';
 
 import { askAct, DetailBar, type AssistOffer, type DetailAct } from '../DetailBar';
-import { ContactGroupsField } from './ContactGroupsField';
+import { ContactGroupsShown } from './ContactGroupsShown';
 import { ContactHistory } from './ContactHistory';
 import { ContactPortrait } from './ContactPortrait';
 
@@ -52,7 +50,7 @@ import {
   mapHref,
 } from '@/lib/workbench/contacts';
 import { workbenchRefusal } from '@/lib/workbench/errors';
-import type { WorkbenchContact, WorkbenchContactGroup } from '@/lib/workbench/types';
+import type { WorkbenchContact } from '@/lib/workbench/types';
 
 export interface ContactDetailProps {
   lng: Language;
@@ -69,16 +67,17 @@ export interface ContactDetailProps {
   historyAddresses: number | undefined;
   /** How many of its numbers its history is asked by. */
   historyPhones: number | undefined;
-  /** Where the provider holds groups: the account's, and how the list reads a change. */
-  groups?: {
-    known: readonly WorkbenchContactGroup[];
-    onChanged: () => Promise<unknown>;
-    nameMax: number | undefined;
-  };
-  /** The Relations page on this person, when a relation folds exactly to its name. */
+  /**
+   * Where the provider holds groups: the contact's are said, read-only (they are chosen in its
+   * form), and read again whenever this moves (a save).
+   */
+  groupsVersion?: number;
+  /** The Relations page on this person, when the API resolves their name. */
   relationHref: string | null;
   onClose: () => void;
   onRetry: () => void;
+  /** The retry's read is on its way: the Retry says so and refuses another press. */
+  retrying: boolean;
   onEdit: () => void;
   onDelete: () => void;
   /** Copies an address or a number. */
@@ -118,7 +117,18 @@ function contactActs(
 }
 
 export function ContactDetail(props: ContactDetailProps) {
-  const { lng, contact, loading, error, readOnly, onClose, onRetry, closeRef, onSaveOther } = props;
+  const {
+    lng,
+    contact,
+    loading,
+    error,
+    readOnly,
+    onClose,
+    onRetry,
+    retrying,
+    closeRef,
+    onSaveOther,
+  } = props;
   const { t } = useTranslation(lng);
   const [saving, setSaving] = useState(false);
   const keeping = {
@@ -146,7 +156,7 @@ export function ContactDetail(props: ContactDetailProps) {
         description={
           refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.contacts.read_failed')
         }
-        action={{ label: t('workbench.states.retry'), onClick: onRetry }}
+        action={{ label: t('workbench.states.retry'), onClick: onRetry, busy: retrying }}
       />
     );
   }
@@ -185,7 +195,7 @@ function DetailBody({
   photoMaxBytes,
   historyAddresses,
   historyPhones,
-  groups,
+  groupsVersion,
   relationHref,
   onCopy,
   onWrite,
@@ -214,6 +224,11 @@ function DetailBody({
               contact={contact}
               readOnly={readOnly}
               maxBytes={photoMaxBytes}
+              aside={
+                groupsVersion !== undefined && !readOnly ? (
+                  <ContactGroupsShown lng={lng} contactId={contact.id} version={groupsVersion} />
+                ) : undefined
+              }
             />
             <h2 className="text-lg font-bold">
               {contactName(contact) || t('workbench.contacts.no_name')}
@@ -281,7 +296,7 @@ function DetailBody({
                   icon={<MapPin className="h-4 w-4 text-primary" aria-hidden="true" />}
                   kind={kindLabel(t, item.type, CONTACT_KINDS.addresses)}
                   action={
-                    <Button asChild variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+                    <Button asChild variant="ghost" size="icon-sm" className="shrink-0">
                       <a
                         href={mapHref(item.formatted)}
                         target="_blank"
@@ -317,9 +332,6 @@ function DetailBody({
                 </ValueLine>
               )}
             </ul>
-            {groups && !readOnly && (
-              <ContactGroupsField lng={lng} contactId={contact.id} {...groups} />
-            )}
             {contact.notes && (
               <p className="whitespace-pre-wrap break-words text-sm">
                 <LinkedText text={contact.notes} />
@@ -337,6 +349,7 @@ function DetailBody({
           <ContactHistory
             lng={lng}
             name={contactName(contact)}
+            relationName={contact.name_key ? contact.name : undefined}
             addresses={contact.emails.slice(0, historyAddresses).map(item => item.value)}
             phones={contact.phones.slice(0, historyPhones).map(item => item.value)}
           />

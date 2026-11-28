@@ -221,9 +221,51 @@ class TestTheMapCoversWhatTheProductShips:
         probes["proactive_discussions"] = asyncio.run(
             svc._discussion_probe(uuid4(), frozenset({PlatformCapability.PROACTIVE_DISCUSSIONS}))
         )
+        probes["mail_analysis"] = asyncio.run(
+            svc._mail_analysis_probe(uuid4(), frozenset({PlatformCapability.MAIL_ANALYSIS}))
+        )
 
         assert {key: probes[key].detail for key in SWITCH_NODE_KEYS} == dict.fromkeys(
             SWITCH_NODE_KEYS, None
+        )
+
+    @pytest.mark.parametrize(
+        ("disabled", "enabled", "expected"),
+        [
+            (frozenset({PlatformCapability.MAIL_ANALYSIS}), True, (False, False)),
+            (frozenset(), True, (True, True)),
+            (frozenset(), False, (True, False)),
+            (frozenset(), None, (True, False)),
+        ],
+        ids=["instance closed it", "turned on", "turned off", "never set up"],
+    )
+    def test_the_inbox_analysis_is_lit_when_the_person_turned_it_on(
+        self,
+        disabled: frozenset[PlatformCapability],
+        enabled: bool | None,
+        expected: tuple[bool, bool],
+    ) -> None:
+        """A switch the person turns on above the Tools' mailbox: offered, then theirs."""
+        from collections.abc import AsyncIterator
+        from contextlib import asynccontextmanager
+        from unittest.mock import AsyncMock, MagicMock, patch
+        from uuid import uuid4
+
+        from src.domains.capabilities import service as svc
+
+        db = MagicMock(scalar=AsyncMock(return_value=enabled))
+
+        @asynccontextmanager
+        async def session() -> AsyncIterator[MagicMock]:
+            yield db
+
+        with patch.object(svc, "get_db_context", session):
+            probe = asyncio.run(svc._mail_analysis_probe(uuid4(), disabled))
+
+        assert (probe.key, probe.available, probe.active, probe.detail) == (
+            "mail_analysis",
+            *expected,
+            None,
         )
 
 

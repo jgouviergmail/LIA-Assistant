@@ -151,15 +151,20 @@ async function probes(page: Page, section: Locator, panel: Panel) {
         'bookmark card/answer'
       ),
     ];
-  if (panel === 'health-metrics')
+  if (panel === 'health-metrics') {
+    // The readings live on the health page; the settings keep the ingestion and the access.
+    await section
+      .getByRole('button', { name: label('healthMetrics.ingestion.title'), exact: true })
+      .click();
     return [
       await assertPaintedChain(
         section,
-        section.getByText(label('healthMetrics.stats.hrAvg'), { exact: true }),
+        section.locator('#health-new-token-label'),
         3,
-        'statistics fold/tile'
+        'ingestion fold/token label field'
       ),
     ];
+  }
   if (panel === 'psyche') {
     const control = section.getByRole('button', {
       name: label('psyche.education.title'),

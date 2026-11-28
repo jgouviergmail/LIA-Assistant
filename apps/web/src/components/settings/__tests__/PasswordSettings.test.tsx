@@ -95,4 +95,30 @@ describe('PasswordSettings — in the dialog that turns the password off', () =>
 
     expect(await screen.findByText(key)).toBeInTheDocument();
   });
+
+  it('refuses a second disabling while the first runs, its confirm kept focusable', async () => {
+    serveStatus(true, 'email_link', null);
+    let release: (value: unknown) => void = () => {};
+    const post = vi.spyOn(apiClient, 'post').mockImplementation(
+      () =>
+        new Promise(resolve => {
+          release = resolve;
+        })
+    );
+    await renderPassword();
+    const disable = await screen.findByRole('button', { name: `${KEY}.disable` });
+    await userEvent.click(disable);
+    await userEvent.click(screen.getByRole('button', { name: `${KEY}.disable_confirm` }));
+    // The confirmation closed on that click; opened again while the request runs:
+    await userEvent.click(disable);
+    const confirm = await screen.findByRole('button', { name: `${KEY}.disable_confirm` });
+
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await userEvent.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await act(async () => release(undefined));
+  });
 });

@@ -14,6 +14,7 @@ import { Lightbulb, TriangleAlert } from '@/lib/icons';
 import { useEffect, useRef, useState } from 'react';
 
 import { Switch } from '@/components/ui/switch';
+import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import type { LightChangeBody } from '@/hooks/useWorkbenchLights';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -31,9 +32,24 @@ export interface LightControlsProps {
   onChange: (change: LightChangeBody) => Promise<void>;
   /** A source card selected this actual lamp; focusing it sends no command. */
   targeted?: boolean;
+  /**
+   * It arrives for that card: the link the person followed names it, and it takes the
+   * keyboard, once. A re-read that moves it to the other group remounts it, and never takes
+   * the keyboard back from where the person is.
+   */
+  arriving?: boolean;
+  /** It arrived, the keyboard taken. */
+  onArrived?: () => void;
 }
 
-export function LightControls({ lng, light, onChange, targeted = false }: LightControlsProps) {
+export function LightControls({
+  lng,
+  light,
+  onChange,
+  targeted = false,
+  arriving = false,
+  onArrived,
+}: LightControlsProps) {
   const { t } = useTranslation(lng);
   const [onDraft, setOnDraft] = useState<boolean | null>(null);
   const [colourDraft, setColourDraft] = useState<string | null>(null);
@@ -42,8 +58,10 @@ export function LightControls({ lng, light, onChange, targeted = false }: LightC
   const reachable = light.reachable !== false;
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (targeted) card.current?.focus();
-  }, [targeted, light.id]);
+    if (!arriving) return;
+    card.current?.focus();
+    onArrived?.();
+  }, [arriving, onArrived]);
 
   const send = (change: LightChangeBody, draft: () => void, settle: () => void) => {
     draft();
@@ -55,6 +73,7 @@ export function LightControls({ lng, light, onChange, targeted = false }: LightC
   return (
     <div
       ref={card}
+      {...focusKeyProps('lamp', light.id)}
       role="group"
       aria-label={light.name}
       aria-current={targeted ? 'true' : undefined}
@@ -85,15 +104,21 @@ export function LightControls({ lng, light, onChange, targeted = false }: LightC
         </div>
         <Switch
           checked={on}
-          disabled={!reachable}
+          // Its own mark: a lamp that changes group comes back with the keyboard on its switch.
+          {...focusKeyProps('switch', light.id)}
+          // A lamp stops answering under the switch just pressed (the re-read after every
+          // change says so): `aria-disabled` and a refused toggle, never `disabled`, which
+          // would blur the focused switch and throw the keyboard to the page.
+          aria-disabled={!reachable || undefined}
           aria-label={t('workbench.lights.light_switch', { light: light.name })}
-          onCheckedChange={next =>
+          onCheckedChange={next => {
+            if (!reachable) return;
             send(
               { on: next },
               () => setOnDraft(next),
               () => setOnDraft(null)
-            )
-          }
+            );
+          }}
         />
       </div>
       {!reachable && (
@@ -105,6 +130,7 @@ export function LightControls({ lng, light, onChange, targeted = false }: LightC
       {reachable && light.brightness !== null && (
         <CommitSlider
           label={t('workbench.lights.brightness')}
+          labelHidden
           value={light.brightness}
           min={0}
           max={100}

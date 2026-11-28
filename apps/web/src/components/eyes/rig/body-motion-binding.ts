@@ -1,4 +1,5 @@
 /** Event-driven travel bounds and interaction priority; no animation clock. */
+import { clientViewport, createViewportProbe } from '@/lib/selection-position';
 import { bodyMotionSpace, type BodyBox, type BodyViewport } from '../body-motion-geometry';
 import type { EyeRig } from './runtime';
 import type { RigWriter } from './apply';
@@ -10,6 +11,9 @@ export function bindBodyMotion(
   wake: () => void
 ): () => void {
   const host = element.closest<HTMLElement>('.lia-eyes-widget');
+  // The face's rectangle is a CLIENT rectangle: the visible viewport is read in that
+  // same frame, which WebKit moves with the keyboard pan.
+  const probe = host ? createViewportProbe(element.ownerDocument) : null;
   const measure = () => {
     const rect = element.getBoundingClientRect();
     const fontSize = parseFloat(getComputedStyle(element).fontSize) || 16;
@@ -20,14 +24,8 @@ export function bindBodyMotion(
       height: rect.height,
       fontSize,
     };
-    const visible = window.visualViewport;
-    const viewport: BodyViewport = host
-      ? {
-          left: visible?.offsetLeft ?? 0,
-          top: visible?.offsetTop ?? 0,
-          width: visible?.width ?? window.innerWidth,
-          height: visible?.height ?? window.innerHeight,
-        }
+    const viewport: BodyViewport = probe
+      ? clientViewport(probe)
       : {
           // Local previews need room for the diagonal of a full revolution;
           // bodyMotionSpace still caps their translation at 0.7 em.
@@ -107,6 +105,7 @@ export function bindBodyMotion(
   return () => {
     resize?.disconnect();
     anchor?.disconnect();
+    probe?.remove();
     for (const name of events) document.removeEventListener(name, userActivity, true);
     host.removeEventListener('pointerenter', enter);
     host.removeEventListener('pointerleave', leave);

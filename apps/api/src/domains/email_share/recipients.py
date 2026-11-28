@@ -23,19 +23,25 @@ What each piece is, and why it is here:
   ``failed``, never a silent success.
 - **No model, no spend**: matching is deterministic, and the People, CardDAV
   and Graph contact reads are not billed calls.
+- **One reading, several projections** (spec 2026-11-18): the SMS recipient
+  field reads the same book through ``projected_directory`` with its own
+  projection (the mobile lines), its own memo and its own read counter; it
+  files no consultation — the person's own hand (owner decision 2026-10-30).
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from time import perf_counter
+from typing import Any
 from uuid import UUID, uuid4
 
 import structlog
+from prometheus_client import Counter
 
 from src.core.config import settings
 from src.core.constants import (
@@ -129,7 +135,13 @@ async def suggest_recipients(
     """
     if not is_searchable(query, EMAIL_SHARE_RECIPIENT_QUERY_MIN_CHARS):
         return RecipientSuggestions(query=query, suggestions=[], truncated=False)
-    book = await _entries(user_id, recorded=recorded)
+    book = await projected_directory(
+        user_id,
+        _PROJECTIONS,
+        project_directory,
+        reads=email_share_recipient_directory_reads_total,
+        recorded=recorded,
+    )
     if book is None:
         return RecipientSuggestions(query=query, suggestions=[], truncated=False)
     entries, truncated = book
@@ -143,53 +155,73 @@ async def suggest_recipients(
     return RecipientSuggestions(query=query, suggestions=found, truncated=truncated)
 
 
-async def _entries(user_id: UUID, *, recorded: bool) -> tuple[list[RecipientEntry], bool] | None:
-    """The projected book and its cut — from this worker's memo when it holds its version."""
+async def projected_directory[E](
+    user_id: UUID,
+    memo: DirectoryMemo[E],
+    project: Callable[[list[dict[str, Any]]], list[E]],
+    *,
+    reads: Counter,
+    recorded: bool,
+) -> tuple[list[E], bool] | None:
+    """The account's book, projected by ``project`` — from ``memo`` when it holds its version.
+
+    Args:
+        user_id: The account.
+        memo: This worker's projections of this kind.
+        project: What a book becomes for the field (addresses, mobile lines).
+        reads: The read counter of the surface asking, labelled by outcome.
+        recorded: File a live read as a consultation (ADR-263) — never for the person's
+            own hand (owner decision 2026-10-30).
+
+    Returns:
+        The projection and whether the book was cut, or None when nothing can be read.
+    """
     try:
         provider = await _active_contacts_provider(user_id)
     except Exception as error:  # The connectors could not be read: offer nothing.
-        email_share_recipient_directory_reads_total.labels(outcome="failed").inc()
+        reads.labels(outcome="failed").inc()
         logger.warning(
-            "email_share_contacts_provider_unreadable",
+            "contacts_directory_provider_unreadable",
             user_id=str(user_id),
             error_type=type(error).__name__,
         )
         return None
     if provider is None:
-        email_share_recipient_directory_reads_total.labels(outcome="no_connector").inc()
+        reads.labels(outcome="no_connector").inc()
         return None
     stamp = await directory_stamp(
         user_id, provider.value, settings.email_share_directory_max_contacts
     )
     if stamp is not None:
-        kept = _PROJECTIONS.get((str(user_id), stamp.version))
+        kept = memo.get((str(user_id), stamp.version))
         if kept is not None:
-            _PROJECTIONS.move_to_end((str(user_id), stamp.version))
-            email_share_recipient_directory_reads_total.labels(outcome="cached").inc()
+            reads.labels(outcome="cached").inc()
             return kept, stamp.truncated
-    directory = await _read_directory(user_id, recorded=recorded)
+    directory = await _read_directory(user_id, reads=reads, recorded=recorded)
     if directory is None:
         return None
-    return await _projection(user_id, directory), directory.truncated
+    return await _projection(user_id, directory, memo, project), directory.truncated
 
 
-async def _read_directory(user_id: UUID, *, recorded: bool) -> ContactDirectory | None:
+async def _read_directory(
+    user_id: UUID, *, reads: Counter, recorded: bool
+) -> ContactDirectory | None:
     """The account's directory, recording the read when a provider was opened (and asked)."""
     started = perf_counter()
     try:
         async with asyncio.timeout(EMAIL_SHARE_DIRECTORY_READ_TIMEOUT_SECONDS):
             async with open_active_client(_CONTACTS_CATEGORY, user_id) as opened:
                 if not isinstance(opened, ActiveClient):
-                    email_share_recipient_directory_reads_total.labels(outcome="no_connector").inc()
+                    reads.labels(outcome="no_connector").inc()
                     return None
                 directory: ContactDirectory = await opened.client.list_email_directory(
                     settings.email_share_directory_max_contacts
                 )
     except Exception as error:
         outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
-        email_share_recipient_directory_reads_total.labels(outcome=outcome).inc()
+        reads.labels(outcome=outcome).inc()
         logger.warning(
-            "email_share_directory_read_failed",
+            "contacts_directory_read_failed",
             user_id=str(user_id),
             outcome=outcome,
             error_type=type(error).__name__,
@@ -198,9 +230,9 @@ async def _read_directory(user_id: UUID, *, recorded: bool) -> ContactDirectory 
             await _record(user_id, started, failed=True)
         return None
     if directory.from_cache:
-        email_share_recipient_directory_reads_total.labels(outcome="cached").inc()
+        reads.labels(outcome="cached").inc()
     else:
-        email_share_recipient_directory_reads_total.labels(outcome="live").inc()
+        reads.labels(outcome="live").inc()
         if recorded:
             await _record(user_id, started, failed=False)
     return directory
@@ -233,40 +265,73 @@ async def _consultation_run() -> AsyncIterator[None]:
         yield
 
 
-#: Projections kept by this worker, most recently used last, keyed by
-#: ``(account, directory version)``. A module-level CACHE of a pure function of
-#: the directory — never per-request state: the same key always maps to the
-#: same entries. Bounded by the number of entries it holds, not of books.
-_PROJECTIONS: OrderedDict[tuple[str, str], list[RecipientEntry]] = OrderedDict()
+class DirectoryMemo[E]:
+    """Projections of the contacts book this worker keeps, most recently used last.
 
-
-async def _projection(user_id: UUID, directory: ContactDirectory) -> list[RecipientEntry]:
-    """The projected directory, projected once per version on this worker.
-
-    Only the event loop reads and writes the memo; the projection itself runs
-    in a thread.
+    Keyed by ``(account, directory version)``: a CACHE of a pure function of the book —
+    never per-request state, the same key always maps to the same entries. One version per
+    account, bounded by the number of entries it holds, not of books. Only the event loop
+    reads and writes it; a projection runs in a thread.
     """
-    if directory.version is None:
-        return await asyncio.to_thread(project_directory, directory.persons)
-    key = (str(user_id), directory.version)
-    kept = _PROJECTIONS.get(key)
-    if kept is not None:
-        _PROJECTIONS.move_to_end(key)
+
+    def __init__(self) -> None:
+        self._kept: OrderedDict[tuple[str, str], list[E]] = OrderedDict()
+
+    def get(self, key: tuple[str, str]) -> list[E] | None:
+        """The projection kept for ``key``, marked as just used, or None."""
+        kept = self._kept.get(key)
+        if kept is not None:
+            self._kept.move_to_end(key)
         return kept
-    entries = await asyncio.to_thread(project_directory, directory.persons)
-    _remember(key, entries)
+
+    def remember(self, key: tuple[str, str], entries: list[E]) -> None:
+        """Keep a projection: one version per account, within the entry budget."""
+        for stale in [k for k in self._kept if k[0] == key[0] and k != key]:
+            del self._kept[stale]
+        self._kept[key] = entries
+        held = sum(len(kept) for kept in self._kept.values())
+        while held > EMAIL_SHARE_RECIPIENT_PROJECTION_MEMO_MAX_ENTRIES and len(self._kept) > 1:
+            _oldest, dropped = self._kept.popitem(last=False)
+            held -= len(dropped)
+
+    def clear(self) -> None:
+        """Forget every projection (tests, and a worker that must start over)."""
+        self._kept.clear()
+
+    def __iter__(self) -> Iterator[tuple[str, str]]:
+        return iter(self._kept)
+
+    def __len__(self) -> int:
+        return len(self._kept)
+
+
+#: The address projections « Send by e-mail » and the Tools offer from.
+_PROJECTIONS = DirectoryMemo[RecipientEntry]()
+_remember = _PROJECTIONS.remember
+
+
+async def _projection[E](
+    user_id: UUID,
+    directory: ContactDirectory,
+    memo: DirectoryMemo[E],
+    project: Callable[[list[dict[str, Any]]], list[E]],
+) -> list[E]:
+    """The projected book, projected once per version on this worker, in a thread."""
+    if directory.version is None:
+        return await asyncio.to_thread(project, directory.persons)
+    key = (str(user_id), directory.version)
+    kept = memo.get(key)
+    if kept is not None:
+        return kept
+    entries = await asyncio.to_thread(project, directory.persons)
+    memo.remember(key, entries)
     return entries
 
 
-def _remember(key: tuple[str, str], entries: list[RecipientEntry]) -> None:
-    """Keep a projection: one version per account, within the entry budget."""
-    for stale in [k for k in _PROJECTIONS if k[0] == key[0] and k != key]:
-        del _PROJECTIONS[stale]
-    _PROJECTIONS[key] = entries
-    held = sum(len(kept) for kept in _PROJECTIONS.values())
-    while held > EMAIL_SHARE_RECIPIENT_PROJECTION_MEMO_MAX_ENTRIES and len(_PROJECTIONS) > 1:
-        _oldest, dropped = _PROJECTIONS.popitem(last=False)
-        held -= len(dropped)
-
-
-__all__ = ["RecipientSuggestions", "suggest_recipients", "suggestions_available"]
+__all__ = [
+    "DirectoryMemo",
+    "RecipientSuggestions",
+    "projected_directory",
+    "suggest_recipients",
+    "suggestions_available",
+]

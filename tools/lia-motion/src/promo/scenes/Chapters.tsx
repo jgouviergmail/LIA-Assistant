@@ -5,13 +5,12 @@
  *
  * Tile art is drawn from the product's own vocabulary: a memory's qualifiers
  * (`memories.field_*`), the routine studio's three triggers
- * (`scheduled_actions.studio.kind_*`), the Tools' mail menu with its yellow
- * assist star (`workbench.mail.*`, ADR-372), the results card
+ * (`scheduled_actions.studio.kind_*`), a Writing proposal read as tracked
+ * changes (`writing.review.*`, ADR-398), the results card
  * (`dashboard.results.*`). Names, files and figures are fictitious.
  */
 import React, { type ReactNode } from 'react';
 import { Img, staticFile } from 'remotion';
-import { Archive, FolderInput, Sparkles, UserPlus } from 'lucide-react';
 import { COPY } from '../copy';
 import { BOUNCY, SNAPPY, clamp, easeInOut, easeOut, lerp, pop, ramp } from '../motion';
 import { IconChip, TONES, hexA, type Tone } from '../parts/Brand';
@@ -138,7 +137,7 @@ export const KNOW: ChapterSpec = {
     tile(COPY.know.memory, { icon: 'neurology', tone: 'violet', col: 0, row: 0, cols: 2, art: memoryArt }),
     tile(COPY.know.interests, { icon: 'interests', tone: 'sky', col: 2, row: 0 }),
     tile(COPY.know.habits, { icon: 'event_repeat', tone: 'teal', col: 0, row: 1 }),
-    tile(COPY.know.commitments, { icon: 'handshake', tone: 'amber', col: 1, row: 1 }),
+    tile(COPY.know.growth, { icon: 'self_improvement', tone: 'amber', col: 1, row: 1 }),
     tile(COPY.know.portrait, { icon: 'auto_stories', tone: 'indigo', col: 2, row: 1 }),
     tile(COPY.know.psyche, { icon: 'psychology', tone: 'fuchsia', col: 0, row: 2, art: moodArt }),
     tile(COPY.know.personas, { icon: 'face', tone: 'rose', col: 1, row: 2, cols: 2, art: personasArt }),
@@ -176,33 +175,40 @@ const documentsArt = (t: number) => (
   </div>
 );
 
-const MENU = [
-  { icon: Archive, label: 'Archiver' },
-  { icon: FolderInput, label: 'Déplacer vers…' },
-  { icon: UserPlus, label: 'Ajouter l’expéditeur aux contacts' },
-];
-
-const menusArt = (t: number) => {
+/** Writing (ADR-398): LIA's proposal read as tracked changes, then accepted in one click. */
+const writingArt = (t: number) => {
   const open = pop(t, 6, SNAPPY);
-  const hover = ramp(t, 40, 8);
+  const struck = ramp(t, 16, 10);
+  const added = ramp(t, 26, 10);
+  const hover = ramp(t, 46, 8);
   const press = clamp(1 - Math.abs(t - 58) / 6);
-  const cursorT = ramp(t, 24, 30, easeInOut);
+  const cursorT = ramp(t, 30, 24, easeInOut);
+  const button = (label: string, primary = false): React.CSSProperties => ({
+    padding: '6px 12px',
+    borderRadius: 10,
+    fontSize: 14,
+    fontWeight: 700,
+    whiteSpace: 'nowrap',
+    color: primary ? '#fff' : '#333c45',
+    background: primary ? `rgba(0,97,155,${0.88 + hover * 0.06 + press * 0.06})` : 'transparent',
+    border: primary ? '1px solid #00619b' : '1px solid #d5d0c8',
+  });
   return (
     <div style={{ position: 'relative', width: 340, height: 186 }}>
-      <AppCard width={322} style={{ position: 'absolute', left: 0, top: 4, padding: '8px 8px', opacity: clamp(open * 1.6), transform: `scale(${0.85 + 0.15 * open})`, transformOrigin: 'left top' }}>
-        {MENU.map(({ icon: Icon, label }) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', fontSize: 16, color: '#333c45', whiteSpace: 'nowrap' }}>
-            <Icon size={18} strokeWidth={2} color="#5d6670" />
-            {label}
-          </div>
-        ))}
-        <div style={{ height: 1, background: '#e3dfd8', margin: '4px 6px' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 10, fontSize: 16, fontWeight: 700, color: '#00619b', background: `rgba(0,97,155,${0.06 + hover * 0.1 + press * 0.08})` }}>
-          <Sparkles size={18} strokeWidth={2.2} color="#d4a017" fill="#facc15" />
-          Demander à LIA
+      <AppCard width={322} style={{ position: 'absolute', left: 0, top: 4, padding: '12px 14px', opacity: clamp(open * 1.6), transform: `scale(${0.85 + 0.15 * open})`, transformOrigin: 'left top' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#5d6670', marginBottom: 6, whiteSpace: 'nowrap' }}>Note de lancement</div>
+        <div style={{ fontSize: 16, lineHeight: 1.45, color: '#333c45' }}>
+          Le pilote ouvre{' '}
+          <span style={{ textDecoration: struck > 0.5 ? 'line-through' : 'none', color: struck > 0.5 ? '#b42318' : '#333c45', background: hexA('#f04438', 0.16 * struck), borderRadius: 4, padding: '0 2px' }}>lundi</span>{' '}
+          <span style={{ color: '#067647', background: hexA('#12b76a', 0.2 * added), borderRadius: 4, padding: '0 2px', opacity: added, textDecoration: 'underline' }}>dès lundi matin</span> à douze familles.
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <span style={button('Accepter', true)}>Accepter</span>
+          <span style={button('Modifier')}>Modifier</span>
+          <span style={button('Écarter')}>Écarter</span>
         </div>
       </AppCard>
-      <Cursor x={lerp(300, 150, cursorT)} y={lerp(30, 160, cursorT)} press={press} ripple={press} />
+      <Cursor x={lerp(300, 58, cursorT)} y={lerp(30, 122, cursorT)} press={press} ripple={press} />
     </div>
   );
 };
@@ -223,7 +229,7 @@ export const ACT: ChapterSpec = {
     tile(COPY.act.skills, { icon: 'auto_awesome', tone: 'indigo', col: 0, row: 1 }),
     tile(COPY.act.mcp, { icon: 'extension', tone: 'cyan', col: 1, row: 1 }),
     tile(COPY.act.spaces, { icon: 'library_books', tone: 'teal', col: 2, row: 1 }),
-    tile(COPY.act.menus, { icon: 'ads_click', tone: 'amber', col: 0, row: 2, cols: 2, art: menusArt }),
+    tile(COPY.act.writing, { icon: 'edit_note', tone: 'amber', col: 0, row: 2, cols: 2, art: writingArt }),
     tile(COPY.act.pages, { icon: 'widgets', tone: 'orange', col: 2, row: 2 }),
   ],
 };
@@ -291,7 +297,7 @@ export const FORESEE: ChapterSpec = {
     tile(COPY.foresee.discussions, { icon: 'forum', tone: 'indigo', col: 1, row: 0 }),
     tile(COPY.foresee.reminders, { icon: 'alarm', tone: 'amber', col: 2, row: 0 }),
     tile(COPY.foresee.routines, { icon: 'event_repeat', tone: 'teal', col: 0, row: 1, cols: 2, rows: 2, art: routinesArt }),
-    tile(COPY.foresee.push, { icon: 'phonelink_ring', tone: 'sky', col: 2, row: 1 }),
+    tile(COPY.foresee.media, { icon: 'live_tv', tone: 'sky', col: 2, row: 1 }),
     tile(COPY.foresee.radio, { icon: 'radio', tone: 'rose', col: 2, row: 2 }),
   ],
 };

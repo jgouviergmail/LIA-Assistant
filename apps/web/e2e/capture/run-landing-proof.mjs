@@ -199,11 +199,6 @@ if (!['publish', 'validate'].includes(mode)) {
   const { createLandingProofCode } = await import(pathToFileURL(entry).href);
   const { createApiNetworkGuard } = await import(pathToFileURL(guardEntry).href);
   const skillSource = 'apps/web/e2e/capture/render_trip_budget.py';
-  const skillFrame = JSON.parse(
-    run('python3', [path.join(repo, skillSource)], {
-      input: JSON.stringify({ parameters: { _lang: 'en' } }),
-    })
-  ).frame;
   const mapDirectory = path.join(repo, 'apps/web/e2e/fixtures/maps');
   const mapProvenance = JSON.parse(
     fs.readFileSync(path.join(mapDirectory, 'provenance.json'), 'utf8')
@@ -211,6 +206,8 @@ if (!['publish', 'validate'].includes(mode)) {
 
   const nativeCardsSource = 'apps/web/e2e/fixtures/native-cards.json';
   const nativeCards = JSON.parse(fs.readFileSync(path.join(repo, nativeCardsSource), 'utf8'));
+  // The trip-budget frame as the API serves it (render_native_cards.py), auto-resize included.
+  const skillFrame = nativeCards.skillFrame;
   for (const source of nativeCards.renderers)
     if (sha256(fs.readFileSync(path.join(repo, source.source))) !== source.sha256)
       throw new Error(`Regenerate native-cards.json after changing ${source.source}`);
@@ -351,8 +348,10 @@ if (!['publish', 'validate'].includes(mode)) {
     report.skill = {
       source: skillSource,
       sourceSha256: sha256(fs.readFileSync(path.join(repo, skillSource))),
-      emittedAspectRatio: skillFrame.aspect_ratio,
-      emittedHtmlSha256: sha256(Buffer.from(skillFrame.html)),
+      emittedAspectRatio: nativeCards.payloads.skill.frame.aspect_ratio,
+      emittedHtmlSha256: sha256(Buffer.from(nativeCards.payloads.skill.frame.html)),
+      servedBy: 'apps/api/src/domains/skills/output_builder.py',
+      servedHtmlSha256: sha256(Buffer.from(skillFrame.html)),
       systemSkill: false,
     };
     report.geography = {

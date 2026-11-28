@@ -1,19 +1,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import {
-  Blocks,
-  Boxes,
-  Download,
-  Languages,
-  Pencil,
-  RotateCcw,
-  Trash2,
-  Upload,
-} from '@/lib/icons';
+import { Blocks, Boxes, Download, Languages, Pencil, RotateCcw, Trash2, Upload } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Switch } from '@/components/ui/switch';
 import {
   AlertDialog,
@@ -51,6 +43,7 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
   const {
     skills: allSkills,
     loading,
+    refreshing,
     error,
     refetch,
     reloadSkills,
@@ -202,29 +195,24 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
             onChange={handleImport}
             aria-label={t('settings.skills.import_button')}
           />
+          {/* Busy, never disabled: the file picker hands the focus back here while it imports. */}
           <Button
             size="sm"
             onClick={() => fileInputRef.current?.click()}
-            disabled={importing || loading}
+            disabled={loading}
+            isLoading={importing}
           >
-            {importing ? (
-              <LoadingSpinner className="mr-2 h-4 w-4" />
-            ) : (
-              <Upload className="h-4 w-4 mr-1" />
-            )}
+            <Upload className="h-4 w-4 mr-1" />
             {t('settings.skills.import_button')}
           </Button>
           <Button
             size="sm"
             variant="outline"
             onClick={handleReload}
-            disabled={reloading || loading}
+            disabled={loading}
+            isLoading={reloading}
           >
-            {reloading ? (
-              <LoadingSpinner className="mr-2 h-4 w-4" />
-            ) : (
-              <RotateCcw className="h-4 w-4 mr-1" />
-            )}
+            <RotateCcw className="h-4 w-4 mr-1" />
             {t('settings.skills.reload_button')}
           </Button>
         </div>
@@ -241,13 +229,15 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
       {!loading && error && (
         <div className="flex items-center gap-3 py-4">
           <p className="text-sm text-muted-foreground">{t('settings.skills.load_error')}</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="text-sm text-primary hover:underline"
+          {/* Room on the right for the spinner its read shows. */}
+          <RetryButton
+            variant="link"
+            className="h-auto p-0 pr-3"
+            busy={loading || refreshing}
+            onRetry={() => void refetch()}
           >
             {t('common.retry')}
-          </button>
+          </RetryButton>
         </div>
       )}
 
@@ -269,9 +259,7 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
                       carries this marker, and the primary now belongs to the
                       category (skillTraitTone). Two adjacent primary-tinted
                       badges would read as two categories. */}
-                  <Badge variant="secondary" className="text-xs">
-                    {t('settings.skills.scope_admin')}
-                  </Badge>
+                  <Badge className="text-xs">{t('settings.skills.scope_admin')}</Badge>
                   {skill.category && (
                     <Badge variant={skillTraitTone('category')} className="text-xs">
                       {skill.category}
@@ -296,33 +284,34 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
 
                 {/* Action buttons */}
                 <div className="flex items-center gap-1 shrink-0">
-                  {/* Edit description */}
+                  {/* Edit description. Refused, never disabled, while one is saved: its dialog
+                      closed meanwhile gives the keyboard back to this button. */}
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => openEditDescription(skill)}
-                    disabled={updatingDescription}
+                    onClick={() => {
+                      if (!updatingDescription) openEditDescription(skill);
+                    }}
+                    aria-disabled={updatingDescription || undefined}
                     title={t('settings.skills.edit_description_button')}
                     className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
 
-                  {/* Translate */}
+                  {/* Translate: busy on the row that asked (it keeps the focus), the others
+                      wait disabled while it runs. */}
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => handleTranslate(skill)}
-                    disabled={translating || translatingName === skill.name}
+                    disabled={translating && translatingName !== skill.name}
+                    isLoading={translatingName === skill.name}
                     title={t('settings.skills.translate_button')}
                     aria-label={t('settings.skills.translate_button_label', { name: skill.name })}
                     className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
                   >
-                    {translatingName === skill.name ? (
-                      <LoadingSpinner className="h-3.5 w-3.5" />
-                    ) : (
-                      <Languages className="h-3.5 w-3.5" />
-                    )}
+                    <Languages className="h-3.5 w-3.5" />
                   </Button>
 
                   {/* Download */}
@@ -330,15 +319,11 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
                     size="sm"
                     variant="ghost"
                     onClick={() => handleDownload(skill)}
-                    disabled={downloadingName === skill.name}
+                    isLoading={downloadingName === skill.name}
                     title={t('settings.skills.download_button')}
                     className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
                   >
-                    {downloadingName === skill.name ? (
-                      <LoadingSpinner className="h-3.5 w-3.5" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5" />
-                    )}
+                    <Download className="h-3.5 w-3.5" />
                   </Button>
 
                   {/* Delete */}
@@ -420,13 +405,10 @@ export function AdminSkillsSection({ lng }: AdminSkillsSectionProps) {
             </Button>
             <Button
               onClick={handleEditDescriptionSubmit}
-              disabled={updatingDescription || editDescription.trim().length < 10}
+              disabled={editDescription.trim().length < 10}
+              isLoading={updatingDescription}
             >
-              {updatingDescription ? (
-                <LoadingSpinner className="mr-2 h-4 w-4" />
-              ) : (
-                <Languages className="h-4 w-4 mr-1" />
-              )}
+              <Languages className="h-4 w-4 mr-1" />
               {updatingDescription
                 ? t('settings.skills.edit_description_saving')
                 : t('settings.skills.edit_description_submit')}

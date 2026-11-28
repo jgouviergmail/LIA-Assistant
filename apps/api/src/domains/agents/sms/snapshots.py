@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.exceptions import AuthorizationError
 from src.domains.agents.sms.projection import SmsToolItem
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
 from src.infrastructure.database.session import get_db_context
 
 

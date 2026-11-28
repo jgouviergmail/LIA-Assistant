@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.client_ip import resolve_client_ip
 from src.core.config import settings
+from src.core.constants import WRITING_ASSIST_SLOT
 from src.core.exceptions import raise_structured_validation_error
+from src.core.llm_config_helper import llm_defaults_for_slot
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.domains.llm.models import LLMModelKindEnum
 from src.domains.llm_config.authorization import lock_current_admin
@@ -154,6 +156,21 @@ def _merge_config(defaults: LLMAgentConfig, overrides: dict[str, Any]) -> LLMAge
     from src.core.llm_config_helper import merge_config as _merge_impl
 
     return _merge_impl(defaults, overrides)
+
+
+def _validate_writing_budgets(llm_type: str, update: LLMTypeConfigUpdate) -> None:
+    """Reject Writing-specific parameters on slots that cannot apply them."""
+    if llm_type == WRITING_ASSIST_SLOT:
+        return
+    for field in ("writing_input_tokens", "writing_framing_tokens"):
+        if (value := getattr(update, field)) is not None:
+            raise_structured_validation_error(
+                error_type="unsupported_slot_field",
+                loc=["body", field],
+                msg="This field is only available for the Writing model slot.",
+                input_value=value,
+                ctx={"field": field},
+            )
 
 
 def _refuse_unserved_image_model(llm_type: str, provider: str | None, model: str | None) -> None:
@@ -317,9 +334,7 @@ class LLMConfigService:
 
         configs = []
         for llm_type, metadata in LLM_TYPES_REGISTRY.items():
-            defaults = LLM_DEFAULTS.get(llm_type)
-            if not defaults:
-                continue
+            defaults = llm_defaults_for_slot(llm_type)
 
             db_row = db_overrides.get(llm_type)
             overrides = self._extract_overrides(db_row) if db_row else {}
@@ -352,7 +367,7 @@ class LLMConfigService:
             raise ValueError(f"Unknown LLM type: {llm_type}")
 
         metadata = LLM_TYPES_REGISTRY[llm_type]
-        defaults = LLM_DEFAULTS[llm_type]
+        defaults = llm_defaults_for_slot(llm_type)
 
         result = await self.db.execute(
             select(LLMConfigOverride).where(LLMConfigOverride.llm_type == llm_type)
@@ -389,6 +404,7 @@ class LLMConfigService:
         if llm_type not in LLM_TYPES_REGISTRY:
             raise ValueError(f"Unknown LLM type: {llm_type}")
 
+        _validate_writing_budgets(llm_type, update)
         # An empty model string is never a choice (provider is already fenced
         # by its request Literal): stored as "", it would override the default
         # model at merge time and break LLM resolution. Normalize to unset.
@@ -487,16 +503,17 @@ class LLMConfigService:
         )
 
         pending_overrides = {k: v for k, v in update_data.items() if v is not None}
+        pending_config = _merge_config(llm_defaults_for_slot(llm_type), pending_overrides)
         validate_thinking_token_budget(
             llm_type=llm_type,
-            effective=_merge_config(LLM_DEFAULTS[llm_type], pending_overrides),
+            effective=pending_config,
             floor=settings.llm_thinking_max_tokens_floor,
         )
 
         await authorize_speech(
             self.db,
             llm_type,
-            _merge_config(LLM_DEFAULTS[llm_type], pending_overrides),
+            pending_config,
             self.speech_guard,
         )
         await lock_current_admin(self.db, admin_user_id)
@@ -538,11 +555,13 @@ class LLMConfigService:
         admin_user_id: UUID,
         request: Request,
     ) -> LLMTypeConfig:
-        """Reset an LLM type to code defaults (delete DB override row)."""
+        """Reset an LLM type to its deployment defaults (delete DB override row)."""
         if llm_type not in LLM_TYPES_REGISTRY:
             raise ValueError(f"Unknown LLM type: {llm_type}")
 
-        await authorize_speech(self.db, llm_type, LLM_DEFAULTS[llm_type], self.speech_guard)
+        await authorize_speech(
+            self.db, llm_type, llm_defaults_for_slot(llm_type), self.speech_guard
+        )
         await lock_current_admin(self.db, admin_user_id)
 
         await self.db.execute(

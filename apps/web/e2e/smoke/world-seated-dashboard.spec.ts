@@ -8,10 +8,7 @@
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { registerRoutes } from '../fixtures/api-mock';
-import {
-  installInertWorldAdmission,
-  type WorldCommandAuthority,
-} from '../fixtures/world-session';
+import { installInertWorldAdmission, allowAuthoredSeats } from '../fixtures/world-session';
 import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
 import { clickWorldProp } from '../fixtures/world-scene-navigation';
 import {
@@ -27,33 +24,7 @@ import en from '../../locales/en/translation.json';
 
 const SYNTHESIS = 'INERT hermetic dashboard summary, read only after an explicit acceptance.';
 const SEAT = WORLD.props.find(prop => prop.key === 'atrium-n');
-const SLOTS = new Map(compilePoseSlots(WORLD).map(slot => [slot.id, slot]));
-const SLOT = [...SLOTS.values()].find(slot => slot.prop === SEAT?.id);
-
-/** The server's seating rule for this journey: any authored slot is free. */
-function seatDesk() {
-  const poses: (string | null)[] = [];
-  let seated: string | null = null;
-  const authority: WorldCommandAuthority = {
-    answer({ type, seq, frame }) {
-      if (type !== 'pose' || seq === null) return undefined;
-      const slot = typeof frame.slot === 'string' ? SLOTS.get(frame.slot) : undefined;
-      if (frame.slot !== null && !slot)
-        return { receipt: { seq, kind: 'pose', result: 'invalid' }, pose_result: 'invalid' };
-      poses.push(slot?.id ?? null);
-      const left = seated ? SLOTS.get(seated) : undefined;
-      seated = slot?.id ?? null;
-      return {
-        receipt: { seq, kind: 'pose', result: 'accepted' },
-        pose_result: 'accepted',
-        you: slot
-          ? { pose: slot.id, position: slot.position, facing: slot.facing }
-          : { pose: null, ...(left ? { position: left.approach } : {}) },
-      };
-    },
-  };
-  return { authority, poses: () => [...poses], seated: () => seated };
-}
+const SLOT = compilePoseSlots(WORLD).find(slot => slot.prop === SEAT?.id);
 
 /** The dashboard's own reads, answered from the hermetic home fixture and counted. */
 async function dashboardReads(page: Page) {
@@ -126,7 +97,7 @@ for (const [device, viewport] of [
         json: { ...user, onboarding_checklist: { dismissed_at: HOME_GENERATED } },
       },
     ]);
-    const desk = seatDesk();
+    const desk = allowAuthoredSeats();
     const world = await installInertWorldAdmission(page, user.id, { commands: desk.authority });
     const briefings = await dashboardReads(page);
     await page.goto('/en/dashboard/world');
@@ -140,7 +111,12 @@ for (const [device, viewport] of [
       .filter({ hasText: en.world.dashboard.offer });
     await expect(offer).toBeVisible({ timeout: 30_000 });
     expect(desk.poses()).toEqual([SLOT.id]);
-    const offered = await scanPage(page, info, `world-dashboard-offer-${device}`, '[role="dialog"]');
+    const offered = await scanPage(
+      page,
+      info,
+      `world-dashboard-offer-${device}`,
+      '[role="dialog"]'
+    );
     expect(offered.blocking, offered.summary).toEqual([]);
 
     // Declining is a choice about the dashboard, never about the seat.
@@ -159,9 +135,7 @@ for (const [device, viewport] of [
     await offer.getByRole('button', { name: en.world.dashboard.open, exact: true }).click();
     const panel = page.locator('[data-world-native-panel]:visible');
     await expect(panel.getByText(SYNTHESIS, { exact: true })).toBeVisible();
-    await expect(
-      panel.getByRole('heading', { name: en.dashboard.results.title })
-    ).toBeVisible();
+    await expect(panel.getByRole('heading', { name: en.dashboard.results.title })).toBeVisible();
     await world.afterSnapshots(10);
     expect(briefings.filter(path => path === '/briefing/text')).toEqual(['/briefing/text']);
     expect(desk.poses()).toEqual([SLOT.id]);

@@ -186,6 +186,12 @@ file (the host serves media as immutable for a year), the manifest is replaced
 last, and superseded files leave the host only after the public application
 resolves the new ones.
 
+The 2026-11-28 delivery (v6.0.0) adds Writing, Media and personal growth to the
+chapters and re-measures the agent count of the closing constellation. Its
+renditions and poster are new hash-named files beside the previous ones; the
+README alias `lia-presentation-v3.0.0.mp4` carries the new film, and the film it
+replaced stays published as `lia-presentation-2026-11-14.mp4` with its checksum.
+
 ## Preservation and cleanup
 
 Run `task motion:archive` after final source reports and delivered measurements.

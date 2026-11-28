@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import {
   BookOpen,
   Trash2,
@@ -53,9 +53,11 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+import { useAdoptedValue } from '@/hooks/useAdoptedValue';
 import { apiEndpointUrl } from '@/lib/api-client';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
+import { formatDate, formatNumber } from '@/lib/format';
 import { PortraitCard } from '@/components/settings/PortraitCard';
 import { JournalLastCost } from '@/components/settings/JournalLastCost';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -71,6 +73,7 @@ import {
   type JournalTheme,
   type JournalEntryMood,
   type JournalConsolidationResult,
+  type JournalSettings,
 } from '@/hooks/useJournals';
 import { toast } from 'sonner';
 
@@ -112,14 +115,16 @@ const CONFIDENCE_DOT: Record<JournalEntryConfidence, string> = {
 
 /**
  * Level visual style \u2014 cognitive stratification (L0 raw \u2192 L3 portrait).
- * Still raw palette: four ORDINAL hues have no semantic tokens to map to;
- * this table belongs to the deferred raw-colour ratchet, not this lot.
+ * An ORDINAL scale in the person's accent (owner rule 2026-11-24): the raw level is
+ * neutral, each step above deepens the accent's ground and edge, up to the /15 ground
+ * past which the accent's words fall under AA. Light and dark alike, as the four raw
+ * hues it replaces were not (they had no dark variant).
  */
 const LEVEL_BADGE: Record<JournalEntryLevel, string> = {
-  L0: 'bg-slate-100 text-slate-700 border-slate-300',
-  L1: 'bg-indigo-50 text-indigo-700 border-indigo-300',
-  L2: 'bg-violet-50 text-violet-700 border-violet-300',
-  L3: 'bg-amber-50 text-amber-700 border-amber-300',
+  L0: 'bg-muted text-muted-foreground border-border',
+  L1: 'bg-primary/5 text-primary border-primary/20',
+  L2: 'bg-primary/10 text-primary border-primary/30',
+  L3: 'bg-primary/15 text-primary border-primary/50',
 };
 
 const ALL_LEVELS: JournalEntryLevel[] = ['L0', 'L1', 'L2', 'L3'];
@@ -175,23 +180,6 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
     isConsolidating,
     isSubmittingFeedback,
   } = useJournals();
-
-  // Controlled numeric inputs — initialized to 0, then synced with server settings
-  const [localMaxTotalChars, setLocalMaxTotalChars] = useState(0);
-  const [localContextMaxChars, setLocalContextMaxChars] = useState(0);
-  const [localMaxEntryChars, setLocalMaxEntryChars] = useState(0);
-  const [localContextMaxResults, setLocalContextMaxResults] = useState(0);
-
-  // Sync local state when server settings are fetched/updated
-  // (isLoading guard prevents rendering inputs before this runs)
-  useEffect(() => {
-    if (journalSettings) {
-      setLocalMaxTotalChars(journalSettings.journal_max_total_chars);
-      setLocalContextMaxChars(journalSettings.journal_context_max_chars);
-      setLocalMaxEntryChars(journalSettings.journal_max_entry_chars);
-      setLocalContextMaxResults(journalSettings.journal_context_max_results);
-    }
-  }, [journalSettings]);
 
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -420,7 +408,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
     if (diffDays === 0) return t('journals.today', 'today');
     if (diffDays === 1) return t('journals.yesterday', 'yesterday');
     if (diffDays < 7) return t('journals.daysAgo', '{{n}}d ago', { n: diffDays });
-    return date.toLocaleDateString();
+    return formatDate(date, lng);
   };
 
   return (
@@ -533,8 +521,8 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                         {t('journals.sizeUsage', 'Size usage')}
                       </span>
                       <span className="font-mono text-xs">
-                        {sizeInfo.total_chars.toLocaleString()} /{' '}
-                        {sizeInfo.max_total_chars.toLocaleString()}
+                        {formatNumber(sizeInfo.total_chars, lng)} /{' '}
+                        {formatNumber(sizeInfo.max_total_chars, lng)}
                         <span className="text-muted-foreground ml-1">({sizeInfo.usage_pct}%)</span>
                       </span>
                     </div>
@@ -557,145 +545,72 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
               push its input out of line with its neighbour. */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Max Total Chars */}
-                  <div className="flex flex-col gap-3">
-                    <Label className="text-sm" htmlFor="journal-max-total-chars">
-                      {t('journals.maxTotalChars', 'Max journal size')}
-                    </Label>
-                    <p
-                      id="journal-max-total-chars-hint"
-                      className="text-px-11 text-muted-foreground"
-                    >
-                      {t('journals.maxTotalCharsDescription', 'Cannot be set below current usage.')}
-                    </p>
-                    <Input
-                      id="journal-max-total-chars"
-                      aria-describedby="journal-max-total-chars-hint"
-                      type="number"
-                      min={sizeInfo?.total_chars ?? 5000}
-                      max={200000}
-                      step={5000}
-                      value={localMaxTotalChars}
-                      onChange={e => setLocalMaxTotalChars(parseInt(e.target.value) || 0)}
-                      onBlur={() =>
-                        handleNumericSave(
-                          'journal_max_total_chars',
-                          localMaxTotalChars,
-                          setLocalMaxTotalChars,
-                          journalSettings!.journal_max_total_chars
-                        )
-                      }
-                      className="mt-auto w-full font-mono text-sm"
-                      disabled={isUpdatingSettings}
-                    />
-                  </div>
+                  <JournalLimitField
+                    id="journal-max-total-chars"
+                    label={t('journals.maxTotalChars', 'Max journal size')}
+                    hint={t(
+                      'journals.maxTotalCharsDescription',
+                      'Cannot be set below current usage.'
+                    )}
+                    min={sizeInfo?.total_chars ?? 5000}
+                    max={200000}
+                    step={5000}
+                    field="journal_max_total_chars"
+                    settings={journalSettings}
+                    saving={isUpdatingSettings}
+                    onSave={handleNumericSave}
+                  />
 
                   {/* Context Max Chars */}
-                  <div className="flex flex-col gap-3">
-                    <Label className="text-sm" htmlFor="journal-context-max-chars">
-                      {t('journals.contextMaxChars', 'Prompt injection budget')}
-                    </Label>
-                    <p
-                      id="journal-context-max-chars-hint"
-                      className="text-px-11 text-muted-foreground"
-                    >
-                      {t(
-                        'journals.contextMaxCharsDescription',
-                        'Max characters injected into prompts'
-                      )}
-                    </p>
-                    <Input
-                      id="journal-context-max-chars"
-                      aria-describedby="journal-context-max-chars-hint"
-                      type="number"
-                      min={200}
-                      max={10000}
-                      step={100}
-                      value={localContextMaxChars}
-                      onChange={e => setLocalContextMaxChars(parseInt(e.target.value) || 0)}
-                      onBlur={() =>
-                        handleNumericSave(
-                          'journal_context_max_chars',
-                          localContextMaxChars,
-                          setLocalContextMaxChars,
-                          journalSettings!.journal_context_max_chars
-                        )
-                      }
-                      className="mt-auto w-full font-mono text-sm"
-                      disabled={isUpdatingSettings}
-                    />
-                  </div>
+                  <JournalLimitField
+                    id="journal-context-max-chars"
+                    label={t('journals.contextMaxChars', 'Prompt injection budget')}
+                    hint={t(
+                      'journals.contextMaxCharsDescription',
+                      'Max characters injected into prompts'
+                    )}
+                    min={200}
+                    max={10000}
+                    step={100}
+                    field="journal_context_max_chars"
+                    settings={journalSettings}
+                    saving={isUpdatingSettings}
+                    onSave={handleNumericSave}
+                  />
 
                   {/* Max Entry Chars */}
-                  <div className="flex flex-col gap-3">
-                    <Label className="text-sm" htmlFor="journal-max-entry-chars">
-                      {t('journals.maxEntryChars', 'Max entry size')}
-                    </Label>
-                    <p
-                      id="journal-max-entry-chars-hint"
-                      className="text-px-11 text-muted-foreground"
-                    >
-                      {t(
-                        'journals.maxEntryCharsDescription',
-                        'Max characters per individual entry.'
-                      )}
-                    </p>
-                    <Input
-                      id="journal-max-entry-chars"
-                      aria-describedby="journal-max-entry-chars-hint"
-                      type="number"
-                      min={100}
-                      max={5000}
-                      step={100}
-                      value={localMaxEntryChars}
-                      onChange={e => setLocalMaxEntryChars(parseInt(e.target.value) || 0)}
-                      onBlur={() =>
-                        handleNumericSave(
-                          'journal_max_entry_chars',
-                          localMaxEntryChars,
-                          setLocalMaxEntryChars,
-                          journalSettings!.journal_max_entry_chars
-                        )
-                      }
-                      className="mt-auto w-full font-mono text-sm"
-                      disabled={isUpdatingSettings}
-                    />
-                  </div>
+                  <JournalLimitField
+                    id="journal-max-entry-chars"
+                    label={t('journals.maxEntryChars', 'Max entry size')}
+                    hint={t(
+                      'journals.maxEntryCharsDescription',
+                      'Max characters per individual entry.'
+                    )}
+                    min={100}
+                    max={5000}
+                    step={100}
+                    field="journal_max_entry_chars"
+                    settings={journalSettings}
+                    saving={isUpdatingSettings}
+                    onSave={handleNumericSave}
+                  />
 
                   {/* Context Max Results */}
-                  <div className="flex flex-col gap-3">
-                    <Label className="text-sm" htmlFor="journal-context-max-results">
-                      {t('journals.contextMaxResults', 'Max search results')}
-                    </Label>
-                    <p
-                      id="journal-context-max-results-hint"
-                      className="text-px-11 text-muted-foreground"
-                    >
-                      {t(
-                        'journals.contextMaxResultsDescription',
-                        'Max entries for context injection'
-                      )}
-                    </p>
-                    <Input
-                      id="journal-context-max-results"
-                      aria-describedby="journal-context-max-results-hint"
-                      type="number"
-                      min={1}
-                      max={30}
-                      step={1}
-                      value={localContextMaxResults}
-                      onChange={e => setLocalContextMaxResults(parseInt(e.target.value) || 0)}
-                      onBlur={() =>
-                        handleNumericSave(
-                          'journal_context_max_results',
-                          localContextMaxResults,
-                          setLocalContextMaxResults,
-                          journalSettings!.journal_context_max_results
-                        )
-                      }
-                      className="mt-auto w-full font-mono text-sm"
-                      disabled={isUpdatingSettings}
-                    />
-                  </div>
+                  <JournalLimitField
+                    id="journal-context-max-results"
+                    label={t('journals.contextMaxResults', 'Max search results')}
+                    hint={t(
+                      'journals.contextMaxResultsDescription',
+                      'Max entries for context injection'
+                    )}
+                    min={1}
+                    max={30}
+                    step={1}
+                    field="journal_context_max_results"
+                    settings={journalSettings}
+                    saving={isUpdatingSettings}
+                    onSave={handleNumericSave}
+                  />
                 </div>
               </div>
             </Disclosure>
@@ -961,10 +876,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                                                     {entry.contradiction_count}
                                                   </span>
                                                 )}
-                                                <span>
-                                                  ·{' '}
-                                                  {new Date(entry.created_at).toLocaleDateString()}
-                                                </span>
+                                                <span>· {formatDate(entry.created_at, lng)}</span>
                                               </div>
                                             </div>
                                           </Disclosure>
@@ -1127,6 +1039,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
               <Label htmlFor="journal-feedback-highlight">
                 {t('journals.portraitFeedbackHighlightLabel', 'Highlighted passage (optional)')}
               </Label>
+              {/* Read-only while the feedback is sent: it empties both fields once applied. */}
               <Input
                 id="journal-feedback-highlight"
                 value={feedbackHighlight}
@@ -1136,6 +1049,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                   'Paste the passage that bothers you'
                 )}
                 maxLength={500}
+                readOnly={isSubmittingFeedback}
               />
             </div>
             <div className="space-y-3">
@@ -1152,6 +1066,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                 )}
                 maxLength={2000}
                 rows={5}
+                readOnly={isSubmittingFeedback}
               />
             </div>
             <p className="text-px-11 text-muted-foreground">
@@ -1167,16 +1082,11 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
             </Button>
             <Button
               onClick={handleSubmitFeedback}
-              disabled={isSubmittingFeedback || !feedbackComment.trim()}
+              disabled={!feedbackComment.trim()}
+              isLoading={isSubmittingFeedback}
             >
-              {isSubmittingFeedback ? (
-                <LoadingSpinner />
-              ) : (
-                <>
-                  <Flag className="h-3.5 w-3.5 mr-1" />
-                  {t('journals.portraitFeedbackSubmit', 'Submit feedback')}
-                </>
-              )}
+              <Flag className="h-3.5 w-3.5 mr-1" />
+              {t('journals.portraitFeedbackSubmit', 'Submit feedback')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1268,11 +1178,13 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
               {t('common.cancel', 'Cancel')}
             </Button>
+            {/* Busy, never disabled: the pressed button keeps the keyboard and refuses a second press. */}
             <Button
               onClick={handleCreate}
-              disabled={isCreating || !createForm.title || !createForm.content}
+              disabled={!createForm.title || !createForm.content}
+              isLoading={isCreating}
             >
-              {isCreating ? <LoadingSpinner /> : t('journals.create', 'Add')}
+              {t('journals.create', 'Add')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1428,12 +1340,80 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
             <Button variant="outline" onClick={() => setEditingEntry(null)}>
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button onClick={handleUpdate} disabled={isUpdating}>
-              {isUpdating ? <LoadingSpinner /> : t('common.save', 'Save')}
+            <Button onClick={handleUpdate} isLoading={isUpdating}>
+              {t('common.save', 'Save')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </SettingsSection>
+  );
+}
+
+/** The journal limits a field of the context panel edits. */
+type JournalLimit =
+  | 'journal_max_total_chars'
+  | 'journal_context_max_chars'
+  | 'journal_max_entry_chars'
+  | 'journal_context_max_results';
+
+/**
+ * One journal limit, saved when the field is left. It follows the server's value — read late,
+ * re-read after a save — unless the person is changing it, and a save on its way makes it
+ * read-only, never disabled: the field keeps the keyboard (owner rule 2026-11-26).
+ */
+function JournalLimitField({
+  id,
+  label,
+  hint,
+  min,
+  max,
+  step,
+  field,
+  settings,
+  saving,
+  onSave,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+  field: JournalLimit;
+  settings: JournalSettings | undefined;
+  saving: boolean;
+  onSave: (
+    field: JournalLimit,
+    value: number,
+    restore: (value: number) => void,
+    previous: number
+  ) => Promise<void>;
+}) {
+  const server = settings?.[field] ?? 0;
+  const [value, setValue] = useAdoptedValue(server);
+  return (
+    <div className="flex flex-col gap-3">
+      <Label className="text-sm" htmlFor={id}>
+        {label}
+      </Label>
+      <p id={`${id}-hint`} className="text-px-11 text-muted-foreground">
+        {hint}
+      </p>
+      <Input
+        id={id}
+        aria-describedby={`${id}-hint`}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={e => setValue(parseInt(e.target.value) || 0)}
+        onBlur={() => void onSave(field, value, setValue, server)}
+        className="mt-auto w-full font-mono text-sm"
+        readOnly={saving}
+        aria-busy={saving || undefined}
+      />
+    </div>
   );
 }

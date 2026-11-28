@@ -5,7 +5,8 @@
 Knowledge Spaces (RAG — Retrieval-Augmented Generation) allow you to upload your own documents to create personal knowledge bases. When you ask a question, LIA automatically searches these documents and enriches its responses with relevant content.
 
 **Key features:**
-- Upload 15+ formats: PDF, TXT, MD, DOCX, PPTX, XLSX, CSV, RTF, HTML, ODT, ODS, ODP, EPUB, JSON, XML
+- Upload 20+ formats: PDF, TXT, MD, DOCX, PPTX, XLSX, CSV, RTF, HTML, ODT, ODS, ODP, EPUB, JSON, XML and pictures read by OCR
+- Scanned PDFs and photos of pages (JPG, PNG, WEBP, GIF, HEIC, TIFF, BMP) are read by OCR
 - Automatic chunking and indexing via Gemini embeddings
 - Hybrid search (semantic + BM25 keyword) for optimal relevance
 - Source citations in responses
@@ -14,8 +15,8 @@ Knowledge Spaces (RAG — Retrieval-Augmented Generation) allow you to upload yo
 In the spaces list, search by space name or filename, including files still processing or in error. Sort by name (default), newest, most files, or active spaces first; active and inactive groups are each alphabetical. The same controls are available in Settings. Mark a space as a favourite to keep it in its own group: it changes the list, never what LIA searches. The spaces sit right after Meetings in the menu.
 
 ## What file formats are supported?
-Knowledge Spaces accept **15+ formats**:
-- **PDF** — text extraction via PyMuPDF
+Knowledge Spaces accept **20+ formats**:
+- **PDF** — text extraction via PyMuPDF; its scanned pages are read by OCR
 - **TXT** — plain text files
 - **Markdown (.md)** — documentation and notes
 - **DOCX** — Microsoft Word documents
@@ -28,6 +29,7 @@ Knowledge Spaces accept **15+ formats**:
 - **EPUB** — e-books
 - **JSON** — structured data
 - **XML** — structured markup
+- **Pictures** (JPG, PNG, WEBP, GIF, HEIC, TIFF, BMP) — a photo or a scan of a page, read by OCR
 
 **Limits:** maximum 20 MB per file, up to 50 documents per space, and 10 spaces per user.
 
@@ -36,7 +38,7 @@ When you upload a document, LIA processes it in the background:
 
 - **Text extraction** — content is extracted based on file type
 - **Chunking** — text is split into overlapping segments (1000 characters with 200 overlap)
-- **Embedding** — each chunk is converted to a vector using OpenAI's embedding model
+- **Embedding** — each chunk is converted to a vector using Google Gemini's embedding model
 - **Indexing** — vectors are stored in PostgreSQL (pgvector) for fast similarity search
 The document status changes from *processing* to *ready* when complete. If an error occurs, the status shows *error* with details.
 
@@ -55,11 +57,11 @@ LIA combines two signals, but they do not carry the same weight.
 This separation came out of a fix: blending both signals in comparable shares discarded one correct answer in three as soon as the question's language drifted from the documents'.The relevance threshold was recalibrated across the **six languages** on real corpora. Space-less scripts (Chinese, Japanese, Korean) are split into character bigrams, without which a whole sentence would count as a single word.**Quality controls:** semantic relevance threshold, token budget limit (2000 tokens max), and configurable number of excerpts per query.
 
 ## How much does RAG cost?
-RAG uses OpenAI embeddings, which have a small cost:
+RAG uses Google Gemini embeddings, which have a small cost:
 - **Indexing** (upload) — one-time cost per document, using gemini-embedding-001
 - **Search** (each query) — embedding of your question (~few tokens per query)
 
-Costs are **fully tracked** and visible in the assistant message cost breakdown and your usage dashboard. The RAG embedding cost appears under the gemini-embedding-001 model.**Tip:** For a typical 10-page PDF, indexing costs less than $0.001.
+Costs are **fully tracked** and visible in the assistant message cost breakdown and your usage dashboard. The RAG embedding cost appears under the gemini-embedding-001 model.**Cost:** the amount depends on the text processed and the configured model tariff. Reindexing generates new embedding costs.
 
 ## How does folder sync work?
 You can link folders of your drive, Google Drive or OneDrive, to your knowledge spaces. Click **'Link Folder'**, browse your Drive and select a folder: LIA walks it **as a tree, sub-folders included**, lists the supported files, downloads them and processes them through the same indexing pipeline. A folder inside an already linked one — or above it — is refused rather than indexed twice.
@@ -113,8 +115,18 @@ Yes, when the administrator has switched the capability on. A space can follow o
 
 In the space you see the label, its state, how many threads are indexed, and two actions: sync now, or stop following it — keeping the documents or deleting them with it.
 
-## Why is a document "in error", and what about a scanned PDF?
+## Why is a document "in error", and can LIA read a scanned PDF?
 
 Under the document's row, LIA now tells you why it could not be indexed, in your language: file gone from the server, text impossible to extract, file too large once unzipped (an Office, OpenDocument or EPUB document declaring more than a space reads), no text found, document too long for the space's passage limit, or indexing abandoned after repeated failures (for example an unavailable embedding service — delete the document and upload it again).
 
-The most frequent case is the **scanned PDF**: page images with no text layer. LIA runs no character recognition, says so, and gives you the remedy: put the file on **Google Drive**, open it with **Google Docs** (the text is recognised automatically), then add that Google Doc to the space through its **Drive source**, which imports it as text.
+**Scanned PDFs and photos of pages are read.** An AI model that reads pictures transcribes their pages one at a time (OCR): a PDF is judged page by page and only its scanned pages are sent; a photo of a page, or a Word file made of pasted scans, is read the same way. Under the document you see how many pages were read like this, the tokens and what it cost, beside the indexing cost; it counts in your usage like any model call and appears in your register of what LIA did. A page that could not be read is named, and the text says where.
+
+**Limits:** a document with more pages of pictures than your instance reads at once is refused rather than indexed in part — split it into smaller files. A scan added before LIA could read scanned pages says so: add it again to have it read. When LIA reads a file during a conversation (a file of your drive, a mail's attachment, a document joined to a message), it reads its first pages of pictures and names the others; add the document to a space to have it read whole.
+
+## A document says « Original lost » — what does it mean?
+
+The file the document was made from is no longer stored on the server — for example after a server update that kept no copy of it. The document is **still searched**: LIA keeps the passages it reads. It can no longer be **downloaded** or **attached** to a message, so it is marked everywhere it is listed, with how it comes back.
+
+**How it comes back:**
+- a file **you uploaded**: add it to its space again
+- a **Drive file**, a **Gmail thread**, **meeting minutes** or a **kept answer**: an administrator brings it back from **Settings → System RAG admin → Lost originals** — an unchanged document only gets its file back; one that changed meanwhile is indexed again

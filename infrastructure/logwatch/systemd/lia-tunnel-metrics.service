@@ -1,0 +1,29 @@
+# The Cloudflare tunnel, read for the alerting chain (ADR-119 amendment 2026-11-20).
+#
+# cloudflared runs on this host, outside Prometheus' network: its counters
+# listen on the loopback and its failures are in the journal. Once a minute,
+# the logwatch service script reads both and writes what the core rules read
+# into node-exporter's textfile collector (docker-compose.prod.yml mounts the
+# host's / read-only and points --collector.textfile.directory at it).
+# Installed by deploy.sh, step 4/7 (scripts/deploy/prepare-prod.ps1).
+
+[Unit]
+Description=LIA tunnel metrics for node-exporter (ADR-119)
+After=cloudflared.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /etc/logwatch/scripts/services/cloudflared --textfile /var/lib/node_exporter/textfile_collector/lia_tunnel.prom --state-dir /var/lib/lia-tunnel-metrics
+# A oneshot has no start timeout by default: a listener that never answers on
+# one of the ports the script tries would hold the timer forever. The journal
+# read is bounded at 60 s, each of the five endpoints at 5 s.
+TimeoutStartSec=100s
+Nice=10
+# Root reads the journal; it writes only the two state directories, which
+# systemd creates (0755: node-exporter reads the textfile as nobody).
+StateDirectory=lia-tunnel-metrics node_exporter/textfile_collector
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

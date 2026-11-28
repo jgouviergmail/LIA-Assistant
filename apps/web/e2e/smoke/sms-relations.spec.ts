@@ -6,6 +6,7 @@ import { test, expect, idleNotificationStream } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { relationsData } from '../fixtures/relations';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
+import { smsSendingOff } from '../fixtures/sms-sending';
 interface Reference {
   data: {
     id: string;
@@ -55,6 +56,7 @@ for (const width of [390, 1280]) {
       };
       await mockApi([
         idleNotificationStream,
+        smsSendingOff,
         ...relationsData,
         {
           url: '**/api/v1/config',

@@ -69,7 +69,7 @@ export default async function PublicFAQPage({ params }: FAQPageProps) {
         <LandingHeader lng={lng} />
 
         {/* Content — pt-24 offsets the fixed header height (h-16 = 64 px) */}
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-24 pb-12">
+        <main className="max-w-4xl mx-auto gutter-page pt-24 pb-12">
           <div className="text-center mb-10">
             <h1 className="text-4xl font-bold tracking-tight mb-3">{t('faq.title')}</h1>
             <p className="text-lg text-muted-foreground">{t('faq.subtitle')}</p>

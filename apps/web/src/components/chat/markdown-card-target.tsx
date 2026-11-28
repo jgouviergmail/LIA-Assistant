@@ -6,12 +6,14 @@ import {
   isValidElement,
   useContext,
   useMemo,
+  useRef,
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { useTranslation } from 'react-i18next';
 import { useCardToolTarget } from '@/hooks/useCardToolTarget';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { workbenchAvailable } from '@/lib/workbench/availability';
 import {
@@ -54,6 +56,22 @@ export function CardToolBoundary({
   return <CardToolNavigation presentation={presentation}>{children}</CardToolNavigation>;
 }
 
+/**
+ * A failed opening's Retry. Pressed, it leaves while the item opens again: the keyboard it held
+ * goes on to what follows it, never to the page (`useHandOnLeave`). The opening refuses a second
+ * press itself (`useCardToolTarget`).
+ */
+function CardTargetRetry({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  const button = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(button);
+  return (
+    <button ref={button} type="button" className="underline" onClick={onRetry}>
+      {t('card_tools.retry')}
+    </button>
+  );
+}
+
 function CardToolNavigation({
   presentation,
   children,
@@ -87,11 +105,7 @@ function CardToolNavigation({
       {offered && state !== 'idle' && (
         <div className="my-2 flex flex-wrap items-center gap-2 text-sm">
           <p role="status">{t(`card_tools.${state}`)}</p>
-          {failed && state === 'error' && (
-            <button type="button" className="underline" onClick={() => void open()}>
-              {t('card_tools.retry')}
-            </button>
-          )}
+          {failed && state === 'error' && <CardTargetRetry onRetry={() => void open()} />}
           {failed && (
             <button type="button" className="underline" onClick={openTool}>
               {t('card_tools.open_tool')}

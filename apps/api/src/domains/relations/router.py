@@ -4,6 +4,7 @@ Read surface aggregates existing DB-local signals:
 
 - GET /relations          : the overview (people ranked by recent interaction)
 - GET /relations/{name}   : the 360° view of one relationship
+- GET /relations/lookup/name?name=… : an exact match for a relationship link
 
 The ONLY write surface is the favorites star (the CRM's sole persisted
 state — everything else is a lens over data other domains own):
@@ -20,12 +21,17 @@ longer path would otherwise be swallowed by it.
 - GET/PUT /relations/overview-scope : what a 360° point may read
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from src.core.config import settings
 from src.core.exceptions import raise_invalid_input
 from src.core.private_input_route import PrivateApplicationInputRoute
-from src.core.session_dependencies import get_current_active_session
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_active_session_for_stream,
+)
 from src.domains.auth.dependencies import create_user_rate_limiter
 from src.domains.relations.debrief.schemas import RelationDebriefRead
 from src.domains.relations.debrief.service import RelationDebriefService
@@ -218,6 +224,19 @@ async def get_relations_overview(
     return overview.model_copy(
         update={"debrief_enabled": bool(getattr(current_user, "relation_debrief_enabled", True))}
     )
+
+
+@router.get(
+    "/lookup/name",
+    response_model=str | None,
+    summary="Find an exact relationship by name",
+)
+async def lookup_relation_name(
+    name: Annotated[str, Query(min_length=1, description="The contact's name.")],
+    current_user: Annotated[User, Depends(get_current_active_session_for_stream)],
+) -> str | None:
+    """Return the name used to open the relationship, including SMS-only ones."""
+    return await RelationsService(current_user.id).lookup_display_name(name)
 
 
 @router.get(

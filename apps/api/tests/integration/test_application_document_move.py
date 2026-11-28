@@ -40,9 +40,6 @@ async def test_native_document_move_is_exact_and_keeps_files_on_unknown_commit(
 ):
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
-    monkeypatch.setattr(
-        "src.domains.agents.application.document_move_scope.get_reindex_status", _idle
-    )
     owner = test_user.id
     source, target = RAGSpace(user_id=owner, name="Source"), RAGSpace(user_id=owner, name="Target")
     async_session.add_all([source, target])
@@ -92,7 +89,7 @@ async def test_native_document_move_is_exact_and_keeps_files_on_unknown_commit(
 
         if obstacle == "cleanup_failed":
             monkeypatch.setattr(
-                "src.domains.agents.application.document_move.cleanup_deleted_document_file",
+                "src.domains.agents.application.document_move.cleanup_retired_files",
                 AsyncMock(return_value=False),
             )
         else:
@@ -155,7 +152,3 @@ async def test_native_document_move_is_exact_and_keeps_files_on_unknown_commit(
             await async_session.scalar(select(RAGChunk.space_id).where(RAGChunk.id == chunk_id))
             == target_id
         )
-
-
-async def _idle():
-    return {"in_progress": False}

@@ -36,6 +36,7 @@ from src.domains.push_channels.wake_filter import (
     any_calendar_passes,
     any_mail_passes,
 )
+from src.domains.shared.sms_command_mail import without_sms_commands
 
 logger = structlog.get_logger(__name__)
 
@@ -69,6 +70,8 @@ async def fetch_mail_metadata(client: Any, message_ids: list[str]) -> list[dict[
     Read FRESH: the pre-filter asks whether a message is still unread, and a copy
     cached when the mail arrived would answer for a message opened since. The
     LATEST arrivals: a delta lists the oldest first, and a wake is about the news.
+    LIA's own SMS command e-mails are left out (spec 2026-11-18): a push made only of
+    them wakes nothing, and no mail watch or decision reads their code.
     """
     messages: list[dict[str, Any]] = []
     for message_id in message_ids[-PUSH_WAKE_MAIL_MAX_MESSAGES:]:
@@ -81,7 +84,8 @@ async def fetch_mail_metadata(client: Any, message_ids: list[str]) -> list[dict[
             continue
         if message:
             messages.append(message)
-    return messages
+    readable, _commands = without_sms_commands(messages)
+    return readable
 
 
 def mail_verdict(messages: list[dict[str, Any]], rules: MailWakeRules) -> WakeVerdict:

@@ -26,6 +26,7 @@ from src.infrastructure.utils.bounded_read import (
     BodyTooLargeError,
     read_bounded,
 )
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.utils.url_validation import pinned_stream, validate_url
 
 logger = structlog.get_logger(__name__)
@@ -75,7 +76,7 @@ async def fetch_photo(url: str) -> ContactPhoto | None:
         return None
     try:
         async with (
-            httpx.AsyncClient(follow_redirects=False) as http,
+            PinnedAsyncClient(follow_redirects=False) as http,
             pinned_stream(
                 http,
                 "GET",

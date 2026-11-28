@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -25,11 +26,21 @@ from src.infrastructure.database.models import BaseModel
 
 
 class SmsMessage(BaseModel):
+    """One SMS of the person's conversations, received (``in``) or sent (``out``).
+
+    A received message carries its ingestion receipt; a sent one carries none and stores its
+    recipient's E.164 line where a received one stores its sender — the counterpart — and
+    ``received_at`` is the instant the person sent it: the message's own instant, either way.
+    """
+
     __tablename__ = "sms_messages"
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    receipt_id: Mapped[UUID] = mapped_column(nullable=False, unique=True)
+    direction: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="in", server_default=text("'in'")
+    )
+    receipt_id: Mapped[UUID | None] = mapped_column(nullable=True, unique=True)
     sender_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     sender_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     body_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
@@ -52,13 +63,21 @@ class SmsMessage(BaseModel):
             ["ingestion_receipts.user_id", "ingestion_receipts.id"],
             ondelete="CASCADE",
         ),
+        CheckConstraint("direction IN ('in', 'out')", name="ck_sms_messages_direction"),
+        # The receipt's FK cascades a DELETE, never rewrites receipt_id: no FK action can
+        # leave a row this CHECK refuses (ADR-276).
+        CheckConstraint(
+            "(direction = 'in' AND receipt_id IS NOT NULL) "
+            "OR (direction = 'out' AND receipt_id IS NULL)",
+            name="ck_sms_messages_receipt_by_direction",
+        ),
         Index("ix_sms_owner_date", "user_id", "received_at", "id"),
         Index(
             "ix_sms_unmentioned",
             "user_id",
             "received_at",
             "id",
-            postgresql_where=text("proactive_mentioned_at IS NULL"),
+            postgresql_where=text("proactive_mentioned_at IS NULL AND direction = 'in'"),
         ),
         Index("ix_sms_owner_sender_date", "user_id", "sender_hash", "received_at", "id"),
     )

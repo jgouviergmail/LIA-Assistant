@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffectRequest } from '@/hooks/useEffectRequest';
+import { usePressedButton } from '@/hooks/usePressedButton';
 
 import { useState, useCallback, useOptimistic, useTransition, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -188,6 +189,20 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
 
   // ✅ useTransition for pending state during mutations
   const [isPending, startTransition] = useTransition();
+  /**
+   * Starts `work` as a transition; the promise settles once it is over, so a pressed act that
+   * returns it is forgotten when the act ends, not when it starts.
+   */
+  const runTransition = (work: () => Promise<void>): Promise<void> =>
+    new Promise(settle => {
+      startTransition(async () => {
+        try {
+          await work();
+        } finally {
+          settle();
+        }
+      });
+    });
   // W4b: replaces two native `confirm()` on the account deletion / GDPR
   // erasure paths — an OS dialog whose buttons ignore the app's language.
   const { confirm, confirmDialog } = useConfirm();
@@ -269,16 +284,17 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
   };
 
   // ✅ React 19 useOptimistic pattern: instant UI update with automatic rollback on error
-  const handleToggleActive = (userId: string, currentStatus: boolean) => {
+  // `false` when the person cancelled the reason prompt: the press started nothing.
+  const handleToggleActive = (userId: string, currentStatus: boolean): false | Promise<void> => {
     let reason: string | null = null;
 
     if (currentStatus) {
       // Deactivating - ask for reason
       reason = prompt(t('settings.admin.users.deactivation_reason_prompt'));
-      if (!reason) return; // User cancelled
+      if (!reason) return false; // User cancelled
     }
 
-    startTransition(async () => {
+    return runTransition(async () => {
       // 1. Optimistic UI update (instant)
       updateOptimisticUsers({ id: userId, updates: { is_active: !currentStatus } });
 
@@ -318,7 +334,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
 
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       try {
         const result = await deleteUserAccount(userId);
 
@@ -350,7 +366,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
 
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       // 1. Optimistic UI update (instant removal)
       updateOptimisticUsers({ id: userId, deleted: true });
 
@@ -509,7 +525,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
                       <UserActions
                         user={user}
                         t={t}
-                        disabled={isPending}
+                        busy={isPending}
                         onToggleActive={handleToggleActive}
                         onDelete={handleDeleteUser}
                         onErase={handleEraseUser}
@@ -606,18 +622,23 @@ function formatStat(value: number, kind: 'count' | 'eur', locale: string): strin
 function UserActions({
   user,
   t,
-  disabled,
+  busy,
   onToggleActive,
   onDelete,
   onErase,
 }: {
   user: AdminUserRow;
   t: Translate;
-  disabled: boolean;
-  onToggleActive: (userId: string, currentStatus: boolean) => void;
-  onDelete: (userId: string, userEmail: string) => void;
-  onErase: (userId: string, userEmail: string) => void;
+  /** An account act is on its way: the pressed button says so, every one refuses, focusable. */
+  busy: boolean;
+  /** The act's promise, or `false` when it started nothing (a cancelled prompt). */
+  onToggleActive: (userId: string, currentStatus: boolean) => false | Promise<void>;
+  /** Settles once the confirmation is dismissed, or once the deletion is over. */
+  onDelete: (userId: string, userEmail: string) => Promise<void>;
+  /** Settles once the confirmation is dismissed, or once the erasure is over. */
+  onErase: (userId: string, userEmail: string) => Promise<void>;
 }) {
+  const act = usePressedButton<'toggle' | 'delete' | 'erase'>(busy);
   const toggleLabel = user.is_active
     ? t('settings.admin.users.actions.deactivate')
     : t('settings.admin.users.actions.activate');
@@ -628,8 +649,7 @@ function UserActions({
         <Button
           variant={user.is_active ? 'destructive' : 'success'}
           size="sm"
-          onClick={() => onToggleActive(user.id, user.is_active)}
-          disabled={disabled}
+          {...act('toggle', () => onToggleActive(user.id, user.is_active))}
           className="min-w-[80px] justify-center"
           aria-label={`${toggleLabel} ${user.email}`}
         >
@@ -641,8 +661,7 @@ function UserActions({
         <Button
           variant="destructive"
           size="sm"
-          onClick={() => onDelete(user.id, user.email)}
-          disabled={disabled}
+          {...act('delete', () => onDelete(user.id, user.email))}
           className="min-w-[80px] justify-center"
           aria-label={`${t('settings.admin.users.actions.delete')} ${user.email}`}
         >
@@ -654,8 +673,7 @@ function UserActions({
         <Button
           variant="destructive"
           size="sm"
-          onClick={() => onErase(user.id, user.email)}
-          disabled={disabled}
+          {...act('erase', () => onErase(user.id, user.email))}
           className="min-w-[80px] justify-center"
           aria-label={`${t('settings.admin.users.actions.erase')} ${user.email}`}
         >

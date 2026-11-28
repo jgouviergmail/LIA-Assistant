@@ -37,6 +37,7 @@ from src.domains.tool_assists.door import AssistRun
 from src.domains.tool_assists.llm import ask_slot
 from src.domains.workbench.errors import NOT_CONNECTED, refuse
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.llm.output_schema import OutputSchema
 
 ResearchProvider = Literal["brave", "perplexity", "searxng", "wikipedia"]
 #: In order of preference: the person's own keys, then the instance's keyless search,
@@ -54,7 +55,7 @@ def assert_research_providers_complete() -> None:
     assert set(SEARCH_CONNECTORS) == set(get_args(ResearchProvider))
 
 
-class SearchQuery(BaseModel):
+class SearchQuery(OutputSchema):
     """A query inferred from the whole selection, never a fragment cut by the client."""
 
     query: str = Field(
@@ -298,6 +299,20 @@ async def research_selection(run: AssistRun, source: str) -> ResearchProposal:
         source=wrap_external_content(source, source_url="selection:page", source_type="selection"),
     )
     query = await ask_slot(run, prompt, SearchQuery)
+    return await _search_at(run, query, provider)
+
+
+async def search_explicit_query(run: AssistRun, query: str) -> ResearchProposal:
+    """Use the person's web query through the same provider door, without a model call."""
+    provider = await preferred_provider(run.user_id)
+    if provider is None:
+        refuse(NOT_CONNECTED)
+    return await _search_at(run, SearchQuery(query=query), provider)
+
+
+async def _search_at(
+    run: AssistRun, query: SearchQuery, provider: ResearchProvider
+) -> ResearchProposal:
     await guard.require_capability(PlatformCapability.WEB_SEARCH)()
     key = await _credentials(run.user_id, provider)
     async with run.reading(provider):

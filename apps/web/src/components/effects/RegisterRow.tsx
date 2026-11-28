@@ -71,7 +71,7 @@ export function RegisterRow({
   const { t } = useTranslation();
 
   return (
-    <li className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3">
+    <li className="flex items-start gap-3 rounded-surface border bg-card px-4 py-3">
       <span
         className={cn(
           'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',

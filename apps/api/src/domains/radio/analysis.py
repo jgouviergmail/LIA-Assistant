@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.domains.radio.constants import FACT_TEXT_MAX_CHARS
 from src.domains.radio.facts import FactKind, RadioFact, Sensitivity, SourceRef
 from src.domains.radio.numbers import readings_of, stated_numbers
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class AnalysisAngle(StrEnum):
@@ -46,7 +47,7 @@ class AnalysisPoint(BaseModel):
     text: str = Field(description="The point, in two to four sentences.")
 
 
-class AnalysisDraft(BaseModel):
+class AnalysisDraft(OutputSchema):
     """An expert's reading of one story."""
 
     model_config = ConfigDict(frozen=True)

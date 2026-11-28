@@ -146,7 +146,7 @@ export function AgendaEntries({ lng, entries, openId, hrefOf, linkRef }: AgendaE
               href={hrefOf(event)}
               scroll={false}
               aria-current={event.key === openId ? 'true' : undefined}
-              className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-primary/10"
+              className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-primary/10"
             >
               <span className="w-28 shrink-0 sm:w-36 text-xs text-muted-foreground">
                 {times ?? t('workbench.calendar.all_day')}
@@ -175,7 +175,7 @@ export function AgendaEntries({ lng, entries, openId, hrefOf, linkRef }: AgendaE
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`${t('workbench.calendar.join_call')} — ${summary}`}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Video className="h-4 w-4" aria-hidden="true" />
               </a>

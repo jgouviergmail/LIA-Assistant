@@ -24,9 +24,9 @@ import uuid
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.domains.rag_spaces import reindex
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDocumentStatus, RAGSpace
 from src.domains.rag_spaces.repository import (
@@ -42,13 +42,7 @@ NEW_MODEL = "embed-gen-new"
 
 
 async def _dims(db: AsyncSession) -> int:
-    res = await db.execute(
-        text(
-            "SELECT atttypmod FROM pg_attribute "
-            "WHERE attrelid = 'rag_chunks'::regclass AND attname = 'embedding'"
-        )
-    )
-    return int(res.scalar_one())
+    return settings.rag_spaces_embedding_dimensions
 
 
 async def _make_space(db: AsyncSession, *, serving: str | None = None) -> RAGSpace:

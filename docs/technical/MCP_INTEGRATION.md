@@ -564,7 +564,9 @@ Supporting mechanics:
   stream): the SDK does it itself since 2.2 and never reads the client's
   `follow_redirects`, which LIA sets to `False` to state the same policy. A
   server whose endpoint redirects to another origin fails with « Redirect to …
-  not followed »: register its final URL. A tool's `outputSchema` is validated
+  not followed »: register its final URL. (The OAuth calls to an authorization
+  server have their own rule, one checked hop at a time: see « An authorization
+  server that answers on another host ».) A tool's `outputSchema` is validated
   without fetching any remote `$ref` (GHSA-rwrf-2pqf-9j8j); an in-document
   `$defs` reference still resolves. Both are held by
   `apps/api/tests/unit/infrastructure/mcp/test_user_pool_untrusted_server.py`,
@@ -729,10 +731,16 @@ OAuth scopes define the permissions requested during the authorization flow. Man
 
 **Storage**: Scopes are stored in `oauth_metadata.requested_scopes` (JSONB column) — no additional DB migration required.
 
-**Priority chain** (in `oauth_flow.py:initiate_flow()`):
-1. User-specified `requested_scopes` (from the form field) — **highest priority**
-2. Auto-discovered `scopes_supported` from OAuth metadata (RFC 8414 / OpenID)
-3. Empty string (minimal permissions) — **fallback**
+**Selection** (ONE rule, `infrastructure/mcp/oauth_scopes.py`, read by the authorization request and the dynamic registration alike — the MCP authorization spec's, rungs 2-4 held equal to the reference SDK's `get_client_metadata_scopes` by `test_oauth_scopes.py`):
+1. User-specified `requested_scopes` (from the form field), sent verbatim — **highest priority**
+2. The `scope` of the server's `WWW-Authenticate` challenge, when the discovery read one (RFC 6750)
+3. The `scopes_supported` the **protected resource** declares (RFC 9728), from the same document that named the authorization server
+4. The `scopes_supported` its **authorization server** publishes (RFC 8414 / OpenID)
+5. None: the request carries no `scope`
+
+A rung that answers stops the descent, even with an empty list. A discovered selection (2-4) also asks for `offline_access`, with `prompt=consent`, when the authorization server publishes it (SEP-2207); the person's own scopes are never added to. Every value is reduced to RFC 6749 scope tokens. Until 2026-11-25 LIA read rung 4 alone: it asked Dropbox for the 39 scopes `www.dropbox.com` publishes (`files.permanent_delete` and team administration among them) where the resource declares 9. A discovery cached before that date does not know rung 3 and is refreshed at the next authorization, never read as "no scope" (`resource_scopes_supported`, `challenged_scope` in `oauth_metadata`). `task mcp:known-servers:check` prints, for every known OAuth server, how many scopes a sign-in asks and from which rung.
+
+**Vendor parameters** (`infrastructure/mcp/oauth_vendor_parameters.py`): what an authorization server requires beyond OAuth is DECLARED by its exact issuer, with the reason, the vendor's source and the date it was measured, and added where the request has no such key, never over one of the protocol's. First entry: `https://www.dropbox.com` → `token_access_type=offline`, the only way Dropbox issues a refresh token (without it, its 4-hour token cannot be renewed). The dynamic registration announces the selected scope (omitted when there is none, never sent empty).
 
 **Common OAuth scopes by provider**:
 
@@ -742,7 +750,7 @@ OAuth scopes define the permissions requested during the authorization flow. Man
 | Slack | Varies | `channels:read chat:write` | Depends on which tools you use |
 | Google | Varies | Provider-specific | Typically auto-discovered via OpenID |
 
-**Why user-specified scopes?** Many providers (GitHub notably) don't advertise supported scopes via OAuth metadata discovery. The heuristic fallback constructs endpoints but returns `scopes_supported: []`. Without explicit scopes, the authorization server grants a minimal token insufficient for actual API calls.
+**Why user-specified scopes?** Many providers (GitHub notably) don't advertise supported scopes via OAuth metadata discovery. The heuristic fallback constructs endpoints but publishes no `scopes_supported`. Without explicit scopes, the authorization server grants a minimal token insufficient for actual API calls.
 
 **Re-authorize flow**: saving new scopes withdraws the tokens (the client registration stays) and sets the server `auth_required`, so its card offers "Connect via OAuth" at once (see *Credential transition on update* below). "Disconnect OAuth" remains for an explicit revocation of an active server: it purges the tokens, keeps `client_id`/`client_secret`, and sets `auth_required`. Endpoint: `POST /api/v1/mcp/servers/{id}/oauth/disconnect`.
 
@@ -871,9 +879,91 @@ the inserted address alone, so LIA refused it until then. Strava publishes there
 no PKCE method, which LIA refuses as the MCP specification requires (it stays out of the known
 servers). The resource document keeps the host's root first on purpose: Asana publishes both for
 `…/v2/mcp`, naming two authorization servers, and the host's one, with dynamic registration, is the
-one every sign-in was made against. LIA does not check that a fetched document's `issuer` equals
-the issuer it was looked up for (RFC 8414 §3.3); the callback's `iss` is checked against the
-recorded one (RFC 9207).
+one every sign-in was made against. A document read on the host it was asked from is not held to
+its `issuer` (RFC 8414 §3.3); one reached on ANOTHER host through a redirect is (see below). The
+callback's `iss` is checked against the recorded one (RFC 9207).
+
+#### An authorization server that answers on another host
+
+Measured in production on 2026-11-18: a server's protected-resource document named the apex as
+its authorization server, where every address — the metadata, the client registration, the token
+endpoint — answered `308` to `www`. LIA followed no redirect and read anything but `200` as absent,
+so the server could not be discovered, registered with, or exchanged a code with.
+
+Every request to an authorization server now goes through ONE door,
+`infrastructure/mcp/oauth_transport.send_following_redirects` (the discovery documents, the client
+registration, the code exchange, the token refresh). It follows a redirect by hand, never through
+the client:
+
+| Rule | Why |
+|---|---|
+| Every hop passes the address check (HTTPS, public host) BEFORE it is contacted | A redirect is an address the server chose (SEC-008) |
+| At most `MCP_OAUTH_MAX_REDIRECTS` hops (a constant) | A loop ends in a refusal, not a timeout |
+| A request with a body is resent only on 307 or 308 | A 301, 302 or 303 would turn the code or the refresh token into a `GET`: refused, never rewritten |
+| Authorization server metadata reached on another host is used only if its `issuer` is the one asked (RFC 8414 §3.3) | The host that was asked sent LIA there; the document must still be about it |
+| The stored endpoints stay the ones the server published | The token refresh is bound to them (`oauth_refresh.persist_matching_oauth_refresh`) |
+
+A hop that leaves its host is recorded when the authorization STARTS (discovery and
+registration), and only for a document the flow uses: a discovery document is passed over unless
+it holds what the flow reads (`infrastructure/mcp/oauth_discovery_documents.py`: a protected
+resource naming a usable authorization server, or metadata with an authorization endpoint), and
+its redirect with it. Until 2026-11-18 an empty `authorization_servers` list raised `IndexError`,
+read as an unknown failure; it is now passed over like any unusable document. The redirections are
+kept in `oauth_metadata.redirections` while that discovery is reused, served as
+`oauth_redirections` (`asked_host`, `contacted_host`) and stated on the server's card: the person
+reads which other host their sign-in goes through. The assistant's read surface carries the same
+field. Hops followed later (the code exchange, a refresh) obey the same rules and are logged
+(`mcp_oauth_redirect_followed`, hosts only), not stored. A refused hop is logged
+`mcp_oauth_redirect_refused` with its reason (`method_not_kept`, `no_location`, `unsafe_target`,
+`too_many_hops`); its target received nothing.
+
+The MCP connection itself keeps its stricter rule: it never leaves the origin of the registered
+endpoint (see [Protocol Revisions & SDK](#protocol-revisions--sdk-adr-223)). No client of the MCP
+stack follows a redirect by itself: `test_oauth_transport.py` reads every module for it.
+
+The refresh re-checks its stored token endpoint where it uses it; a refusal there, like a refused
+redirect, is transient (`MCPRefreshTransientError`) — it proves nothing about the person's grant.
+
+Since the owner-approved 2026-11-21 amendment, `oauth_http.PinnedOAuthClient` sends every OAuth
+request through [ADR-326](../architecture/ADR-326-Linear-Flatteners-And-Pinned-Fetches.md)'s
+`pinned_stream`. A direct connection uses a validated IP; Host and TLS SNI keep the logical hostname.
+HTTP pools are scoped to the logical origin, so another host on the same IP must authenticate
+its own certificate; same-origin connections remain reusable.
+HTTPX keeps logical URLs and scopes cookies to that hostname, so two servers sharing an IP
+cannot inherit each other's cookies. HTTPX encodes the form/JSON payloads, and `read_bounded` enforces
+`MCP_OAUTH_MAX_RESPONSE_BYTES` while decoding the response. Cancellation closes the stream;
+a lost token-exchange answer is not replayed. The existing redirect and issuer policies remain.
+The owner approved the shared-transport extension after a native CONNECT test exposed an IP/name
+certificate mismatch. `PinnedAsyncClient` now preserves the correct TLS names through HTTP and
+HTTPS proxies; native tests cover both certificates, proxy authentication and `NO_PROXY`. The
+adapter uses pinned HTTPX/HTTPcore internals, so dependency updates must rerun those contracts.
+Current-snapshot global validation and real external grants remain separate qualification steps.
+
+#### Why an authorization could not start
+
+`POST /mcp/servers/{id}/oauth/authorize` answers a refusal by code (`detail.code`), which the web
+app states in the person's language on both surfaces that start an authorization: the server's
+card in the settings and the authorization card the assistant shows in the chat, whose start
+route lets the same refusal through (`apps/web/src/lib/mcp-oauth-failure.ts`; the two vocabularies
+are held equal by `test_oauth_failure_web_contract.py`). The flow raises
+`MCPOAuthFlowError(MCPOAuthFailure)`; `user_mcp/authorization_errors.py` owns the answers, and the
+log line `user_mcp_oauth_initiate_failed` carries the `reason`.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `mcp_oauth_authorization_server_not_found` | 424 | Nothing the server publishes names an authorization server |
+| `mcp_oauth_metadata_unavailable` | 424 | The authorization server is named, its metadata could not be read |
+| `mcp_oauth_pkce_unsupported` | 424 | No PKCE S256, which MCP requires |
+| `mcp_oauth_authorization_endpoint_refused` | 424 | The authorization endpoint is not HTTPS on a public host |
+| `mcp_oauth_client_required` | 422 | No stored client and no dynamic registration: the person brings an OAuth application |
+| `mcp_oauth_issuer_changed` | 409 | The stored client belongs to an authorization server the server left |
+| `mcp_oauth_callback_not_configured` | 503 | `MCP_USER_OAUTH_CALLBACK_BASE_URL` is not set on this instance |
+| `mcp_oauth_failed` | 500 | A failure the flow did not name (shown as the generic failure) |
+
+None answers 502 or 504. This door answered 502 until 2026-11-18, and in production the answer
+never reached the page: the tunnel counted the 502 as it left, the browser received a 503 it could
+not read (no CORS headers), and the person saw « Failed to fetch ». A proxy on the path owns those
+two statuses; a dependency that failed is a 424.
 
 When strategies 3 & 4 fail (e.g., GitHub doesn't implement RFC 8414), a **convention-based heuristic** probes `{auth_server_url}/authorize`. If the endpoint exists (any status except 404/5xx), it constructs:
 

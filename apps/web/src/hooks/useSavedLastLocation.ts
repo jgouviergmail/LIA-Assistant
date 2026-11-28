@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import apiClient from '@/lib/api-client';
 import { logger } from '@/lib/logger';
+import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
 import type { User } from '@/lib/auth';
 
@@ -15,40 +16,48 @@ export interface LastLocationView {
   stale: boolean;
 }
 
-/** Late or foreign replies cannot replace the current account's saved position. */
+/**
+ * Late or foreign replies cannot replace the current account's saved position.
+ *
+ * A reply belongs to the account's CONSENT PERIOD — its id, and whether it
+ * consents: a position read before a withdrawal never shows again after a new
+ * consent, while a refreshed profile (a new user object for the same person and
+ * consent) keeps it on screen, never a visible reload (owner rule 2026-11-26).
+ */
 export function useSavedLastLocation(user: User | null, optedIn: boolean) {
-  const [reply, setReply] = useState<{ owner: User; value: LastLocationView } | null>(null);
-  const [readFailure, setReadFailure] = useState<User | null>(null);
+  const userId = user?.id;
+  const period = userId ? `${userId}:${optedIn ? 'consented' : 'withdrawn'}` : undefined;
+  const [stored, setReply] = useApplicationAccountState<LastLocationView | null>(period, null);
+  const [readFailed, setReadFailed] = useApplicationAccountState(period, false);
   const readSequence = useRef(0);
-  const activeOwner = useRef(user?.id);
-  const stored = reply && reply.owner === user ? reply.value : null;
+  const activeOwner = useRef(userId);
   const clearStored = useCallback(() => {
-    if (!user || activeOwner.current !== user.id) return;
+    if (!userId || activeOwner.current !== userId) return;
     readSequence.current += 1;
     setReply(null);
-  }, [user]);
+  }, [userId, setReply]);
 
   const fetchStored = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     const sequence = ++readSequence.current;
     try {
       const data = await apiClient.get<LastLocationView>('/auth/me/last-location');
       if (sequence !== readSequence.current) return;
-      setReply({ owner: user, value: data });
-      setReadFailure(null);
+      setReply(data);
+      setReadFailed(false);
     } catch (err) {
       logger.warn('last_known_location_stored_fetch_failed', {
         component: 'LastKnownLocationSection',
         error: String(err),
       });
-      if (sequence === readSequence.current) setReadFailure(user);
+      if (sequence === readSequence.current) setReadFailed(true);
       throw err;
     }
-  }, [user]);
+  }, [userId, setReply, setReadFailed]);
 
   // Initial fetch + refresh after toggle.
   useEffect(() => {
-    activeOwner.current = user?.id;
+    activeOwner.current = userId;
     const sequence = readSequence.current;
     // Finish Strict Mode setup/cleanup before IO, matching the shared query owner.
     queueMicrotask(() => {
@@ -58,13 +67,13 @@ export function useSavedLastLocation(user: User | null, optedIn: boolean) {
       readSequence.current += 1;
       activeOwner.current = undefined;
     };
-  }, [optedIn, fetchStored, user?.id]);
+  }, [optedIn, fetchStored, userId]);
   const releaseRead = useCallback(() => {}, []);
-  useApplicationResourceSync(optedIn ? user?.id : undefined, 'locations', fetchStored, releaseRead);
+  useApplicationResourceSync(optedIn ? userId : undefined, 'locations', fetchStored, releaseRead);
 
   return {
     stored: optedIn ? stored : null,
-    readFailed: !!user && readFailure === user,
+    readFailed: !!userId && readFailed,
     clearStored,
   };
 }

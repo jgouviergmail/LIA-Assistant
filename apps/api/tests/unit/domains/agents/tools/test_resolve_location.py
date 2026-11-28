@@ -1,4 +1,4 @@
-"""Unit tests for the location-resolution chokepoint (runtime_helpers).
+"""Unit tests for the shared location-resolution helper.
 
 ``resolve_location`` is the single cascade every location-aware tool goes
 through (places, weather, routes, the skill runner) — and, by absence of a
@@ -7,9 +7,8 @@ opt-in persisted last-known location between the live browser position and
 the home address:
 
 - implicit (no location phrase): browser > last_known (fresh) > home > silent
-- current/query ("near me", "where am I"): browser > last_known (fresh,
-  ``as_of`` carried so the model can state the position's age) > localized
-  fallback message
+- current/query ("near me", "where am I"): the same shared cascade, with a
+  configured home as the final source and the real source retained
 - home ("chez moi"): home > browser > fallback — a dated position is NOT a
   valid answer to a "home" reference and never enters this branch
 
@@ -143,15 +142,18 @@ class TestCurrentAndQueryCascade:
         assert location.as_of == AS_OF
         assert fallback is None
 
+    @pytest.mark.parametrize("message", ["où suis-je ?", "restaurants près de moi"])
+    async def test_configured_home_is_the_shared_final_fallback(self, message: str) -> None:
+        with _patch_last_known(None), _patch_home(HOME):
+            location, fallback = await resolve_location(_runtime(), message, "fr")
+        assert location == HOME
+        assert fallback is None
+
     async def test_no_source_yields_the_localized_fallback_message(self) -> None:
-        with _patch_last_known(None), _patch_home(HOME) as home:
+        with _patch_last_known(None), _patch_home(None):
             location, fallback = await resolve_location(_runtime(), "où suis-je ?", "fr")
         assert location is None
         assert fallback is not None
-        # Home is NEVER an answer to "where am I": the branch must not even
-        # consult it (answering a current-position question with the home
-        # address is the lie this whole feature removes).
-        home.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

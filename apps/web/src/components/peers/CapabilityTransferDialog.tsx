@@ -99,7 +99,7 @@ function Inventory({ preview }: { preview: CapabilityTransfer }) {
             <Files className="h-4 w-4 text-primary" aria-hidden />
             {t('settings.capability_share.files')}
           </h3>
-          <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2 text-xs">
+          <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2 text-xs">
             {preview.files.map(file => (
               <li key={file.path} className="flex justify-between gap-3">
                 <span className="min-w-0 break-words">{file.path}</span>
@@ -308,7 +308,13 @@ export function CapabilityTransferDialog({
             {t('settings.capability_share.execution_notice')}
           </p>
         )}
-        <fieldset disabled={transfer.pending || !!transfer.preview} className="space-y-2">
+        {/* A preview locks the recipient (`disabled`). A pending request only holds it:
+            `aria-disabled` and a refused pick, so a radio holding the focus keeps it. */}
+        <fieldset
+          disabled={!!transfer.preview}
+          aria-disabled={transfer.pending || undefined}
+          className="space-y-2"
+        >
           <legend className="text-sm font-medium">
             {t('settings.capability_share.recipient')}
           </legend>
@@ -323,7 +329,9 @@ export function CapabilityTransferDialog({
               recipients={recipients}
               groupName={group}
               selected={connection}
-              onSelect={setConnection}
+              onSelect={peerConnection => {
+                if (!transfer.pending) setConnection(peerConnection);
+              }}
             />
           )}
         </fieldset>

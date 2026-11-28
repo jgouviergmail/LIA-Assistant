@@ -84,6 +84,26 @@ class TestReadingOneTurn:
         assert len(rows) == 2
         assert rows[0].claimed_at <= rows[1].claimed_at
 
+    async def test_several_runs_come_back_in_the_order_things_happened(
+        self, async_session: AsyncSession, user: User
+    ) -> None:
+        """A ticket's record spans its runs (lot 29b): one read, one order."""
+        first = await _claim(async_session, _request(user, "s1", run_id="run-S1"))
+        second = await _claim(async_session, _request(user, "s2", run_id="run-S2"))
+        third = await _claim(async_session, _request(user, "s3", run_id="run-S1"))
+        await _claim(async_session, _request(user, "s4", run_id="run-other"))
+
+        rows = await EffectLedgerRepository(async_session).list_for_runs(["run-S2", "run-S1"])
+
+        assert [row.id for row in rows] == [first, second, third]
+
+    async def test_no_run_asked_reads_nothing(
+        self, async_session: AsyncSession, user: User
+    ) -> None:
+        await _claim(async_session, _request(user, "n1", run_id="run-N"))
+
+        assert await EffectLedgerRepository(async_session).list_for_runs([]) == []
+
 
 class TestTheJournalCountsTheWholeSet:
     async def test_the_total_is_not_the_page(self, async_session: AsyncSession, user: User) -> None:

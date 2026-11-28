@@ -105,6 +105,10 @@ OAuth setup is a two-step process:
 • If refresh fails, status reverts to "Authentication required"
 • Click "Connect OAuth" again to re-authorize
 
+**ℹ️ When the provider answers from another address:**
+• Some authorization services redirect to another host (their www address, for instance). LIA follows that redirect once it has checked the new address, and the server card tells you which host your sign-in goes through
+• If the authorization cannot start, LIA tells you why (no authorization service found, a Client ID to provide, and so on)
+
 ## How does LIA use MCP tools in a conversation?
 
 LIA selects MCP tools alongside native tools using your question and the server's description. Write that description carefully, test discovery, and use the server switch to pause it without deleting its configuration.

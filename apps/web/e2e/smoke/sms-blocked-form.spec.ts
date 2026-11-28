@@ -5,6 +5,7 @@
  */
 import { test, expect, idleNotificationStream } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { smsSendingOff } from '../fixtures/sms-sending';
 
 const empty = { total: 0, revision: 1, as_of: '2026-10-19T13:00:00Z', next_cursor: null };
 
@@ -18,11 +19,12 @@ for (const width of [390, 1280]) {
     await authenticate({ language: 'fr', timezone: 'Europe/Paris' });
     await mockApi([
       idleNotificationStream,
+      smsSendingOff,
       {
         url: '**/api/v1/config',
         json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
       },
-      { url: '**/api/v1/sms/search', json: { items: [], ...empty } },
+      { url: '**/api/v1/sms/{search,display-search}', json: { items: [], ...empty } },
       { url: '**/api/v1/sms/senders**', json: { items: [], ...empty } },
       {
         url: '**/api/v1/sms/blocked-senders**',

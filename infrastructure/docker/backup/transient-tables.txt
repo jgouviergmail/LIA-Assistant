@@ -1,0 +1,5 @@
+# Data is intentionally excluded from native backups; schema is retained.
+# Keep compose POSTGRES_EXTRA_OPTS in sync; the training backup guard checks it.
+# training_payloads left this list on 2026-11-18: a rehearsal is kept until its
+# owner deletes it, so its words are durable data a restore must bring back.
+training_mail_payloads

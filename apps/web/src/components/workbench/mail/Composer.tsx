@@ -87,6 +87,7 @@ function boundsOf(tool: WorkbenchToolAvailability) {
 }
 
 export interface ComposerProps {
+  trainingImport?: import('@/types/training').TrainingMailImportAuthority;
   lng: Language;
   target: ComposerTarget;
   tool: WorkbenchToolAvailability;
@@ -129,6 +130,7 @@ export function Composer({
   signatureBlock = '',
   senders = [],
   onLost,
+  trainingImport,
 }: ComposerProps) {
   const { t } = useTranslation(lng);
   const { confirm, confirmDialog } = useToolConfirm();
@@ -137,6 +139,7 @@ export function Composer({
   const [edition, setEdition] = useState(0);
   const bounds = boundsOf(tool);
   const state = useComposer({
+    trainingImport,
     target,
     writing,
     recipientsMax: bounds.recipientsMax,
@@ -242,7 +245,7 @@ export function Composer({
         onKeyDown={onKeyDown}
         {...drop.handlers}
         className={cn(
-          'fixed z-50 flex-col bg-card shadow-2xl max-sm:inset-0 sm:bottom-4 sm:right-4 sm:max-h-[calc(100dvh-2rem)] sm:w-[min(42rem,calc(100vw-2rem))] sm:rounded-lg sm:border',
+          'fixed z-50 flex-col bg-card shadow-2xl max-sm:inset-0 sm:bottom-4 sm:right-4 sm:max-h-[calc(100dvh-2rem)] sm:w-[min(42rem,calc(100vw-2rem))] sm:rounded-surface sm:border',
           holding ? 'hidden' : 'flex'
         )}
       >
@@ -364,6 +367,11 @@ function BodyField({
         <Textarea
           id={fieldId}
           value={fields.body}
+          readOnly={
+            state.importStatus === 'withdrawn' ||
+            state.importStatus === 'saved' ||
+            state.importStatus === 'unknown'
+          }
           maxLength={maxLength}
           rows={8}
           onChange={event => set({ body: event.target.value })}
@@ -433,7 +441,7 @@ function AnsweredMessage({ lng, target }: { lng: Language; target: ComposerTarge
   const { t } = useTranslation(lng);
   if (target.kind !== 'reply' && target.kind !== 'forward') return null;
   return (
-    <details open className="rounded-md border bg-muted/30">
+    <details open className="rounded-lg border bg-muted/30">
       <summary className="cursor-pointer px-3 py-2 text-xs text-muted-foreground">
         {t('workbench.mail.compose.answered')}
       </summary>
@@ -545,13 +553,18 @@ function ComposerNotices({ lng, state }: { lng: Language; state: ComposerState }
   const { problem, status } = state;
   return (
     <>
+      {state.importStatus && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(`theatre.mail.status.${state.importStatus}`)}
+        </p>
+      )}
       {problem && !problem.field && (
         <p role="alert" className="text-sm text-destructive">
           {t(problem.key, problem.values ?? {})}
         </p>
       )}
       {status === 'unknown' && (
-        <p role="alert" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+        <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
           {t('workbench.mail.compose.unknown')}
         </p>
       )}
@@ -573,6 +586,7 @@ function ComposerFooter({ lng, state, uploading, offersDrafts, onCancel }: Compo
   const { t } = useTranslation(lng);
   const { status } = state;
   const settled = status === 'unknown';
+  const importBlocked = !!state.importStatus && state.importStatus !== 'ready';
   return (
     <ToolActions className="max-sm:mt-auto">
       <CancelButton lng={lng} onClick={onCancel} />
@@ -581,7 +595,7 @@ function ComposerFooter({ lng, state, uploading, offersDrafts, onCancel }: Compo
           type="button"
           variant="outline"
           isLoading={status === 'saving'}
-          aria-disabled={status === 'sending' || settled || undefined}
+          aria-disabled={status === 'sending' || settled || importBlocked || undefined}
           onClick={() => void state.saveDraft()}
         >
           {t('workbench.mail.compose.save_draft')}
@@ -590,7 +604,7 @@ function ComposerFooter({ lng, state, uploading, offersDrafts, onCancel }: Compo
       <Button
         type="submit"
         isLoading={status === 'sending'}
-        aria-disabled={settled || status === 'saving' || uploading || undefined}
+        aria-disabled={importBlocked || settled || status === 'saving' || uploading || undefined}
         className="gap-1.5"
       >
         <Send className="h-4 w-4" aria-hidden="true" />

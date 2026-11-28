@@ -15,9 +15,10 @@
 
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderPlus, HardDriveDownload } from '@/lib/icons';
+import { FolderPlus, HardDriveDownload, FolderOpen } from '@/lib/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useDrivePreflight } from '@/hooks/useDriveSources';
 import { DriveSourceCard } from './DriveSourceCard';
 import { DriveFolderPickerDialog } from './DriveFolderPickerDialog';
@@ -124,9 +125,7 @@ export function DriveSourcesList({
 
       {/* Sources list or empty state */}
       {sources.length === 0 ? (
-        <div className="rounded-lg border border-dashed bg-card p-6 text-center">
-          <p className="text-sm text-muted-foreground">{t('spaces.drive.empty')}</p>
-        </div>
+        <EmptyState icon={FolderOpen} description={t('spaces.drive.empty')} />
       ) : (
         <div className="space-y-2">
           {sources.map(source => (

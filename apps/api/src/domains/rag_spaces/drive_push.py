@@ -37,17 +37,24 @@ per finding:
 - **A wake reads one drive.** The feed is the account's, on the provider the
   notification came from; a folder of the other drive waits (``drive_provider``).
   A feed that forgot its token, as Graph's does, is rebased like a long one.
+
+The restoration of lost originals (ADR-395 §7) applies a window of its own:
+the files whose originals were lost, asked of the drive by the id each document
+stored (``restore_files``) — a full synchronisation walks a bounded tree and
+could never reach one past its bound.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from uuid import UUID
 
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import (
@@ -55,7 +62,7 @@ from src.core.constants import (
     RAG_DRIVE_PUSH_TRUNCATIONS_TTL_SECONDS,
     REDIS_KEY_DRIVE_PUSH_TRUNCATIONS_PREFIX,
 )
-from src.core.exceptions import ExternalServiceError
+from src.core.exceptions import ConnectorAPIError, ExternalServiceError
 from src.domains.connectors.clients.onedrive_changes import ChangesFeedLostError
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import ConnectorCredentials
@@ -73,6 +80,8 @@ from src.domains.rag_spaces.drive_changes import (
     iter_change_pages,
 )
 from src.domains.rag_spaces.drive_ingest import (
+    DocumentProcessingArgs,
+    IngestResult,
     ingest_drive_file,
     is_supported_drive_file,
     process_queued,
@@ -81,8 +90,14 @@ from src.domains.rag_spaces.drive_ingest import (
 from src.domains.rag_spaces.drive_provider import drive_client_of
 from src.domains.rag_spaces.drive_sync import RAGDriveSyncService, sync_folder_background
 from src.domains.rag_spaces.jobs_repository import DRIVE_SOURCE_TABLE, RAGJobsRepository
-from src.domains.rag_spaces.models import RAGDriveSyncStatus
-from src.domains.rag_spaces.repository import RAGDriveSourceRepository
+from src.domains.rag_spaces.models import RAGDriveSource, RAGDriveSyncStatus
+from src.domains.rag_spaces.repository import RAGDocumentRepository, RAGDriveSourceRepository
+from src.domains.rag_spaces.source_worker_lease import (
+    SourceLeaseLost,
+    background_source_lease,
+    require_source_worker,
+)
+from src.domains.rag_spaces.source_worker_runtime import run_source_worker, source_worker_external
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.database.session import get_db_context
@@ -90,6 +105,7 @@ from src.infrastructure.observability.metrics_push_channels import (
     rag_drive_push_drains_total,
     rag_drive_push_reindex_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
@@ -120,10 +136,8 @@ def _export_at_zero() -> None:
     a series' first increase is invisible to ``increase()``, and a panel reads
     « No data » for a healthy 0.
     """
-    for outcome in WAKE_OUTCOMES:
-        rag_drive_push_reindex_total.labels(outcome=outcome)
-    for end in DRAIN_ENDS:
-        rag_drive_push_drains_total.labels(end=end)
+    export_at_zero(rag_drive_push_reindex_total, outcome=WAKE_OUTCOMES)
+    export_at_zero(rag_drive_push_drains_total, end=DRAIN_ENDS)
 
 
 _export_at_zero()
@@ -131,6 +145,20 @@ _export_at_zero()
 
 class _FeedUnavailable(Exception):
     """The feed's FIRST page could not be read for want of the provider (nothing read)."""
+
+
+@dataclass(slots=True)
+class _WindowWork:
+    """Queued documents and explicit failures survive every incremental reader."""
+
+    queued: list[DocumentProcessingArgs] = field(default_factory=list)
+    failed: int = 0
+
+    def add(self, result: IngestResult) -> None:
+        if result.outcome == "queued" and result.process_kwargs is not None:
+            self.queued.append(result.process_kwargs)
+        elif result.outcome == "failed":
+            self.failed += 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,7 +365,10 @@ async def _offer(user_id: UUID, credentials: ConnectorCredentials, entry: Touche
         # it, never a replay of every change.
         return await _resync_in_full(user_id, route)
     return await _launch_locked(
-        route, lambda: _apply(user_id, credentials, entry), name=f"drive_push_apply_{route.id}"
+        route,
+        user_id,
+        lambda: _apply(user_id, credentials, entry),
+        name=f"drive_push_apply_{route.id}",
     )
 
 
@@ -345,25 +376,29 @@ async def _resync_in_full(user_id: UUID, route: SourceRoute) -> str:
     """Hand the whole tree to a full synchronisation, as the manual path does."""
     return await _launch_locked(
         route,
+        user_id,
         lambda: sync_folder_background(route.space_id, route.id, user_id),
         name=f"drive_sync_{route.id}",
     )
 
 
 async def _launch_locked(
-    route: SourceRoute, work: Callable[[], Coroutine[Any, Any, None]], *, name: str
+    route: SourceRoute, user_id: UUID, work: Callable[[], Coroutine[Any, Any, None]], *, name: str
 ) -> str:
     """Take the source's sync lock, then start ``work`` under it — never before.
 
     ``work`` is a factory: the coroutine exists only once the lock is held, so a
     refused lock leaves no coroutine that nobody awaits.
     """
+    lease = background_source_lease("drive", route.id, route.space_id, user_id)
     async with get_db_context() as db:
-        if not await RAGDriveSyncService(db).try_acquire_sync_lock(route.id):
+        if not await RAGDriveSyncService(db).try_acquire_sync_lock(
+            route.id, worker_id=lease.worker_id
+        ):
             # Refused because the source is syncing — or because it is gone.
             gone = await RAGDriveSourceRepository(db).get_by_id(route.id) is None
             return _NO_LINKED_FOLDER if gone else _LOCKED
-    safe_fire_and_forget(work(), name=name)
+    safe_fire_and_forget(run_source_worker(lease, work), name=name)
     return _REINDEXED
 
 
@@ -378,16 +413,20 @@ async def _apply(user_id: UUID, credentials: ConnectorCredentials, entry: Touche
             if source is None:
                 return  # unlinked meanwhile: the lock went with the row
             try:
-                queued = await _apply_changes(db, client, entry, user_id)
+                work = await _apply_changes(db, client, entry, user_id)
                 # The last change may only have READ (a removal of nothing):
                 # end that transaction before the embeddings reach the network.
                 await db.commit()
-                synced, _failed = await process_queued(
-                    queued, source_id=route.id, source_table=DRIVE_SOURCE_TABLE
-                )
-                await repo.update(source, _completed(source, entry, synced))
+                values = await _indexed_window(db, source, work)
+                if not work.failed:
+                    values["folder_ids"] = list(entry.folder_ids)
+                await repo.update(source, values)
+            except SourceLeaseLost:
+                raise
             except Exception as exc:  # noqa: BLE001 — the source must not stay locked
                 await db.rollback()
+                await db.refresh(source)
+                await require_source_worker(db)
                 await repo.update(source, _released_on_error(exc))
                 logger.exception("rag_drive_push_reindex_source_failed", source_id=str(route.id))
             await db.commit()
@@ -396,59 +435,174 @@ async def _apply(user_id: UUID, credentials: ConnectorCredentials, entry: Touche
 
 
 async def _apply_changes(
-    db: Any, client: Any, entry: TouchedSource, user_id: UUID
-) -> list[dict[str, Any]]:
-    """Removals and ingestions of one window; the ingestion kwargs to embed."""
+    db: AsyncSession, client: Any, entry: TouchedSource, user_id: UUID
+) -> _WindowWork:
+    """Collect one window's ingestions without discarding declared failures."""
     jobs = RAGJobsRepository(db)
-    queued: list[dict[str, Any]] = []
+    work = _WindowWork()
     for change in entry.changes:
-        kwargs = await _apply_change(db, client, jobs, entry.source, change, user_id)
-        if kwargs is not None:
-            queued.append(kwargs)
-    return queued
+        work.add(await _apply_change(db, client, jobs, entry.source, change, user_id))
+    return work
 
 
 async def _apply_change(
-    db: Any,
+    db: AsyncSession,
     client: Any,
     jobs: RAGJobsRepository,
     route: SourceRoute,
     change: dict[str, Any],
     user_id: UUID,
-) -> dict[str, Any] | None:
-    """One change → a removal, a queued ingestion (its kwargs) or nothing."""
+) -> IngestResult:
+    """One change retains its explicit ingestion result, including a failure."""
     file = change.get("file") or {}
     file_id = str(change.get("fileId") or file.get("id") or "")
     if not file_id:
-        return None
+        return IngestResult("skipped")
     if change.get("removed") or file.get("trashed"):
         await remove_drive_document(
             db, space_id=route.space_id, source_id=route.id, user_id=user_id, file_id=file_id
         )
-        return None
+        return IngestResult("skipped")
     if not is_supported_drive_file(file):
-        return None
+        return IngestResult("skipped")
     await jobs.heartbeat_source(route.id, settings.rag_job_lease_ttl_seconds)
-    result = await ingest_drive_file(
+    return await ingest_drive_file(
         db, client, space_id=route.space_id, source_id=route.id, user_id=user_id, drive_file=file
     )
-    return result.process_kwargs if result.outcome == "queued" else None
 
 
-def _completed(source: Any, entry: TouchedSource, synced: int) -> dict[str, Any]:
-    """The completion of a push window, releasing the lease."""
+#: What an ingestion reads of a file, and whether it was trashed — asked of
+#: the drive for each lost original (OneDrive answers its normalised item).
+_RESTORE_FIELDS = ["id", "name", "mimeType", "modifiedTime", "size", "trashed"]
+
+
+async def restore_files(source_id: UUID, user_id: UUID, file_ids: Sequence[str]) -> bool:
+    """Download again, by id, the files whose originals were lost (ADR-395 §7).
+
+    Each file is asked of the drive by the id its document stored and applied
+    as a push window applies a change: ingested again while it is still there
+    (its original gone, the freshness rule never calls it current), removed
+    when it was deleted or trashed. Runs under the lease the caller took and
+    releases the source as a window does, its routing set untouched.
+
+    Args:
+        source_id: The linked folder, already locked SYNCING by the caller.
+        user_id: The owner.
+        file_ids: The files whose originals were lost.
+
+    Returns:
+        True only when every requested file was reconciled and indexed;
+        False on partial work, a missing source or an inactive connector.
+    """
+    async with get_db_context() as db:
+        repo = RAGDriveSourceRepository(db)
+        source = await repo.get_by_id(source_id)
+        if source is None:
+            return False
+        route = SourceRoute.of(source)
+        await db.commit()
+        connectors = DetachedConnectorService()
+        async with connectors.unit_of_work() as connector_service:
+            credentials = await connector_service.get_connector_credentials(
+                user_id, ConnectorType(route.provider)
+            )
+        if not credentials:
+            await require_source_worker(db)
+            await repo.update(
+                source,
+                _released_on_error(RuntimeError("The folder's drive connector is not active")),
+            )
+            await db.commit()
+            return False
+        client = drive_client_of(route.provider, user_id, credentials, connectors)
+        try:
+            async with space_read(user_id=user_id, section=SECTION_DRIVE):
+                work = await _restore_window(db, client, route, file_ids, user_id)
+                await db.commit()  # nothing held while the files embed (ADR-304)
+                values = await _indexed_window(db, source, work)
+            await repo.update(source, values)
+            await db.commit()
+        except SourceLeaseLost:
+            raise
+        except Exception as exc:
+            await db.rollback()
+            await db.refresh(source)
+            await require_source_worker(db)
+            await repo.update(source, _released_on_error(exc))
+            await db.commit()
+            raise
+        finally:
+            await client.close()
+    return not work.failed
+
+
+async def _restore_window(
+    db: AsyncSession, client: Any, route: SourceRoute, file_ids: Sequence[str], user_id: UUID
+) -> _WindowWork:
+    """Each lost original's file as the drive has it now, applied as a change."""
+    jobs = RAGJobsRepository(db)
+    work = _WindowWork()
+    for file_id in file_ids:
+        # Renews the lease AND ends the transaction before the drive answers.
+        await jobs.heartbeat_source(route.id, settings.rag_job_lease_ttl_seconds)
+        try:
+            change = await source_worker_external(partial(_current_change, client, file_id))
+        except SourceLeaseLost:
+            raise
+        except Exception as exc:  # noqa: BLE001 — one file must not stop the pass
+            logger.warning(
+                "rag_drive_restore_file_unreadable",
+                source_id=str(route.id),
+                file_id=file_id,
+                error_type=type(exc).__name__,
+            )
+            work.failed += 1
+            continue
+        work.add(await _apply_change(db, client, jobs, route, change, user_id))
+    return work
+
+
+async def _current_change(client: Any, file_id: str) -> dict[str, Any]:
+    """What the drive says of one file now; a file it no longer has is a removal."""
+    try:
+        file = await client.get_file_metadata(file_id, fields=_RESTORE_FIELDS)
+    except ConnectorAPIError as exc:
+        if exc.upstream_status_code == 404:
+            return {"fileId": file_id, "removed": True}
+        raise
+    return {"fileId": file_id, "file": file}
+
+
+def _restored(ready: int) -> dict[str, Any]:
+    """The release of a restoration pass: COMPLETED, its count read, nothing re-routed."""
     return {
         "sync_status": RAGDriveSyncStatus.COMPLETED,
         "last_sync_at": datetime.now(UTC),
-        "synced_file_count": (source.synced_file_count or 0) + synced,
-        # A NEW list: the routing set the feed left behind.
-        "folder_ids": list(entry.folder_ids),
+        "synced_file_count": ready,
         "error_message": None,
         "lease_expires_at": None,
         "worker_id": None,
         "attempts": 0,
         "heartbeat_at": None,
     }
+
+
+async def _indexed_window(
+    db: AsyncSession, source: RAGDriveSource, work: _WindowWork
+) -> dict[str, object]:
+    """Only complete indexing closes a window; counts come from its actual ready rows."""
+    _synced, failed = await process_queued(
+        work.queued, source_id=source.id, source_table=DRIVE_SOURCE_TABLE
+    )
+    work.failed += failed
+    await require_source_worker(db)
+    ready = await RAGDocumentRepository(db).count_ready_drive_documents(source.id)
+    if work.failed:
+        return {
+            **_released_on_error(RuntimeError("Synchronization incomplete; retry the source.")),
+            "synced_file_count": ready,
+        }
+    return _restored(ready)
 
 
 def _released_on_error(exc: Exception) -> dict[str, Any]:
@@ -458,6 +612,7 @@ def _released_on_error(exc: Exception) -> dict[str, Any]:
         "error_message": str(exc)[:500],
         "lease_expires_at": None,
         "worker_id": None,
+        "heartbeat_at": None,
     }
 
 

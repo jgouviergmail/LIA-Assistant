@@ -22,8 +22,17 @@ import type { LucideIcon } from '@/lib/icons';
 import type { ProductSceneId } from '../demo/scenes';
 import {
   CloudSun,
+  Clapperboard,
   Activity,
   Armchair,
+  Drama,
+  FilePenLine,
+  History,
+  Languages,
+  NotebookPen,
+  PencilLine,
+  Target,
+  UsersRound,
   Camera,
   Gamepad2,
   Hand,
@@ -95,12 +104,14 @@ import {
 
 export type ChapterId =
   | 'tools'
+  | 'studio'
   | 'act'
   | 'know'
   | 'anticipate'
   | 'control'
   | 'grow'
   | 'connect'
+  | 'practice'
   | 'world';
 
 export const WORLD_CHAPTER_ANCHOR = 'chapter-world';
@@ -110,7 +121,7 @@ export interface ChapterConfig {
   /** Shared illustration tone and fallback scene; a chapter may show a capture. */
   scene: ProductSceneId;
   /** i18n suffix under `landing.chapters.`: a stable name, never the chapter's place. */
-  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8';
+  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10';
   /** Anchor id (chapter rail + deep links). */
   anchor: string;
   num: string;
@@ -144,11 +155,28 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     tinted: true,
   },
   {
+    id: 'studio',
+    scene: 'research',
+    key: 'c9',
+    anchor: 'chapter-studio',
+    num: '02',
+    benefits: 4,
+    catalog: [
+      'writing',
+      'writing_proposals',
+      'writing_versions',
+      'media_tv',
+      'media_cinema',
+      'media_watchlist',
+    ],
+    tinted: false,
+  },
+  {
     id: 'act',
     scene: 'decision',
     key: 'c1',
     anchor: 'chapter-act',
-    num: '02',
+    num: '03',
     benefits: 3,
     catalog: [
       'multi_agent',
@@ -169,14 +197,14 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'email_share',
       'generated_files',
     ],
-    tinted: false,
+    tinted: true,
   },
   {
     id: 'know',
     scene: 'day',
     key: 'c2',
     anchor: 'chapter-know',
-    num: '03',
+    num: '04',
     benefits: 3,
     catalog: [
       'memory',
@@ -191,14 +219,14 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'mood_face',
       'self_knowledge',
     ],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'anticipate',
     scene: 'watch',
     key: 'c3',
     anchor: 'chapter-anticipate',
-    num: '04',
+    num: '05',
     benefits: 3,
     catalog: [
       'workboard_delegation',
@@ -214,24 +242,24 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'reminders_scheduling',
       'health_metrics',
     ],
-    tinted: false,
+    tinted: true,
   },
   {
     id: 'control',
     scene: 'call',
     key: 'c4',
     anchor: 'chapter-control',
-    num: '05',
+    num: '06',
     benefits: 4,
     catalog: ['control', 'privacy', 'usage_limits', 'native_apps'],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'grow',
     scene: 'research',
     key: 'c5',
     anchor: 'chapter-grow',
-    num: '06',
+    num: '07',
     benefits: 3,
     catalog: [
       'sub_agents',
@@ -244,14 +272,14 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'plugins',
       'devops_cli',
     ],
-    tinted: false,
+    tinted: true,
   },
   {
     id: 'connect',
     scene: 'relay',
     key: 'c6',
     anchor: 'chapter-connect',
-    num: '07',
+    num: '08',
     benefits: 3,
     catalog: [
       'peers',
@@ -262,6 +290,24 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'peer_presence',
       'peer_safety',
     ],
+    tinted: false,
+  },
+  {
+    id: 'practice',
+    scene: 'relay',
+    key: 'c10',
+    anchor: 'chapter-practice',
+    num: '09',
+    benefits: 3,
+    catalog: [
+      'theatre',
+      'theatre_coach',
+      'language_quarter',
+      'language_notebook',
+      'focus',
+      'focus_together',
+      'practice_privacy',
+    ],
     tinted: true,
   },
   {
@@ -269,7 +315,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     scene: 'relay',
     key: 'c7',
     anchor: WORLD_CHAPTER_ANCHOR,
-    num: '08',
+    num: '10',
     benefits: 3,
     catalog: [
       'world',
@@ -427,6 +473,21 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'smart_home',
   'web_intelligence',
   'voice_mode',
+  // writing and media (v6.0.0)
+  'writing',
+  'writing_proposals',
+  'writing_versions',
+  'media_tv',
+  'media_cinema',
+  'media_watchlist',
+  // personal growth (v6.0.0)
+  'theatre',
+  'theatre_coach',
+  'language_quarter',
+  'language_notebook',
+  'focus',
+  'focus_together',
+  'practice_privacy',
 ] as const;
 
 /** Icon per feature card, inherited from the former features wall. */
@@ -523,4 +584,17 @@ export const FEATURE_ICONS: Record<string, LucideIcon> = {
   smart_home: Lightbulb,
   web_intelligence: Compass,
   voice_mode: Mic,
+  writing: FilePenLine,
+  writing_proposals: PencilLine,
+  writing_versions: History,
+  media_tv: Monitor,
+  media_cinema: Clapperboard,
+  media_watchlist: Bookmark,
+  theatre: Drama,
+  theatre_coach: Target,
+  language_quarter: Languages,
+  language_notebook: NotebookPen,
+  focus: Timer,
+  focus_together: UsersRound,
+  practice_privacy: Lock,
 };

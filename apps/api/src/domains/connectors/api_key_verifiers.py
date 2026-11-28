@@ -26,14 +26,17 @@ format-only today:
   per-user connector key) and every call is billed; not a per-key activation.
 - ``PHILIPS_HUE`` — authenticates against a LAN bridge, not a cloud API; liveness
   is device-reachability, handled in its own client.
-- ``ELEVENLABS_TELEPHONY`` — runs its own functional ``validate_key`` ping in
-  ``domains/telephony/connector.py`` and does not use this generic path.
+- ``ELEVENLABS_TELEPHONY``, ``FISHAUDIO_TELEPHONY`` — the telephony wizard runs
+  its own functional ``validate_key`` ping through the vendor's seam
+  (``domains/telephony/connector.py``) and does not use this generic path.
 
 Verified for free, and the probe doubles as the discovery the form needs:
 
 - ``GEMINI_LIVE`` — the model listing filtered on the live generation method
 - ``GPT_LIVE`` — the model listing filtered on the live prefix (``gpt-live``)
 - ``ELEVENLABS_LIVE`` — the agents listing of the workspace (ADR-300 wave 4)
+- ``FISHAUDIO_LIVE`` — the agents listing of the workspace, kept to the agents
+  that have a published version to run (ADR-393)
   (ADR-299); a key with no conversational live model is refused here rather
   than at the first session.
 """
@@ -50,22 +53,6 @@ logger = get_logger(__name__)
 
 # (api_key, api_secret) -> (is_valid, human-readable message)
 ApiKeyVerifier = Callable[[str, str | None], Awaitable[tuple[bool, str]]]
-
-
-async def _verify_openweathermap(api_key: str, _api_secret: str | None) -> tuple[bool, str]:
-    """Confirm an OpenWeatherMap key by geocoding a known city (401 on bad key)."""
-    from src.domains.connectors.clients.openweathermap_client import OpenWeatherMapClient
-
-    client = OpenWeatherMapClient(api_key=api_key)
-    try:
-        await client.geocode("London", country="GB", limit=1)
-        return True, "OpenWeatherMap API key verified"
-    except Exception as exc:  # noqa: BLE001 - any failure means "not verified"
-        logger.info("api_key_verify_failed", connector="openweathermap", error=str(exc))
-        return False, f"OpenWeatherMap rejected the key ({type(exc).__name__})"
-    finally:
-        with contextlib.suppress(Exception):
-            await client.close()
 
 
 async def _verify_brave_search(api_key: str, _api_secret: str | None) -> tuple[bool, str]:
@@ -154,6 +141,34 @@ async def _verify_elevenlabs_live(api_key: str, _api_secret: str | None) -> tupl
     return True, f"ElevenLabs API key verified ({len(agents)} agent(s))"
 
 
+async def _verify_fishaudio_live(api_key: str, _api_secret: str | None) -> tuple[bool, str]:
+    """Confirm a Fish Audio key by listing the workspace's agents (free, side-effect-free).
+
+    The agents ARE the models of this provider (ADR-393), and a session runs an
+    agent's PUBLISHED version: a key whose agents were never published has
+    nothing to open a session on, and says so here rather than at the first one.
+    """
+    from src.infrastructure.llm.providers.fishaudio_agents import (
+        FishAudioAgentsClient,
+        FishAudioAgentsError,
+    )
+
+    try:
+        agents = await FishAudioAgentsClient(api_key).list_agents()
+    except FishAudioAgentsError as exc:
+        logger.info("api_key_verify_failed", connector="fishaudio_live", status=exc.status_code)
+        return False, f"Fish Audio rejected the key (HTTP {exc.status_code})"
+    except Exception as exc:  # noqa: BLE001 - any failure means "not verified"
+        logger.info(
+            "api_key_verify_failed", connector="fishaudio_live", error_type=type(exc).__name__
+        )
+        return False, f"Fish Audio rejected the key ({type(exc).__name__})"
+    published = [agent for agent in agents if agent.get("publication_state") == "live"]
+    if not published:
+        return False, "This key lists no published agent to open a live session on"
+    return True, f"Fish Audio API key verified ({len(published)} agent(s))"
+
+
 # Registry — extend as connectors gain cheap, side-effect-free verification.
 async def _verify_simli(api_key: str, _api_secret: str | None) -> tuple[bool, str]:
     """Authenticate through ICE discovery, without creating a billable session."""
@@ -168,9 +183,9 @@ async def _verify_simli(api_key: str, _api_secret: str | None) -> tuple[bool, st
 
 API_KEY_FUNCTIONAL_VERIFIERS: dict[ConnectorType, ApiKeyVerifier] = {
     ConnectorType.SIMLI: _verify_simli,
-    ConnectorType.OPENWEATHERMAP: _verify_openweathermap,
     ConnectorType.BRAVE_SEARCH: _verify_brave_search,
     ConnectorType.GEMINI_LIVE: _verify_gemini_live,
     ConnectorType.GPT_LIVE: _verify_gpt_live,
     ConnectorType.ELEVENLABS_LIVE: _verify_elevenlabs_live,
+    ConnectorType.FISHAUDIO_LIVE: _verify_fishaudio_live,
 }

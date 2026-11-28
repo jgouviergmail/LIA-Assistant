@@ -21,7 +21,9 @@ export type FeatureScene =
   | 'tools'
   | 'devices'
   | 'weather'
-  | 'health';
+  | 'health'
+  | 'screen'
+  | 'rehearsal';
 
 export const FEATURE_SCENES: Readonly<Record<string, FeatureScene>> = {
   multi_agent: 'plan',
@@ -116,4 +118,17 @@ export const FEATURE_SCENES: Readonly<Record<string, FeatureScene>> = {
   themes: 'devices',
   environment: 'weather',
   health_metrics: 'health',
+  writing: 'document',
+  writing_proposals: 'control',
+  writing_versions: 'document',
+  media_tv: 'screen',
+  media_cinema: 'screen',
+  media_watchlist: 'automation',
+  theatre: 'rehearsal',
+  theatre_coach: 'rehearsal',
+  language_quarter: 'rehearsal',
+  language_notebook: 'memory',
+  focus: 'board',
+  focus_together: 'board',
+  practice_privacy: 'control',
 };

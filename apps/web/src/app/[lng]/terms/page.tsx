@@ -91,7 +91,7 @@ export default async function TermsPage({ params }: TermsPageProps) {
         <CosmosThemeDefault />
         {/* Header */}
         <header className="border-b border-border/40 bg-background/80 backdrop-blur-xl sticky top-0 z-50">
-          <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 lg:px-8 py-3">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gutter-page py-3">
             <Link href={homePath} className="flex items-center gap-2 font-bold text-lg">
               <Image
                 src="/v4-lia-brain.svg"
@@ -122,7 +122,7 @@ export default async function TermsPage({ params }: TermsPageProps) {
           </div>
         </header>
 
-        <main className="px-4 sm:px-6 lg:px-8 py-12">
+        <main className="gutter-page py-12">
           {/* Hero */}
           <div className="max-w-3xl mx-auto mb-12 text-center">
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">

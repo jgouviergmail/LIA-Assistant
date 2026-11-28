@@ -11,7 +11,7 @@ import pytest
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers.protocol import LiveSetupInputs
 from src.domains.live.setup_render import render_setup_inputs
-from src.domains.telephony.mandates import append_owner_portrait
+from src.domains.telephony.mandates import MandateOverride, append_owner_portrait
 from src.domains.telephony.models import CallKind
 from src.domains.users.models import User
 from src.domains.voice.expressive_cues import NO_CUES
@@ -102,7 +102,7 @@ async def test_live_refusal_and_budget_never_publish_a_portrait_fragment(disable
 
 @pytest.mark.parametrize("kind", [CallKind.THIRD_PARTY, CallKind.VERIFICATION])
 async def test_other_phone_kinds_never_open_or_receive_the_owner_portrait(kind):
-    override = {"agent": {"prompt": {"prompt": "BASE"}}}
+    override = MandateOverride(prompt="BASE", first_message="Hello")
     with patch(
         "src.domains.journals.portrait_builder.build_journal_user_model_block", AsyncMock()
     ) as portrait:
@@ -120,7 +120,7 @@ async def test_other_phone_kinds_never_open_or_receive_the_owner_portrait(kind):
 
 
 async def test_owner_phone_retains_whole_block_and_neutralizes_vendor_variables():
-    override = {"agent": {"prompt": {"prompt": "BASE"}}}
+    override = MandateOverride(prompt="BASE", first_message="Hello")
     user = SimpleNamespace(id=uuid4(), phone_disabled_domains=[], phone_rich_context_enabled=True)
     block = "<UserModelContext>User wrote {{example}}.</UserModelContext>"
     with patch(
@@ -130,9 +130,7 @@ async def test_owner_phone_retains_whole_block_and_neutralizes_vendor_variables(
         result = await append_owner_portrait(
             override, user=user, kind=CallKind.SELF, user_context="", rich_context_allowed=True
         )
-    assert result["agent"]["prompt"]["prompt"] == "BASE\n\n" + block.replace("{{", "{ {").replace(
-        "}}", "} }"
-    )
+    assert result.prompt == "BASE\n\n" + block.replace("{{", "{ {").replace("}}", "} }")
 
 
 @pytest.mark.parametrize(
@@ -142,7 +140,7 @@ async def test_owner_phone_retains_whole_block_and_neutralizes_vendor_variables(
 async def test_owner_phone_refused_context_never_opens_private_portrait(
     rich_context, disabled, mandate_allows
 ):
-    override = {"agent": {"prompt": {"prompt": "OWNER MANDATE AND AVAILABILITY"}}}
+    override = MandateOverride(prompt="OWNER MANDATE AND AVAILABILITY", first_message="Hello")
     user = SimpleNamespace(
         id=uuid4(),
         phone_disabled_domains=disabled,
@@ -163,7 +161,7 @@ async def test_owner_phone_refused_context_never_opens_private_portrait(
         )
     portrait.assert_not_awaited()
     assert result is override
-    assert result["agent"]["prompt"]["prompt"] == "OWNER MANDATE AND AVAILABILITY"
+    assert result.prompt == "OWNER MANDATE AND AVAILABILITY"
 
 
 @pytest.mark.parametrize("refusal", ["rich_context", "journal_domain"])
@@ -192,7 +190,7 @@ async def test_owner_phone_rechecks_late_refusal_on_the_fresh_portrait_record(re
     async def session():
         yield db
 
-    override = {"agent": {"prompt": {"prompt": "OWNER MANDATE"}}}
+    override = MandateOverride(prompt="OWNER MANDATE", first_message="Hello")
     with (
         patch.object(portrait_builder, "get_db_context", session),
         patch.object(portrait_builder.settings, "journals_enabled", True),
@@ -208,7 +206,7 @@ async def test_owner_phone_rechecks_late_refusal_on_the_fresh_portrait_record(re
             user_context="",
             rich_context_allowed=True,
         )
-    assert result["agent"]["prompt"]["prompt"] == "OWNER MANDATE"
+    assert result.prompt == "OWNER MANDATE"
     lineage.assert_not_awaited()
     query = db.execute.await_args.args[0]
     assert query.get_execution_options()["populate_existing"] is True

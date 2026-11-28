@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, idleNotificationStream, openListFilters } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import type { SmsPage, SmsQuery, SmsDisplayOrder } from '../../src/types/sms';
+import type { WeatherAlertFiringPage } from '../../src/types/weather-alerts';
+import type { OfficialAlertsPageResponse } from '../../src/types/weather-page';
 
 test('alert filters preserve rubrics, lazy reads, proposals and SMS period recovery', async ({
   page,
@@ -82,6 +84,11 @@ test('alert filters preserve rubrics, lazy reads, proposals and SMS period recov
           items: [
             {
               id: '10000000-0000-4000-8000-000000000001',
+              direction: 'in',
+              state: null,
+              author: null,
+              in_reply_to_id: null,
+              error_code: null,
               sender: 'Camille',
               display_name: 'Camille',
               body: '<script>literal message</script>',
@@ -173,6 +180,123 @@ test('alert filters preserve rubrics, lazy reads, proposals and SMS period recov
   await expect(sms.locator('script')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await sms.evaluate(node => node.setAttribute('data-alert-a11y', ''));
+  expect(
+    (await new AxeBuilder({ page }).include('[data-alert-a11y]').analyze()).violations
+  ).toEqual([]);
+});
+
+test('shows official warnings and rule firings in Alerts with Heartbeat disabled', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticate({ language: 'en', timezone: 'Europe/Paris' });
+  const cut = '2026-11-22T09:00:00Z';
+  let warningReads = 0;
+  const historyReads: URLSearchParams[] = [];
+  await mockApi([
+    idleNotificationStream,
+    { url: '**/api/v1/notifications/broadcasts/unread', json: { broadcasts: [] } },
+    {
+      url: '**/api/v1/config',
+      json: {
+        ...appConfig,
+        features: { ...appConfig.features, heartbeat_enabled: false, weather_alerts_enabled: true },
+      },
+    },
+    { url: '**/api/v1/notifications/hub-counts', json: { weather_alerts: 1 } },
+    {
+      url: '**/api/v1/briefing/weather/official-alerts',
+      handler: async route => {
+        warningReads++;
+        const json: OfficialAlertsPageResponse = {
+          status: 'ok',
+          error_code: null,
+          generated_at: cut,
+          data: {
+            today_iso: '2026-11-22',
+            source: 'last_known',
+            official_alerts: {
+              state: 'used',
+              truncated: false,
+              alerts: [
+                {
+                  title: 'Severe wind warning',
+                  source_name: 'Météo-France',
+                  source_url: 'https://vigilance.meteofrance.fr/',
+                  severity: 'SEVERE',
+                  event_type: 'WIND',
+                  starts_at: cut,
+                  starts_local: '10:00',
+                  starts_date_iso: '2026-11-22',
+                  ends_at: '2026-11-22T11:00:00Z',
+                  ends_local: '12:00',
+                  ends_date_iso: '2026-11-22',
+                  in_force: true,
+                },
+              ],
+            },
+          },
+        };
+        await route.fulfill({ json });
+      },
+    },
+    {
+      url: '**/api/v1/weather-alerts/history*',
+      handler: async route => {
+        historyReads.push(new URL(route.request().url()).searchParams);
+        const json: WeatherAlertFiringPage = {
+          items: [
+            {
+              id: 'frost',
+              title: 'Frost at home',
+              kind: 'rule',
+              rule_id: 'rule',
+              metric: 'temperature',
+              operator: 'lte',
+              observed: -1,
+              threshold: 0,
+              place: 'home',
+              unit: '°C',
+              severity: 'warning',
+              status: 'failed',
+              event_at: cut,
+              claimed_at: cut,
+            },
+          ],
+          total: 1,
+          as_of: cut,
+        };
+        await route.fulfill({ json });
+      },
+    },
+  ]);
+  await page.goto('/en/dashboard/notifications');
+  const warnings = page.locator('details').filter({
+    has: page.locator('summary').getByText('Official weather warnings', { exact: true }),
+  });
+  const history = page.locator('details').filter({
+    has: page.locator('summary').getByText('Weather notifications', { exact: true }),
+  });
+  await expect(warnings.locator('summary')).toBeVisible();
+  expect(warningReads).toBe(0);
+  expect(historyReads).toHaveLength(0);
+  await openListFilters(page, 'Filters');
+  await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption('proactive');
+  await warnings.locator('summary').press('Enter');
+  await expect(warnings.getByText('Severe wind warning')).toBeVisible();
+  await expect(warnings.getByRole('link', { name: /Météo-France/ })).toBeVisible();
+  await history.locator('summary').press('Enter');
+  await expect(history.getByText('Frost at home')).toBeVisible();
+  await expect(history.getByText('Not delivered', { exact: true })).toBeVisible();
+  await expect(history.getByRole('link', { name: 'Set up my alerts' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search alerts' }).fill('frost');
+  await expect(warnings.getByText('Severe wind warning')).toHaveCount(0);
+  await expect.poll(() => historyReads.at(-1)?.get('q')).toBe('frost');
+  expect(warningReads).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await history.evaluate(node => node.setAttribute('data-alert-a11y', ''));
   expect(
     (await new AxeBuilder({ page }).include('[data-alert-a11y]').analyze()).violations
   ).toEqual([]);

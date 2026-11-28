@@ -128,12 +128,18 @@
 }
 .world-top {
   position: absolute;
-  inset: 12px 12px auto;
+  inset: 0 0 auto 52px;
+  max-height: calc(100% - 52px);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
   pointer-events: none;
+}
+.world-top[hidden] {
+  display: none;
 }
 .world-top > * {
   pointer-events: auto;
@@ -169,8 +175,8 @@
 }
 .world-metrics {
   position: absolute;
-  left: 12px;
-  top: 148px;
+  right: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
   z-index: 1;
   border-radius: 14px;
   padding: 9px 12px;
@@ -194,21 +200,6 @@
   height: 44px;
   flex-shrink: 0;
   touch-action: none;
-}
-.world-tools {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
-}
-.world-tool-button {
-  height: 44px;
-  min-width: 70px;
-  gap: 7px;
-}
-/* The numeric zoom label fits four glyphs even with enlarged app text. */
-.world-tools [data-world-zoom] {
-  min-width: 44px;
 }
 .world-quality {
   height: 44px;
@@ -235,11 +226,6 @@
   .world-hud-left {
     max-width: 350px;
   }
-  .world-tools {
-    flex-direction: row;
-    align-items: center;
-    gap: 7px;
-  }
 }
 @media (max-width: 479px) {
   .world-prototype {
@@ -248,7 +234,6 @@
     border-radius: 14px;
   }
   .world-top {
-    inset: 8px 8px auto;
     gap: 6px;
   }
   .world-hud-left {
@@ -263,11 +248,6 @@
   }
   .world-bottom {
     inset: auto 8px max(8px, env(safe-area-inset-bottom));
-  }
-  .world-metrics {
-    left: 8px;
-    top: 148px;
-    max-width: calc(100% - 16px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -296,9 +276,6 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   .world-minimap {
     width: 106px;
   }
-  .world-top {
-    inset: 8px 8px auto;
-  }
   .world-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -322,10 +299,6 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   }
   .world-bottom {
     inset: auto 8px max(8px, env(safe-area-inset-bottom));
-  }
-  .world-tools {
-    flex-direction: row;
-    align-items: center;
   }
 }
 
@@ -519,7 +492,7 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   }
 }
 
-/* Compact game chrome: six direct actions, five native device controls. */
+/* Session and conversation controls. */
 .world-session-strip {
   position: absolute;
   z-index: 2;
@@ -578,42 +551,28 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
     margin-bottom: 64px;
   }
 }
-@media (min-width: 768px) and (max-width: 1023px) and (min-height: 521px) {
-  .world-prototype[data-world-status='shared'] .world-tool-button {
-    min-width: 44px;
-    width: 44px;
-    padding-inline: 0;
-  }
-  .world-prototype[data-world-status='shared'] .world-tool-button > span {
-    display: none;
-  }
-}
+.world-action-controls,
 .world-device-controls {
-  position: absolute;
-  z-index: 2;
-  left: 12px;
-  top: 148px;
   display: flex;
-  flex-wrap: wrap;
-  max-width: calc(100vw - 32px);
-  align-items: center;
+  flex-direction: column;
   gap: 2px;
-  padding: 4px;
-  border-radius: 14px;
 }
-.world-device-controls > button {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
+.world-action-controls button:has(> .world-device-label) {
+  width: 100%;
+  height: auto;
   min-height: 44px;
-  padding: 0;
-  border-radius: 9px;
+  justify-content: flex-start;
+  padding: 4px 8px;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 .world-device-icon {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
   border-radius: 8px;
   color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
@@ -621,9 +580,6 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
 .world-device-icon svg {
   width: 20px;
   height: 20px;
-}
-.world-device-label {
-  display: none;
 }
 .world-device-controls button[aria-pressed='true'] .world-radio-icon {
   color: var(--color-primary-foreground);
@@ -633,12 +589,9 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   color: var(--color-primary-foreground);
   background: var(--color-primary);
 }
-.world-device-controls .btn-scale:active {
+.world-action-controls .btn-scale:active {
   transform: none;
   scale: 1 !important;
-}
-:has(> .world-prototype .world-metrics) > .world-device-controls {
-  visibility: hidden;
 }
 .world-sky-badge {
   margin-top: 4px;
@@ -754,10 +707,6 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   }
 }
 @media (max-width: 639px) {
-  .world-device-controls {
-    left: 8px;
-    top: 148px;
-  }
   .world-session-strip > button {
     width: 44px;
     padding: 0;
@@ -768,34 +717,8 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   .world-thread-layout[data-has-thread='true'] .world-conversation-directory {
     display: none;
   }
-  .world-tools {
-    display: grid;
-    grid-template-columns: repeat(3, 44px);
-    gap: 3px;
-  }
-  .world-tools > :first-child {
-    grid-column: 2;
-  }
-  .world-tools > :nth-child(2) {
-    grid-column: 3;
-  }
-  .world-tools > :last-child {
-    grid-column: 1 / -1;
-  }
-  .world-tool-button {
-    min-width: 44px;
-    width: 44px;
-    padding: 0;
-  }
-  .world-tool-button > span {
-    display: none;
-  }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .world-device-controls {
-    top: 92px;
-    left: 8px;
-  }
   .world-session-strip {
     left: auto;
     right: 8px;
@@ -811,10 +734,6 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   }
   :has(> .world-prototype[data-world-status='shared']) .world-bottom {
     bottom: 68px;
-  }
-  .world-tools {
-    display: flex;
-    gap: 3px;
   }
 }
 
@@ -851,56 +770,26 @@ body:has(.world-prototype[data-world-status='shared']) [data-companion-presence]
   pointer-events: none;
 }
 
-/* A short landscape phone folds devices into the free slot between walking
-   controls and actions. The native controls remain available in one tap. */
-.world-device-shell {
-  z-index: 3;
-  width: max-content;
-}
-.world-device-shell .world-device-controls {
-  position: static;
-}
-.world-device-toggle {
-  display: none;
-}
-@media (max-width: 639px) {
-  .world-device-shell {
-    left: 8px;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .world-top {
-    bottom: 8px;
-  }
-  .world-device-shell {
-    position: absolute;
-    top: auto;
-    left: 160px;
-    bottom: 8px;
-  }
-  .world-device-toggle {
-    display: inline-flex;
-  }
-  .world-device-shell .world-device-controls {
-    display: none;
-    position: absolute;
-    left: 0;
-    top: auto;
-    bottom: 56px;
-    width: max-content;
-  }
-  .world-device-shell[data-expanded='true'] .world-device-controls {
-    display: flex;
-  }
-}
-
-.world-prototype:has(.world-metrics) .world-device-shell {
-  visibility: hidden;
-}
-
 /* The compact native chat floats above its scrollable messages. Give the
    whole footer an opaque backing so approval cards retain their severity
    tints without showing message text through them or adding another blur. */
 .world-conversation .lia-chat-footer {
   background: var(--color-background);
+}
+
+/* One visible title per World panel, decided here for every hosted page: a page that shows its
+   own title (an h1 not inside a hidden view, as the meetings list behind an open meeting) titles
+   the panel, and the panel's own title stays for assistive technology alone. Its private notice
+   and its close control keep their row. */
+[data-world-native-panel]:has([data-world-panel-content] h1:not([hidden] h1))
+  [data-world-panel-title] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }

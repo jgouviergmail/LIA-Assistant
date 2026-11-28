@@ -22,6 +22,9 @@ from langchain_core.messages import HumanMessage
 
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.nodes.post_response_extractions import (
+    _schedule_post_response_extractions,
+)
+from src.infrastructure.observability.metrics_extractions import (
     KIND_INTERESTS,
     KIND_JOURNAL,
     KIND_MEMORY,
@@ -35,9 +38,6 @@ from src.domains.agents.nodes.post_response_extractions import (
     OUTCOME_SCHEDULED,
     OUTCOME_TRIVIAL,
     OUTCOME_USER_DISABLED,
-    _schedule_post_response_extractions,
-)
-from src.infrastructure.observability.metrics_extractions import (
     post_response_extraction_scheduled_total,
 )
 from tests.helpers.runtime_context import installed_runtime_context, make_runtime_context

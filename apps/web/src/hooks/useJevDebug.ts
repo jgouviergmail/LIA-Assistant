@@ -9,12 +9,14 @@ export function useJevDebug(): UseApiQueryResult<JevTracePage> {
     // A revoked permission or unavailable feed must not leave private data on screen.
     onError: () => query.setData(undefined),
   });
-  const { loading, refetch } = query;
+  const { loading, refreshing, refetch } = query;
+  // A poll waits for any read in flight, its own previous re-read included.
+  const reading = loading || refreshing;
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!loading && document.visibilityState === 'visible') void refetch();
+      if (!reading && document.visibilityState === 'visible') void refetch();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [loading, refetch]);
+  }, [reading, refetch]);
   return query;
 }

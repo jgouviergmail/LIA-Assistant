@@ -6,7 +6,6 @@ import * as React from 'react';
 import { CircleDollarSign } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { ACTIVE_ICON_BUTTON_CLASS } from '@/components/ui/button-variants';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/lib/api-client';
 import { logger } from '@/lib/logger';
@@ -76,7 +75,8 @@ export function TokensDisplayToggle({ lng = 'fr', className }: TokensDisplayTogg
       size="sm"
       className={cn(BOX, className, isEnabled && ACTIVE_ICON_BUTTON_CLASS)}
       onClick={handleToggle}
-      disabled={isLoading || !user}
+      disabled={!user}
+      isLoading={isLoading}
       aria-pressed={isEnabled}
       aria-label={
         isEnabled ? t('tokens_display.toggle.disable') : t('tokens_display.toggle.enable')
@@ -87,15 +87,11 @@ export function TokensDisplayToggle({ lng = 'fr', className }: TokensDisplayTogg
           : t('tokens_display.toggle.tooltip_disabled')
       }
     >
-      {isLoading ? (
-        <LoadingSpinner className="h-[1.2rem] w-[1.2rem]" />
-      ) : (
-        <CircleDollarSign
-          className={`h-[1.2rem] w-[1.2rem] transition-all ${
-            isEnabled ? 'text-primary' : 'text-muted-foreground'
-          }`}
-        />
-      )}
+      <CircleDollarSign
+        className={`h-[1.2rem] w-[1.2rem] transition-all ${
+          isEnabled ? 'text-primary' : 'text-muted-foreground'
+        }`}
+      />
       <span className="sr-only">
         {isEnabled ? t('tokens_display.toggle.disable') : t('tokens_display.toggle.enable')}
       </span>

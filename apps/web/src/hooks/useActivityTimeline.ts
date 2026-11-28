@@ -69,23 +69,30 @@ export function useActivityTimeline(criteria = DEFAULT_ACTIVITY_QUERY): UseActiv
     [key]
   );
 
-  const { loading, error, isCurrent, refetchVerified } =
-    useApplicationAccountQuery<ActivityTimelineResponse>(
-      '/activity/timeline',
-      'ActivityTimeline',
-      true,
-      accept,
-      {
-        params: {
-          q: criteria.q,
-          kinds: criteria.kind ? [criteria.kind] : [],
-          sort: criteria.sort,
-          offset: feed.offset,
-          limit: ACTIVITY_PAGE_SIZE,
-          as_of: feed.asOf,
-        },
-      }
-    );
+  const {
+    loading: firstRead,
+    refreshing,
+    error,
+    isCurrent,
+    refetchVerified,
+  } = useApplicationAccountQuery<ActivityTimelineResponse>(
+    '/activity/timeline',
+    'ActivityTimeline',
+    true,
+    accept,
+    {
+      params: {
+        q: criteria.q,
+        kinds: criteria.kind ? [criteria.kind] : [],
+        sort: criteria.sort,
+        offset: feed.offset,
+        limit: ACTIVITY_PAGE_SIZE,
+        as_of: feed.asOf,
+      },
+    }
+  );
+  // Any read in flight, a re-read of the shown feed included: a next page waits for it.
+  const loading = firstRead || refreshing;
   const events = useMemo(() => flattenPages(feed.pages), [feed.pages]);
   const latest = feed.latest;
   const generation = feed.generation;

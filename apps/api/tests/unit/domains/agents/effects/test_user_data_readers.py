@@ -27,7 +27,18 @@ pytestmark = pytest.mark.unit
 
 _SRC = Path(__file__).resolve().parents[5] / "src"
 
-_FUNNELS = {"track_proactive_tokens", "track_proactive_tokens_from_result"}
+#: The funnel's call sites, and the request an out-of-turn OCR reading names its route in
+#: (``rag_spaces/ocr_accounting.OutOfTurnOcr``, 2026-11-26): its accountant bills through
+#: ``bill_captured_usage`` with the route the request carries, which no call site spells.
+#: ``_Bill`` is the TypedDict a billing door (the Tools' assists, the Media AI, OCR) builds
+#: once and spreads into ``bill_captured_usage`` / ``capture_spend_on_failure``: its
+#: ``task_type=`` is the only place such a door names its surface.
+_FUNNELS = {
+    "track_proactive_tokens",
+    "track_proactive_tokens_from_result",
+    "OutOfTurnOcr",
+    "_Bill",
+}
 
 
 def _string_constants() -> dict[str, str]:

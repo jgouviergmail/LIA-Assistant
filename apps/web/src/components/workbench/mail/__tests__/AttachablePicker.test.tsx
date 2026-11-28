@@ -33,6 +33,9 @@ import { AttachablePicker } from '../AttachablePicker';
 const PATH = '/workbench/mail/attachable';
 const MB = 1024 * 1024;
 
+/** A text as `toHaveTextContent` reads it: each run of spaces, no-break ones included, one space. */
+const asShown = (text: string): string => text.replace(/\s+/g, ' ');
+
 function file(id: string, size = MB): AttachableFile {
   return {
     id,
@@ -100,7 +103,7 @@ describe('AttachablePicker', () => {
     picker();
     const row = (await screen.findByText('a.pdf')).closest('li') as HTMLElement;
     expect(lastRead()).toEqual({ offset: 0 });
-    expect(row).toHaveTextContent(fileSize(MB, 'en'));
+    expect(row).toHaveTextContent(asShown(fileSize(MB, 'en')));
     expect(screen.getByText('workbench.mail.files.range(1|2|3)')).toBeInTheDocument();
   });
 
@@ -136,7 +139,9 @@ describe('AttachablePicker', () => {
     const { user, onToggle } = picker({ chosen: [file('x', 8 * MB)], maxBytes: 10 * MB });
     const big = (await screen.findByText('big.pdf')).closest('li') as HTMLElement;
 
-    expect(big).toHaveTextContent(`workbench.mail.files.max_bytes(${fileSize(10 * MB, 'en')})`);
+    expect(big).toHaveTextContent(
+      asShown(`workbench.mail.files.max_bytes(${fileSize(10 * MB, 'en')})`)
+    );
     await user.click(attach('big.pdf'));
     expect(onToggle).not.toHaveBeenCalled();
 

@@ -27,9 +27,10 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from src.core.config import settings
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
     get_structured_output,
@@ -41,7 +42,7 @@ from src.infrastructure.llm.structured_output import (
 # ============================================================================
 
 
-class SimpleDecision(BaseModel):
+class SimpleDecision(OutputSchema):
     """Simple test schema for basic validation."""
 
     reasoning: str = Field(description="Explanation of the decision")
@@ -49,7 +50,7 @@ class SimpleDecision(BaseModel):
     confidence: float = Field(description="Confidence score 0-1", ge=0, le=1)
 
 
-class ComplexPlan(BaseModel):
+class ComplexPlan(OutputSchema):
     """Complex nested schema for advanced validation."""
 
     title: str
@@ -104,10 +105,12 @@ def mock_native_llm(simple_decision_json: str) -> Mock:
     # Mock .with_structured_output() to return a structured LLM wrapper
     structured_llm = AsyncMock()
 
-    # When invoked, return a Pydantic instance directly (native behavior)
-    structured_llm.ainvoke.return_value = SimpleDecision(
-        reasoning="User requested search", action="search_contacts", confidence=0.9
-    )
+    # include_raw retains the provider response beside the parsed model.
+    structured_llm.ainvoke.return_value = {
+        "raw": AIMessage(content=simple_decision_json),
+        "parsed": SimpleDecision.model_validate_json(simple_decision_json),
+        "parsing_error": None,
+    }
 
     llm.with_structured_output.return_value = structured_llm
 
@@ -160,11 +163,11 @@ async def test_native_structured_output_openai(mock_native_llm: Mock):
 
 
 @pytest.mark.asyncio
-async def test_native_structured_output_anthropic(mock_native_llm: Mock):
+async def test_native_structured_output_anthropic(mock_native_llm: Mock) -> None:
     """Test native structured output with Anthropic provider."""
     messages = [HumanMessage(content="Analyze this request")]
-    # A Claude model that accepts a forced tool: an undeclared name (a bare Mock's)
-    # takes the auto-tool door instead (ADR-306).
+    # A declared Claude model admits this fixed schema to native JSON;
+    # an undeclared name (a bare Mock's) keeps the auto-tool door (ADR-306).
     mock_native_llm.model_name = "claude-sonnet-4-6"
 
     with patch("src.infrastructure.llm.structured_output.settings") as mock_settings:
@@ -178,7 +181,9 @@ async def test_native_structured_output_anthropic(mock_native_llm: Mock):
         )
 
     assert isinstance(result, SimpleDecision)
-    mock_native_llm.with_structured_output.assert_called_once()
+    mock_native_llm.with_structured_output.assert_called_once_with(
+        SimpleDecision, include_raw=True, method="json_schema"
+    )
 
 
 @pytest.mark.asyncio
@@ -461,7 +466,7 @@ async def test_native_structured_output_llm_api_error():
     structured_llm.ainvoke.side_effect = api_error
 
     mock_llm.with_structured_output.return_value = structured_llm
-    mock_llm.model_name = "claude-sonnet-4-6"  # the forced-tool path (ADR-306)
+    mock_llm.model_name = "claude-sonnet-4-6"  # the native JSON path (ADR-306)
 
     messages = [HumanMessage(content="Test")]
 

@@ -12,7 +12,14 @@
  */
 
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getMessaging, getToken, onMessage, Messaging, MessagePayload } from 'firebase/messaging';
+import {
+  getMessaging,
+  getToken,
+  onMessage,
+  isSupported,
+  Messaging,
+  MessagePayload,
+} from 'firebase/messaging';
 
 // Firebase configuration from environment variables
 const firebaseConfig = {
@@ -30,9 +37,14 @@ const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
 // Firebase app singleton
 let app: FirebaseApp | null = null;
 let messaging: Messaging | null = null;
+let messagingInit: Promise<Messaging | null> | null = null;
 
 function errorType(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
+}
+
+function configStatus(value: string | undefined): string {
+  return value ? 'SET' : 'MISSING';
 }
 
 /**
@@ -91,26 +103,27 @@ function getFirebaseApp(): FirebaseApp | null {
 /**
  * Get Firebase Messaging instance.
  */
-function getFirebaseMessaging(): Messaging | null {
-  if (typeof window === 'undefined') return null;
-
-  if (!areNotificationsSupported()) {
-    console.warn('[Firebase] Notifications not supported in this browser');
+async function getFirebaseMessaging(): Promise<Messaging | null> {
+  if (typeof window === 'undefined' || !areNotificationsSupported() || !isFirebaseConfigured())
     return null;
-  }
-
   if (messaging) return messaging;
+  if (messagingInit) return messagingInit;
 
-  const firebaseApp = getFirebaseApp();
-  if (!firebaseApp) return null;
-
-  try {
-    messaging = getMessaging(firebaseApp);
-    return messaging;
-  } catch (error) {
-    console.error('[Firebase] Messaging initialization failed:', errorType(error));
-    return null;
-  }
+  messagingInit = (async () => {
+    try {
+      if (!(await isSupported())) return null;
+      const firebaseApp = getFirebaseApp();
+      if (!firebaseApp) return null;
+      messaging = getMessaging(firebaseApp);
+      return messaging;
+    } catch (error) {
+      console.error('[Firebase] Messaging initialization failed:', errorType(error));
+      return null;
+    } finally {
+      messagingInit = null;
+    }
+  })();
+  return messagingInit;
 }
 
 /**
@@ -125,10 +138,10 @@ function getFirebaseMessaging(): Messaging | null {
 export async function requestNotificationPermission(): Promise<string | null> {
   console.log('[Firebase] Starting permission request...');
   console.log('[Firebase] Config check:', {
-    apiKey: firebaseConfig.apiKey ? 'SET' : 'MISSING',
-    projectId: firebaseConfig.projectId ? 'SET' : 'MISSING',
-    messagingSenderId: firebaseConfig.messagingSenderId ? 'SET' : 'MISSING',
-    vapidKey: VAPID_KEY ? 'SET' : 'MISSING',
+    apiKey: configStatus(firebaseConfig.apiKey),
+    projectId: configStatus(firebaseConfig.projectId),
+    messagingSenderId: configStatus(firebaseConfig.messagingSenderId),
+    vapidKey: configStatus(VAPID_KEY),
   });
 
   if (!areNotificationsSupported()) {
@@ -163,7 +176,7 @@ export async function requestNotificationPermission(): Promise<string | null> {
 
     // Get messaging instance
     console.log('[Firebase] Getting messaging instance...');
-    const messagingInstance = getFirebaseMessaging();
+    const messagingInstance = await getFirebaseMessaging();
     if (!messagingInstance) {
       throw new Error('[Firebase] Messaging instance not available');
     }
@@ -219,7 +232,7 @@ export async function getExistingFcmToken(): Promise<string | null> {
     if (!areNotificationsSupported() || !isFirebaseConfigured()) return null;
     if (Notification.permission !== 'granted') return null;
 
-    const messagingInstance = getFirebaseMessaging();
+    const messagingInstance = await getFirebaseMessaging();
     if (!messagingInstance) return null;
 
     // Reuse the existing registration rather than registering one: at logout we
@@ -259,13 +272,28 @@ export function getNotificationPermission(): NotificationPermission | 'unsupport
 export function onForegroundMessage(
   callback: (payload: MessagePayload) => void
 ): (() => void) | null {
-  const messagingInstance = getFirebaseMessaging();
-  if (!messagingInstance) return null;
-
-  return onMessage(messagingInstance, payload => {
-    console.info('[Firebase] Foreground message received');
-    callback(payload);
-  });
+  if (typeof window === 'undefined' || !areNotificationsSupported() || !isFirebaseConfigured())
+    return null;
+  let cancelled = false;
+  let unsubscribe: (() => void) | null = null;
+  void getFirebaseMessaging()
+    .then(instance => {
+      if (cancelled || !instance) return;
+      unsubscribe = onMessage(instance, payload => {
+        if (cancelled) return;
+        console.info('[Firebase] Foreground message received');
+        callback(payload);
+      });
+    })
+    .catch(error => {
+      console.error('[Firebase] Foreground subscription failed:', errorType(error));
+    });
+  return () => {
+    if (cancelled) return;
+    cancelled = true;
+    unsubscribe?.();
+    unsubscribe = null;
+  };
 }
 
 /**

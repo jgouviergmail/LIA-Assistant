@@ -28,6 +28,7 @@ from langchain_core.tools import InjectedToolArg
 
 from src.core.config import settings
 from src.core.i18n import resolve_language
+from src.core.text_paging import paginate_body
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
@@ -38,7 +39,6 @@ from src.domains.agents.emails.attachment_content import (
     Route,
     read_attachment,
 )
-from src.domains.agents.emails.detail_levels import paginate_body
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool

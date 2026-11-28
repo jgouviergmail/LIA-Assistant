@@ -13,12 +13,13 @@ import pytest
 
 from src.domains.skill_library.http import FetchOutcome, fetch
 from src.infrastructure.utils import url_validation as url_validator
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 pytestmark = pytest.mark.unit
 
 
 def _client(handler: object) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
+    return PinnedAsyncClient(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
 
 
 def _host(request: httpx.Request) -> str:

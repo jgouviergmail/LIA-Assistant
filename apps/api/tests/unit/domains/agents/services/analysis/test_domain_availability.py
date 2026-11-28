@@ -34,6 +34,8 @@ EXPECTED_GATED = {
     "peer": "peers_enabled",
     "ticket": "workboard_enabled",
     "journal": "journals_enabled",
+    "broadcast": "media_enabled",
+    "film": "media_enabled",
 }
 
 
@@ -66,11 +68,15 @@ def test_domain_is_offered_when_its_flag_is_on(domain, flag):
     assert domain in _names(**{**ALL_OFF, flag: True})
 
 
-def test_a_flag_only_withdraws_its_own_domain():
-    """No collateral: turning one feature off must not hide the others."""
-    for domain, flag in FLAG_GATED_DOMAINS.items():
+def test_a_flag_only_withdraws_its_own_domains():
+    """No collateral: turning one feature off must not hide the others' domains.
+
+    One flag may gate several domains (the Media section mounts the TV guide and the
+    cinema together): what survives is every domain another flag gates.
+    """
+    for flag in set(FLAG_GATED_DOMAINS.values()):
         offered = _names(**{**ALL_ON, flag: False})
-        assert offered >= set(FLAG_GATED_DOMAINS) - {domain}
+        assert offered >= {name for name, gate in FLAG_GATED_DOMAINS.items() if gate != flag}
 
 
 def test_unrelated_domains_survive_every_flag_combination():

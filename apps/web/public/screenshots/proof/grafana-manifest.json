@@ -1,30 +1,30 @@
 {
-  "revision": "9f6ec424086e6ad2",
-  "capturedAt": "2026-11-10T11:01:57.923Z",
+  "revision": "cb272129da9ae797",
+  "capturedAt": "2026-11-28T15:37:33.756Z",
   "locale": "en",
   "theme": "Grafana light",
   "viewport": {
     "width": 1600,
     "height": 1200
   },
-  "sourceCommit": "297142e989cd16f11a48567a025177ec6bb92ee0",
+  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
   "sourceIncludesLocalChanges": true,
   "images": [
     {
       "file": "grafana-overview.png",
-      "sha256": "9e8194fa797f10f89d5a51da6c16bb9b97192be8ce1485f7205277a1f347898f",
+      "sha256": "fb2033a7a9d329677b61148d1bf432109bb9a58297fbbfc23359f492c836cf20",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "grafana-costs.png",
-      "sha256": "c307d640e6631739d4ebc2a7400a73a0058354e6bc1e8684bc6292933c5e7c8b",
+      "sha256": "a25b8f13c447f3d5b4d2c900a066edc44b8cf8492fcf4ff3a9dbe7da2feff033",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "grafana-activity.png",
-      "sha256": "8edbcc30d29aab6ad81c974c573143fd5bc7771b1ec7ba747a42ae3266796e19",
+      "sha256": "fbef6078ecef7be37e710415f99f36bd1d7f839f7b31af43a7db4952f00be507",
       "width": 1600,
       "height": 1200
     }
@@ -50,7 +50,7 @@
       "uid": "05-llm-tokens-cost",
       "route": "/d/05-llm-tokens-cost/05-llm-tokens-and-cost",
       "source": "infrastructure/observability/grafana/dashboards/05-llm-tokens-cost.json",
-      "sourceSha256": "2be0fae1149a95d61108dc03f1d59e8c3543d4eeb30647de1138e3d21b03aff4",
+      "sourceSha256": "a91b4dbccff0104deed0ef6c63aa6b4da4b120236440295aadc27dea7053892c",
       "data": "Fictional demonstration metrics injected into the real provisioned Grafana query contract",
       "exercised": [
         "real Grafana dashboard route and row expansion",

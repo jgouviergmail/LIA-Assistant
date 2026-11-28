@@ -24,9 +24,15 @@ export function CalendarTarget({
   const { t } = useTranslation(lng);
   const notice = useRef<HTMLDivElement>(null);
   const ready = Boolean(requested) && !loading;
+  // The notice takes the focus once, when the calendar a card asked for is first known: what a
+  // re-read changes later — a refresh that failed, a calendar gone — is said by the status
+  // itself, never by taking the keyboard from where the person put it (owner rule 2026-11-26).
+  const announced = useRef<string | null>(null);
   useEffect(() => {
-    if (ready) notice.current?.focus();
-  }, [ready, requested, target?.id, failed]);
+    if (!ready || announced.current === requested) return;
+    announced.current = requested;
+    notice.current?.focus();
+  }, [ready, requested]);
   if (!ready) return null;
   const text = failed
     ? t('workbench.calendar.failed')

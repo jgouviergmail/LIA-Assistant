@@ -470,6 +470,27 @@ class EffectLedgerRepository(BaseRepository[AgentEffect]):
         )
         return list(rows.scalars().all())
 
+    async def list_for_runs(self, run_ids: Sequence[str]) -> list[AgentEffect]:
+        """Every effect of several runs, in the order things happened.
+
+        A piece of work several runs carried — a workboard ticket and its passes —
+        has one record: what its runs did, read together.
+
+        Args:
+            run_ids: The runs; none reads nothing.
+
+        Returns:
+            The rows, oldest claim first whatever their run.
+        """
+        if not run_ids:
+            return []
+        rows = await self.db.execute(
+            select(AgentEffect)
+            .where(AgentEffect.run_id.in_(list(run_ids)))
+            .order_by(AgentEffect.claimed_at, AgentEffect.id)
+        )
+        return list(rows.scalars().all())
+
     async def acted_in_run(self, run_id: str) -> bool:
         """Whether an attempt of ``run_id`` may have acted on the world.
 

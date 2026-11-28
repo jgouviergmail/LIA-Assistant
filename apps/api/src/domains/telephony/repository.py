@@ -188,9 +188,9 @@ class TelephonyRepository(BaseRepository[PhoneCall]):
         stmt = stmt.order_by(PhoneCall.created_at.desc(), PhoneCall.id.desc()).limit(limit)
         return list((await self.db.scalars(stmt)).all())
 
-    async def get_by_elevenlabs_conversation_id(self, conversation_id: str) -> PhoneCall | None:
-        """Reconciliation fallback: match on the ElevenLabs conversation id."""
-        stmt = select(PhoneCall).where(PhoneCall.elevenlabs_conversation_id == conversation_id)
+    async def get_by_vendor_conversation_id(self, conversation_id: str) -> PhoneCall | None:
+        """Reconciliation fallback: match on the vendor's conversation id."""
+        stmt = select(PhoneCall).where(PhoneCall.vendor_conversation_id == conversation_id)
         return (await self.db.scalars(stmt)).first()
 
     async def mark_completed(
@@ -563,11 +563,11 @@ class TelephonyRepository(BaseRepository[PhoneCall]):
         await self.db.commit()
 
     async def set_conversation_id(self, call_id: UUID, conversation_id: str | None) -> None:
-        """Persist the ElevenLabs conversation id after a successful dial (short tx)."""
+        """Persist the vendor's conversation id after a successful dial (short tx)."""
         await self.db.execute(
             update(PhoneCall)
             .where(PhoneCall.id == call_id)
-            .values(elevenlabs_conversation_id=conversation_id)
+            .values(vendor_conversation_id=conversation_id)
         )
         await self.db.commit()
 

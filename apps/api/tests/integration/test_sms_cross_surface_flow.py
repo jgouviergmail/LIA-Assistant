@@ -79,7 +79,9 @@ async def test_one_source_has_consistent_archive_tools_relations_home_delivery_a
     monkeypatch.setattr(
         "src.domains.sms.identity_resolution.load_relation_book", AsyncMock(return_value=book)
     )
-    archive = await SmsFacade(db).list(user.id, SmsQuery(limit=2), assistant=False)
+    archive = await SmsFacade(db).list(
+        user.id, SmsQuery(limit=2), assistant=False, direction="conversation"
+    )
     assert archive.total == 1 and archive.items[0].display_name == "Alice"
     await db.commit()
     tool = await SmsToolReader(db).list(user.id, SmsListRequest(limit=1))

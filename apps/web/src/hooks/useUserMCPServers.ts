@@ -31,6 +31,15 @@ export interface MCPDiscoveredTool {
 }
 
 /**
+ * Another host a server's OAuth authorization goes through: its authorization server
+ * answered on another host than the one the server names.
+ */
+export interface MCPOAuthRedirection {
+  asked_host: string;
+  contacted_host: string;
+}
+
+/**
  * User MCP server from the API.
  */
 export interface UserMCPServer {
@@ -57,6 +66,11 @@ export interface UserMCPServer {
   has_credentials: boolean;
   has_oauth_credentials: boolean;
   oauth_scopes: string | null;
+  /**
+   * Recorded when the authorization started; the card states each one. Optional like the
+   * other additive fields: a page newer than its API (a deploy in progress) must still list.
+   */
+  oauth_redirections?: MCPOAuthRedirection[];
   tool_count: number;
   tools: MCPDiscoveredTool[];
   last_connected_at: string | null;

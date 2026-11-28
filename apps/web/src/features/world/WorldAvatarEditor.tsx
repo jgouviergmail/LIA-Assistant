@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { UserRound } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { useArrivalFocus } from '@/hooks/useArrivalFocus';
 import { ApiError } from '@/lib/api-client';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -18,14 +19,20 @@ interface Props {
   refresh(): Promise<void>;
   onSaved(value: AvatarView): void;
   onCancel?(): void;
+  /** Drawn in place of what the person pressed (a Reload, a Retry): its first field takes the focus. */
+  takeFocus?: boolean;
 }
 export function WorldAvatarEditor(props: Props) {
   const { lng, initial, onboarding = false, saving, save, onSaved } = props;
   const { t } = useTranslation(lng);
+  const form = useRef<HTMLFormElement>(null);
+  useArrivalFocus(form, props.takeFocus ?? false);
   const [basis] = useState(initial);
   const [appearance, setAppearance] = useState(initial.preferences.appearance);
   const [consent, setConsent] = useState(!onboarding);
   const [error, setError] = useState<'conflict' | 'failed' | null>(null);
+  // The Reload asked after a conflict is on its way: it says so and refuses another.
+  const [reloading, setReloading] = useState(false);
   const [reset, setReset] = useState(initial.needs_reset);
   const revision = basis.preferences.revision;
   const lifetime = useRef(0);
@@ -56,6 +63,7 @@ export function WorldAvatarEditor(props: Props) {
   }
   return (
     <form
+      ref={form}
       className="space-y-4"
       aria-busy={saving}
       onSubmit={event => {
@@ -109,8 +117,13 @@ export function WorldAvatarEditor(props: Props) {
               type="button"
               variant="outline"
               className="min-h-11"
+              isLoading={reloading}
               onClick={() => {
-                void props.refresh().catch(() => setError('failed'));
+                setReloading(true);
+                void props
+                  .refresh()
+                  .catch(() => setError('failed'))
+                  .finally(() => setReloading(false));
               }}
             >
               {t('world.home.reload')}

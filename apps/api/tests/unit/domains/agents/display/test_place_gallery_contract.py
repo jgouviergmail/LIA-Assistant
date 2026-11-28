@@ -1,4 +1,8 @@
-"""Paid photo data reaches the reader with its authors, without entering model data."""
+"""Paid photo data reaches the reader with its authors, without entering model data.
+
+The credit travels with the photo to the full-screen view; the card draws no
+caption under its images (owner request 2026-11-25, ADR-332).
+"""
 
 import json
 
@@ -52,7 +56,6 @@ def test_photos_and_authors_survive_the_real_registry_round_trip(monkeypatch, fo
     assert "lia-place__photo" in markup
     assert "data-place-photos=" in markup
     assert "AUTHOR_0" in markup
-    assert "Google Maps" in markup
 
 
 @pytest.mark.parametrize(
@@ -85,7 +88,7 @@ def test_photo_authors_are_escaped_and_unsafe_author_links_remain_plain(monkeypa
     assert "<script>" not in markup
 
 
-def test_individual_photo_source_and_author_avatar_reach_the_caption():
+def test_individual_photo_source_and_author_avatar_travel_with_the_photo():
     normalized = _format_place(
         {
             "id": "place",
@@ -113,7 +116,51 @@ def test_individual_photo_source_and_author_avatar_reach_the_caption():
     markup = PlaceCard().render(projected, RenderContext(language="fr"))
     assert "https://maps.google.com/photo-one" in markup
     assert "https://example.test/author-avatar.jpg" in markup
-    assert 'translate="no"' in markup
+
+
+def test_the_card_draws_no_caption_under_its_photos():
+    markup = PlaceCard().render(
+        {
+            "name": "KEPT_PLACE",
+            "photo_gallery": [
+                {
+                    "url": "/photo.png",
+                    "authors": [{"name": "AUTHOR", "url": "https://example.test/author"}],
+                    "source_url": "https://maps.google.com/photo",
+                }
+            ],
+        },
+        RenderContext(language="fr"),
+    )
+    before, _, attribute = markup.partition('data-place-photos="')
+    credit, _, after = attribute.partition('"')
+    # The credit travels with the photo, and nothing of it is drawn under the image.
+    assert "AUTHOR" in credit
+    assert "https://maps.google.com/photo" in credit
+    drawn = before + after
+    assert "KEPT_PLACE" in drawn
+    for mention in ("lia-photo-attribution", "AUTHOR", "Google Maps", "maps.google.com/photo"):
+        assert mention not in drawn
+
+
+def test_the_title_opens_the_link_google_gave_for_the_place():
+    given = "https://maps.google.com/?cid=1234567890"
+    markup = PlaceCard().render(
+        {
+            "name": "KEPT_PLACE",
+            "place_id": "ChIJabc",
+            "address": "1 rue Test, Lyon",
+            "google_maps_url": given,
+        },
+        RenderContext(language="fr"),
+    )
+    assert f'<a class="lia-card-top__title" href="{given}"' in markup
+    assert "maps/place/?q=place_id" not in markup
+
+
+def test_a_place_without_a_photo_keeps_its_source():
+    markup = PlaceCard().render({"name": "KEPT_PLACE"}, RenderContext(language="fr"))
+    assert "lia-google-attribution" in markup
 
 
 @pytest.mark.parametrize(

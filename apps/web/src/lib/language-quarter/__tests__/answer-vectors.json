@@ -1,0 +1,92 @@
+[
+  {
+    "language": "fr",
+    "expected": ["à la boulangerie"],
+    "given": "à la boulangerie.",
+    "grade": "exact"
+  },
+  {
+    "language": "fr",
+    "expected": ["à la boulangerie"],
+    "given": "A la boulangerie",
+    "grade": "close"
+  },
+  { "language": "fr", "expected": ["croissant"], "given": "   ", "grade": "wrong" },
+  {
+    "language": "fr",
+    "expected": ["s’il vous plaît"],
+    "given": "s'il vous plait",
+    "grade": "close"
+  },
+  {
+    "language": "en",
+    "expected": ["I’m allergic to nuts"],
+    "given": "I'm allergic to nuts",
+    "grade": "exact"
+  },
+  {
+    "language": "en",
+    "expected": ["the train station"],
+    "given": "The train station!",
+    "grade": "exact"
+  },
+  {
+    "language": "en",
+    "expected": ["the train station"],
+    "given": "the trian station",
+    "grade": "typo"
+  },
+  {
+    "language": "en",
+    "expected": ["the train station"],
+    "given": "the bus station",
+    "grade": "wrong"
+  },
+  { "language": "en", "expected": ["cat"], "given": "cut", "grade": "wrong" },
+  {
+    "language": "es",
+    "expected": ["¿Dónde está la estación?"],
+    "given": "donde esta la estacion",
+    "grade": "close"
+  },
+  {
+    "language": "es",
+    "expected": ["el billete", "la entrada"],
+    "given": "La entrada",
+    "grade": "exact"
+  },
+  { "language": "de", "expected": ["Straße"], "given": "strasse", "grade": "close" },
+  { "language": "de", "expected": ["Brötchen"], "given": "Broetchen", "grade": "typo" },
+  { "language": "de", "expected": ["Guten Morgen"], "given": "guten  morgen", "grade": "exact" },
+  {
+    "language": "it",
+    "expected": ["un caffè, per favore"],
+    "given": "un caffe per favore",
+    "grade": "close"
+  },
+  {
+    "language": "it",
+    "expected": ["un caffè, per favore"],
+    "given": "un caffè per favore",
+    "grade": "close"
+  },
+  { "language": "zh-CN", "expected": ["你好"], "given": "你好！", "grade": "exact" },
+  { "language": "zh-CN", "expected": ["火车站"], "given": "火車站", "grade": "wrong" },
+  { "language": "zh-CN", "expected": ["谢谢你"], "given": "谢你", "grade": "wrong" },
+  {
+    "language": "it",
+    "expected": ["buongiorno a tutti"],
+    "given": "buongirono a tutti",
+    "grade": "typo"
+  },
+  { "language": "it", "expected": ["😀ciao"], "given": "😀ciao", "grade": "exact" },
+  { "language": "it", "expected": ["𠀀cia"], "given": "𠀀cio", "grade": "wrong" },
+  { "language": "de", "expected": ["E-Mail"], "given": "E–Mail", "grade": "exact" },
+  { "language": "zh-CN", "expected": ["我要去火车站"], "given": "我要去火车占", "grade": "wrong" },
+  { "language": "fr", "expected": ["…"], "given": "  ", "grade": "wrong" },
+  { "language": "fr", "expected": ["café"], "given": "cafe\u034f", "grade": "close" },
+  { "language": "en", "expected": ["ice cream"], "given": "ice\u0085cream", "grade": "exact" },
+  { "language": "en", "expected": ["ice cream"], "given": "ice\u001ccream", "grade": "exact" },
+  { "language": "en", "expected": ["ice cream"], "given": "ice\u001fcream", "grade": "exact" },
+  { "language": "en", "expected": ["cat"], "given": "\ufeffcat", "grade": "wrong" }
+]

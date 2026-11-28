@@ -25,6 +25,7 @@ import { ChevronLeft } from '@/lib/icons';
 
 import { FeatureErrorBoundary } from '@/components/errors/FeatureErrorBoundary';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -39,7 +40,6 @@ import { SETTINGS_SECTIONS, type SettingsSectionToken } from '@/lib/settings-sec
 
 import { SETTINGS_SECTION_REGISTRY } from './settings-section-registry';
 import { useSettingsSection } from './useSettingsSection';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 /**
  * First look, poll cadence, and how long before absence is worth mentioning.
@@ -155,9 +155,8 @@ export function SettingsPaneFrame({
       )}
 
       {loaded.loading && (
-        <div role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-          <LoadingSpinner size="default" />
-          {t('common.loading')}
+        <div className="p-4">
+          <ListSkeleton rows={3} label={t('common.loading')} />
         </div>
       )}
       {mountable && <CatalogueInvalidationProvider>{section}</CatalogueInvalidationProvider>}

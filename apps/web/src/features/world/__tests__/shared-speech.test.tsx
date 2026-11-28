@@ -1,3 +1,6 @@
+import type { LanguageLearners, QuarterView } from '@/types/language';
+import apiClient from '@/lib/api-client';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 import { cosmeticPropTarget } from '../cosmetic-interactions';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -143,10 +146,15 @@ vi.mock('../renderer', () => ({
     setHome() {}
     setAtmosphere() {}
     setSeason() {}
+    setQuarter() {}
     cosmeticTarget(id: string) {
       const prop = WORLD.props.find(item => item.id === id);
       return prop ? cosmeticPropTarget(prop) : null;
     }
+    cosmeticResponse() {
+      return null;
+    }
+    feelLia() {}
     cancelCosmetic() {}
     activateCosmetic() {
       return false;
@@ -166,6 +174,7 @@ vi.mock('../renderer', () => ({
 const experience: WorldExperienceControl = {
   experience: null,
   loading: false,
+  refreshing: false,
   failed: false,
   saving: false,
   save: async () => false,
@@ -181,6 +190,8 @@ const sound: ReturnType<typeof useWorldSound> = {
   wake: () => {},
   receive: () => {},
   effect: () => {},
+  cue: () => {},
+  busk: () => {},
 };
 const session: ReturnType<typeof useWorldSession> = {
   arcade: new WorldGameClient(),
@@ -269,9 +280,9 @@ afterEach(() => {
 
 it.each(['social', 'native', 'home', 'device', 'photo'])(
   'queues proactive speech while the %s panel owns attention',
-  name => {
-    render(<WorldShared lng="en" ownerId="owner" />);
-    enter();
+  async name => {
+    await act(async () => render(<WorldShared lng="en" ownerId="owner" />));
+    await act(async () => enter());
     panel(name, true);
     publish('Opening');
     const canvas = document.querySelector('canvas');
@@ -293,9 +304,9 @@ it.each(['social', 'native', 'home', 'device', 'photo'])(
   }
 );
 
-it('expires queued openings while a panel remains open and does not replay them on return', () => {
-  render(<WorldShared lng="en" ownerId="owner" />);
-  enter();
+it('expires queued openings while a panel remains open and does not replay them on return', async () => {
+  await act(async () => render(<WorldShared lng="en" ownerId="owner" />));
+  await act(async () => enter());
   panel('social', true);
   publish('Expired opening');
   advance(1, now + 60001);
@@ -311,14 +322,14 @@ it('expires queued openings while a panel remains open and does not replay them 
   expect(screen.getByText('LIA: Fresh opening')).toBeInTheDocument();
 });
 
-it('keeps presentation suspended across same-owner verification and recovery', () => {
-  const view = render(<WorldShared lng="en" ownerId="owner" />);
-  enter();
+it('keeps presentation suspended across same-owner verification and recovery', async () => {
+  const view = await act(async () => render(<WorldShared lng="en" ownerId="owner" />));
+  await act(async () => enter());
   panel('social', true);
   state.active = state.verified = false;
-  view.rerender(<WorldShared lng="en" ownerId="owner" />);
+  await act(async () => view.rerender(<WorldShared lng="en" ownerId="owner" />));
   state.active = state.verified = true;
-  view.rerender(<WorldShared lng="en" ownerId="owner" />);
+  await act(async () => view.rerender(<WorldShared lng="en" ownerId="owner" />));
   publish('After verification');
   advance(5);
   expect(screen.queryByText('LIA: After verification')).not.toBeInTheDocument();
@@ -327,15 +338,15 @@ it('keeps presentation suspended across same-owner verification and recovery', (
   expect(screen.getByText('LIA: After verification')).toBeInTheDocument();
 });
 
-it('rejects an old owner callback and clears its queue before the next owner enters', () => {
-  const view = render(<WorldShared lng="en" ownerId="owner" />);
-  enter();
+it('rejects an old owner callback and clears its queue before the next owner enters', async () => {
+  const view = await act(async () => render(<WorldShared lng="en" ownerId="owner" />));
+  await act(async () => enter());
   panel('social', true);
   publish('Old queued opening');
   const oldSpeech = state.speech.get('current');
   const oldReceive = state.receive.get('owner');
-  view.rerender(<WorldShared lng="en" ownerId="next-owner" />);
-  enter();
+  await act(async () => view.rerender(<WorldShared lng="en" ownerId="next-owner" />));
+  await act(async () => enter());
   act(() => oldReceive?.(notice('Late old opening')));
   publish('Current opening', 'next-owner');
   advance(3);
@@ -343,4 +354,16 @@ it('rejects an old owner callback and clears its queue before the next owner ent
   expect(screen.queryByText('LIA: Old queued opening')).not.toBeInTheDocument();
   expect(screen.queryByText('LIA: Late old opening')).not.toBeInTheDocument();
   expect(screen.getByText('LIA: Current opening')).toBeInTheDocument();
+});
+
+// The mounted World owns these HTTP reads; all answers are local and fully typed.
+beforeEach(() => {
+  vi.spyOn(apiClient, 'get').mockImplementation(async endpoint => {
+    if (endpoint === '/config') return appConfigFixture();
+    if (endpoint === '/language/learners')
+      return { learners: [], goals_chars: 1000 } satisfies LanguageLearners;
+    if (endpoint === '/language/quarter')
+      return { language: 'en', venues: [], residents: [] } satisfies QuarterView;
+    throw new Error('Unexpected World request: ' + endpoint);
+  });
 });

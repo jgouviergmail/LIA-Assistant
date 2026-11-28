@@ -648,3 +648,28 @@ A single SMS returns **201** when stored, **200** when it was already received o
 Your SMS remain in LIA until you delete them. You consult them, block a sender and delete them from **SMS** in the menu. **Assistant access** starts disabled, independently of ingestion and immediate reception push. The **Immediate push for each new SMS** switch sits at the top of this page. Proactive notifications also have their own **My SMS** source and hours. Recognized access secrets are excluded before storage; the heuristic cannot recognize all private text.
 
 Personal export includes readable SMS. Erasure invalidates hosted exports but cannot recall downloaded copies, earlier chats or separately retained knowledge. LIA receives only what Shortcuts sends; verify iOS trigger criteria and permissions on the phone. Step-by-step guide: `docs/guides/GUIDE_IPHONE_SHORTCUTS_SMS.md`.
+
+## How do I send or answer an SMS from LIA?
+
+LIA doesn't send SMS herself: she hands each one to **your iPhone**, which sends it from your own number.
+
+**📤 How it works:**
+• LIA writes a short **command e-mail** from your connected mailbox (Gmail, Outlook or Apple): the subject is your sending code, the first line the number, then the text — one e-mail per recipient.
+• A **Shortcuts** automation on your iPhone receives it, checks the code and sends the SMS.
+
+**⚙️ To set it up:** in **Settings → SMS**, turn on « Send SMS from LIA », right under the immediate push, and follow the guide that opens: it shows the exact values to copy into the automation (sender, recipient, subject). Your code stays masked until you show it; replace it at the slightest doubt. Gmail is fetched by the iPhone (up to 15 minutes); for an SMS to leave within seconds, choose another address that Mail receives by push (Outlook, iCloud): LIA proves it with a 6-digit code before using it.
+
+**✍️ Then:** « New SMS » on the **SMS** page suggests only your contacts' mobile numbers; under a received SMS, the answer field writes to the number that texted you. LIA says « handed to your iPhone », never « sent »: it can't see the SMS leave the phone. « Retry » hands over again a message that certainly never left; one that may have left is never sent twice by itself. The **Statistics** of Settings → SMS count the SMS sent from LIA beside those received: handed to your iPhone, not handed over, uncertain, on the way.
+
+**🔒 Good to know:** each SMS sent this way stays in plain text in your mailbox, at your mail provider; LIA doesn't clean it up and never reads its own command e-mails.
+
+**🔔 On a received SMS's notification:** a tap opens it, and where the device shows buttons (a computer's browser, Android), « Reply » opens the answer field and « Delete » deletes that SMS. Safari and LIA's iPhone app show no button; a tap still opens the message.
+
+## Can the assistant write my SMS, or suggest an answer?
+
+Yes, and nothing leaves without you.
+
+• In the chat, ask « send Alice an SMS saying I'm running late » or « answer Paul's SMS »: LIA prepares the SMS on a **card** you read, edit or cancel. Words you dictate in quotes are kept word for word; otherwise LIA writes in your style. Only your confirmation hands it to your iPhone.
+• In the answer field of the **SMS** page, « **Suggest a reply** » proposes a text from the thread, with or without an instruction (« say yes », « decline »). The proposal fills the field only if you choose it; you send it yourself.
+
+Both read your SMS, so they need **Assistant access** in Settings → SMS; without it, the button says so and leads to the setting. The writing counts like your other requests, and sending must be turned on.

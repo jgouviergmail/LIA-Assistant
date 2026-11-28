@@ -178,6 +178,32 @@ describe('ImportFromUrlDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('keeps the confirm focused and refuses a second import while one runs', async () => {
+    const onImport = vi.fn().mockResolvedValue(skill({ name: 'net-skill' }));
+    const props = { open: true, t: (key: string) => key, onOpenChange: vi.fn(), onImport };
+    const { user, rerender } = renderWithProviders(
+      <ImportFromUrlDialog {...props} importing={false} />
+    );
+    const input = screen.getByRole('textbox', { name: 'settings.skills.url_import.input_label' });
+    await user.type(input, 'https://example.com/skill.zip');
+    const confirmButton = screen.getByRole('button', {
+      name: /settings\.skills\.url_import\.confirm/,
+    });
+    confirmButton.focus();
+
+    rerender(<ImportFromUrlDialog {...props} importing />);
+
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    expect(confirmButton).toHaveAttribute('aria-disabled', 'true');
+    expect(confirmButton).toHaveAttribute('aria-busy', 'true');
+    expect(confirmButton).not.toBeDisabled();
+    expect(confirmButton).toHaveFocus();
+    await user.click(confirmButton);
+    // Enter in the field asks for the same import: refused too while one runs.
+    await user.type(input, '{Enter}');
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
   it('says, before importing, what a skill from an address may do here (ADR-327)', () => {
     renderWithProviders(
       <ImportFromUrlDialog

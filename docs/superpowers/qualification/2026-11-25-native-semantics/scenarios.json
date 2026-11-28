@@ -1,0 +1,269 @@
+{
+  "category_read_with_acting_policy": {
+    "by_policy": {
+      "draft": 59,
+      "reversible": 2,
+      "sandboxed": 1
+    },
+    "names": [
+      "activate_skill_tool",
+      "authorize_lia_personal_mcp_server_tool",
+      "claude_server_task_tool",
+      "configure_lia_personal_mcp_server_tool",
+      "consolidate_lia_journals_tool",
+      "control_lia_meeting_recording_tool",
+      "create_lia_health_ingestion_token_tool",
+      "create_lia_knowledge_space_tool",
+      "create_lia_meeting_template_tool",
+      "create_lia_sms_ingestion_token_tool",
+      "delete_lia_generated_assets_tool",
+      "delete_lia_health_samples_tool",
+      "delete_lia_knowledge_documents_tool",
+      "delete_lia_knowledge_source_tool",
+      "delete_lia_knowledge_space_tool",
+      "delete_lia_meeting_template_tool",
+      "delete_lia_meeting_tool",
+      "delete_lia_meeting_transcript_tool",
+      "delete_lia_personal_mcp_server_tool",
+      "delete_lia_saved_answer_tool",
+      "delete_lia_sms_tool",
+      "disconnect_lia_personal_mcp_oauth_tool",
+      "download_lia_account_export_tool",
+      "download_lia_generated_asset_tool",
+      "download_lia_knowledge_archive_tool",
+      "download_lia_knowledge_document_tool",
+      "download_lia_meeting_pdf_tool",
+      "download_lia_saved_answer_tool",
+      "download_lia_skill_tool",
+      "email_lia_meeting_report_tool",
+      "export_lia_interests_tool",
+      "export_lia_journals_tool",
+      "export_lia_memories_tool",
+      "generate_lia_psyche_summary_tool",
+      "keep_lia_saved_answer_tool",
+      "link_lia_knowledge_source_tool",
+      "move_lia_knowledge_documents_tool",
+      "reformat_lia_meeting_report_tool",
+      "regenerate_lia_meeting_report_tool",
+      "regenerate_lia_personal_mcp_description_tool",
+      "restore_lia_meeting_report_tool",
+      "retry_lia_meeting_tool",
+      "revoke_lia_health_ingestion_token_tool",
+      "revoke_lia_sms_ingestion_token_tool",
+      "run_python_tool",
+      "send_lia_email_share_tool",
+      "set_current_item",
+      "set_lia_personal_mcp_server_enabled_tool",
+      "set_lia_sms_sender_block_tool",
+      "submit_lia_journal_portrait_feedback_tool",
+      "sync_lia_knowledge_source_tool",
+      "test_lia_personal_mcp_connection_tool",
+      "unlink_lia_knowledge_source_tool",
+      "update_lia_generated_asset_retention_tool",
+      "update_lia_knowledge_space_tool",
+      "update_lia_meeting_preferences_tool",
+      "update_lia_meeting_report_tool",
+      "update_lia_meeting_template_tool",
+      "update_lia_personal_mcp_server_settings_tool",
+      "update_lia_skill_settings_tool",
+      "update_lia_sms_preferences_tool",
+      "upload_lia_knowledge_document_tool"
+    ],
+    "with_pivot_and_constructed_path": [
+      "claude_server_task_tool"
+    ]
+  },
+  "encoding": "o200k_base",
+  "isolated_ontology": {
+    "domain_in_get_all": true,
+    "indexed_for_domain": false
+  },
+  "mail_source_gaps": {
+    "absent": {
+      "get_email_attachment_tool": [
+        "message_id"
+      ]
+    },
+    "available": {},
+    "known_unserved": {}
+  },
+  "observations": {
+    "admitted_pairs": [
+      [
+        "Place",
+        "address"
+      ],
+      [
+        "Place",
+        "locality"
+      ],
+      [
+        "Contact",
+        "address"
+      ],
+      [
+        "CalendarEvent",
+        "location"
+      ]
+    ],
+    "canonical_paths": [
+      "$registry.contact_a.addresses[0].formattedValue"
+    ],
+    "event_suggestions": [
+      "$steps.event.events[0].location"
+    ],
+    "planner_role_keys": [
+      "accepted_types",
+      "entity_types",
+      "predicates",
+      "role"
+    ]
+  },
+  "optional_expansion": {
+    "required_inputs": [],
+    "types_read_for_expansion": [
+      "datetime"
+    ],
+    "with_event_evidence": [
+      "reminder",
+      "event"
+    ]
+  },
+  "proof_clock": {
+    "update_contact_tool": {
+      "advances_at_attempt": true,
+      "policy": "draft"
+    },
+    "update_lia_generated_asset_retention_tool": {
+      "advances_at_attempt": false,
+      "policy": "draft"
+    }
+  },
+  "section_tokens": {
+    "contact_mail": {
+      "compact_manifest_json": 1056,
+      "domains": [
+        "contact",
+        "email"
+      ],
+      "outside_selection_mentioned_in_wide_section": [
+        "apply_labels_tool",
+        "create_contact_tool",
+        "create_email_filter_tool",
+        "create_event_tool",
+        "create_label_tool",
+        "create_mailbox_draft_tool",
+        "create_mailbox_forward_draft_tool",
+        "create_mailbox_reply_draft_tool",
+        "create_task_tool",
+        "create_ticket_tool",
+        "delete_contact_tool",
+        "delete_mailbox_drafts_tool",
+        "fetch_web_page_tool",
+        "get_air_quality_tool",
+        "get_calls_tool",
+        "get_current_weather_tool",
+        "get_email_attachment_tool",
+        "get_files_tool",
+        "get_hourly_forecast_tool",
+        "get_open_loops_tool",
+        "get_route_tool",
+        "send_mailbox_draft_tool",
+        "set_vacation_responder_tool",
+        "update_contact_tool",
+        "update_mailbox_draft_tool"
+      ],
+      "pipeline_selected_section": 69,
+      "pipeline_wide_section": 805,
+      "react_selected_section": 36,
+      "tools": [
+        "get_contacts_tool",
+        "send_email_tool"
+      ]
+    },
+    "event_weather": {
+      "compact_manifest_json": 1312,
+      "domains": [
+        "event",
+        "weather"
+      ],
+      "outside_selection_mentioned_in_wide_section": [
+        "create_contact_tool",
+        "create_event_tool",
+        "create_mailbox_draft_tool",
+        "create_reminder_tool",
+        "create_scheduled_action_tool",
+        "create_task_tool",
+        "create_ticket_tool",
+        "delete_event_tool",
+        "fetch_web_page_tool",
+        "get_air_quality_tool",
+        "get_current_weather_tool",
+        "get_hourly_forecast_tool",
+        "get_route_tool",
+        "respond_to_event_tool",
+        "set_vacation_responder_tool"
+      ],
+      "pipeline_selected_section": 194,
+      "pipeline_wide_section": 393,
+      "react_selected_section": 107,
+      "tools": [
+        "get_events_tool",
+        "get_weather_forecast_tool"
+      ]
+    },
+    "gallery": {
+      "compact_manifest_json": 890,
+      "domains": [
+        "setting"
+      ],
+      "outside_selection_mentioned_in_wide_section": [
+        "toggle_scheduled_action_tool"
+      ],
+      "pipeline_selected_section": 8,
+      "pipeline_wide_section": 37,
+      "react_selected_section": 8,
+      "tools": [
+        "get_lia_generated_gallery_tool",
+        "update_lia_generated_asset_retention_tool"
+      ]
+    },
+    "sms": {
+      "compact_manifest_json": 995,
+      "domains": [
+        "sms"
+      ],
+      "outside_selection_mentioned_in_wide_section": [
+        "delete_lia_sms_tool",
+        "list_sms_tool"
+      ],
+      "pipeline_selected_section": 40,
+      "pipeline_wide_section": 45,
+      "react_selected_section": 26,
+      "tools": [
+        "search_sms_tool",
+        "get_sms_tool",
+        "reply_sms_tool"
+      ]
+    }
+  },
+  "single_event_role_compact_tokens": [
+    811,
+    836
+  ],
+  "sms_nested_id": {
+    "consumed": [
+      "sms_message_id"
+    ],
+    "flat_reply_hints": [
+      "$steps.source.sms_messages[0].id"
+    ],
+    "leaf_hints": [],
+    "object_hints": [],
+    "required_groups": [
+      [
+        "sms_message_id"
+      ]
+    ]
+  }
+}

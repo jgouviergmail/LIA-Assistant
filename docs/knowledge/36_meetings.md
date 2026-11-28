@@ -28,7 +28,7 @@ Your instance walks a chain: the speech engine chosen by your administrator, the
 
 You choose in **Settings › Meetings** whether LIA may use a remote engine, must stay local, or decides by itself; the engine and its **price per hour of audio** are shown before recording.
 
-What a meeting cost is stated everywhere it appears: on the chat card (when you display costs), on the meeting page and in the list — the transcription and the minutes as two separate amounts, and their total. The amount is counted in your consumption exactly like any other exchange with the assistant. When a model has no price configured, LIA says *not priced* rather than showing zero.
+What a meeting cost is stated everywhere it appears: its total on the meeting page and in the list, and on the chat card (when you display costs) the transcription and the minutes as two separate amounts, then their total. The amount is counted in your consumption exactly like any other exchange with the assistant. When a model has no price configured, LIA says *not priced* rather than showing zero.
 
 ## What happens if my phone locks, the network drops, or I forget to stop?
 LIA keeps the screen awake while it records, because every phone mutes a microphone once the app is in the background — keep LIA in front. Audio leaves in small segments as you speak, so a crash or a reload loses at most the last few seconds: on return, the banner offers to **resume** (the recording continues), **finalize** what exists, or **discard**.
@@ -44,7 +44,7 @@ The transcript rests encrypted in the database and can be shown on the meeting p
 
 ## Can I edit the minutes, send them, and ask LIA about my meetings later?
 
-Yes. On the meeting page you can **edit** every field — title, participant names and roles, each section in its own shape — and **restore** the version the model wrote at any time. **PDF** downloads the minutes as a document; **Email** sends them to your account's address from the application's own address — no connected mailbox needed — and Settings can do that automatically for every meeting.
+Yes. On the meeting page you can **edit** every field — title, participant names and roles, each section in its own shape — and **restore** the version the model wrote at any time. **PDF** downloads the minutes as a document; **Send** sends them to your account's address from the application's own address — no connected mailbox needed — and Settings can do that automatically for every meeting.
 
 Every minutes are also indexed in a knowledge space named **Meetings**, created for you the first time. So you can simply ask: “what did we decide about the migration?”, “which actions are due this week?” — the assistant answers from your own meetings, sources cited.
 
@@ -56,7 +56,7 @@ When the engine separates the speakers, each voice gets a stable label — **S1,
 The local engine transcribes without separating voices: the minutes then read like a single account, with the participants it could establish.
 
 ## Can I change the format of minutes already written?
-Yes, as long as the transcript is kept. On the meeting page, **Change the format…** offers two outcomes: **replace** the existing minutes, or get **new minutes** from the same meeting. The new ones keep the link to their origin — the original meeting states how many minutes came out of it — and join the knowledge space as a document of their own, with their own cost.
+Yes, as long as the transcript is kept. On the meeting page, **Other format** offers two outcomes: **replace** the existing minutes, or get **new minutes** from the same meeting. The new ones keep the link to their origin — the original meeting states how many minutes came out of it — and join the knowledge space as a document of their own, with their own cost.
 
 That is what lets you read one meeting two ways: the working minutes on one side, the full cleaned-up transcript on the other, or an analysis format when you want to look at the exchange rather than its conclusions. **Rebuild** stays next to it: it rewrites the minutes with *the same* format, useful right after you changed your sections.
 

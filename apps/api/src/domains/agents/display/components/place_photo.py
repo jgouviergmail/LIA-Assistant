@@ -1,9 +1,12 @@
-"""Pure photo markup, with an accessible static fallback and complete authors."""
+"""Pure photo markup: the images, and the credit each one carries with it.
+
+The card names no source under its images (owner request 2026-11-25, ADR-332):
+a photo's authors and source travel in ``data-place-photos`` and are drawn in the
+full-screen view. A card without a photo keeps its source line.
+"""
 
 import json
 
-from src.core.i18n import resolve_language
-from src.core.i18n_v3 import V3Messages
 from src.domains.agents.display.components.base import escape_html, safe_url
 from src.domains.agents.display.components.source_attribution import (
     GOOGLE_MAPS_ATTRIBUTION as GOOGLE_MAPS_ATTRIBUTION,
@@ -13,7 +16,7 @@ from src.domains.agents.display.values import list_values, scalar_text
 
 
 def place_source_without_photo(photo_html: str) -> str:
-    """Keep the provider attribution when no image supplies its own caption."""
+    """The provider attribution of a card no photo stands in."""
     return "" if photo_html else f'<div class="lia-place-source">{GOOGLE_MAPS_ATTRIBUTION}</div>'
 
 
@@ -34,26 +37,16 @@ def _authors(value: object) -> list[dict[str, str]]:
     return result
 
 
-def _author_links(value: object) -> str:
-    links: list[str] = []
-    for author in _authors(value):
-        name = escape_html(author["name"])
-        target = safe_url(author["url"])
-        avatar = safe_image_url(author.get("avatar_url"))
-        portrait = (
-            f'<img class="lia-photo-author__avatar" src="{avatar}" alt="" loading="lazy">'
-            if avatar
-            else ""
-        )
-        links.append(
-            f'{portrait}<a href="{target}" target="_blank" rel="noopener noreferrer">{name}</a>'
-            if target
-            else f"{portrait}{name}"
-        )
-    return ", ".join(links)
+def render_place_photo(data: dict[str, object], name: str) -> str:
+    """Draw a place's photos, each carrying its credit for the full-screen view.
 
+    Args:
+        data: The place payload.
+        name: The place's name, the images' alternative text.
 
-def render_place_photo(data: dict[str, object], name: str, language: str | None = None) -> str:
+    Returns:
+        The photo frame, or an empty string when the place has no usable photo.
+    """
     gallery: list[dict[str, object]] = []
     for photo in list_values(data.get("photo_gallery")):
         if isinstance(photo, dict):
@@ -81,17 +74,7 @@ def render_place_photo(data: dict[str, object], name: str, language: str | None 
         return ""
     source = safe_url(scalar_text(gallery[0]["url"]))
     encoded = escape_html(json.dumps(gallery, ensure_ascii=False))
-    authors = _author_links(gallery[0]["authors"])
-    brand = GOOGLE_MAPS_ATTRIBUTION
-    attribution = f"{brand} · {authors}" if authors else brand
-    source_link = safe_url(scalar_text(gallery[0].get("source_url")))
-    if source_link:
-        label = escape_html(V3Messages.get_open_in_maps(resolve_language(language)))
-        attribution += (
-            f' · <a href="{source_link}" target="_blank" rel="noopener noreferrer">{label}</a>'
-        )
     return (
         f'<div class="lia-place__photo lia-card-hero" data-place-photos="{encoded}" data-place-name="{escape_html(name)}">'
-        f'<img src="{source}" alt="{escape_html(name)}" loading="lazy">'
-        f'<div class="lia-photo-attribution">{attribution}</div></div>'
+        f'<img src="{source}" alt="{escape_html(name)}" loading="lazy"></div>'
     )

@@ -1,4 +1,4 @@
-"""Selected results stay reachable; one malformed item cannot erase its siblings."""
+"""Selected results are all drawn in view; one malformed item cannot erase its siblings."""
 
 from html.parser import HTMLParser
 
@@ -27,7 +27,7 @@ class _Content(HTMLParser):
 
 
 @pytest.mark.parametrize("multi", [False, True])
-def test_every_selected_calendar_is_reachable_beyond_the_initial_visible_limit(multi: bool) -> None:
+def test_every_selected_calendar_is_drawn_in_view_past_the_display_limit(multi: bool) -> None:
     items = [{"summary": f"Selected calendar {index:02d}"} for index in range(14)]
     renderer = HtmlRenderer()
     config = DisplayConfig(language="en", max_items_per_domain=3)
@@ -41,8 +41,9 @@ def test_every_selected_calendar_is_reachable_beyond_the_initial_visible_limit(m
     content.feed(html)
     for item in items:
         assert item["summary"] in " ".join(content.text)
-    assert content.folds == 1
-    assert "(11)" in " ".join(content.text)
+    # Owner request 2026-11-25: no « See more (n) » fold inside the answer's cards.
+    assert content.folds == 0
+    assert "(11)" not in " ".join(content.text)
 
 
 @pytest.mark.parametrize("multi", [False, True])

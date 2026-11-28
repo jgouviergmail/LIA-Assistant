@@ -29,7 +29,7 @@ def _answer(*, b64: str | None, revised: str | None = None) -> SimpleNamespace:
 @pytest.fixture
 async def client() -> AsyncIterator[OpenAIImageClient]:
     with patch(
-        "src.domains.image_generation.providers.openai_sdk._require_api_key",
+        "src.domains.image_generation.providers.keys._require_api_key",
         return_value="sk-test",
     ):
         built = OpenAIImageClient()
@@ -61,7 +61,7 @@ class TestGenerate:
             "quality": "low",
             "output_format": "png",
         }
-        assert result.png == _PNG
+        assert (result.data, result.mime_type) == (_PNG, "image/png")
         assert (result.model, result.provider, result.revised_prompt) == (
             "gpt-image-2",
             "openai",
@@ -115,7 +115,7 @@ class TestEdit:
             "1536x1024",
             1,
         )
-        assert result.png == _PNG and result.model == "gpt-image-2"
+        assert (result.data, result.mime_type, result.model) == (_PNG, "image/png", "gpt-image-2")
 
 
 @pytest.mark.unit

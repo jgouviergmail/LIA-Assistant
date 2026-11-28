@@ -6,6 +6,11 @@ import type { SmsMessage } from '@/types/sms';
 function message(id: string, received_at: string, body = 'SMS'): SmsMessage {
   return {
     id,
+    direction: 'in',
+    state: null,
+    author: null,
+    in_reply_to_id: null,
+    error_code: null,
     received_at,
     body,
     sender: '+33612345678',

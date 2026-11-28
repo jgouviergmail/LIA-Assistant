@@ -14,6 +14,7 @@
 
 'use client';
 
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InfoBox } from '@/components/ui/info-box';
@@ -24,6 +25,7 @@ import { toast } from 'sonner';
 import { Navigation, Home, MapPin, History, Info, Save, Trash2 } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useGeolocation } from '@/hooks/useGeolocation';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { useTranslation } from '@/i18n/client';
 import { logger } from '@/lib/logger';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -119,7 +121,7 @@ export function LocationSettings({ lng }: BaseSettingsProps) {
           {/* Geolocation error */}
           {geoError && (
             <InfoBox variant="error">
-              <p className="text-sm text-red-700 dark:text-red-400">{geoError}</p>
+              <p className="text-sm text-destructive">{geoError}</p>
             </InfoBox>
           )}
 
@@ -131,10 +133,10 @@ export function LocationSettings({ lng }: BaseSettingsProps) {
 
           {/* Permission denied help */}
           {permission === 'denied' && (
-            <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3">
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3">
               <div className="flex items-start gap-2">
-                <Info className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
-                <p className="text-sm text-yellow-900 dark:text-yellow-100">
+                <Info className="h-4 w-4 text-warning mt-0.5 shrink-0" />
+                <p className="text-sm text-foreground">
                   {t('settings.location.geolocation.denied_help')}
                 </p>
               </div>
@@ -187,33 +189,66 @@ export function LocationSettings({ lng }: BaseSettingsProps) {
             </div>
           )}
           {(!homeLocation || homeAddressInput.length > 0) && (
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="home-address-input"
-                  type="text"
-                  placeholder={t('settings.location.home.placeholder')}
-                  value={homeAddressInput}
-                  onChange={e => setHomeAddressInput(e.target.value)}
-                  className="pl-9"
-                  disabled={savingHome}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleSaveHomeLocation}
-                disabled={savingHome || !homeAddressInput.trim()}
-                className="text-primary hover:text-primary hover:bg-primary/10"
-                title={t('common.save')}
-              >
-                {savingHome ? <LoadingSpinner size="default" /> : <Save className="h-4 w-4" />}
-              </Button>
-            </div>
+            <HomeAddressForm
+              lng={lng}
+              value={homeAddressInput}
+              onChange={setHomeAddressInput}
+              saving={savingHome}
+              onSave={handleSaveHomeLocation}
+            />
           )}
         </div>
       </div>
     </SettingsSection>
+  );
+}
+
+/**
+ * The home address being typed, and its Save. Once saved it leaves holding the focus on Save:
+ * it hands the keyboard on to what replaced it, the stored address and its Remove.
+ */
+function HomeAddressForm({
+  lng,
+  value,
+  onChange,
+  saving,
+  onSave,
+}: {
+  lng: BaseSettingsProps['lng'];
+  value: string;
+  onChange: (value: string) => void;
+  saving: boolean;
+  onSave: () => void;
+}) {
+  const { t } = useTranslation(lng);
+  const formRef = useRef<HTMLDivElement>(null);
+  useHandOnLeave(formRef);
+  return (
+    <div ref={formRef} className="flex gap-2">
+      <div className="relative flex-1">
+        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          id="home-address-input"
+          type="text"
+          placeholder={t('settings.location.home.placeholder')}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          className="pl-9"
+          // Read-only while the address is saved: the save empties the field once done.
+          readOnly={saving}
+        />
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onSave}
+        disabled={!value.trim()}
+        isLoading={saving}
+        className="text-primary hover:text-primary hover:bg-primary/10"
+        title={t('common.save')}
+      >
+        <Save className="h-4 w-4" />
+      </Button>
+    </div>
   );
 }

@@ -72,7 +72,7 @@ export function AdminInstanceBudgetCard({ lng }: AdminInstanceBudgetCardProps = 
       </dl>
 
       {isCapped && (
-        <p className="mb-3 text-xs text-amber-600 dark:text-amber-500">
+        <p className="mb-3 text-xs text-warning">
           {t('usage_limits.instance_budget.capped_notice')}
         </p>
       )}
@@ -86,9 +86,11 @@ export function AdminInstanceBudgetCard({ lng }: AdminInstanceBudgetCardProps = 
             placeholder={t('usage_limits.instance_budget.field_placeholder')}
             inputMode="decimal"
             error={error ?? undefined}
+            // Read-only while the ceiling is saved: the saved answer replaces the draft.
+            readOnly={saving}
           />
         </div>
-        <Button onClick={() => void save()} disabled={saving} className="sm:w-auto">
+        <Button onClick={() => void save()} isLoading={saving} className="sm:w-auto">
           {t('common.save')}
         </Button>
       </div>

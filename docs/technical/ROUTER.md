@@ -954,6 +954,14 @@ rate(router_data_presumption_total[5m])
 
 ## ⚡ LLM Caching
 
+> **🗑️ Le routeur n'est plus mis en cache** : `_call_router_llm` n'existe plus. Le
+> décorateur `cache_llm_response` sert aujourd'hui un seul appel, le pivot sémantique
+> (`semantic_pivot_service.py`) ; sa durée et son interrupteur sont `LLM_CACHE_TTL_SECONDS`
+> (300 s par défaut) et `LLM_CACHE_ENABLED`, lus à chaque appel
+> ([ADR-029, amendement 2026-11-25](../architecture/ADR-029-Redis-Multi-Purpose-Architecture.md)).
+> Ses compteurs : `llm_cache_hits_total` et `llm_cache_misses_total`, par `func_name`.
+> Section conservée à titre historique.
+
 ### Objectif
 
 **Phase 3.2.8.2**: Reduce latency & cost via **Redis caching** des réponses LLM.
@@ -1037,9 +1045,9 @@ def cache_llm_response(ttl_seconds: int = 300, enabled: bool = True):
 # apps/api/src/core/config/
 
 class Settings(BaseSettings):
-    # LLM Caching
+    # Cache des réponses LLM : le pivot sémantique, pas le routeur
     llm_cache_enabled: bool = True
-    llm_cache_ttl_seconds: int = 300  # 5 minutes
+    llm_cache_ttl_seconds: int = 300  # 5 minutes, lu à chaque appel
 ```
 
 ### Bénéfices
@@ -1482,33 +1490,12 @@ async def test_router_per_turn_state_cleanup():
 - Frontend: Délais perçus
 
 **Causes**:
-1. **Cache désactivé**: `llm_cache_enabled=False`
-2. **Cache miss rate élevé**: Queries uniques, pas de répétitions
-3. **Message windowing désactivé**: Full conversation history (50+ turns)
-4. **LLM model trop gros**: Le Router utilise déjà gpt-4.1-nano (le plus rapide)
+1. **Aucun cache** : l'appel du routeur n'est pas mis en cache (seul le pivot sémantique l'est) ; `LLM_CACHE_ENABLED` n'y change rien.
+2. **Message windowing désactivé**: Full conversation history (50+ turns)
+3. **LLM model trop gros**: Le Router utilise déjà gpt-4.1-nano (le plus rapide)
 
 **Solutions**:
-1. **Vérifier cache enabled**:
-   ```python
-   # apps/api/src/core/config/
-   llm_cache_enabled: bool = True  # ✅ Must be True
-   llm_cache_ttl_seconds: int = 300  # 5 minutes
-   ```
-
-2. **Monitor cache hit rate**:
-   ```python
-   # Add metric (if not exists)
-   llm_cache_hits_total = Counter('llm_cache_hits_total', ['node_name'])
-   llm_cache_miss_total = Counter('llm_cache_miss_total', ['node_name'])
-
-   # Query Grafana
-   rate(llm_cache_hits_total{node_name="router"}[5m]) /
-   (rate(llm_cache_hits_total{node_name="router"}[5m]) + rate(llm_cache_miss_total{node_name="router"}[5m]))
-
-   # Target: > 40% hit rate
-   ```
-
-3. **Vérifier message windowing**:
+1. **Vérifier message windowing**:
    ```python
    # Check logs
    logger.info("router_started", message_count=...)
@@ -1517,7 +1504,7 @@ async def test_router_per_turn_state_cleanup():
    # Fix: Ensure get_router_windowed_messages() is called
    ```
 
-4. **Considérer LLM plus rapide** : le routage passe par le poste `query_analyzer` ; choisir un modèle plus rapide pour ce poste dans Settings > Administration > LLM Configuration, sans redémarrage.
+2. **Considérer LLM plus rapide** : le routage passe par le poste `query_analyzer` ; choisir un modèle plus rapide pour ce poste dans Settings > Administration > LLM Configuration, sans redémarrage.
 
 ---
 
@@ -1533,9 +1520,9 @@ class Settings(BaseSettings):
     router_confidence_threshold: float = 0.70
     force_planner_routing: bool = False  # Debug override
 
-    # LLM Caching
+    # Cache des réponses LLM : le pivot sémantique, pas le routeur
     llm_cache_enabled: bool = True
-    llm_cache_ttl_seconds: int = 300  # 5 minutes
+    llm_cache_ttl_seconds: int = 300  # 5 minutes, lu à chaque appel
 ```
 
 ---

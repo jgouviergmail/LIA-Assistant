@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse
+from typing import Any, Literal
+from urllib.parse import urlencode, urlparse
 from uuid import UUID
 
 import httpx
@@ -50,34 +51,39 @@ from src.infrastructure.mcp.oauth_application_guard import (
     application_oauth_state,
     check_application_oauth,
 )
+from src.infrastructure.mcp.oauth_discovery_documents import (
+    MCPAuthServerMetadata,
+    authorization_metadata_urls,
+    is_server_metadata,
+    named_authorization_server,
+    resource_metadata_urls,
+    www_authenticate_parameter,
+)
+from src.infrastructure.mcp.oauth_error_codes import safe_oauth_error_code
+from src.infrastructure.mcp.oauth_failure import MCPOAuthFailure, MCPOAuthFlowError
+from src.infrastructure.mcp.oauth_http import PinnedOAuthClient
+from src.infrastructure.mcp.oauth_issuer import names_issuer, refuse_another_issuer
+from src.infrastructure.mcp.oauth_scopes import (
+    CHALLENGED_SCOPE_KEY,
+    RESOURCE_SCOPES_KEY,
+    declared_scopes,
+    select_authorization_scope,
+)
+from src.infrastructure.mcp.oauth_token_response import parse_token_response
+from src.infrastructure.mcp.oauth_transport import (
+    REDIRECTIONS_KEY,
+    OAuthRedirection,
+    OAuthRedirectRefused,
+    merge_redirections,
+    redirections_from_metadata,
+    redirections_to_metadata,
+    send_following_redirects,
+)
+from src.infrastructure.mcp.oauth_vendor_parameters import vendor_parameters_for
 from src.infrastructure.mcp.security import validate_http_endpoint
 from src.infrastructure.observability.log_facts import url_host
 
 logger = structlog.get_logger(__name__)
-
-
-# RFC 6749 §5.2, RFC 8628 §3.5, and the documented Microsoft
-# interaction_required extension. An MCP authorization server is a
-# third party: its response body is arbitrary text we do not control, so it must
-# never reach the logs (SEC-030) — a provider can echo a code, a token, PII or a
-# CRLF-injected line, and no generic PII filter can reliably sanitise opaque
-# vendor text. Only a code matching this allowlist is logged; anything else
-# (including `error_description`) is dropped.
-_OAUTH_ERROR_CODES: frozenset[str] = frozenset(
-    {
-        "invalid_request",
-        "invalid_client",
-        "invalid_grant",
-        "interaction_required",
-        "unauthorized_client",
-        "unsupported_grant_type",
-        "invalid_scope",
-        "access_denied",
-        "expired_token",
-        "authorization_pending",
-        "slow_down",
-    }
-)
 
 
 # OIDC application_type derivation (spec 2026-07-28: clients MUST specify an
@@ -115,122 +121,6 @@ def _derive_application_type(callback_url: str) -> str:
     return "native" if host in _NATIVE_CALLBACK_HOSTS else "web"
 
 
-#: The names the discovery documents take under ``/.well-known/`` (RFC 8414, OpenID Connect
-#: Discovery 1.0, RFC 9728).
-_AUTHORIZATION_SERVER_DOCUMENT = "oauth-authorization-server"
-_OPENID_DOCUMENT = "openid-configuration"
-_PROTECTED_RESOURCE_DOCUMENT = "oauth-protected-resource"
-
-
-def _origin_and_path(url: str) -> tuple[str, str]:
-    """A URL's scheme and host, and its path without a trailing slash (``""`` for none)."""
-    parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}", parsed.path.rstrip("/")
-
-
-def authorization_metadata_urls(issuer: str) -> list[str]:
-    """Where an authorization server's metadata may live, in the order they are read (2026-11-14).
-
-    An issuer with a path: RFC 8414 §3.1 inserts the well-known name between the host and the
-    path, then OpenID Connect's insertion and its appending, as the MCP authorization
-    specification reads them; the host's root documents come last, for a server publishing there
-    despite its path. An issuer without a path: the host's documents. Measured: Stripe's MCP
-    authorization server (issuer ``…/mcp``) publishes at the inserted address alone.
-
-    Args:
-        issuer: The authorization server's issuer identifier.
-
-    Returns:
-        The candidate addresses, the most specific first.
-    """
-    origin, path = _origin_and_path(issuer)
-    root = [
-        f"{origin}/.well-known/{_AUTHORIZATION_SERVER_DOCUMENT}",
-        f"{origin}/.well-known/{_OPENID_DOCUMENT}",
-    ]
-    if not path:
-        return root
-    return [
-        f"{origin}/.well-known/{_AUTHORIZATION_SERVER_DOCUMENT}{path}",
-        f"{origin}/.well-known/{_OPENID_DOCUMENT}{path}",
-        f"{origin}{path}/.well-known/{_OPENID_DOCUMENT}",
-        *root,
-    ]
-
-
-def resource_metadata_urls(resource: str) -> list[str]:
-    """Where a protected resource describes itself: the host's root document, then its path
-    inserted as RFC 9728 §3.1 places it.
-
-    The host's document keeps its precedence on purpose (measured 2026-11-14): Asana publishes
-    both for ``…/v2/mcp``, naming two authorization servers, and the host's — the one with
-    dynamic registration — is the one every sign-in was made against. The path's document only
-    serves a resource that publishes no other.
-
-    Args:
-        resource: The MCP server's address.
-
-    Returns:
-        The candidate addresses, in the order they are read.
-    """
-    origin, path = _origin_and_path(resource)
-    root = f"{origin}/.well-known/{_PROTECTED_RESOURCE_DOCUMENT}"
-    return [root, f"{origin}/.well-known/{_PROTECTED_RESOURCE_DOCUMENT}{path}"] if path else [root]
-
-
-def safe_oauth_error_code_value(code: str | None) -> str | None:
-    """Return ``code`` only when it is an allowlisted OAuth error code.
-
-    Shared allowlist gate (SEC-030): callback/redirect handlers must never
-    log or reflect provider-controlled free text — only a known code survives.
-
-    Args:
-        code: Raw ``error`` value received from an authorization server.
-
-    Returns:
-        The code when allowlisted, ``None`` otherwise.
-    """
-    return code if isinstance(code, str) and code in _OAUTH_ERROR_CODES else None
-
-
-def safe_oauth_error_code(response: httpx.Response) -> str | None:
-    """Extract the OAuth ``error`` code from a response, if it is a known one.
-
-    Args:
-        response: Token/authorization endpoint response.
-
-    Returns:
-        The allowlisted error code when the body is JSON and carries one from
-        :data:`_OAUTH_ERROR_CODES`; ``None`` otherwise. Never returns
-        provider-controlled free text.
-    """
-    try:
-        payload = response.json()
-    except json.JSONDecodeError, ValueError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    code = payload.get("error")
-    return code if isinstance(code, str) and code in _OAUTH_ERROR_CODES else None
-
-
-class MCPAuthServerMetadata:
-    """Parsed OAuth authorization server metadata."""
-
-    def __init__(self, data: dict[str, Any]) -> None:
-        self.issuer = data.get("issuer", "")
-        self.authorization_endpoint = data.get("authorization_endpoint", "")
-        self.token_endpoint = data.get("token_endpoint", "")
-        self.registration_endpoint = data.get("registration_endpoint")
-        self.scopes_supported = data.get("scopes_supported", [])
-        self.code_challenge_methods_supported = data.get("code_challenge_methods_supported", [])
-        self.raw = data
-
-    @property
-    def supports_pkce_s256(self) -> bool:
-        return "S256" in self.code_challenge_methods_supported
-
-
 def _binding_from_state(state_data: dict) -> str | None:
     """The binding a consent's state recorded at initiation.
 
@@ -258,10 +148,12 @@ class MCPOAuthFlowHandler:
     """
 
     def __init__(self) -> None:
-        self._http_client = httpx.AsyncClient(timeout=settings.mcp_oauth_http_timeout_seconds)
+        self._http_client = PinnedOAuthClient()
         self.application_command_id: UUID | None = None
         # What the consent was asked for, read back from the state by the callback.
         self.binding: str | None = None
+        # The hosts this handler's requests were redirected to, said to the person.
+        self.redirections: tuple[OAuthRedirection, ...] = ()
 
     async def __aenter__(self) -> MCPOAuthFlowHandler:
         return self
@@ -310,29 +202,60 @@ class MCPOAuthFlowHandler:
             )
         return is_valid
 
+    async def _send(
+        self,
+        send: Callable[[str], Awaitable[httpx.Response]],
+        url: str,
+        *,
+        method: Literal["GET", "POST"],
+        phase: str,
+    ) -> tuple[httpx.Response, tuple[OAuthRedirection, ...]]:
+        """Send one request to an authorization server through the redirect door.
+
+        Args:
+            send: Sends the request to an address with ``self._http_client``.
+            url: The address, which the caller has already checked.
+            method: ``POST`` for a request carrying a body.
+            phase: The protocol phase, for the logs.
+
+        Returns:
+            The answer, and the hops that left their host (``oauth_transport``).
+        """
+        return await send_following_redirects(
+            send,
+            url,
+            method=method,
+            phase=phase,
+            is_safe=lambda target: self._is_safe_endpoint(target, phase=f"{phase}_redirect"),
+        )
+
     async def discover_auth_server(self, mcp_url: str) -> MCPAuthServerMetadata:
         """
         Discover the OAuth authorization server for an MCP endpoint.
 
         Follows the MCP auth spec:
-        1. Try RFC 9728 Protected Resource Metadata (.well-known/oauth-protected-resource,
-           the server's path inserted first: ``resource_metadata_urls``)
+        1. Try RFC 9728 Protected Resource Metadata (.well-known/oauth-protected-resource:
+           the host's root document, then the server's path inserted — ``resource_metadata_urls``
+           says why the root keeps its precedence)
         2. Try sending unauthenticated request → parse WWW-Authenticate header
         3. Fetch authorization server metadata (RFC 8414)
         4. Fallback: .well-known/openid-configuration
 
+        The metadata carries what the resource declared and the challenge named
+        (``oauth_scopes``): the scopes come from the SAME document that named the server.
+
         Raises:
-            ValueError: If no authorization server can be discovered.
+            MCPOAuthFlowError: If no authorization server can be discovered, or its metadata
+                cannot be read.
         """
         parsed = urlparse(mcp_url)
         base_url = f"{parsed.scheme}://{parsed.netloc}"
 
         # Strategy 1: .well-known/oauth-protected-resource (RFC 9728 §3.1)
         for address in resource_metadata_urls(mcp_url):
-            resource_metadata = await self._try_fetch_json(address)
-            if resource_metadata and "authorization_servers" in resource_metadata:
-                auth_server_url = resource_metadata["authorization_servers"][0]
-                return await self._fetch_auth_server_metadata(auth_server_url)
+            metadata = await self._from_protected_resource(address, challenged_scope=None)
+            if metadata:
+                return metadata
 
         # Strategy 2: Unauthenticated request → WWW-Authenticate header
         # SEC-008: `mcp_url` was validated when the server was registered, but
@@ -341,30 +264,34 @@ class MCPOAuthFlowHandler:
         # the check hold at the moment it matters. A rejection only skips this
         # strategy; discovery continues with the well-known probes below, which
         # carry their own check.
+        challenged_scope: str | None = None
         if await self._is_safe_endpoint(mcp_url, phase="www_authenticate_probe"):
             with suppress(httpx.HTTPError):
                 resp = await self._http_client.get(mcp_url)
                 if resp.status_code == 401:
                     www_auth = resp.headers.get("www-authenticate", "")
-                    if "resource_metadata" in www_auth:
-                        # Parse resource_metadata URL from header
-                        rm_url = self._parse_www_authenticate_resource_metadata(www_auth)
-                        if rm_url:
-                            rm_data = await self._try_fetch_json(rm_url)
-                            if rm_data and "authorization_servers" in rm_data:
-                                auth_server_url = rm_data["authorization_servers"][0]
-                                return await self._fetch_auth_server_metadata(auth_server_url)
+                    challenged_scope = www_authenticate_parameter(www_auth, "scope")
+                    rm_url = www_authenticate_parameter(www_auth, "resource_metadata")
+                    if rm_url:
+                        metadata = await self._from_protected_resource(
+                            rm_url, challenged_scope=challenged_scope
+                        )
+                        if metadata:
+                            return metadata
 
         # Strategies 3 and 4: the server's own host as its authorization server (RFC 8414, then
         # OpenID Connect).
         for address in authorization_metadata_urls(base_url):
-            metadata = await self._try_fetch_json(address)
-            if metadata and "authorization_endpoint" in metadata:
-                return MCPAuthServerMetadata(metadata)
+            document = await self._try_fetch_json(
+                address, usable=is_server_metadata, issuer=base_url
+            )
+            if document:
+                return MCPAuthServerMetadata(document, challenged_scope=challenged_scope)
 
-        raise ValueError(
+        raise MCPOAuthFlowError(
+            MCPOAuthFailure.AUTHORIZATION_SERVER_NOT_FOUND,
             f"Could not discover OAuth authorization server for {mcp_url}. "
-            "The server may not support OAuth 2.1 authentication."
+            "The server may not support OAuth 2.1 authentication.",
         )
 
     async def initiate_flow(
@@ -406,67 +333,34 @@ class MCPOAuthFlowHandler:
             Tuple of (authorization_url, metadata_to_cache).
 
         Raises:
-            ValueError: If PKCE S256 is not supported, discovery fails, or the
-                authorization server changed and no re-registration is possible.
+            MCPOAuthFlowError: The authorization cannot start, for the reason it names
+                (``MCPOAuthFailure``).
         """
         await check_application_oauth(server_id, user_id, application_command_id, application_check)
-        # Discover or use cached auth server metadata
-        if cached_metadata and "authorization_endpoint" in cached_metadata:
-            metadata = MCPAuthServerMetadata(cached_metadata)
-        else:
-            metadata = await self.discover_auth_server(mcp_url)
+        metadata = await self._server_metadata(mcp_url, cached_metadata)
 
         if not metadata.supports_pkce_s256:
-            raise ValueError(
+            raise MCPOAuthFlowError(
+                MCPOAuthFailure.PKCE_UNSUPPORTED,
                 "MCP OAuth server does not support PKCE S256 "
-                "(required by MCP auth specification)"
+                "(required by MCP auth specification)",
             )
 
-        # Resolve client_id via 3 strategies (per MCP spec priority)
-        resolved_client_id = client_id
-        resolved_client_secret = client_secret
-
-        # Issuer binding (spec 2026-07-28): credentials from authorization
-        # server A must never be sent to server B. Only a positively-detected
-        # change triggers rebinding — a legacy record with no recorded issuer
-        # (or metadata without one) stays untouched.
-        issuer_changed = bool(
-            stored_issuer and metadata.issuer and stored_issuer != metadata.issuer
+        selection = select_authorization_scope(
+            requested=requested_scopes,
+            challenged=metadata.challenged_scope,
+            resource_scopes=metadata.resource_scopes_supported,
+            server_scopes=metadata.scopes_supported,
         )
-        if issuer_changed and resolved_client_id:
-            logger.warning(
-                "mcp_oauth_issuer_changed",
-                server_id=str(server_id),
-                previous_issuer_host=url_host(stored_issuer) or "unparseable",
-                new_issuer_host=url_host(metadata.issuer) or "unparseable",
-            )
-            resolved_client_id = None
-            resolved_client_secret = None
-
-        if not resolved_client_id:
-            # Strategy 1: Dynamic Client Registration (RFC 7591)
-            if metadata.registration_endpoint:
-                reg_result = await self._try_dynamic_registration(
-                    metadata.registration_endpoint, mcp_url
-                )
-                if reg_result:
-                    resolved_client_id = reg_result.get("client_id")
-                    resolved_client_secret = reg_result.get("client_secret")
-
-        if not resolved_client_id:
-            if issuer_changed:
-                raise ValueError(
-                    "The authorization server for this MCP server has changed. "
-                    "The stored OAuth client cannot be reused and re-registration "
-                    "with the new server was not possible — update the server "
-                    "configuration with credentials issued by the new "
-                    "authorization server."
-                )
-            raise ValueError(
-                "No client_id available for OAuth flow. "
-                "Provide oauth_client_id in server configuration, "
-                "or the auth server must support Dynamic Client Registration (RFC 7591)."
-            )
+        resolved_client_id, resolved_client_secret = await self._resolve_client(
+            metadata,
+            mcp_url,
+            server_id=server_id,
+            client_id=client_id,
+            client_secret=client_secret,
+            stored_issuer=stored_issuer,
+            scope=selection.scope,
+        )
 
         # Generate PKCE
         code_verifier = generate_code_verifier()
@@ -505,13 +399,13 @@ class MCPOAuthFlowHandler:
         # Build redirect URI
         redirect_uri = oauth_redirect_uri()
         if redirect_uri is None:
-            raise ValueError("MCP_USER_OAUTH_CALLBACK_BASE_URL must be configured for OAuth flows")
+            raise MCPOAuthFlowError(
+                MCPOAuthFailure.CALLBACK_NOT_CONFIGURED,
+                "MCP_USER_OAUTH_CALLBACK_BASE_URL must be configured for OAuth flows",
+            )
 
-        # Build authorization URL
-        # Use user-specified scopes if provided, otherwise fall back to auto-discovered
-        scope = requested_scopes or (
-            " ".join(metadata.scopes_supported) if metadata.scopes_supported else ""
-        )
+        # Build authorization URL: the scope is the selection's (``oauth_scopes``), absent when
+        # it selected none.
         params = {
             "response_type": "code",
             "client_id": resolved_client_id,
@@ -519,13 +413,21 @@ class MCPOAuthFlowHandler:
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
             "state": state,
-            "scope": scope,
+            "scope": selection.scope or "",
         }
+        # OpenID Connect Core §11: ``offline_access`` is honoured only with ``prompt=consent``.
+        if selection.asks_offline_access:
+            params["prompt"] = "consent"
         # RFC 8707: Resource Indicators
         params["resource"] = mcp_url
 
         # Remove empty params
         params = {k: v for k, v in params.items() if v}
+        # What this authorization server requires beyond OAuth, declared by its issuer
+        # (``oauth_vendor_parameters``): added where the request has no such key, never over one.
+        vendor_parameters = vendor_parameters_for(metadata.issuer)
+        for name, value in vendor_parameters.items():
+            params.setdefault(name, value)
 
         # SEC-002/SEC-008: `authorization_endpoint` comes from the server's own
         # metadata (or from its cached copy) and is handed to the browser, which
@@ -537,34 +439,157 @@ class MCPOAuthFlowHandler:
         if not await self._is_safe_endpoint(
             metadata.authorization_endpoint, phase="authorization_endpoint"
         ):
-            raise ValueError(
+            raise MCPOAuthFlowError(
+                MCPOAuthFailure.AUTHORIZATION_ENDPOINT_REFUSED,
                 "The MCP server advertised an unusable authorization endpoint "
-                "(it must be an HTTPS URL on a public host)."
+                "(it must be an HTTPS URL on a public host).",
             )
 
         auth_url = f"{metadata.authorization_endpoint}?{urlencode(params)}"
-
-        # Metadata to cache on the server record
-        metadata_cache = {
-            "issuer": metadata.issuer,
-            "authorization_endpoint": metadata.authorization_endpoint,
-            "token_endpoint": metadata.token_endpoint,
-            "registration_endpoint": metadata.registration_endpoint,
-            "scopes_supported": metadata.scopes_supported,
-            "code_challenge_methods_supported": metadata.code_challenge_methods_supported,
-        }
-        # Preserve user-specified scopes in cached metadata
-        if requested_scopes:
-            metadata_cache["requested_scopes"] = requested_scopes
 
         logger.info(
             "mcp_oauth_flow_initiated",
             server_id=str(server_id),
             user_id=str(user_id),
             auth_server=metadata.issuer,
+            scope_source=selection.source,
+            scope_count=len(selection.tokens),
+            offline_access_requested=selection.asks_offline_access,
+            vendor_parameters=sorted(vendor_parameters),
         )
 
-        return auth_url, metadata_cache
+        return auth_url, self._metadata_cache(metadata, requested_scopes)
+
+    async def _server_metadata(
+        self, mcp_url: str, cached_metadata: dict | None
+    ) -> MCPAuthServerMetadata:
+        """The authorization server's metadata: the cached discovery, else a new one.
+
+        A cache written before the resource's scopes were kept (2026-11-25) does not say what
+        the resource declares: reusing it would ask the server's whole list again, so it is
+        refreshed by a discovery like a first sign-in.
+
+        Args:
+            mcp_url: The MCP endpoint the discovery starts from.
+            cached_metadata: The discovery cached on the server record, if any.
+
+        Returns:
+            The metadata the authorization runs with.
+        """
+        if (
+            cached_metadata
+            and "authorization_endpoint" in cached_metadata
+            and RESOURCE_SCOPES_KEY in cached_metadata
+        ):
+            # A reused discovery keeps the redirections it crossed when it was made.
+            self.redirections = merge_redirections(
+                redirections_from_metadata(cached_metadata), self.redirections
+            )
+            return MCPAuthServerMetadata.from_cache(cached_metadata)
+        return await self.discover_auth_server(mcp_url)
+
+    async def _resolve_client(
+        self,
+        metadata: MCPAuthServerMetadata,
+        mcp_url: str,
+        *,
+        server_id: UUID,
+        client_id: str | None,
+        client_secret: str | None,
+        stored_issuer: str | None,
+        scope: str | None,
+    ) -> tuple[str, str | None]:
+        """The OAuth client this authorization runs with: the stored one, else a registered one.
+
+        Issuer binding (spec 2026-07-28): credentials from authorization server A are never
+        sent to server B. Only a positively-detected change triggers rebinding — a legacy
+        record with no recorded issuer (or metadata without one) stays untouched.
+
+        Args:
+            metadata: The authorization server's metadata.
+            mcp_url: The MCP endpoint (sent to a dynamic registration).
+            server_id: The server, for the log.
+            client_id: The stored or pre-registered client, if any.
+            client_secret: Its secret, when one exists.
+            stored_issuer: The issuer the stored client was obtained from.
+            scope: The scope the authorization will ask, announced to a registration.
+
+        Returns:
+            The client identifier and its secret.
+
+        Raises:
+            MCPOAuthFlowError: ``ISSUER_CHANGED`` when the stored client belongs to another
+                authorization server and none could be registered; ``CLIENT_REQUIRED`` when
+                there is no client at all.
+        """
+        issuer_changed = bool(
+            stored_issuer and metadata.issuer and stored_issuer != metadata.issuer
+        )
+        if issuer_changed and client_id:
+            logger.warning(
+                "mcp_oauth_issuer_changed",
+                server_id=str(server_id),
+                previous_issuer_host=url_host(stored_issuer) or "unparseable",
+                new_issuer_host=url_host(metadata.issuer) or "unparseable",
+            )
+            client_id, client_secret = None, None
+
+        # Dynamic Client Registration (RFC 7591) when no client is stored.
+        if not client_id and metadata.registration_endpoint:
+            registered = await self._try_dynamic_registration(
+                metadata.registration_endpoint, mcp_url, scope=scope
+            )
+            if registered:
+                client_id = registered.get("client_id")
+                client_secret = registered.get("client_secret")
+
+        if client_id:
+            return client_id, client_secret
+        if issuer_changed:
+            raise MCPOAuthFlowError(
+                MCPOAuthFailure.ISSUER_CHANGED,
+                "The authorization server for this MCP server has changed. "
+                "The stored OAuth client cannot be reused and re-registration "
+                "with the new server was not possible — update the server "
+                "configuration with credentials issued by the new "
+                "authorization server.",
+            )
+        raise MCPOAuthFlowError(
+            MCPOAuthFailure.CLIENT_REQUIRED,
+            "No client_id available for OAuth flow. "
+            "Provide oauth_client_id in server configuration, "
+            "or the auth server must support Dynamic Client Registration (RFC 7591).",
+        )
+
+    def _metadata_cache(
+        self, metadata: MCPAuthServerMetadata, requested_scopes: str | None
+    ) -> dict[str, Any]:
+        """What the server record caches of this authorization's discovery.
+
+        Args:
+            metadata: The authorization server's metadata.
+            requested_scopes: The scopes the person asked for, kept with the discovery.
+
+        Returns:
+            The endpoints and issuer, what the resource declared and the challenge named (both
+            always written: their presence marks a discovery that knows them), the person's
+            scopes, and the other hosts this authorization goes through (for the person to read).
+        """
+        cache: dict[str, Any] = {
+            "issuer": metadata.issuer,
+            "authorization_endpoint": metadata.authorization_endpoint,
+            "token_endpoint": metadata.token_endpoint,
+            "registration_endpoint": metadata.registration_endpoint,
+            "scopes_supported": metadata.scopes_supported,
+            "code_challenge_methods_supported": metadata.code_challenge_methods_supported,
+            RESOURCE_SCOPES_KEY: metadata.resource_scopes_supported,
+            CHALLENGED_SCOPE_KEY: metadata.challenged_scope,
+        }
+        if requested_scopes:
+            cache["requested_scopes"] = requested_scopes
+        if self.redirections:
+            cache[REDIRECTIONS_KEY] = redirections_to_metadata(self.redirections)
+        return cache
 
     async def handle_callback(
         self,
@@ -599,21 +624,9 @@ class MCPOAuthFlowHandler:
         self.application_command_id = application_command_from_state(state_data)
         self.binding = _binding_from_state(state_data)
 
-        # RFC 9207 (spec 2026-07-28): validate a present `iss` against the
-        # recorded issuer BEFORE the authorization code goes anywhere. Both
-        # values are attacker-influenced URLs — log hosts only (SEC-030).
+        # RFC 9207: a present `iss` is checked BEFORE the authorization code goes anywhere.
         recorded_issuer = state_data.get("issuer")
-        if iss is not None and recorded_issuer and iss != recorded_issuer:
-            logger.error(
-                "mcp_oauth_iss_mismatch",
-                expected_host=url_host(recorded_issuer) or "unparseable",
-                received_host=url_host(iss) or "unparseable",
-            )
-            raise ValueError(
-                "OAuth callback issuer mismatch: the authorization response "
-                "did not come from the recorded authorization server. "
-                "Refusing to redeem the authorization code."
-            )
+        refuse_another_issuer(iss, recorded_issuer)
 
         from src.core.security.utils import decrypt_data
 
@@ -661,14 +674,22 @@ class MCPOAuthFlowHandler:
             server_id, user_id, self.application_command_id, application_check
         )
         try:
-            resp = await self._http_client.post(
+            resp, _ = await self._send(
+                lambda target: self._http_client.post(
+                    target,
+                    data=token_data,
+                    headers={"Accept": "application/json"},
+                    timeout=settings.mcp_oauth_http_timeout_seconds,
+                ),
                 token_endpoint,
-                data=token_data,
-                headers={"Accept": "application/json"},
-                timeout=settings.mcp_oauth_http_timeout_seconds,
+                method="POST",
+                phase="token_endpoint",
             )
         except httpx.HTTPError as e:
             raise ValueError(f"Token exchange failed: {e}") from e
+        except OAuthRedirectRefused as refusal:
+            # The code went nowhere but the endpoint that was checked.
+            raise ValueError(f"Token exchange failed: redirect {refusal.reason}") from refusal
 
         if resp.status_code != 200:
             logger.error(
@@ -684,7 +705,7 @@ class MCPOAuthFlowHandler:
                 "Check server logs for details."
             )
 
-        tokens = self._parse_token_response(resp)
+        tokens = parse_token_response(resp)
 
         if "access_token" not in tokens:
             logger.error(
@@ -711,11 +732,13 @@ class MCPOAuthFlowHandler:
         }
         encrypted_creds = encrypt_data(json.dumps(creds))
 
+        granted = tokens.get("scope")
         logger.info(
             "mcp_oauth_tokens_exchanged",
             server_id=str(server_id),
             user_id=str(user_id),
             has_refresh_token=bool(tokens.get("refresh_token")),
+            granted_scope_count=len(granted.split()) if isinstance(granted, str) else 0,
         )
 
         await check_application_oauth(
@@ -727,59 +750,80 @@ class MCPOAuthFlowHandler:
     # Private helpers
     # =========================================================================
 
-    @staticmethod
-    def _parse_token_response(resp: httpx.Response) -> dict[str, Any]:
-        """Parse token endpoint response (JSON or form-urlencoded).
+    async def _from_protected_resource(
+        self, address: str, *, challenged_scope: str | None
+    ) -> MCPAuthServerMetadata | None:
+        """The authorization server a protected-resource document names, with its scopes.
 
-        Some providers (e.g., GitHub) return ``application/x-www-form-urlencoded``
-        instead of JSON despite the ``Accept: application/json`` header.  This
-        method tries JSON first, then falls back to form-urlencoded parsing.
+        Args:
+            address: Where the protected-resource document is read.
+            challenged_scope: The ``scope`` the server's challenge named, if one was read.
+
+        Returns:
+            The named server's metadata carrying the document's ``scopes_supported``, or ``None``
+            when the document names no server to use.
+
+        Raises:
+            MCPOAuthFlowError: The named server's metadata cannot be read
+                (``_fetch_auth_server_metadata``).
         """
-        content_type = resp.headers.get("content-type", "")
+        document = await self._try_fetch_json(address, usable=named_authorization_server)
+        server = named_authorization_server(document) if document else None
+        if document is None or server is None:
+            return None
+        metadata = await self._fetch_auth_server_metadata(server)
+        metadata.resource_scopes_supported = declared_scopes(document.get("scopes_supported"))
+        metadata.challenged_scope = challenged_scope
+        return metadata
 
-        # Try JSON first (standard OAuth 2.0/2.1)
-        if "json" in content_type:
-            result: dict[str, Any] = resp.json()
-            return result
-
-        # Try JSON anyway (some servers don't set Content-Type correctly)
-        with suppress(json.JSONDecodeError, ValueError):
-            result = resp.json()
-            return result
-
-        # Fallback: application/x-www-form-urlencoded (GitHub convention)
-        parsed = parse_qs(resp.text, keep_blank_values=True)
-        if "access_token" in parsed:
-            return {k: v[0] for k, v in parsed.items()}
-
-        logger.error(
-            "mcp_oauth_token_unparseable_response",
-            content_type=content_type,
-            # SEC-030: the body is unparseable *and* provider-controlled — the
-            # worst case to echo. Size alone is enough to triage.
-            body_bytes=len(resp.content),
-        )
-        raise ValueError(
-            f"Token endpoint returned unparseable response "
-            f"(Content-Type: {content_type}). Check server logs for details."
-        )
-
-    async def _try_fetch_json(self, url: str) -> dict[str, Any] | None:
-        """Fetch a URL and parse as JSON, returning None on failure.
+    async def _try_fetch_json(
+        self,
+        url: str,
+        *,
+        usable: Callable[[dict[str, Any]], object] | None = None,
+        issuer: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Fetch a discovery document, returning None when there is none to use.
 
         SEC-008: this is the single funnel for every discovery GET, so the SSRF
         check lives here. A rejected endpoint returns ``None`` — the same shape
         as "not found" — which lets the caller fall through to the next
         discovery strategy instead of surfacing an SSRF probe as a hard error.
+
+        A redirect is followed one checked hop at a time (``oauth_transport``), and it is
+        recorded only for a document the caller uses: the person is told of a host only
+        when the authorization goes through it. An authorization server's metadata reached
+        on ANOTHER host is used only if it names the issuer that was asked (RFC 8414
+        §3.3): the host that was asked sent us there, the document must still be about it.
+
+        Args:
+            url: The document's address.
+            usable: What the caller reads in the document; one that lacks it is passed over.
+            issuer: For authorization server metadata, the issuer whose address this is.
+
+        Returns:
+            The JSON object, or ``None``.
         """
         if not await self._is_safe_endpoint(url, phase="discovery"):
             return None
-        with suppress(httpx.HTTPError, json.JSONDecodeError):
-            resp = await self._http_client.get(url)
-            if resp.status_code == 200:
-                result: dict[str, Any] = resp.json()
-                return result
-        return None
+        try:
+            resp, crossed = await self._send(
+                lambda target: self._http_client.get(target), url, method="GET", phase="discovery"
+            )
+            result = resp.json() if resp.status_code == 200 else None
+        except httpx.HTTPError, json.JSONDecodeError, OAuthRedirectRefused:
+            return None
+        if not isinstance(result, dict) or (usable is not None and not usable(result)):
+            return None
+        if crossed and issuer is not None and not names_issuer(result, issuer):
+            logger.warning(
+                "mcp_oauth_redirected_issuer_refused",
+                asked_host=url_host(issuer) or "unparseable",
+                contacted_host=crossed[-1].contacted_host,
+            )
+            return None
+        self.redirections = merge_redirections(self.redirections, crossed)
+        return result
 
     async def _fetch_auth_server_metadata(self, auth_server_url: str) -> MCPAuthServerMetadata:
         """Fetch OAuth authorization server metadata (RFC 8414).
@@ -794,8 +838,10 @@ class MCPOAuthFlowHandler:
 
         # Strategy 1: the published documents (RFC 8414 §3.1, OpenID Connect Discovery 1.0)
         for address in authorization_metadata_urls(auth_server_url):
-            metadata = await self._try_fetch_json(address)
-            if metadata and "authorization_endpoint" in metadata:
+            metadata = await self._try_fetch_json(
+                address, usable=is_server_metadata, issuer=auth_server_url
+            )
+            if metadata:
                 return MCPAuthServerMetadata(metadata)
 
         # Strategy 2: Convention-based heuristic
@@ -808,7 +854,10 @@ class MCPOAuthFlowHandler:
             if heuristic:
                 return heuristic
 
-        raise ValueError(f"Could not fetch auth server metadata from {auth_server_url}")
+        raise MCPOAuthFlowError(
+            MCPOAuthFailure.METADATA_UNAVAILABLE,
+            f"Could not fetch auth server metadata from {auth_server_url}",
+        )
 
     async def _try_heuristic_endpoints(self, auth_server_url: str) -> MCPAuthServerMetadata | None:
         """Try convention-based endpoint discovery for non-RFC 8414 providers.
@@ -860,23 +909,25 @@ class MCPOAuthFlowHandler:
             }
         )
 
-    @staticmethod
-    def _parse_www_authenticate_resource_metadata(header: str) -> str | None:
-        """Extract resource_metadata URL from WWW-Authenticate header."""
-        # Format: Bearer resource_metadata="https://..."
-        for part in header.split(","):
-            part = part.strip()
-            if "resource_metadata=" in part:
-                url = part.split("resource_metadata=", 1)[1].strip('" ')
-                return url
-        return None
-
     async def _try_dynamic_registration(
         self,
         registration_endpoint: str,
         mcp_url: str,
+        *,
+        scope: str | None = None,
     ) -> dict[str, Any] | None:
-        """Try Dynamic Client Registration (RFC 7591)."""
+        """Try Dynamic Client Registration (RFC 7591).
+
+        Args:
+            registration_endpoint: The authorization server's registration endpoint.
+            mcp_url: The MCP endpoint the client is registered for.
+            scope: The scope the authorization will ask (``oauth_scopes``), announced so a
+                server that bounds a client by its registration grants it; omitted when there
+                is none, never sent empty (RFC 7591 §2 — an empty value is a degenerate list).
+
+        Returns:
+            The registration's answer, or ``None`` when no client could be registered.
+        """
         redirect_uri = oauth_redirect_uri()
         if redirect_uri is None:
             return None
@@ -887,24 +938,30 @@ class MCPOAuthFlowHandler:
         if not await self._is_safe_endpoint(registration_endpoint, phase="registration_endpoint"):
             return None
 
+        registration: dict[str, Any] = {
+            "client_name": MCP_OAUTH_CLIENT_NAME,
+            "redirect_uris": [redirect_uri],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+            # Spec 2026-07-28: MUST be specified; OIDC servers use it
+            # to validate redirect URIs, non-OIDC servers ignore it.
+            "application_type": _derive_application_type(redirect_uri),
+        }
+        if scope:
+            registration["scope"] = scope
         try:
-            resp = await self._http_client.post(
+            resp, crossed = await self._send(
+                lambda target: self._http_client.post(
+                    target, json=registration, timeout=settings.mcp_oauth_http_timeout_seconds
+                ),
                 registration_endpoint,
-                json={
-                    "client_name": MCP_OAUTH_CLIENT_NAME,
-                    "redirect_uris": [redirect_uri],
-                    "grant_types": ["authorization_code", "refresh_token"],
-                    "response_types": ["code"],
-                    "token_endpoint_auth_method": "none",
-                    "scope": "",
-                    # Spec 2026-07-28: MUST be specified; OIDC servers use it
-                    # to validate redirect URIs, non-OIDC servers ignore it.
-                    "application_type": _derive_application_type(redirect_uri),
-                },
-                timeout=settings.mcp_oauth_http_timeout_seconds,
+                method="POST",
+                phase="registration_endpoint",
             )
             if resp.status_code in (200, 201):
                 data: dict[str, Any] = resp.json()
+                self.redirections = merge_redirections(self.redirections, crossed)
                 logger.info(
                     "mcp_oauth_dynamic_registration_success",
                     registration_endpoint=registration_endpoint,
@@ -913,6 +970,9 @@ class MCPOAuthFlowHandler:
                 return data
         except httpx.HTTPError as e:
             logger.debug("dynamic_registration_failed", error=str(e))
+        except OAuthRedirectRefused as refusal:
+            # The door said it with its hosts; here the registration is simply unavailable.
+            logger.debug("dynamic_registration_failed", error=refusal.reason.value)
 
         return None
 
@@ -952,3 +1012,19 @@ class MCPOAuthFlowHandler:
             return result
         except json.JSONDecodeError:
             return None
+
+
+async def is_safe_oauth_endpoint(url: str, *, phase: str) -> bool:
+    """The address check of the OAuth flow, for a request sent outside the handler.
+
+    The token refresh (``auth.py``) posts to an endpoint stored long before: it asks the
+    same question the flow asks of every endpoint, at the moment it uses it (SEC-008).
+
+    Args:
+        url: Endpoint URL to check.
+        phase: Protocol phase, for the rejection log (no URL is logged).
+
+    Returns:
+        True when the endpoint is safe to contact.
+    """
+    return await MCPOAuthFlowHandler._is_safe_endpoint(url, phase=phase)

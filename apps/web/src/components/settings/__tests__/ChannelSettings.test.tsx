@@ -6,7 +6,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import type {
   ChannelBinding,
   useChannelBindings as useChannelBindingsFn,
@@ -101,6 +102,23 @@ describe('ChannelSettings — unbound', () => {
     ).toBeInTheDocument();
   });
 
+  it('says the code is being made on the pressed link button, which keeps the keyboard', async () => {
+    const generateOtp = vi.fn(() => new Promise<undefined>(() => {}));
+    useChannelBindings.mockReturnValue(hook({ bindings: [], generateOtp }));
+    const { user, rerender } = renderChannels();
+    const link = screen.getByRole('button', { name: 'settings.channels.link_button' });
+
+    await user.click(link);
+    // The hook says the code is on its way.
+    useChannelBindings.mockReturnValue(hook({ bindings: [], generateOtp, generatingOtp: true }));
+    rerender(<ChannelSettings lng="en" />);
+
+    expect(link).toHaveAttribute('aria-busy', 'true');
+    expect(link).toHaveFocus();
+    await user.click(link);
+    expect(generateOtp).toHaveBeenCalledTimes(1);
+  });
+
   it('generates an OTP and reveals the code to send', async () => {
     const generateOtp = vi.fn().mockResolvedValue({
       code: '123456',
@@ -168,5 +186,54 @@ describe('ChannelSettings — bound', () => {
     await user.click(unlinkButtons[unlinkButtons.length - 1]);
     await waitFor(() => expect(unlinkBinding).toHaveBeenCalledWith('b1'));
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the focus to the offer to link again when the unlinked card leaves', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const unlinkBinding = vi.fn().mockResolvedValue(undefined);
+      useChannelBindings.mockReturnValue(hook({ bindings: [binding()], unlinkBinding }));
+      const { user, rerender } = renderChannels();
+      const unlink = screen.getByRole('button', { name: 'settings.channels.unlink_button' });
+      await user.click(unlink);
+      const dialog = await screen.findByRole('alertdialog');
+      await user.click(
+        within(dialog).getByRole('button', { name: /settings\.channels\.unlink_button/ })
+      );
+      await waitFor(() => expect(unlinkBinding).toHaveBeenCalledWith('b1'));
+      // The closing confirmation gave the focus back to « Unlink ».
+      await waitFor(() => expect(unlink).toHaveFocus());
+
+      // The binding is gone: the offer to link again is drawn in place of the card.
+      useChannelBindings.mockReturnValue(hook({ bindings: [], unlinkBinding }));
+      rerender(<ChannelSettings lng="en" />);
+      await act(async () => {});
+
+      expect(unlink).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '@LIABot' })).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
+  it('keeps a confirmation shown while an unlink runs focusable, and refuses it', async () => {
+    const unlinkBinding = vi.fn().mockResolvedValue(undefined);
+    useChannelBindings.mockReturnValue(
+      hook({ bindings: [binding()], unlinkBinding, unlinking: true })
+    );
+    const { user } = renderChannels();
+    await user.click(screen.getByRole('button', { name: 'settings.channels.unlink_button' }));
+    const dialog = await screen.findByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', {
+      name: /settings\.channels\.unlink_button/,
+    });
+
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+
+    expect(confirm).toHaveFocus();
+    expect(unlinkBinding).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });

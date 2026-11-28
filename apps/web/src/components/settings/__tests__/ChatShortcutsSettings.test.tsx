@@ -12,7 +12,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 
 const { useChatShortcuts, save } = vi.hoisted(() => ({
   useChatShortcuts: vi.fn(),
@@ -147,6 +148,58 @@ describe('ChatShortcutsSettings', () => {
     expect(edit.className).not.toContain('text-destructive');
   });
 
+  it('spins Add only for its own addition, never for a row being removed', async () => {
+    save.mockReturnValue(new Promise(() => {}));
+    useChatShortcuts.mockReturnValue(hookValue());
+    const { user, rerender } = renderWithProviders(<ChatShortcutsSettings lng="fr" />);
+    await user.type(screen.getByLabelText('settings.chat_shortcuts.id_label'), 'courses');
+    await user.type(screen.getByLabelText('settings.chat_shortcuts.text_label'), 'Liste');
+    const remove = screen.getByRole('button', { name: 'settings.chat_shortcuts.remove' });
+
+    await user.click(remove);
+    // The hook says the list's save is on its way.
+    useChatShortcuts.mockReturnValue(hookValue({ saving: true }));
+    rerender(<ChatShortcutsSettings lng="fr" />);
+
+    const add = screen.getByRole('button', { name: 'settings.chat_shortcuts.add' });
+    expect(remove).toHaveAttribute('aria-busy', 'true');
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).not.toHaveAttribute('aria-busy');
+    // The removal does not empty the drafts: they stay editable.
+    expect(screen.getByLabelText('settings.chat_shortcuts.id_label')).not.toHaveAttribute(
+      'readonly'
+    );
+  });
+
+  it('holds the drafts read-only while their own addition runs, Add alone busy', async () => {
+    save.mockReturnValue(new Promise(() => {}));
+    useChatShortcuts.mockReturnValue(hookValue());
+    const { user, rerender } = renderWithProviders(<ChatShortcutsSettings lng="fr" />);
+    const id = screen.getByLabelText('settings.chat_shortcuts.id_label');
+    const text = screen.getByLabelText('settings.chat_shortcuts.text_label');
+    await user.type(id, 'courses');
+    await user.type(text, 'Liste');
+    const add = screen.getByRole('button', { name: 'settings.chat_shortcuts.add' });
+
+    await user.click(add);
+    useChatShortcuts.mockReturnValue(hookValue({ saving: true }));
+    rerender(<ChatShortcutsSettings lng="fr" />);
+
+    expect(add).toHaveAttribute('aria-busy', 'true');
+    expect(add).toHaveFocus();
+    expect(
+      screen.getByRole('button', { name: 'settings.chat_shortcuts.remove' })
+    ).not.toHaveAttribute('aria-busy');
+    for (const field of [id, text]) {
+      expect(field).toHaveAttribute('readonly');
+      expect(field).not.toBeDisabled();
+    }
+    await user.type(text, ' lost');
+    expect(text).toHaveValue('Liste');
+    await user.click(add);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it('replaces the form with an explanation at capacity', () => {
     useChatShortcuts.mockReturnValue(
       hookValue({
@@ -266,6 +319,73 @@ describe('ChatShortcutsSettings — editing an existing shortcut', () => {
     expect(
       screen.getByRole('button', { name: 'settings.chat_shortcuts.edit' })
     ).toBeInTheDocument();
+  });
+
+  it('spins the editor’s Save only for its own save, never for another row being removed', async () => {
+    save.mockReturnValue(new Promise(() => {}));
+    const two = {
+      shortcuts: [
+        { id: 'meteo', text: 'A' },
+        { id: 'courses', text: 'B' },
+      ],
+    };
+    useChatShortcuts.mockReturnValue(hookValue(two));
+    const { user, rerender } = renderWithProviders(<ChatShortcutsSettings lng="fr" />);
+    await user.click(screen.getAllByRole('button', { name: 'settings.chat_shortcuts.edit' })[0]!);
+    const remove = screen.getByRole('button', { name: 'settings.chat_shortcuts.remove' });
+
+    await user.click(remove);
+    useChatShortcuts.mockReturnValue(hookValue({ ...two, saving: true }));
+    rerender(<ChatShortcutsSettings lng="fr" />);
+
+    const saveEdit = screen.getByRole('button', { name: /settings.chat_shortcuts.save/ });
+    expect(remove).toHaveAttribute('aria-busy', 'true');
+    expect(saveEdit).toHaveAttribute('aria-disabled', 'true');
+    expect(saveEdit).not.toHaveAttribute('aria-busy');
+  });
+
+  it('holds the editor read-only while its own save runs', async () => {
+    save.mockReturnValue(new Promise(() => {}));
+    const { user, rerender } = await openEditor();
+    const text = screen.getByRole('textbox', { name: 'settings.chat_shortcuts.edit_text_label' });
+    const saveEdit = screen.getByRole('button', { name: /settings.chat_shortcuts.save/ });
+
+    await user.click(saveEdit);
+    useChatShortcuts.mockReturnValue(hookValue({ saving: true }));
+    rerender(<ChatShortcutsSettings lng="fr" />);
+
+    expect(saveEdit).toHaveAttribute('aria-busy', 'true');
+    expect(text).toHaveAttribute('readonly');
+    expect(text).not.toBeDisabled();
+    await user.type(text, ' lost');
+    expect(text).toHaveValue('Quelle est la météo ?');
+  });
+
+  it('gives the keyboard to the row’s Edit once a save closes the editor', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const { user } = await openEditor();
+      await user.click(screen.getByRole('button', { name: /settings.chat_shortcuts.save/ }));
+      await act(async () => {});
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'settings.chat_shortcuts.edit' })).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
+  it('gives the keyboard to the row’s Edit once a cancel closes the editor', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      const { user } = await openEditor();
+      await user.click(screen.getByRole('button', { name: /settings.chat_shortcuts.cancel/ }));
+      await act(async () => {});
+
+      expect(screen.getByRole('button', { name: 'settings.chat_shortcuts.edit' })).toHaveFocus();
+    } finally {
+      restore();
+    }
   });
 
   it('blocks saving an emptied field', async () => {

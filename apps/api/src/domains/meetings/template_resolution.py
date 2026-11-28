@@ -20,7 +20,7 @@ from uuid import UUID
 
 import structlog
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -45,6 +45,7 @@ from src.domains.meetings.templates import parse_sections
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm.decision_types import DecisionCharge
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
     get_structured_output_with_retry,
@@ -61,7 +62,7 @@ _EXCERPT_SEPARATOR = "\n[…]\n"
 _REASON_MAX = 300
 
 
-class TemplateChoice(BaseModel):
+class TemplateChoice(OutputSchema):
     """The model's answer to « which template fits this exchange? »."""
 
     template_ref: str = Field(description="One ref copied from CANDIDATES.")

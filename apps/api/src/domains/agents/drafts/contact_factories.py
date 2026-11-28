@@ -59,6 +59,7 @@ def create_contact_draft(
         job_title=kept.job_title,
         website=kept.website,
         birthday=kept.birthday,
+        add_to_groups=list(kept.add_to_groups),
         related_registry_ids=related_registry_ids or [],
         user_language=resolve_language(user_language),
     )

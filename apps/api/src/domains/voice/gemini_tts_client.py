@@ -37,7 +37,7 @@ from typing import Any, Final, Literal, NoReturn
 import httpx
 import structlog
 
-from src.core.constants import GEMINI_TTS_SAMPLE_RATE
+from src.core.constants import GEMINI_API_BASE_URL, GEMINI_TTS_SAMPLE_RATE
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.voice.billing import SynthesisResult
 from src.domains.voice.exceptions import TTSProviderError
@@ -51,9 +51,6 @@ from src.infrastructure.observability.metrics_voice import (
 )
 
 logger = structlog.get_logger(__name__)
-
-#: The Gemini API root the Interactions endpoint hangs off.
-GEMINI_API_BASE_URL: Final[str] = "https://generativelanguage.googleapis.com/v1beta"
 
 GeminiOutputFormat = Literal["mp3", "wav"]
 
@@ -214,6 +211,10 @@ class GeminiTTSClient:
             content["annotations"] = [{"type": "speech_metadata", "style": style}]
         return {
             "model": self.model,
+            # By default the API keeps every interaction 55 days (paid tier) for a
+            # server-side state a synthesis never reads back (measured 2026-11-18:
+            # with ``store`` false the answer carries no interaction id).
+            "store": False,
             "input": [{"type": "user_input", "content": [content]}],
             "response_format": {"type": "audio"},
             "generation_config": {"speech_config": [{"voice": voice}]},
@@ -385,4 +386,4 @@ class GeminiTTSClient:
             await self._http_client.aclose()
 
 
-__all__ = ["GEMINI_API_BASE_URL", "GeminiTTSClient"]
+__all__ = ["GeminiTTSClient"]

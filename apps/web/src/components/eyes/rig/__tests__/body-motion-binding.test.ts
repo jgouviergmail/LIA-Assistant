@@ -171,3 +171,60 @@ describe('body interaction priority', () => {
     dispose();
   });
 });
+
+/**
+ * Browser boundary: WebKit's client rectangles follow the visual viewport during a
+ * keyboard pan, other engines keep them layout-relative; fixed positions (the viewport
+ * marker) describe the layout viewport in both. The companion is given in layout pixels.
+ */
+describe.each(['layout', 'visual'] as const)(
+  'a companion during a keyboard pan, client rectangles %s-relative',
+  origin => {
+    it('lifts the resting body out from under the keyboard, and only then', () => {
+      const pan = 300;
+      const shift = origin === 'visual' ? pan : 0;
+      vi.stubGlobal(
+        'visualViewport',
+        Object.assign(new EventTarget(), {
+          offsetLeft: 0,
+          offsetTop: pan,
+          width: 390,
+          height: 464,
+        })
+      );
+      const host = document.createElement('div');
+      host.className = 'lia-eyes-widget';
+      const element = document.createElement('span');
+      element.className = 'lia-eyes';
+      element.style.fontSize = '64px';
+      host.append(element);
+      document.body.append(host);
+      // Visible layout band: 300 to 764 px. The face reaches 806.4 px, under the keyboard;
+      // the fixed viewport marker stands at the layout origin.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this === element
+          ? new DOMRect(100, 640 - shift, 166.4, 166.4)
+          : new DOMRect(0, -shift, 0, 0);
+      });
+      const rig = createEyeRig({ reducedMotion: true });
+      const writer = createRigWriter(element);
+      const dispose = bindBodyMotion(element, rig, writer, vi.fn());
+      try {
+        writer.write(rig.values());
+        const lift = parseFloat(element.style.getPropertyValue('--rig-body-y'));
+        // Its bottom (806.4 px) climbs above the visible bottom (764 px): 0.66 em at least.
+        expect(lift).toBeLessThanOrEqual(-0.66);
+        expect(lift).toBeGreaterThan(-3);
+        expect(document.querySelectorAll('[data-viewport-probe]')).toHaveLength(1);
+      } finally {
+        dispose();
+        writer.dispose();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
+      expect(document.querySelectorAll('[data-viewport-probe]')).toHaveLength(0);
+    });
+  }
+);

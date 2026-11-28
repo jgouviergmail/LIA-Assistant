@@ -25,6 +25,7 @@ from anthropic.types import (
     RawMessageDeltaEvent,
     RawMessageStartEvent,
     RawMessageStopEvent,
+    RefusalStopDetails,
     TextBlock,
     TextDelta,
     Usage,
@@ -43,9 +44,11 @@ from langchain_core.outputs import LLMResult
 from langchain_core.runnables import RunnableConfig
 
 from src.core.constants import DYNAMIC_CONTEXT_MARKER
+from src.infrastructure.llm.output_refusal import provider_refusal
 from src.infrastructure.llm.prompt_cache_horizon import extended_prompt_cache_horizon
 from src.infrastructure.llm.providers.anthropic_hooks import (
     install_claude_hooks,
+    with_refusal_category,
     with_stream_write_breakdown,
 )
 from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
@@ -328,3 +331,81 @@ class TestTheRequestHook:
         bare = SimpleNamespace()
         install_claude_hooks(bare)
         assert vars(bare) == {}
+
+
+def _refused_stream(category: str | None) -> list[Any]:
+    """A stream the vendor's classifier stopped: no text, ``stop_reason: refusal``."""
+    details = RefusalStopDetails(type="refusal", category=category) if category else None
+    return [
+        RawMessageStartEvent(
+            type="message_start", message=_message(_usage(written=0, short=None, extended=None))
+        ),
+        RawMessageDeltaEvent(
+            type="message_delta",
+            delta=Delta(stop_reason="refusal", stop_sequence=None, stop_details=details),
+            usage=MessageDeltaUsage(
+                input_tokens=1_000,
+                output_tokens=0,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+            ),
+        ),
+        RawMessageStopEvent(type="message_stop"),
+    ]
+
+
+class TestARefusalSaysWhy:
+    """``langchain-anthropic`` keeps ``stop_reason`` and drops ``stop_details``: the
+    2026-11-24 routines took a paid replay to learn their refusals were
+    ``reasoning_extraction`` (ADR-303 amendment 2026-11-24)."""
+
+    async def test_the_category_reaches_the_message_through_the_real_client(self) -> None:
+        message = await _streamed(_client(_refused_stream("reasoning_extraction")))
+
+        assert message.response_metadata["stop_reason"] == "refusal"
+        assert provider_refusal(message) == "reasoning_extraction"
+
+    async def test_a_refusal_without_a_category_stays_a_bare_refusal(self) -> None:
+        message = await _streamed(_client(_refused_stream(None)))
+
+        assert "stop_details" not in message.response_metadata
+        assert provider_refusal(message) == "refusal"
+
+    async def test_an_ordinary_end_carries_nothing_more(self) -> None:
+        message = await _streamed(_client(_stream_events(written=0, short=None, extended=None)))
+
+        assert "stop_details" not in message.response_metadata
+        assert provider_refusal(message) is None
+
+    def test_only_the_category_travels(self) -> None:
+        """Its explanation is not guaranteed stable: it is never kept."""
+        details = RefusalStopDetails(
+            type="refusal", category="cyber", explanation="This request was blocked."
+        )
+        event = SimpleNamespace(delta=SimpleNamespace(stop_details=details))
+        chunk = AIMessageChunk(content="", response_metadata={"stop_reason": "refusal"})
+
+        carried = with_refusal_category(chunk, event).response_metadata
+
+        assert carried["stop_details"] == {"type": "refusal", "category": "cyber"}
+        assert carried["stop_reason"] == "refusal"
+
+
+def test_a_stream_start_exports_its_model_series() -> None:
+    """``LLMCacheWriteLifetimeUnreported`` reads ``increase()``: a series born with its
+    first gap would hide it. No list names every model, so each stream start exports
+    its model's series at zero (ADR-119)."""
+    from uuid import uuid4
+
+    from prometheus_client import REGISTRY
+
+    model = f"proof-claude-{uuid4().hex}"
+    usage = SimpleNamespace(cache_creation=None, cache_creation_input_tokens=0)
+    event = SimpleNamespace(message=SimpleNamespace(model=model, usage=usage))
+    chunk = object()
+    series = ("llm_cache_write_breakdown_missing_total", {"model": model})
+    assert REGISTRY.get_sample_value(*series) is None
+
+    assert with_stream_write_breakdown(chunk, event) is chunk
+
+    assert REGISTRY.get_sample_value(*series) == 0.0

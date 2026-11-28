@@ -165,50 +165,6 @@ def test_max_tokens_history_constant_exists():
 
 
 # ============================================================================
-# PHASE 1.4: Cache TTL Helper
-# ============================================================================
-
-
-def test_get_connector_cache_ttl_google_contacts():
-    """Test that get_connector_cache_ttl returns correct TTL for Google Contacts."""
-    settings = Settings()
-
-    # Test default connector type (PHASE 2.3: Now uses contacts_cache_list_ttl_seconds)
-    ttl = settings.get_connector_cache_ttl("google_contacts")
-    assert ttl == settings.contacts_cache_list_ttl_seconds
-    assert ttl > 0, "Cache TTL must be positive"
-
-
-def test_get_connector_cache_ttl_all_types():
-    """Test that get_connector_cache_ttl works for all connector types."""
-    settings = Settings()
-
-    # Test all supported connector types (PHASE 2.3: Updated to new settings pattern)
-    connectors = [
-        ("google_contacts", settings.contacts_cache_list_ttl_seconds),  # 300s default
-        ("google_contacts_search", settings.contacts_cache_search_ttl_seconds),  # 180s default
-        ("google_contacts_details", settings.contacts_cache_details_ttl_seconds),  # 600s default
-        # Calendar and Drive use new cache settings pattern
-        ("google_calendar", settings.calendar_cache_list_ttl_seconds),
-        ("google_drive", settings.drive_cache_list_ttl_seconds),
-    ]
-
-    for connector_type, expected_ttl in connectors:
-        ttl = settings.get_connector_cache_ttl(connector_type)
-        assert ttl == expected_ttl, f"{connector_type} TTL should be {expected_ttl}, got {ttl}"
-        assert ttl > 0, f"{connector_type} TTL must be positive"
-
-
-def test_get_connector_cache_ttl_fallback():
-    """Test that get_connector_cache_ttl returns default for unknown types."""
-    settings = Settings()
-
-    # Unknown connector should return default TTL
-    ttl = settings.get_connector_cache_ttl("unknown_connector")
-    assert ttl == 300, "Unknown connector should fallback to default TTL (300s)"
-
-
-# ============================================================================
 # PHASE 3.2: SESSION_COOKIE_SECURE Validator
 # ============================================================================
 

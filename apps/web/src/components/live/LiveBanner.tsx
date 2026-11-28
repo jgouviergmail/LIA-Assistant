@@ -164,17 +164,27 @@ function StandbyControl({ session }: { session: UseLiveSessionReturn }) {
   // (owner request 2026-10-01); only the silence clock waits for an answer's end.
   const busy = useLiveStore(state => state.delegating);
   const asleep = status === 'standby';
+  // Closed is `aria-disabled` and a refused click, never `disabled`: the door may
+  // hold the focus when it closes (a wake, a delegated request), and a disabled
+  // door would drop it to <body>.
+  const closed = !asleep && (status !== 'live' || busy);
   const label = asleep ? t('live.button.wake') : t('live.button.standby');
   return (
     <Button
       type="button"
       size="sm"
       variant={asleep ? 'secondary' : 'ghost'}
-      onClick={() => void (asleep ? session.wake() : session.standby())}
-      disabled={!asleep && (status !== 'live' || busy)}
+      onClick={() => {
+        if (closed) return;
+        void (asleep ? session.wake() : session.standby());
+      }}
+      aria-disabled={closed || undefined}
       aria-label={label}
       title={label}
-      className={cn('min-h-11 min-w-11', asleep && 'gap-1.5')}
+      className={cn(
+        'min-h-11 min-w-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
+        asleep && 'gap-1.5'
+      )}
     >
       {asleep ? (
         <Sun className="h-4 w-4" aria-hidden="true" />
@@ -265,6 +275,13 @@ function liveStatusKey(status: string, delegating: boolean, direct: boolean): st
 }
 
 export function LiveBanner({ session, onStopAll, discussion }: LiveBannerProps) {
+  const purpose = useLiveStore(state => state.purpose);
+  return purpose === 'ordinary' ? (
+    <OrdinaryLiveBanner session={session} onStopAll={onStopAll} discussion={discussion} />
+  ) : null;
+}
+
+function OrdinaryLiveBanner({ session, onStopAll, discussion }: LiveBannerProps) {
   const { t } = useTranslation();
   const status = useLiveStore(state => state.status);
   const captions = useLiveStore(state => state.captions);

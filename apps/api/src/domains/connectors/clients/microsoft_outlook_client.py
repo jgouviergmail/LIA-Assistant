@@ -24,6 +24,7 @@ import structlog
 
 from src.core.config import settings
 from src.core.constants import (
+    MAIL_REFS_PAGE_MAX,
     MICROSOFT_MAIL_FOLDERS_PAGE_SIZE,
     OUTLOOK_INLINE_ATTACHMENT_MAX_BYTES,
 )
@@ -48,6 +49,7 @@ from src.domains.connectors.clients.mail_inline_images import InlineBudget, cont
 from src.domains.connectors.clients.mail_read_state import (
     unique_ids,
 )
+from src.domains.connectors.clients.mail_refs import MessageRefsPage
 from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe, read_unsubscribe
 from src.domains.connectors.clients.normalizers.graph_mail_query import (
     GraphMailQuery,
@@ -89,8 +91,8 @@ _INLINE_ATTACHMENT_FIELDS = "id,contentType,size,isInline,microsoft.graph.fileAt
 
 #: A message whole, its files apart: they are a relationship, expanded or not.
 _MESSAGE_FIELDS = (
-    "id,conversationId,subject,from,toRecipients,ccRecipients,bccRecipients,replyTo,"
-    "body,bodyPreview,receivedDateTime,isRead,isDraft,hasAttachments,"
+    "id,conversationId,internetMessageId,subject,from,toRecipients,ccRecipients,bccRecipients,"
+    "replyTo,body,bodyPreview,receivedDateTime,isRead,isDraft,hasAttachments,"
     "flag,importance,webLink,parentFolderId"
 )
 _MESSAGE_SELECT_FIELDS = f"{_MESSAGE_FIELDS},attachments"
@@ -99,6 +101,8 @@ _MESSAGE_LIST_SELECT_FIELDS = (
     "id,conversationId,subject,from,toRecipients,ccRecipients,bodyPreview,"
     "receivedDateTime,isRead,hasAttachments,flag,importance"
 )
+#: What a listing of ids reads: the id, and the scalars a page check may read — no word.
+_MESSAGE_REF_FIELDS = "id,receivedDateTime,isRead,hasAttachments,flag,importance"
 
 # What a folder walk reads of each folder: its id, its name, whether it has children,
 # and what it leaves unread.
@@ -210,19 +214,69 @@ class MicrosoftOutlookClient(
                 several, of the mailbox answer to.
         """
         translated = graph_mail_query(query)
+        response = await self._listing(
+            translated, apply_max_items_limit(max_results), page_token, _MESSAGE_LIST_SELECT_FIELDS
+        )
+        return self._search_page(response, query, translated)
+
+    async def list_message_refs(
+        self,
+        query: str,
+        *,
+        max_results: int,
+        page_token: str | None = None,
+    ) -> MessageRefsPage:
+        """The ids ``query`` lists, newest first, selecting no word of a message.
+
+        An internal read: a page of at most ``MAIL_REFS_PAGE_MAX``, never the agents'
+        per-request ceiling. The page is checked like a search page
+        (``GraphMailQuery.screen``), so it selects the few scalar fields a check may
+        read, and a continuation keeps the selection of the request it continues
+        (``mail_refs``).
+
+        Args:
+            query: Gmail-style query string (translated to KQL/OData).
+            max_results: Page size, at most ``MAIL_REFS_PAGE_MAX``.
+            page_token: The ``next_page_token`` of a previous page (Graph host only).
+
+        Returns:
+            The page's ids and the next page's token.
+
+        Raises:
+            ValueError: As :meth:`search_emails`.
+            MailFolderLookupError: As :meth:`search_emails`.
+        """
+        translated = graph_mail_query(query)
+        response = await self._listing(
+            translated, min(max_results, MAIL_REFS_PAGE_MAX), page_token, _MESSAGE_REF_FIELDS
+        )
+        kept, _set_aside = translated.screen(response.get("value", []))
+        return MessageRefsPage(
+            ids=tuple(str(message["id"]) for message in kept if message.get("id")),
+            next_page_token=response.get("@odata.nextLink") or None,
+        )
+
+    async def _listing(
+        self,
+        translated: GraphMailQuery,
+        top: int,
+        page_token: str | None,
+        select: str,
+    ) -> dict[str, Any]:
+        """One page of a folder's listing: the first one, or a continuation on Graph alone.
+
+        ``top`` is the page size the caller is allowed: the per-request ceiling for a
+        search, a provider's page for an internal listing of ids.
+        """
         if translated.excludes_its_folder:
             raise ValueError(EXCLUDES_ITS_FOLDER)
         if page_token:
             if not self._is_graph_continuation(page_token):
                 raise ValueError("page_token must be a Graph continuation url")
-            response = await self._make_request_full_url("GET", page_token)
-            return self._search_page(response, query, translated)
+            continued: dict[str, Any] = await self._make_request_full_url("GET", page_token)
+            return continued
 
-        params: dict[str, Any] = {
-            "$top": apply_max_items_limit(max_results),
-            "$select": _MESSAGE_LIST_SELECT_FIELDS,
-            **translated.params,
-        }
+        params: dict[str, Any] = {"$top": top, "$select": select, **translated.params}
         folder = (
             translated.folder
             if translated.folder_name is None
@@ -230,9 +284,8 @@ class MicrosoftOutlookClient(
         )
         endpoint = f"/me/mailFolders/{folder}/messages"
         logger.debug("outlook_search_request", endpoint=endpoint, params=params)
-
-        response = await self._make_request("GET", endpoint, params)
-        return self._search_page(response, query, translated)
+        first: dict[str, Any] = await self._make_request("GET", endpoint, params)
+        return first
 
     async def _folder_id(self, name: str) -> str:
         """The Graph id of the folder of the person's own a query names.

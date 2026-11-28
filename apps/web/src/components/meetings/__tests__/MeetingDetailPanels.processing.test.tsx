@@ -159,7 +159,7 @@ describe('ProcessingPanel', () => {
   });
 });
 
-it('keeps an unpriced synthesis visible beside a priced native selection', () => {
+it('says what the meeting cost as its total alone, each fact one line of the list', () => {
   renderWithProviders(
     <MeetingFacts
       lng="en"
@@ -179,5 +179,17 @@ it('keeps an unpriced synthesis visible beside a priced native selection', () =>
       })}
     />
   );
-  expect(screen.getByText(/minutes not priced/)).toHaveTextContent('selection €0.0000');
+  const cost = screen.getByText('Cost').closest('div');
+  expect(cost?.querySelector('dd')).toHaveTextContent(/^€0\.1000$/);
+  expect(screen.queryByText(/not priced|transcription/)).toBeNull();
+  // One line on a phone: the word, the language's separator, then its value at its right;
+  // from `sm` the separator is gone and the value stands under its word.
+  expect(cost).toHaveClass('flex', 'items-baseline', 'sm:block');
+  const term = cost?.querySelector('dt');
+  expect(term).toHaveTextContent(/^Costcommon\.label_separator$/);
+  expect(term?.querySelector('span span')).toHaveClass('sm:hidden');
+  expect(term?.querySelector('span span')).toHaveTextContent('common.label_separator');
+  // The word carries the row's baseline, never the icon standing before it.
+  expect(term).toHaveClass('items-baseline');
+  expect(term?.querySelector('svg')).toHaveClass('self-center');
 });

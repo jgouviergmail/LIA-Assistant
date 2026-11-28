@@ -37,3 +37,16 @@ class TableRule:
     data_class: TableDataClass
     export: ExportPolicy
     reason: str
+
+
+PURGED_FULL = TableRule(
+    data_class=TableDataClass.USER_PURGED,
+    export=ExportPolicy.FULL,
+    reason="User content — purged on deletion, included in the GDPR export.",
+)
+
+UNFINISHED_PRODUCER = TableRule(
+    data_class=TableDataClass.OPERATIONAL_RETAINED,
+    export=ExportPolicy.EXCLUDED,
+    reason="Content-free producer ownership survives erasure; only joined completion or an attested stopped worker closes it.",
+)

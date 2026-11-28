@@ -168,6 +168,102 @@ describe('DeviceSessionsSettings — revocation', () => {
     expect(toast.success).toHaveBeenCalledWith('settings.security.devices.others_revoked');
   });
 
+  it('keeps a confirmation opened while a revocation runs focusable, refusing, then acting on its own device', async () => {
+    let release: (value: void) => void = () => {};
+    const revokeSession = vi.fn(
+      (id: string) =>
+        new Promise<void>(resolve => {
+          if (id === 's2') release = resolve;
+          else resolve();
+        })
+    );
+    useSessions.mockReturnValue(
+      sessionsHook({
+        sessions: [
+          session({ id: 's1', current: true }),
+          session({ id: 's2' }),
+          session({ id: 's3' }),
+        ],
+        revokeSession,
+      })
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<DeviceSessionsSettings />);
+    const [first, second] = screen.getAllByRole('button', {
+      name: 'settings.security.devices.revoke_aria',
+    });
+    await user.click(first);
+    await user.click(
+      screen.getByRole('button', { name: 'settings.security.devices.revoke_confirm' })
+    );
+    expect(revokeSession).toHaveBeenCalledWith('s2');
+
+    // The first revocation is still on its way when another device is asked about.
+    await user.click(second);
+    const confirm = screen.getByRole('button', {
+      name: 'settings.security.devices.revoke_confirm',
+    });
+    // Busy, never `disabled`: a disabled control holding the focus throws it to <body>.
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(revokeSession).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    // The first revocation lands: the question asked about the other device stays open.
+    release();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('settings.security.devices.revoked')
+    );
+    await waitFor(() => expect(confirm).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    await user.click(confirm);
+    expect(revokeSession).toHaveBeenLastCalledWith('s3');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the revoke-others confirmation focusable while one runs, and refuses it', async () => {
+    let release: (value: number) => void = () => {};
+    const revokeOthers = vi.fn(
+      () =>
+        new Promise<number>(resolve => {
+          release = resolve;
+        })
+    );
+    useSessions.mockReturnValue(
+      sessionsHook({
+        sessions: [session({ id: 's1', current: true }), session({ id: 's2' })],
+        revokeOthers,
+      })
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<DeviceSessionsSettings />);
+    const open = screen.getByRole('button', { name: 'settings.security.devices.revoke_others' });
+    await user.click(open);
+    await user.click(
+      screen.getByRole('button', { name: 'settings.security.devices.revoke_others_confirm' })
+    );
+    expect(revokeOthers).toHaveBeenCalledTimes(1);
+
+    await user.click(open);
+    const confirm = screen.getByRole('button', {
+      name: 'settings.security.devices.revoke_others_confirm',
+    });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(revokeOthers).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    release(1);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('settings.security.devices.others_revoked')
+    );
+  });
+
   it('disables revoke-others with a single session', () => {
     useSessions.mockReturnValue(sessionsHook({ sessions: [session({ id: 's1', current: true })] }));
     renderWithProviders(<DeviceSessionsSettings />);

@@ -17,11 +17,15 @@ import { join } from 'node:path';
 
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
+import type { MailDraftSendBody } from '../../src/hooks/useWorkbenchMailWriting';
 
 import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
+import { theatreWorkspace } from '../fixtures/training';
+import { EARLIER_GOAL, REVIEW_OVERALL, reviewAttempt } from '../fixtures/theatre-review';
+import fr from '../../locales/fr/translation.json';
 import {
   expectInside,
   expectLinesCentredIn,
@@ -586,6 +590,32 @@ test('on a phone a subject reads to the edge of its row, under the menu', async 
   await expectNoOverflow(page, 'the mail list at 390px');
 });
 
+// The chips of the mailbox (unread, attachment, period, sort) share ONE line on a phone,
+// in French, whose words are the longest of the six (owner request 2026-11-24).
+for (const width of [390, 360]) {
+  test(`on a phone the mailbox's chips hold on one line at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await authenticate({ language: 'fr', timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+
+    await page.goto('/fr/dashboard/tools/mail');
+    const toggle = page.locator('form[role="search"] button[aria-expanded]');
+    await toggle.click();
+    const chips = page.locator(`[id="${await toggle.getAttribute('aria-controls')}"] > button`);
+    await expect(chips.first()).toBeVisible();
+    const tops = await chips.evaluateAll(nodes =>
+      nodes.map(node => Math.round(node.getBoundingClientRect().top))
+    );
+    expect(tops.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(tops).size, 'the chips share one line').toBe(1);
+    await expectNoOverflow(page, `the mailbox's chips at ${width}px`);
+  });
+}
+
 /** The mean of each colour of a picture, from 0 to 1, read on a blank page's canvas. */
 async function paintOf(page: Page, shot: Buffer): Promise<[number, number, number]> {
   const reader = await page.context().newPage();
@@ -663,11 +693,11 @@ test('a mail turns down with a dark theme, its picture keeping its colours', asy
     .toBeLessThan(0.3);
 });
 
-/** A large screen opens on the newest message: what follows reads the list alone. */
-async function closeTheFirstMessage(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Close the message' }).click();
-  await expect(page.getByRole('article')).toHaveCount(0);
-}
+/**
+ * From `xl` the reader always shows a message (owner request 2026-11-27): the list stands
+ * alone, its rows laid out in full, at `lg`, where the reader opens only when asked.
+ */
+const LIST_ALONE = 1200;
 
 type Box = { x: number; y: number; width: number; height: number };
 const middleOf = (box: Box) => box.y + box.height / 2;
@@ -688,7 +718,7 @@ const rowOf = (page: Page, subject: string) =>
  * in full, narrowed by the open message or on a phone.
  */
 for (const sample of [
-  { width: 1280, theme: 'light', address: '' },
+  { width: LIST_ALONE, theme: 'light', address: '' },
   { width: 1280, theme: 'dark', address: '?id=m1' },
   { width: 390, theme: 'oled', address: '' },
 ] as const) {
@@ -709,7 +739,6 @@ for (const sample of [
     });
     await page.goto(`/en/dashboard/tools/mail${sample.address}`);
     await waitForHydration(page, 'a[data-mail-row]');
-    if (sample.width >= 1280 && !sample.address) await closeTheFirstMessage(page);
 
     const markOf = (subject: string, name: string | RegExp) =>
       rowOf(page, subject).getByRole('img', { name });
@@ -722,6 +751,57 @@ for (const sample of [
       ROWS.map(row => ({ id: row.id, thread_id: row.thread_id })),
     ]);
     await expectNoOverflow(page, `reply marks ${sample.width}px ${sample.theme}`);
+    expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  });
+}
+
+/**
+ * Owner adjustments (2026-11-27), measured: beside the open message and on a phone a row is drawn
+ * alike — what it carries before the sender, its time before its day, its delete and its « ⋮ »
+ * at the end of the first line, centred on that time.
+ */
+for (const sample of [
+  { width: 1280, theme: 'light' },
+  { width: 390, theme: 'dark' },
+  { width: 320, theme: 'oled' },
+] as const) {
+  test(`a folded row lines its first line up at ${sample.width}px in ${sample.theme}`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await prepareTheme(page, sample.theme);
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto('/en/dashboard/tools/mail');
+    await waitForHydration(page, 'a[data-mail-row]');
+
+    const row = rowOf(page, 'Committee agenda for Thursday');
+    const time = await boxOf(row.locator('time'));
+    const drop = await boxOf(
+      row.getByRole('button', { name: 'Delete: Committee agenda for Thursday' })
+    );
+    const menu = await boxOf(
+      row.getByRole('button', { name: 'Actions: Committee agenda for Thursday' })
+    );
+    expect(Math.abs(middleOf(drop) - middleOf(time))).toBeLessThanOrEqual(2);
+    expect(Math.abs(middleOf(menu) - middleOf(time))).toBeLessThanOrEqual(2);
+    expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
+    expect(drop.x + drop.width).toBeLessThanOrEqual(menu.x);
+
+    const files = await boxOf(row.getByRole('img', { name: 'Has attachments' }));
+    const star = await boxOf(row.getByRole('img', { name: 'Starred' }));
+    const sender = await boxOf(row.getByText('Camille Martin'));
+    expect(files.x + files.width).toBeLessThanOrEqual(star.x);
+    expect(star.x + star.width).toBeLessThanOrEqual(sender.x);
+    expect(Math.abs(middleOf(files) - middleOf(sender))).toBeLessThanOrEqual(3);
+
+    // A message of an earlier day tells its time, then its day.
+    await expect(rowOf(page, 'Re: Mountain weekend').locator('time')).toHaveText(
+      /^\d{2}:\d{2}\s?(AM|PM)?\s+\S+/
+    );
+    await expectNoOverflow(page, `a folded row at ${sample.width}px`);
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
   });
 }
@@ -741,20 +821,20 @@ test('a mailbox that offers no reply mark is asked for none', async ({
 });
 
 /**
- * Owner requests (2026-11-05): laid out in full, a row's acts start at its left, on the line of
- * its checkbox and above the sender, what the row says of itself after them.
+ * Owner requests (2026-11-05, 2026-11-27): laid out in full, a row's acts start at its left, on
+ * the line of its checkbox and above the sender; what the row says of itself stands before the
+ * sender, on the sender's line.
  */
 test('a row’s acts start at its left, on the line of its checkbox, above the sender', async ({
   page,
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: LIST_ALONE, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheApi(mockApi);
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
-  await closeTheFirstMessage(page);
 
   const row = rowOf(page, 'Committee agenda for Thursday');
   const tick = await boxOf(row.getByRole('checkbox'));
@@ -764,7 +844,10 @@ test('a row’s acts start at its left, on the line of its checkbox, above the s
   expect(Math.abs(middleOf(act) - middleOf(tick))).toBeLessThanOrEqual(1);
   expect(act.x - (tick.x + tick.width)).toBeLessThanOrEqual(16);
   expect(act.y + act.height).toBeLessThanOrEqual(link.y + 1);
-  expect((await boxOf(row.getByRole('img', { name: 'Has attachments' }))).x).toBeGreaterThan(act.x);
+  const files = await boxOf(row.getByRole('img', { name: 'Has attachments' }));
+  const sender = await boxOf(row.getByText('Camille Martin'));
+  expect(files.x + files.width).toBeLessThanOrEqual(sender.x);
+  expect(Math.abs(middleOf(files) - middleOf(sender))).toBeLessThanOrEqual(3);
 });
 
 /** The list's width at every frame, until the reader has been gone for twenty of them. */
@@ -796,15 +879,17 @@ test('a closing reader gives the list its room in one step', async ({
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: LIST_ALONE, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheApi(mockApi);
-  await page.goto('/en/dashboard/tools/mail');
+  await page.goto('/en/dashboard/tools/mail?id=m1');
   await waitForHydration(page, 'a[data-mail-row]');
-  await expect(page.getByRole('article')).toHaveCount(1);
+  const reader = page.getByRole('article', { name: 'Committee agenda for Thursday' });
+  await expect(reader).toBeVisible();
 
   const film = filmOfTheListWidth(page);
-  await closeTheFirstMessage(page);
+  await reader.getByRole('button', { name: 'Inbox' }).click();
+  await expect(page.getByRole('article')).toHaveCount(0);
   const widths = await film;
 
   const [before, after] = [widths[0], widths[widths.length - 1]];
@@ -866,7 +951,7 @@ test('in the compact density the names line up, read or not', async ({
  * a menu, on a phone or beside the open message, the mark is the only one left to see.
  */
 for (const sample of [
-  { width: 1280, address: '', mark: false },
+  { width: LIST_ALONE, address: '', mark: false },
   { width: 1280, address: '?id=m2', mark: true },
   { width: 390, address: '', mark: true },
 ]) {
@@ -880,7 +965,6 @@ for (const sample of [
     await playTheApi(mockApi);
     await page.goto(`/en/dashboard/tools/mail${sample.address}`);
     await waitForHydration(page, 'a[data-mail-row]');
-    if (sample.width >= 1280 && !sample.address) await closeTheFirstMessage(page);
 
     const row = rowOf(page, 'Committee agenda for Thursday');
     const mark = row.getByRole('img', { name: 'Starred' });
@@ -895,13 +979,12 @@ test('a selection is trashed and what could not be is said', async ({
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: LIST_ALONE, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheApi(mockApi);
 
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
-  await closeTheFirstMessage(page);
   await page
     .getByRole('checkbox', {
       name: 'Select the message from Camille Martin: Committee agenda for Thursday',
@@ -931,13 +1014,12 @@ test('the acts of a selection hold on one line, and fold behind « … » where 
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: LIST_ALONE, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   const played = await playTheApi(mockApi);
 
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
-  await closeTheFirstMessage(page);
   for (const name of [
     'Select the message from Camille Martin: Committee agenda for Thursday',
     'Select the message from Product team: Minutes — sprint review 22',
@@ -959,8 +1041,9 @@ test('the acts of a selection hold on one line, and fold behind « … » where 
   expect((await boxOf(bar)).height).toBeLessThanOrEqual(oneLine);
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
 
-  // A message opened beside it narrows the list: the icons join the list, the bar keeps its line.
-  await page.getByRole('link', { name: /Mountain weekend/ }).click();
+  // A large screen shows a message beside it, which narrows the list: the icons join « … »,
+  // the bar keeps its line.
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole('article')).toBeVisible();
   await expect(read).toHaveCount(0);
   await expectOnOneLine(count, out, more, drop);
@@ -1032,13 +1115,12 @@ test('a message archived comes back by the toast, under the id it left with', as
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: LIST_ALONE, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   const played = await playTheApi(mockApi);
 
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
-  await closeTheFirstMessage(page);
   await page.getByRole('button', { name: 'Archive “Your October statement is available”' }).click();
 
   await expect(page.getByText('1 message archived')).toBeVisible();
@@ -1102,7 +1184,10 @@ test('on a phone every act of the open message stays within reach', async ({
   await expect(page.getByRole('menuitem', { name: 'Report as spam' })).toBeVisible();
 });
 
-/* AN OPEN MESSAGE'S BAR: « … », then the trash, then the question (owner, 2026-11-06). */
+/*
+ * AN OPEN MESSAGE'S BAR: « … », then the trash, then the question (owner, 2026-11-06); on a large
+ * screen « Move to » and « Report spam » stand before « … » (owner, 2026-11-27).
+ */
 for (const width of [1280, 390]) {
   test(`a message's bar ends on the trash and the question at ${width}px`, async ({
     page,
@@ -1121,14 +1206,25 @@ for (const width of [1280, 390]) {
       reader.getByRole('button', { name: 'Ask LIA' })
     );
     await expect(reader.getByRole('button', { name: 'Archive' })).toHaveCount(0);
-    await expect(reader.getByRole('button', { name: 'Report as spam' })).toHaveCount(0);
-    await expect(reader.getByRole('button', { name: 'Move to…' })).toHaveCount(0);
+    if (width >= 1024) {
+      await expectOnOneLine(
+        reader.getByRole('button', { name: 'Move to…' }),
+        reader.getByRole('button', { name: 'Report as spam' }),
+        reader.getByRole('button', { name: 'More actions' })
+      );
+    } else {
+      await expect(reader.getByRole('button', { name: 'Report as spam' })).toHaveCount(0);
+      await expect(reader.getByRole('button', { name: 'Move to…' })).toHaveCount(0);
+    }
     await expectInside(reader, reader.getByRole('button', { name: 'Ask LIA' }));
     await expectNoOverflow(page, `the message's bar at ${width}px`);
   });
 }
 
-/* THE MAILBOX'S OPENING: on a large screen, its newest message (owner, 2026-11-06). */
+/*
+ * THE READER OF A LARGE SCREEN: never empty, the list's first message while none is asked
+ * (owner, 2026-11-06, then 2026-11-27).
+ */
 test('a large screen opens on the newest message, unread until the person opens it', async ({
   page,
   authenticate,
@@ -1155,7 +1251,7 @@ test('a large screen opens on the newest message, unread until the person opens 
   await expect.poll(() => marks.length, { timeout: 5000 }).toBe(1);
 });
 
-test('closing the message a large screen opened leaves the list alone, for the visit', async ({
+test('a large screen never leaves its reader empty, and Escape gives the list the keyboard', async ({
   page,
   authenticate,
   mockApi,
@@ -1165,14 +1261,32 @@ test('closing the message a large screen opened leaves the list alone, for the v
   await playTheApi(mockApi);
 
   await page.goto('/en/dashboard/tools/mail');
-  const reader = page.getByRole('article', { name: 'Committee agenda for Thursday' });
-  await expect(reader).toBeVisible();
-  await reader.getByRole('button', { name: 'Close the message' }).click();
+  const first = page.getByRole('article', { name: 'Committee agenda for Thursday' });
+  await expect(first).toBeVisible();
+  await expect(first.getByRole('button', { name: 'Close the message' })).toHaveCount(0);
 
-  await expect(page.getByRole('article')).toHaveCount(0);
+  // Shown by the screen itself, it has nothing to close to: its row takes the keyboard.
+  await first.getByRole('button', { name: 'Ask LIA' }).focus();
+  await page.keyboard.press('Escape');
   await expect(page.locator('a[data-mail-row]').first()).toBeFocused();
+  await expect(first).toBeVisible();
+
+  // The person's own message closes back to the first, its row keeping the keyboard (the API
+  // played here answers one message whatever the id: the address says which one is asked).
+  await page.getByRole('link', { name: /Minutes — sprint review 22/ }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('id')).toBe('m3');
+  await page.getByRole('article').getByRole('button', { name: 'Ask LIA' }).focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => new URL(page.url()).searchParams.get('id')).toBeNull();
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('link', { name: /Minutes — sprint review 22/ })).toBeFocused();
+
+  // Another folder shows its own first message.
+  await page.locator('a[data-folder="Label_7"]').click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('folder')).toBe('Label_7');
+  await expect(page.getByRole('article')).toHaveCount(1);
   await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(page.getByRole('article')).toHaveCount(1);
 });
 
 for (const width of [1024, 390]) {
@@ -1552,10 +1666,17 @@ test('a row’s menu on a phone says what it does, not which message again', asy
 
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
+  // The delete stays beside the « ⋮ », one tap away; the menu names the others in words.
+  await expect(
+    rowOf(page, 'Committee agenda for Thursday').getByRole('button', {
+      name: 'Delete: Committee agenda for Thursday',
+    })
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Actions: Committee agenda for Thursday' }).click();
 
   const lines = await page.getByRole('menuitem').allTextContents();
-  expect(lines).toContain('Delete');
+  expect(lines).toContain('Archive');
+  expect(lines).not.toContain('Delete');
   expect(lines.filter(line => line.includes('Committee agenda'))).toEqual([]);
 });
 
@@ -2007,7 +2128,7 @@ test('the keyboard walks the list, opens a message and gets its row back on Esca
 
   await expect(page).toHaveURL(/\/en\/dashboard\/tools\/mail\?id=m1$/);
   const reader = page.getByRole('article', { name: 'Committee agenda for Thursday' });
-  await reader.getByRole('button', { name: 'Close the message' }).focus();
+  await reader.getByRole('button', { name: 'Ask LIA' }).focus();
   await page.keyboard.press('Escape');
 
   await expect(page).toHaveURL(/\/en\/dashboard\/tools\/mail$/);
@@ -2191,4 +2312,300 @@ test('from `lg` a message keeps its answers in one place', async ({
   const reader = page.getByRole('article', { name: 'Committee agenda for Thursday' });
   await expect(reader.getByRole('navigation', { name: 'Answer the message' })).toBeVisible();
   await expect(reader.getByRole('group', { name: 'Answer the message' })).toBeHidden();
+});
+
+for (const { complete, signatureReady } of [
+  { complete: false, signatureReady: true },
+  { complete: false, signatureReady: false },
+  { complete: true, signatureReady: true },
+]) {
+  test(`Theatre opens the native composer with reviewed words (full report: ${complete}, signature ready: ${signatureReady})`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await authenticate({ language: 'fr' });
+    const played = await playTheApi(mockApi, { undoSeconds: complete ? 1 : 0 });
+    const current = reviewAttempt({ notes: 'Valider la suite avant jeudi.' });
+    if (complete) {
+      current.modality = 'live';
+      current.preparation = {
+        ...current.preparation,
+        scenario: 'custom',
+        situation: 'Un changement de priorité en fin de semaine.',
+        documents: [{ name: 'contexte.txt', text: 'Texte privé du document de contexte.' }],
+      };
+      current.research = [
+        {
+          execution_id: 'source-run',
+          purpose: 'research_before',
+          created_at: current.created_at,
+          input_digest: 'test-context',
+          draft: null,
+          evidence_count: 0,
+          status: 'used',
+          query: 'organisation des priorités',
+          provider: 'searxng',
+          sources: [
+            {
+              title: 'Ressource de préparation',
+              url: 'https://example.test/priorites',
+              excerpt: 'Préciser la contrainte et proposer une date de rechange.',
+            },
+          ],
+        },
+      ];
+      current.evidence[1] = {
+        ...current.evidence[1],
+        text: `${current.evidence[1].text} <exemple> & suite\n${'Détail de la simulation à reprendre. '.repeat(85).trim()}`,
+        provenance: 'transcribed',
+        live: {
+          session_id: 'simulation',
+          generation: 1,
+          segment_id: 'actor-1',
+          sequence: 2,
+          status: 'interrupted',
+          finality: 'connection_end',
+          playback: 'not_played',
+        },
+      };
+      current.evidence.push(
+        ...Array.from({ length: 4 }, (_, index) => ({
+          ...current.evidence[0],
+          id: `long-turn-${index}`,
+          sequence: 4 + index,
+          text: `Réplique ${index + 4}\n${'Autre détail de l’exercice. '.repeat(115).trim()}`,
+        }))
+      );
+    }
+    const identity = '415c4216-f3c7-4fa9-b09c-c2b25bc1a398';
+    let body = '';
+    let html: string | undefined;
+    const sentDrafts: MailDraftSendBody[] = [];
+    let releaseSignature = () => {};
+    const signatureRead = new Promise<void>(resolve => {
+      releaseSignature = resolve;
+    });
+    const routes: MockRoute[] = [
+      { url: /\/api\/v1\/training\/theatre(?:\?.*)?$/, json: theatreWorkspace(current) },
+      { url: `**/api/v1/training/attempts/${current.id}`, json: current },
+      { url: `**/api/v1/training/attempts/${current.id}/saved-outcome`, json: null },
+      {
+        url: '**/api/v1/training/mail-handoffs',
+        method: 'POST',
+        handler: async route => {
+          const request: { command_id: string; body: string; html?: string } = route
+            .request()
+            .postDataJSON();
+          body = request.body;
+          html = request.html;
+          await route.fulfill({
+            json: {
+              command_id: request.command_id,
+              revision: 1,
+              resource_id: identity,
+              replayed: false,
+              execution_id: null,
+              checkpoint_id: null,
+            },
+          });
+        },
+      },
+      {
+        url: `**/api/v1/training/mail-handoffs/${identity}`,
+        method: 'GET',
+        handler: route =>
+          route.fulfill({
+            json: {
+              id: identity,
+              state: 'ready',
+              body,
+              html,
+              draft_id: null,
+              server_now: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 600_000).toISOString(),
+              poll_seconds: 30,
+            },
+          }),
+      },
+    ];
+    if (!signatureReady)
+      routes.push({
+        url: '**/api/v1/workbench/mail/signature',
+        handler: async route => {
+          await signatureRead;
+          await route.fulfill({
+            json: { text: 'Ordinary signature', block: 'Ordinary signature' },
+          });
+        },
+      });
+    if (complete)
+      routes.push({
+        url: '**/api/v1/workbench/mail/drafts/send',
+        method: 'POST',
+        handler: async route => {
+          sentDrafts.push(route.request().postDataJSON());
+          await route.fulfill({ json: { id: 'sent-report', thread_id: null } });
+        },
+      });
+    await mockApi(routes);
+    await page.goto('/fr/dashboard/theatre');
+    await page
+      .getByRole('button', {
+        name: complete ? fr.theatre.mail.complete : fr.theatre.mail.open,
+        exact: true,
+      })
+      .click();
+    const preview = page.getByRole('dialog');
+    const text = preview.getByRole('textbox', { name: fr.theatre.mail.preview, exact: true });
+    if (complete) {
+      await expect(text.locator('h1')).toHaveText(fr.theatre.mail.report_title);
+      await expect(
+        text.locator('h2').filter({ hasText: fr.theatre.mail.simulated_exchange })
+      ).toHaveCount(1);
+      expect(await text.locator('strong').allTextContents()).toEqual(
+        expect.arrayContaining([fr.theatre.speakers.person, fr.theatre.speakers.actor])
+      );
+      const loaded = await text.innerText();
+      expect(loaded.length).toBeGreaterThan(16_000);
+      expect(loaded).toContain(current.preparation.title);
+      expect(loaded).toContain(`${fr.theatre.speakers.person}\n${current.evidence[0].text}`);
+      expect(loaded).toContain(fr.theatre.live.extent.interrupted);
+      expect(loaded).toContain(current.evidence[1].text);
+      expect(loaded).toContain(current.evidence.at(-1)?.text);
+      expect(loaded).toContain(REVIEW_OVERALL);
+      expect(loaded).toContain(EARLIER_GOAL);
+      expect(loaded).toContain(current.notes);
+      expect(loaded).toContain(current.preparation.situation);
+      expect(loaded).toContain(current.research[0].sources[0].url);
+      expect(loaded).not.toContain(current.preparation.documents[0].text);
+      await expect(text.locator('exemple')).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('report-desktop.png') });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(preview).toBeVisible();
+      const box = await preview.boundingBox();
+      expect(box?.width).toBeLessThanOrEqual(390);
+      await page.screenshot({ path: testInfo.outputPath('report-mobile.png') });
+    }
+    const added = 'Texte relu pour mon échange.';
+    if (complete) {
+      await text.press('Control+End');
+      await text.press('Enter');
+      await page.keyboard.insertText(added);
+      await text.press('Enter');
+      await page.keyboard.insertText('Un second paragraphe.');
+    } else await text.fill(`${added}\n\nUn second paragraphe.`);
+    const edited = complete ? (await text.innerText()).trim() : await text.inputValue();
+    await preview.getByRole('button', { name: 'Ouvrir la composition', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/tools/mail\\?training_handoff=${identity}$`));
+    try {
+      const message = page.getByRole('textbox', {
+        name: fr.workbench.mail.compose.body,
+        exact: true,
+      });
+      if (complete) {
+        await expect(message.locator('h1')).toHaveText(fr.theatre.mail.report_title);
+        await expect(message).toContainText(added);
+        await expect(message).toContainText('Un second paragraphe.');
+      } else await expect(message).toHaveValue(edited, { timeout: 5000 });
+    } finally {
+      releaseSignature();
+    }
+    expect(played.sends).toBe(0);
+    expect(played.drafts).toHaveLength(0);
+    expect(body).toBe(edited);
+    if (complete) {
+      expect(html).toContain(`<h2>${fr.theatre.mail.simulated_exchange}</h2>`);
+      expect(html).toContain('&lt;exemple&gt; &amp; suite');
+      expect(html).toContain(`<p>${added}</p>`);
+      const send = page.getByRole('button', { name: fr.workbench.mail.compose.send, exact: true });
+      await expect(send).toBeEnabled();
+      await send.click();
+      await expect(page.getByText(fr.workbench.mail.compose.no_recipient)).toBeVisible();
+      expect(played.drafts).toHaveLength(0);
+      await page
+        .getByRole('combobox', { name: fr.workbench.mail.compose.to, exact: true })
+        .fill('reader@example.org');
+      await send.click();
+      await expect.poll(() => sentDrafts.length).toBe(1);
+      await expect(page.getByText(fr.workbench.mail.sent, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('textbox', { name: fr.workbench.mail.compose.body, exact: true })
+      ).toHaveCount(0);
+      expect(played.drafts).toHaveLength(1);
+      expect(played.drafts[0]).toMatchObject({
+        training_handoff_id: identity,
+        idempotency_key: identity,
+        to: ['reader@example.org'],
+        body: edited,
+        html,
+      });
+      expect(sentDrafts).toHaveLength(1);
+      expect(sentDrafts[0]).toMatchObject({ draft_id: 'd1', expected_revision: 'r1' });
+      expect(sentDrafts[0].idempotency_key).not.toBe(identity);
+      expect(played.sends).toBe(0);
+    }
+  });
+}
+
+test('a formatted Theatre draft reopens with headings and sends the edited rich body', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await authenticate({ language: 'en' });
+  const played = await playTheApi(mockApi);
+  const subject = 'Rehearsal report';
+  const revision = 'stored-revision';
+  const draft = {
+    id: 'd1',
+    revision,
+    sender: null,
+    to: [{ address: 'reader@example.org', name: '' }],
+    cc: [],
+    bcc: [],
+    subject,
+    body: 'Report\nSimulated conversation\nYou\nLet’s begin.',
+    html: '<h1>Report</h1><h2>Simulated conversation</h2><p><strong>You</strong><br>Let’s begin.</p>',
+    snippet: '',
+    attachments: [],
+    updated_at: null,
+  };
+  const sentDrafts: MailDraftSendBody[] = [];
+  await mockApi([
+    {
+      url: /\/api\/v1\/workbench\/mail\/drafts(?:\?.*)?$/,
+      method: 'GET',
+      json: { items: [draft], next_page_token: null },
+    },
+    { url: '**/api/v1/workbench/mail/draft?id=d1', method: 'GET', json: draft },
+    {
+      url: '**/api/v1/workbench/mail/drafts/send',
+      method: 'POST',
+      handler: async route => {
+        sentDrafts.push(route.request().postDataJSON());
+        await route.fulfill({ json: { id: 'sent-report', thread_id: null } });
+      },
+    },
+  ]);
+  await page.goto('/en/dashboard/tools/mail');
+  await waitForHydration(page, 'a[data-mail-row]');
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByText('Drafts', { exact: true })
+    .click();
+  await page.getByRole('button', { name: new RegExp(subject) }).click();
+  const body = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(body.locator('h2')).toHaveText('Simulated conversation');
+  await body.press('Control+End');
+  await page.keyboard.insertText(' A final note.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => sentDrafts.length).toBe(1);
+  expect(played.drafts).toHaveLength(1);
+  expect(played.drafts[0]).toMatchObject({
+    draft_id: 'd1',
+    expected_revision: revision,
+    html: draft.html.replace('Let’s begin.', 'Let’s begin. A final note.'),
+  });
+  expect(sentDrafts[0]).toMatchObject({ draft_id: 'd1', expected_revision: 'r1' });
 });

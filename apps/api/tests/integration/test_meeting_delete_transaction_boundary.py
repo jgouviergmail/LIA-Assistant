@@ -14,6 +14,7 @@ from src.domains.meetings.repository import MeetingRepository
 from src.domains.meetings.service import MeetingService
 from src.domains.rag_spaces.models import RAGDocument, RAGSpace
 from src.domains.users.models import User
+from tests.helpers.committed_account_session import async_session as async_session
 
 pytestmark = pytest.mark.integration
 

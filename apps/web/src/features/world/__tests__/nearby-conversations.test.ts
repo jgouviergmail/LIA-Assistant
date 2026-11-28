@@ -11,7 +11,6 @@ const world: WorldDefinition = {
   height: 12,
   spawn: { x: 3.5, y: 3.5 },
   bipSpawn: { x: 1.5, y: 1.5 },
-  patrol: [],
   props: [],
   grounds: [],
   zones: [

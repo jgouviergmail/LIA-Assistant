@@ -68,6 +68,7 @@ it('follows arrivals when already reading at the bottom', () => {
   };
   const view = render(<WorldMessageList {...props} messages={[]} />);
   const log = screen.getByRole('log');
+  expect(log).toBeEmptyDOMElement();
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 900 },
     clientHeight: { configurable: true, value: 200 },

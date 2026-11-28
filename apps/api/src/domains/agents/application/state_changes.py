@@ -122,6 +122,7 @@ from src.domains.agents.application.state_resources import (
 from src.domains.agents.application.state_resources import (
     ApplicationResource as ApplicationResource,
 )
+from src.domains.agents.application.weather_alert_schemas import WeatherAlertField
 from src.domains.agents.application.workboard_comment_schemas import WorkboardCommentField
 from src.domains.agents.application.workboard_create_schemas import WorkboardCreateField
 from src.domains.agents.application.workboard_delete_schemas import WorkboardDeleteField
@@ -158,6 +159,7 @@ class ApplicationStateChange(BaseModel):
         | DeviceSessionField
         | RoutineField
         | ReminderField
+        | WeatherAlertField
         | MemoryField
         | InterestSettingField
         | InterestActionField
@@ -254,6 +256,7 @@ class ApplicationStateChange(BaseModel):
         + len(DeviceSessionField)
         + len(RoutineField)
         + len(ReminderField)
+        + len(WeatherAlertField)
         + len(MemoryField)
         + len(InterestSettingField)
         + len(InterestActionField)
@@ -418,6 +421,7 @@ def publish_preference_change(
                 *DeviceSessionField,
                 *RoutineField,
                 *ReminderField,
+                *WeatherAlertField,
                 *MemoryField,
                 *InterestSettingField,
                 *InterestActionField,

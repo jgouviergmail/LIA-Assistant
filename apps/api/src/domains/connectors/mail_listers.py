@@ -20,6 +20,12 @@ part of the door (``mail_reply_states``) the module goes through, and no other.
   mark is not seen. The reason no conversation is read is written beside the entry.
 - ``NOT_SITUATED`` — the module tells no reply state: one would say nothing useful
   there. The reason is written beside the entry, and it is a reason one can check.
+
+Every lister also says what it does with LIA's own SMS command e-mails (spec 2026-11-18,
+§ 5.5): ``DROPPED`` — they never reach what it tells (their subject is the sending code; a
+model, a writing style or a journal must not read them), through
+``shared/sms_command_mail.without_sms_commands``; ``SHOWN`` — the person's own mail client
+shows the mailbox as it is, and no model reads it (the reason written beside).
 """
 
 from __future__ import annotations
@@ -37,12 +43,21 @@ class Standing(str, Enum):
     NOT_SITUATED = "not_situated"
 
 
+class CommandMail(str, Enum):
+    """What a lister does with LIA's SMS command e-mails."""
+
+    DROPPED = "dropped"
+    SHOWN = "shown"
+
+
 @dataclass(frozen=True, slots=True)
 class MailLister:
     """What one module that lists a mailbox does about reply states, and why."""
 
     standing: Standing
     reason: str
+    command_mail: CommandMail = CommandMail.DROPPED
+    command_mail_reason: str = ""
 
 
 #: Module path under ``src/`` → its declaration. Every lister outside the client
@@ -69,6 +84,12 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         "and read fail-open it would move a version between two reads and stop the run as a "
         "changed fact. Gmail keeps no mark: its search covers sent mail, so the person's "
         "reply is itself evidence in the window",
+    ),
+    "domains/mail_analysis/inbox.py": MailLister(
+        Standing.SITUATED,
+        "the inbox analysis lists the inbox's ids to keep its rows, then reads each new mail's "
+        "reply state through the door: a mail the person answered is never sent to a model, "
+        "and LIA's own command e-mails are set aside wordless before anything reads them",
     ),
     "domains/heartbeat/mail_context.py": MailLister(
         Standing.SITUATED,
@@ -109,7 +130,10 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         Standing.SITUATED,
         "the mailbox as the person lists it in the Tools: the listing is one search, and the "
         "marks of the rows shown are read apart (read_reply_marks), so the page never waits",
+        CommandMail.SHOWN,
+        "the person's own mail client shows the mailbox as it is (ADR-369) and no model reads "
+        "the listing; the Tools' assists refuse a command e-mail when asked about one",
     ),
 }
 
-__all__ = ["MAIL_LISTERS", "MailLister", "Standing"]
+__all__ = ["MAIL_LISTERS", "CommandMail", "MailLister", "Standing"]

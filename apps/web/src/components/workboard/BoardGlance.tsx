@@ -31,6 +31,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { columnIcon, laneIcon } from '@/lib/workboard/icons';
 import { useWorkboardLanesStore } from '@/stores/workboardLanesStore';
+import { FilterChip } from '@/components/ui/filter-chip';
 import {
   CONDITIONAL_STATUSES,
   TICKET_STATUSES,
@@ -39,8 +40,6 @@ import {
 } from '@/types/workboard';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const PILL =
-  'inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs transition-colors hover:bg-accent/40';
 
 export interface BoardGlanceProps {
   lng: Language;
@@ -223,17 +222,18 @@ function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaul
       <PillList label={t('workboard.summary.by_column')}>
         {columns.map(status => (
           <li key={status}>
-            <button
-              type="button"
-              onClick={() => onNarrow({ status: [status] })}
-              className={cn(PILL, FOCUS)}
-            >
-              {columnIcon(status, 'h-3.5 w-3.5 shrink-0 text-primary')}
-              <span>{t(`workboard.columns.${status}`)}</span>
-              <span className="font-semibold tabular-nums">
-                {formatNumber(summary.counts_by_status[status] ?? 0)}
-              </span>
-            </button>
+            <FilterChip
+              size="compact"
+              className="bg-background"
+              lead={columnIcon(status, 'text-primary')}
+              label={t(`workboard.columns.${status}`)}
+              trail={
+                <span className="font-semibold tabular-nums">
+                  {formatNumber(summary.counts_by_status[status] ?? 0)}
+                </span>
+              }
+              onToggle={() => onNarrow({ status: [status] })}
+            />
           </li>
         ))}
       </PillList>
@@ -242,23 +242,28 @@ function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaul
         <PillList label={t('workboard.summary.by_category')}>
           {lanes.map(lane => (
             <li key={lane.category_id ?? 'unfiled'}>
-              <button
-                type="button"
-                onClick={() =>
+              <FilterChip
+                size="compact"
+                className="h-auto min-h-8 bg-background sm:h-auto sm:min-h-9"
+                lead={laneIcon(lane.category_id !== null, 'text-primary')}
+                label={
+                  <span className="min-w-0 break-words text-left">
+                    {lane.name ?? t('workboard.lanes.unfiled')}
+                  </span>
+                }
+                trail={
+                  <span className="font-semibold tabular-nums">
+                    {formatNumber(laneTotal(lane))}
+                  </span>
+                }
+                onToggle={() =>
                   onNarrow(
                     lane.category_id === null
                       ? { uncategorized: true }
                       : { category: [lane.category_id] }
                   )
                 }
-                className={cn(PILL, FOCUS)}
-              >
-                {laneIcon(lane.category_id !== null, 'h-3.5 w-3.5 shrink-0 text-primary')}
-                <span className="min-w-0 break-words text-left">
-                  {lane.name ?? t('workboard.lanes.unfiled')}
-                </span>
-                <span className="font-semibold tabular-nums">{formatNumber(laneTotal(lane))}</span>
-              </button>
+              />
             </li>
           ))}
         </PillList>
@@ -272,7 +277,7 @@ function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaul
       />
 
       {showCost && (
-        <div className="rounded-xl border border-border bg-background [--lia-field-background:var(--color-card)] p-3">
+        <div className="rounded-lg border border-border bg-background [--lia-field-background:var(--color-card)] p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             {/* A label, not a heading: the page's outline stops at the lanes. */}
             <p className="flex items-center gap-2 text-sm font-semibold">

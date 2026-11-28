@@ -40,6 +40,9 @@ logger = structlog.get_logger(__name__)
 #: ``test_usage_guard_at_every_chokepoint`` refuses both an omission and a
 #: declared door that never calls the guard.
 LLM_CHOKEPOINTS: tuple[tuple[str, str], ...] = (
+    ("infrastructure/llm/gemini_embeddings.py", "_attempt"),
+    ("domains/training/invoke.py", "invoke"),
+    ("domains/focus/coach.py", "invoke_coach"),
     ("domains/world/translation.py", "accounted_translation"),
     ("domains/journals/consolidation_controls.py", "check_consolidation_embedding"),
     ("domains/journals/manual_embeddings.py", "prepare_manual_journal_embeddings"),

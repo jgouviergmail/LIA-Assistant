@@ -158,9 +158,11 @@ class TestEveryTypeAndTheUnknown:
     ) -> None:
         text = critique(interaction, draft_type.value, {})
 
-        # The chat's card (ADR-289) carries the type's emoji on top of a lia-card.
+        # The chat's card (ADR-289) carries the type's icon on top of a lia-card;
+        # its emoji is the Markdown form's (owner request 2026-11-24).
         assert text.startswith('<div class="lia-card lia-draft">')
-        assert DRAFT_DISPLAY_REGISTRY[draft_type].emoji in text
+        icon = DRAFT_DISPLAY_REGISTRY[draft_type].icon
+        assert f'<span class="material-symbols-outlined">{icon}</span>' in text
         assert CARD_SEPARATOR in text
         assert text.rstrip().endswith("?")
 

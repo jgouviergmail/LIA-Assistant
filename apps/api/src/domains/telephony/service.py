@@ -4,7 +4,12 @@ Called by ``execute_phone_call_draft`` once the user confirms the PHONE_CALL
 draft. It re-checks the capability (connector active), enforces one active call
 per user (F12 partial unique index, atomic), pre-fetches free/busy, creates the
 ``dialing`` row with the callee number encrypted, then dials via the user's
-ElevenLabs agent and persists the conversation id for webhook reconciliation.
+vendor agent and persists the conversation id for webhook reconciliation.
+
+Which vendor phones is the connector's (``vendors``), and everything the vendor
+is asked goes through its seam (``vendor.TelephonyVendor``, ADR-393): this
+module decides — one active call, the mandate, the tool state a call needs,
+what a refusal means — and names no vendor.
 
 Vendor call costs are the user's own (D-9): nothing here is metered to money.
 """
@@ -14,7 +19,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 import httpx
@@ -28,13 +33,12 @@ from src.core.conversation_source import current_origin
 from src.core.security import encrypt_data
 from src.core.time_utils import format_datetime_for_display
 from src.core.user_display import resolve_user_display_name
-from src.domains.connectors.models import Connector, ConnectorType
+from src.core.vendor_refusal import VOICE_VENDOR_FAILURES, VoiceVendorRefusal
 from src.domains.connectors.service import ConnectorService
 from src.domains.personalities.service import PersonalityService
 from src.domains.shared.consultation_surfaces import record_surface_consultations
-from src.domains.telephony.agent_prompt import agent_config_fingerprint, build_agent_config
+from src.domains.telephony.agent_prompt import build_agent_config
 from src.domains.telephony.availability import AvailabilityRead, build_availability
-from src.domains.telephony.client import ElevenLabsAgentsClient, ElevenLabsAgentsError
 from src.domains.telephony.connector import TelephonyConnectorService
 from src.domains.telephony.live_tools import (
     LIVE_TOOLS_ATTACHED_KEY,
@@ -50,24 +54,26 @@ from src.domains.telephony.mandates import (
 )
 from src.domains.telephony.models import CallKind, PhoneCall, PhoneCallStatus
 from src.domains.telephony.repository import TelephonyRepository
-from src.domains.telephony.workspace_tools import VENDOR_FAILURES, agent_tool_ids
-from src.domains.users.models import User
-from src.domains.voice.cue_prompt import palette
-from src.domains.voice.expressive_cues import NO_CUES, CueDialect
-from src.domains.voice_sessions.expression import (
-    PERSON_CUES,
-    STRANGER_CUES,
-    agent_dialect,
-    expression_of,
-    palette_block,
+from src.domains.telephony.vendor import (
+    AgentNotReady,
+    AgentNotReadyReason,
+    AgentState,
+    DialRequest,
+    PhoneLine,
+    TelephonyVendor,
+    phone_line_of,
 )
+from src.domains.telephony.vendors import VendorResolver, telephony_vendor
+from src.domains.users.models import User
 from src.domains.voice_sessions.session import VoiceSessionMode
 from src.infrastructure.database.conversation_origin import origin_columns
-from src.infrastructure.observability.metrics_live import live_cue_palette_synced_total
 from src.infrastructure.utils.request_outcome import never_reached_the_server
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Mapping, Sequence
+
+    from src.domains.telephony.mandates import CallMandate
+    from src.domains.voice.expressive_cues import CueDialect
 
 logger = structlog.get_logger(__name__)
 
@@ -77,11 +83,16 @@ logger = structlog.get_logger(__name__)
 #              the two must not share a message that says "try again".
 # "agent_sync_failed" → the vendor agent could not be put in the state the
 #              call needs: an owner or verification mandate not installed
-#              (the PATCH failed), or the agent's tools not made exactly the
+#              (the write failed), or the agent's tools not made exactly the
 #              call's (owner decision 2026-11-11). Dialling anyway would serve
 #              the owner the stranger's rules, a stranger the owner's tools,
 #              or the owner a voice without its own; the call is refused, and
 #              retrying can work once the vendor answers.
+# "agent_unpublished" / "agent_draft_pending" → the agent of a vendor that runs
+#              a PUBLISHED version cannot be prepared until the PERSON acts on
+#              the vendor's portal (ADR-393): never published, or carrying edits
+#              of their own LIA will not publish for them. Retrying changes
+#              nothing, and the message says what to do.
 _InitiateStatus = Literal[
     "placed",
     "already_active",
@@ -92,7 +103,15 @@ _InitiateStatus = Literal[
     "unknown",
     "auth_failed",
     "agent_sync_failed",
+    "agent_unpublished",
+    "agent_draft_pending",
 ]
+
+#: The status a call is refused under, by why its agent cannot be prepared.
+_NOT_READY_STATUS: Final[Mapping[AgentNotReadyReason, _InitiateStatus]] = {
+    "unpublished": "agent_unpublished",
+    "draft_pending": "agent_draft_pending",
+}
 
 #: Vendor statuses that may pass: a timeout and a rate limit (the 5xx too).
 _PASSING_CLIENT_STATUSES = frozenset({408, 429})
@@ -107,11 +126,6 @@ def _is_definitive_refusal(status_code: int) -> bool:
 #: is opened from here, not from a tool, so the gate never sees it.
 _SURFACE = "phone_call"
 _AVAILABILITY_SECTION = "availability"
-
-# Vendor conversation statuses meaning the call itself is over ("processing" =
-# ended, transcript still being prepared). spike: values per the conversations
-# API — used by the self-healing one-active-call guard.
-_VENDOR_TERMINAL_CONVERSATION_STATUSES = frozenset({"done", "failed", "processing"})
 
 
 class TelephonyExecutionError(Exception):
@@ -132,86 +146,55 @@ class InitiateCallResult:
 
 @dataclass(frozen=True)
 class _ActiveConnector:
-    """The provisioned agent, its number and its key — what a dial needs."""
+    """The account's telephony connector: the vendor that phones, and its line."""
 
-    connector: Connector
-    agent_id: str
-    agent_phone_number_id: str
-    api_key: str
+    vendor: TelephonyVendor
+    line: PhoneLine
+
+
+@dataclass(frozen=True)
+class _PreparedAgent:
+    """The agent, in the state the call needs.
+
+    Attributes:
+        live_tools: The bindings the agent now carries, which the prompt may name.
+        cue_dialect: What the agent's speaking engine performs.
+    """
+
+    live_tools: tuple[LiveToolBinding, ...]
+    cue_dialect: CueDialect
 
 
 class TelephonyService:
     """Places outbound calls for a confirmed PHONE_CALL draft."""
 
-    def __init__(
-        self,
-        db: AsyncSession,
-        *,
-        client_factory: Callable[[str], ElevenLabsAgentsClient] | None = None,
-    ) -> None:
+    def __init__(self, db: AsyncSession, *, vendor_of: VendorResolver | None = None) -> None:
         self.db = db
-        self._client_factory = client_factory or ElevenLabsAgentsClient
+        self._vendor_of = vendor_of or telephony_vendor
 
     async def _resolve_zombie_call(
         self,
         existing: PhoneCall,
         repo: TelephonyRepository,
-        api_key: str,
+        active: _ActiveConnector,
     ) -> bool:
         """Try to close an active-looking row that is actually over (two tiers).
 
-        Tier 1 — vendor probe: when the row carries a conversation id, ask
-        ElevenLabs for the conversation status; a terminal status means the call
+        Tier 1 — vendor probe: when the row carries a conversation id, ask the
+        vendor what became of the conversation; an ended one means the call
         ended but the webhook never arrived (no public webhook in dev, webhook
         lost in prod) → close the row and let the new call proceed immediately.
         Tier 2 — stale threshold: same rule as the reaper, applied inline so the
         guard never depends on the reaper's 5-minute tick.
 
-        Best-effort: any vendor error falls through to the threshold. Returns
-        True when the row was closed (``close_zombie`` is the atomic transition
-        and keeps refusing RECEIVED rows — their return is in flight).
+        Best-effort: any vendor failure — a refusal, or a probe that got no
+        answer — falls through to the threshold. Returns True when the row was
+        closed (``close_zombie`` is the atomic transition and keeps refusing
+        RECEIVED rows — their return is in flight).
         """
-        conversation_id = existing.elevenlabs_conversation_id
-        if conversation_id:
-            try:
-                status = await self._client_factory(api_key).get_conversation_status(
-                    conversation_id
-                )
-            except ElevenLabsAgentsError as exc:
-                if exc.status_code == 404:
-                    # The conversation document is GONE vendor-side (observed:
-                    # a mid-call connector deactivation deleted the agent and
-                    # its conversation — the end-of-call webhook can never
-                    # arrive, and the row blocked calls until the stale
-                    # threshold). A missing conversation is terminal by
-                    # definition — but only past a short grace window, in case
-                    # a freshly dialed conversation is not readable yet
-                    # (closing a LIVE call would allow a concurrent second one).
-                    initiated_at = existing.initiated_at
-                    grace = timedelta(seconds=settings.telephony_probe_not_found_grace_seconds)
-                    if initiated_at is not None and datetime.now(UTC) - initiated_at >= grace:
-                        closed = await repo.close_zombie(existing.id, error="conversation_gone")
-                        if closed:
-                            logger.info(
-                                "telephony_zombie_closed_conversation_gone",
-                                call_id=str(existing.id),
-                            )
-                            return True
-                logger.debug(
-                    "telephony_zombie_probe_failed",
-                    call_id=str(existing.id),
-                    status_code=exc.status_code,
-                )
-            else:
-                if status in _VENDOR_TERMINAL_CONVERSATION_STATUSES:
-                    closed = await repo.close_zombie(existing.id, error="ended_no_webhook")
-                    if closed:
-                        logger.info(
-                            "telephony_zombie_closed_vendor_terminal",
-                            call_id=str(existing.id),
-                            vendor_status=status,
-                        )
-                        return True
+        conversation_id = existing.vendor_conversation_id
+        if conversation_id and await self._closed_by_probe(existing, repo, active, conversation_id):
+            return True
 
         initiated_at = existing.initiated_at
         stale_after = timedelta(minutes=settings.telephony_stale_call_timeout_minutes)
@@ -222,50 +205,121 @@ class TelephonyService:
                 return True
         return False
 
+    @staticmethod
+    async def _closed_by_probe(
+        existing: PhoneCall,
+        repo: TelephonyRepository,
+        active: _ActiveConnector,
+        conversation_id: str,
+    ) -> bool:
+        """Ask the vendor about the conversation, and close the row when it is over or gone."""
+        try:
+            probe = await active.vendor.probe_conversation(active.line, conversation_id)
+        except VoiceVendorRefusal as exc:
+            if exc.status_code == 404:
+                # The conversation document is GONE vendor-side (observed:
+                # a mid-call connector deactivation deleted the agent and
+                # its conversation — the end-of-call webhook can never
+                # arrive, and the row blocked calls until the stale
+                # threshold). A missing conversation is terminal by
+                # definition — but only past a short grace window, in case
+                # a freshly dialed conversation is not readable yet
+                # (closing a LIVE call would allow a concurrent second one).
+                initiated_at = existing.initiated_at
+                grace = timedelta(seconds=settings.telephony_probe_not_found_grace_seconds)
+                if initiated_at is not None and datetime.now(UTC) - initiated_at >= grace:
+                    closed = await repo.close_zombie(existing.id, error="conversation_gone")
+                    if closed:
+                        logger.info(
+                            "telephony_zombie_closed_conversation_gone",
+                            call_id=str(existing.id),
+                        )
+                        return True
+            logger.debug(
+                "telephony_zombie_probe_failed",
+                call_id=str(existing.id),
+                status_code=exc.status_code,
+            )
+            return False
+        except httpx.RequestError as exc:
+            # A probe that got no answer says nothing of the call: the stale
+            # threshold decides, exactly as for a refusal.
+            logger.debug(
+                "telephony_zombie_probe_unanswered",
+                call_id=str(existing.id),
+                error_type=type(exc).__name__,
+            )
+            return False
+        if not probe.ended:
+            return False
+        closed = await repo.close_zombie(existing.id, error="ended_no_webhook")
+        if closed:
+            logger.info(
+                "telephony_zombie_closed_vendor_terminal",
+                call_id=str(existing.id),
+                vendor_status=probe.status,
+            )
+        return closed
+
     async def _sync_agent_config(
         self,
+        active: _ActiveConnector,
         *,
-        connector: Connector,
-        api_key: str,
-        agent_id: str,
         user_language: str,
         user_name: str,
+        required: bool,
     ) -> bool:
-        """PATCH the vendor agent in place when the local config drifted.
+        """Rewrite the vendor agent in place when the local config drifted.
 
         Compares the current config fingerprint (prompt file + greeting + data
         contract + the override permission — nothing the portal administers)
         against the one stored at activation. Best-effort for the THIRD-PARTY
-        mandate: a vendor failure
-        logs a warning and the call proceeds on the old config — a sync must
+        mandate: a vendor failure — a refusal, or a request that got no answer —
+        logs a warning and the call proceeds on the old config; a sync must
         never block a call. The owner and verification mandates read the
         verdict instead: without the permission the vendor refuses their
         override, and dialling would serve the owner the stranger's rules.
         On success the new fingerprint is committed (short transaction, before
         the dialing-row one).
 
+        Args:
+            active: The vendor and the provisioned line.
+            user_language: The language the greeting is localized in.
+            user_name: What the agent calls the person.
+            required: Whether the call cannot leave without the sync (a mandate
+                that overrides the agent).
+
         Returns:
-            True when the agent is in sync (already, or after this PATCH).
+            True when the agent is in sync (already, or after this write).
+
+        Raises:
+            AgentNotReady: When the sync is ``required`` and only the person
+                can make the agent ready on the vendor's portal.
         """
-        cfg = build_agent_config(user_language, user_name)
-        current = agent_config_fingerprint(cfg)
+        connector = active.line.connector
+        cfg = build_agent_config(user_language, user_name, active.vendor.agent_toolbox)
+        current = active.vendor.agent_fingerprint(cfg, webhook_secret=active.line.webhook_secret)
         metadata = connector.connector_metadata or {}
         if metadata.get("agent_config_hash") == current:
             return True
 
         try:
-            await self._client_factory(api_key).update_agent(
-                agent_id,
-                name=cfg.name,
-                system_prompt=cfg.system_prompt,
-                first_message=cfg.first_message,
-                data_collection=cfg.data_collection,
+            await active.vendor.update_agent(active.line, cfg)
+        except AgentNotReady as exc:
+            if required:
+                raise
+            # The baked mandate runs on the version already published: the
+            # person's pending edits are theirs, and never block a stranger's call.
+            logger.info(
+                "telephony_agent_sync_deferred", agent_id=active.line.agent_id, reason=exc.reason
             )
-        except ElevenLabsAgentsError as exc:
+            return False
+        except VOICE_VENDOR_FAILURES as exc:
             logger.warning(
                 "telephony_agent_sync_failed",
-                agent_id=agent_id,
-                status_code=exc.status_code,
+                agent_id=active.line.agent_id,
+                status_code=exc.status_code if isinstance(exc, VoiceVendorRefusal) else None,
+                error_type=type(exc).__name__,
             )
             return False
 
@@ -274,20 +328,96 @@ class TelephonyService:
         # transaction right after.
         connector.connector_metadata = {**metadata, "agent_config_hash": current}
         await self.db.commit()
-        logger.info("telephony_agent_synced", agent_id=agent_id)
+        logger.info("telephony_agent_synced", agent_id=active.line.agent_id)
         return True
 
-    async def _read_agent(self, active: _ActiveConnector) -> dict[str, Any] | None:
+    @staticmethod
+    async def _read_agent(active: _ActiveConnector) -> AgentState | None:
         """The agent as the vendor serves it, read ONCE before a dial; None when unreadable.
 
         One read serves the tools and the palette: what the agent carries is
         never inferred from a note LIA kept (owner decision 2026-11-11).
         """
         try:
-            return await self._client_factory(active.api_key).get_agent(active.agent_id)
-        except VENDOR_FAILURES as exc:
+            return await active.vendor.read_agent(active.line)
+        except VOICE_VENDOR_FAILURES as exc:
             logger.warning("telephony_agent_unreadable", error_type=type(exc).__name__)
             return None
+
+    async def _prepare_agent(
+        self,
+        active: _ActiveConnector,
+        *,
+        user_id: UUID,
+        kind: CallKind,
+        mandate: CallMandate,
+        live_tools: Sequence[LiveToolBinding],
+        delegation_tool_id: str | None,
+        user_language: str,
+        user_name: str,
+    ) -> _PreparedAgent | InitiateCallResult:
+        """Put the vendor agent in the state THIS call needs, or say why the call is refused.
+
+        Three vendor steps, outside any transaction, each of which may refuse
+        the call rather than let it leave wrong:
+
+        1. the lazy re-sync of LIA's configuration — prompt and settings
+           changes reach the provisioned agent on the next call instead of
+           requiring a connector deactivate/reactivate cycle. Best-effort for
+           the baked mandate; MANDATORY for an override, whose permission
+           travels in this very sync;
+        2. the agent's tools made exactly the call's (:meth:`_arm_agent_tools`);
+        3. the cue palette of the call, which costs the cues and never the call.
+
+        Args:
+            active: The vendor and the provisioned line.
+            user_id: Owner of the call (logging only).
+            kind: The mandate of the call about to leave.
+            mandate: What that mandate needs.
+            live_tools: The lookups of a direct owner call; empty otherwise.
+            delegation_tool_id: The delegation tool of a Live owner call, or None.
+            user_language: The language the greeting is localized in.
+            user_name: What the agent calls the person.
+
+        Returns:
+            The prepared agent, or the refusal to hand back to the caller.
+        """
+        try:
+            synced = await self._sync_agent_config(
+                active,
+                user_language=user_language,
+                user_name=user_name,
+                required=mandate.overrides_agent,
+            )
+            if mandate.overrides_agent and not synced:
+                logger.warning(
+                    "telephony_override_refused_unsynced_agent",
+                    user_id=str(user_id),
+                    kind=kind.value,
+                )
+                return InitiateCallResult(status="agent_sync_failed")
+            agent = await self._read_agent(active)
+            armed = await self._arm_agent_tools(active, kind, live_tools, delegation_tool_id, agent)
+        except AgentNotReady as exc:
+            # Nothing was written, and only the person can change that: they
+            # are told what to do on the vendor's portal, never to « try again ».
+            logger.warning(
+                "telephony_call_refused_agent_not_ready",
+                user_id=str(user_id),
+                kind=kind.value,
+                reason=exc.reason,
+            )
+            return InitiateCallResult(status=_NOT_READY_STATUS[exc.reason])
+        if armed is None:
+            # The agent could not be put in this call's tool state: dialling would
+            # hand a stranger the person's tools, or the person a voice without
+            # its own (owner decision 2026-11-11). Refused in the agent's words.
+            logger.warning(
+                "telephony_call_refused_agent_tools", user_id=str(user_id), kind=kind.value
+            )
+            return InitiateCallResult(status="agent_sync_failed")
+        cue_dialect = await active.vendor.arm_expression(active.line, kind, agent)
+        return _PreparedAgent(live_tools=armed, cue_dialect=cue_dialect)
 
     async def _arm_agent_tools(
         self,
@@ -295,27 +425,28 @@ class TelephonyService:
         kind: CallKind,
         live_tools: Sequence[LiveToolBinding],
         delegation_tool_id: str | None,
-        agent: dict[str, Any] | None,
+        agent: AgentState | None,
     ) -> tuple[LiveToolBinding, ...] | None:
         """Put the agent in the tool state THIS call needs, or refuse the call (lot 7, ADR-301).
 
-        The owner's tools serve the owner's call only, and the vendor refuses
-        them per call (measured 2026-09-16: « Tool IDs not attached to this
-        agent », the call dies at pickup), so they live on the AGENT between
-        the dial and the end of the owner call. A DIRECT owner call attaches
-        its lookups; a LIVE one attaches the one delegation tool; any other
-        call needs an agent carrying nothing — a stranger is never phoned by an
-        agent holding the owner's lookups or their delegation. What the agent
-        carries is READ (``agent``), never taken from the connector's note: the
-        same agent may serve a Live session, or be edited on the portal. An
-        agent that cannot be read is written anyway, and one that cannot be put
-        in this call's state refuses the call (owner decision 2026-11-11: never
-        an agent with tools out of date or incomplete). Vendor HTTP outside any
-        transaction; the connector's new state is committed before the dialing
-        row opens its own.
+        The owner's tools serve the owner's call only, and no vendor lets a
+        call name them (measured 2026-09-16 at ElevenLabs: « Tool IDs not
+        attached to this agent », the call dies at pickup), so they live on the
+        AGENT between the dial and the end of the owner call. A DIRECT owner
+        call attaches its lookups; a LIVE one attaches the one delegation tool;
+        any other call needs an agent carrying nothing — a stranger is never
+        phoned by an agent holding the owner's lookups or their delegation.
+        What the agent carries is READ (``agent``), never taken from the
+        connector's note: the same agent may serve a Live session, or be
+        edited on the portal. An agent that cannot be read is written anyway,
+        an agent only the person can make ready raises (``AgentNotReady``),
+        and one that cannot be put in this call's state refuses the call
+        (owner decision 2026-11-11: never an agent with tools out of date or
+        incomplete). Vendor HTTP outside any transaction; the connector's new
+        state is committed before the dialing row opens its own.
 
         Args:
-            active: The provisioned agent and its key.
+            active: The vendor and the provisioned line.
             kind: The mandate of the call about to leave.
             live_tools: The bindings a direct owner call was handed.
             delegation_tool_id: The delegation tool a Live owner call was
@@ -329,56 +460,21 @@ class TelephonyService:
         wanted = tuple(live_tools) if kind is CallKind.SELF else ()
         delegation = delegation_tool_id if kind is CallKind.SELF else None
         ids = [binding.vendor_id for binding in wanted] + ([delegation] if delegation else [])
-        if agent is not None and agent_tool_ids(agent) == ids:
-            metadata = active.connector.connector_metadata or {}
+        connector = active.line.connector
+        if agent is not None and list(agent.tool_ids) == ids:
+            metadata = connector.connector_metadata or {}
             if metadata.get(LIVE_TOOLS_ATTACHED_KEY) is not bool(ids):
                 # The note follows the agent (the JSONB rule: a NEW dict).
-                active.connector.connector_metadata = {
+                connector.connector_metadata = {
                     **metadata,
                     LIVE_TOOLS_ATTACHED_KEY: bool(ids),
                 }
                 await self.db.commit()
             return wanted
-        client = self._client_factory(active.api_key)
-        if not await attach_live_tools(client, active.connector, ids):
+        if not await attach_live_tools(active.vendor, active.line, ids):
             return None
         await self.db.commit()
         return wanted
-
-    async def _arm_agent_expression(
-        self, active: _ActiveConnector, kind: CallKind, agent: dict[str, Any] | None
-    ) -> CueDialect:
-        """Give the agent the cue palette of the call it is about to make (ADR-373).
-
-        The palette lives on the AGENT (the vendor reads it on every
-        conversation, and a per-call override cannot carry it), and one agent
-        serves the person and strangers: the person's call gets every cue
-        their personality may choose, a stranger's the cordial ones — written
-        before the dial, only when the agent holds another. Best-effort: an
-        agent that cannot be read or written costs the cues, never the call.
-
-        Returns:
-            What the agent's engine performs — :data:`NO_CUES` when unreadable.
-        """
-        if agent is None:
-            return NO_CUES
-        dialect = agent_dialect(agent)
-        if expression_of(dialect) != "cues":
-            return dialect
-        tts = palette_block(
-            agent, palette(dialect, PERSON_CUES if kind is CallKind.SELF else STRANGER_CUES)
-        )
-        if tts is None:
-            return dialect
-        client = self._client_factory(active.api_key)
-        try:
-            await client.patch_agent(active.agent_id, {"conversation_config": {"tts": tts}})
-        except ElevenLabsAgentsError as exc:
-            logger.warning("telephony_agent_palette_refused", status_code=exc.status_code)
-            live_cue_palette_synced_total.labels(surface="phone", outcome="refused").inc()
-            return NO_CUES
-        live_cue_palette_synced_total.labels(surface="phone", outcome="written").inc()
-        return dialect
 
     async def _personality_for(self, user_id: UUID) -> str:
         """The instruction the person configured for LIA's personality (lot 9).
@@ -440,7 +536,7 @@ class TelephonyService:
         call_mode: VoiceSessionMode = "direct",
         delegation_tool_id: str | None = None,
     ) -> InitiateCallResult:
-        """Dial the callee via the user's ElevenLabs agent.
+        """Dial the callee via the user's vendor agent.
 
         Args:
             user_id: Owner of the telephony connector.
@@ -495,7 +591,7 @@ class TelephonyService:
         # commits its own.
         await self.db.commit()
         if existing is not None:
-            cleared = await self._resolve_zombie_call(existing, repo, active.api_key)
+            cleared = await self._resolve_zombie_call(existing, repo, active)
             if not cleared:
                 return InitiateCallResult(status="already_active", call_id=existing.id)
 
@@ -505,43 +601,19 @@ class TelephonyService:
         user_name = resolve_user_display_name(user.full_name, user.email) if user else ""
         user_tz = user.timezone if user and user.timezone else DEFAULT_USER_DISPLAY_TIMEZONE
 
-        # Lazy agent re-sync (vendor HTTP outside any transaction): prompt and
-        # settings changes reach the provisioned agent on the next call instead
-        # of requiring a connector deactivate/reactivate cycle. Best-effort for
-        # the baked mandate; MANDATORY for an override, whose permission travels
-        # in this very sync.
-        synced = await self._sync_agent_config(
-            connector=active.connector,
-            api_key=active.api_key,
-            agent_id=active.agent_id,
+        prepared = await self._prepare_agent(
+            active,
+            user_id=user_id,
+            kind=kind,
+            mandate=mandate,
+            live_tools=live_tools if call_mode == "direct" else (),
+            delegation_tool_id=delegation_tool_id if call_mode == "delegated" else None,
             user_language=user_language,
             user_name=user_name,
         )
-        if mandate.overrides_agent and not synced:
-            logger.warning(
-                "telephony_override_refused_unsynced_agent",
-                user_id=str(user_id),
-                kind=kind.value,
-            )
-            return InitiateCallResult(status="agent_sync_failed")
-        agent = await self._read_agent(active)
-        armed = await self._arm_agent_tools(
-            active,
-            kind,
-            live_tools if call_mode == "direct" else (),
-            delegation_tool_id if call_mode == "delegated" else None,
-            agent,
-        )
-        if armed is None:
-            # The agent could not be put in this call's tool state: dialling would
-            # hand a stranger the person's tools, or the person a voice without
-            # its own (owner decision 2026-11-11). Refused in the agent's words.
-            logger.warning(
-                "telephony_call_refused_agent_tools", user_id=str(user_id), kind=kind.value
-            )
-            return InitiateCallResult(status="agent_sync_failed")
-        live_tools = armed
-        cue_dialect = await self._arm_agent_expression(active, kind, agent)
+        if isinstance(prepared, InitiateCallResult):
+            return prepared
+        live_tools, cue_dialect = prepared.live_tools, prepared.cue_dialect
 
         availability_summary = ""
         if mandate.prefetch_availability:
@@ -564,6 +636,7 @@ class TelephonyService:
                 availability_summary=availability_summary,
                 now=now,
                 timezone=user_tz,
+                toolbox=active.vendor.agent_toolbox,
                 verification_code=verification_code,
                 live_tool_domains=tuple(sorted({binding.domain for binding in live_tools})),
                 personality=personality,
@@ -624,15 +697,16 @@ class TelephonyService:
 
         # Vendor HTTP call — OUTSIDE any DB transaction.
         return await self._dial_and_interpret(
-            api_key=active.api_key,
-            repo=repo,
+            active,
+            repo,
             user_id=user_id,
-            call_id=call_id,
-            agent_id=active.agent_id,
-            agent_phone_number_id=active.agent_phone_number_id,
-            callee_phone=callee_phone,
-            dynamic_variables=dynamic_variables,
-            conversation_config_override=override,
+            request=DialRequest(
+                call_id=call_id,
+                to_number=callee_phone,  # plaintext to the vendor; only the column is encrypted
+                dynamic_variables=dynamic_variables,
+                override=override,
+                ringing_timeout_seconds=settings.telephony_ringing_timeout_seconds,
+            ),
         )
 
     async def _active_connector(self, user_id: UUID) -> _ActiveConnector | None:
@@ -645,20 +719,15 @@ class TelephonyService:
         connector = await TelephonyConnectorService(self.db).get_active(user_id)
         if connector is None:
             return None
-        metadata = connector.connector_metadata or {}
-        agent_id = metadata.get("agent_id")
-        agent_phone_number_id = metadata.get("agent_phone_number_id")
         creds = await ConnectorService(self.db).get_api_key_credentials(
-            user_id, ConnectorType.ELEVENLABS_TELEPHONY
+            user_id, connector.connector_type
         )
-        if not agent_id or not agent_phone_number_id or creds is None:
+        if creds is None:
             return None
-        return _ActiveConnector(
-            connector=connector,
-            agent_id=str(agent_id),
-            agent_phone_number_id=str(agent_phone_number_id),
-            api_key=creds.api_key,
-        )
+        line = phone_line_of(connector, api_key=creds.api_key, webhook_secret=creds.api_secret)
+        if line is None:
+            return None
+        return _ActiveConnector(vendor=self._vendor_of(connector.connector_type), line=line)
 
     async def _create_dialing_row(
         self, repo: TelephonyRepository, data: dict[str, Any]
@@ -693,21 +762,16 @@ class TelephonyService:
 
     async def _dial_and_interpret(
         self,
-        *,
-        api_key: str,
+        active: _ActiveConnector,
         repo: TelephonyRepository,
+        *,
         user_id: UUID,
-        call_id: UUID,
-        agent_id: str,
-        agent_phone_number_id: str,
-        callee_phone: str,
-        dynamic_variables: dict[str, str],
-        conversation_config_override: dict[str, Any] | None = None,
+        request: DialRequest,
     ) -> InitiateCallResult:
         """Place the call and turn the vendor's answer into a terminal status.
 
         Extracted from :meth:`initiate_call` because reading that answer is a
-        subject of its own — the vendor has three ways of saying something other
+        subject of its own — a vendor has three ways of saying something other
         than "placed", and only one of them is an HTTP error. Keeping the four
         branches here also keeps the caller under the complexity ratchet.
 
@@ -715,53 +779,41 @@ class TelephonyService:
         transition. It runs entirely outside any DB transaction.
 
         Args:
-            api_key: Vendor credential of the user's connector.
+            active: The vendor and the provisioned line.
             repo: Repository bound to the caller's session.
             user_id: Owner of the call (logging only).
-            call_id: The committed DIALING row to transition.
-            agent_id: Provisioned vendor agent.
-            agent_phone_number_id: Vendor-side source number.
-            callee_phone: Plaintext E.164 number sent to the vendor.
-            dynamic_variables: Per-call variables, ``call_id`` included.
-            conversation_config_override: The rendered mandate of an owner or
-                verification call; None for the baked third-party agent.
+            request: The call, its committed DIALING row named by ``call_id``.
 
         Returns:
             ``placed``, ``failed`` (transient) or ``rejected`` (configuration).
         """
+        call_id = request.call_id
         try:
-            result = await self._client_factory(api_key).initiate_outbound_call(
-                agent_id=agent_id,
-                agent_phone_number_id=agent_phone_number_id,
-                to_number=callee_phone,  # plaintext to the vendor; only the column is encrypted
-                dynamic_variables=dynamic_variables,
-                ringing_timeout_secs=settings.telephony_ringing_timeout_seconds,
-                conversation_config_override=conversation_config_override,
-            )
-        except ElevenLabsAgentsError as exc:
+            answer = await active.vendor.dial(active.line, request)
+        except VoiceVendorRefusal as exc:
             return await self._refused_dial(repo, exc, user_id=user_id, call_id=call_id)
         except httpx.RequestError as exc:
             return await self._lost_dial(repo, exc, user_id=user_id, call_id=call_id)
 
-        # The vendor answers 200 even when it REFUSES to dial (unverified number,
-        # exhausted credit, bad phone id): the rejection lives in the body, as
-        # `success: false`. Ignoring it left a DIALING row that no call would
-        # ever end — and, having no conversation id, one the self-healing probe
-        # cannot even ask about, so it blocked every further call until the
-        # 15-minute stale threshold. Observed in dev: a user unable to place a
-        # call for a quarter of an hour after a silent refusal.
-        if not result.success:
+        # A vendor may answer 200 even when it REFUSES to dial (unverified number,
+        # exhausted credit, bad phone id): the rejection lives in the body.
+        # Ignoring it left a DIALING row that no call would ever end — and,
+        # having no conversation id, one the self-healing probe cannot even ask
+        # about, so it blocked every further call until the 15-minute stale
+        # threshold. Observed in dev: a user unable to place a call for a
+        # quarter of an hour after a silent refusal.
+        if not answer.accepted:
             await repo.mark_dial_failed(call_id, error="initiate_rejected")
             logger.warning(
                 "telephony_initiate_call_rejected",
                 user_id=str(user_id),
                 call_id=str(call_id),
             )
-            logger.debug("telephony_initiate_call_rejected_detail", vendor_message=result.message)
+            logger.debug("telephony_initiate_call_rejected_detail", vendor_message=answer.message)
             return InitiateCallResult(status="rejected", call_id=call_id)
 
-        await repo.set_conversation_id(call_id, result.conversation_id)
-        if not result.conversation_id:
+        await repo.set_conversation_id(call_id, answer.conversation_id)
+        if not answer.conversation_id:
             # Accepted but unidentifiable: the call may well be ringing, so the
             # row STAYS active (closing it would allow a concurrent second
             # call). It is simply unprobeable — the stale threshold is then the
@@ -777,7 +829,7 @@ class TelephonyService:
     @staticmethod
     async def _refused_dial(
         repo: TelephonyRepository,
-        exc: ElevenLabsAgentsError,
+        exc: VoiceVendorRefusal,
         *,
         user_id: UUID,
         call_id: UUID,

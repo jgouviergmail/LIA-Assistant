@@ -19,6 +19,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { FilterChip } from '@/components/ui/filter-chip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,9 +41,6 @@ import { SearchWords } from '../assist/SearchWords';
 import { CancelButton, ToolActions, ToolDialogHeader } from '../ToolForm';
 
 const PRESETS: readonly Exclude<MailPeriod, 'custom'>[] = ['any', 'week', 'month', 'year'];
-
-export const MAIL_CHIP =
-  'h-9 rounded-full px-3 aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-primary';
 
 export interface MailSearchBarProps {
   lng: Language;
@@ -166,43 +164,33 @@ export function MailSearchBar({
         id={chipsId}
         className={cn('flex-wrap items-center gap-2 lg:flex', filtersOpen ? 'flex' : 'hidden')}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-pressed={search.unread}
-          onClick={() => onChange({ ...search, unread: !search.unread })}
-          className={MAIL_CHIP}
-        >
-          {t('workbench.mail.chip_unread')}
-        </Button>
+        {/* Compact chips: on a phone the four (unread, attachment, period, sort) share ONE
+            line (owner request 2026-11-24). */}
+        <FilterChip
+          size="compact"
+          active={search.unread}
+          label={t('workbench.mail.chip_unread')}
+          onToggle={() => onChange({ ...search, unread: !search.unread })}
+        />
         {attachmentsOffered && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-pressed={search.attachments}
-            onClick={() => onChange({ ...search, attachments: !search.attachments })}
-            className={cn(MAIL_CHIP, 'gap-1.5')}
-          >
-            <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('workbench.mail.chip_attachments')}
-          </Button>
+          <FilterChip
+            size="compact"
+            active={search.attachments}
+            icon={Paperclip}
+            label={t('workbench.mail.chip_attachments')}
+            onToggle={() => onChange({ ...search, attachments: !search.attachments })}
+          />
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-pressed={search.period !== 'any'}
-              className={cn(MAIL_CHIP, 'gap-1.5')}
-              aria-label={t('workbench.mail.period.chip', { period: periodLabel })}
-            >
-              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
-              {search.period === 'any' ? t('workbench.mail.period.title') : periodLabel}
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
+            <FilterChip
+              size="compact"
+              active={search.period !== 'any'}
+              icon={CalendarRange}
+              label={search.period === 'any' ? t('workbench.mail.period.title') : periodLabel}
+              trail={<ChevronDown aria-hidden="true" />}
+              name={t('workbench.mail.period.chip', { period: periodLabel })}
+            />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup

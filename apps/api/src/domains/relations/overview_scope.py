@@ -42,7 +42,7 @@ class OverviewSection(str, Enum):
 
 
 class OverviewDirection(str, Enum):
-    """Which way an exchange went — mail and relayed messages alike."""
+    """Which way an exchange went — mail, relayed messages and SMS alike."""
 
     RECEIVED = "received"
     SENT = "sent"
@@ -79,7 +79,7 @@ class RelationOverviewScope(BaseModel):
     )
     directions: list[OverviewDirection] = Field(
         default_factory=lambda: list(_ALL_DIRECTIONS),
-        description="Applies to mail AND relayed messages — the same question.",
+        description="Applies to mail, relayed messages and SMS — the same question.",
     )
     roles: list[OverviewRole] = Field(
         default_factory=lambda: list(_ALL_ROLES),

@@ -114,7 +114,9 @@ it('cannot accept a late acknowledgement after its authenticated owner retires',
   const delayed = Promise.withResolvers<ConversationOperationResult>();
   api.delete.mockReturnValue(delayed.promise);
   const hook = renderHook(() => useDiscussionOperations('owner'));
-  const deleting = hook.result.current.retire(target, 'delete', receipt.operation_id);
+  const { deleting } = await act(async () => ({
+    deleting: hook.result.current.retire(target, 'delete', receipt.operation_id),
+  }));
   hook.unmount();
   delayed.resolve(receipt);
   await expect(deleting).rejects.toMatchObject({ name: 'AbortError' });

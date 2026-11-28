@@ -10,6 +10,8 @@ page bound is published because it is enforced (ADR-184).
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,13 +36,19 @@ router = APIRouter()
 )
 async def list_attachable_documents(
     q: str | None = Query(default=None, max_length=200, description="Name fragment."),
+    space_id: UUID | None = Query(
+        default=None,
+        description="One of the caller's spaces; another account's lists nothing.",
+    ),
     limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_active_session),
     db: AsyncSession = Depends(get_db),
 ) -> AttachableDocumentsResponse:
-    """The ``ready`` documents of the caller's spaces, a page and the exact total."""
-    return await read_document_catalogue(db, user.id, q=q, limit=limit, offset=offset)
+    """The ``ready`` documents of the caller's spaces, or of one: a page and the exact total."""
+    return await read_document_catalogue(
+        db, user.id, q=q, limit=limit, offset=offset, space_id=space_id
+    )
 
 
 __all__ = ["AttachableDocument", "AttachableDocumentsResponse", "router"]

@@ -144,14 +144,18 @@ class TestEverySectionReadsAsARealDomain:
         from src.domains.briefing.constants import SECTION_NAMES
         from src.domains.briefing.consultations import (
             CONSULTATION_PREFIX,
+            TEXT_READS,
             consultation_capability,
         )
+        from src.domains.shared.private_sessions import SESSION_KINDS
 
         declared = {
             key for key in TREATMENT_DOMAIN_OVERRIDES if key.startswith(CONSULTATION_PREFIX)
         }
-        expected = {consultation_capability(section) for section in SECTION_NAMES}
+        # The sections, and what the text alone reads: the private workspaces' week.
+        expected = {consultation_capability(section) for section in (*SECTION_NAMES, *TEXT_READS)}
         assert declared == expected
+        assert TEXT_READS == frozenset(SESSION_KINDS)
 
 
 class TestWhatTheBriefingRecordsAndWhatItDoesNot:
@@ -171,18 +175,28 @@ class TestWhatTheBriefingRecordsAndWhatItDoesNot:
         rows = await _run_section(cached=False, hidden=True)
         assert rows == []
 
+    async def test_a_source_not_configured_records_neither_a_read_nor_a_failure(self) -> None:
+        """No connector, or a capability the operator switched off: nothing was opened."""
+        rows = await _run_section(cached=False, hidden=False, status=CardStatus.NOT_CONFIGURED)
+        assert rows == []
 
-async def _run_section(*, cached: bool, hidden: bool) -> list:
+    async def test_a_source_that_failed_is_recorded_as_a_failed_read(self) -> None:
+        """« I could not look » is filed, never merged with « nothing to report »."""
+        rows = await _run_section(cached=False, hidden=False, status=CardStatus.ERROR)
+        assert [(row.tool_name, row.outcome) for row in rows] == [("briefing:mails", "failed")]
+
+
+async def _run_section(*, cached: bool, hidden: bool, status: CardStatus = CardStatus.OK) -> list:
     """Drive ``BriefingService._section`` and return what the register kept."""
     from src.domains.briefing.constants import SECTION_MAILS
-    from src.domains.briefing.schemas import CardSection, CardStatus
+    from src.domains.briefing.schemas import CardSection
     from src.domains.briefing.service import BriefingService
 
     user = _FakeUser()
     service = BriefingService(user)  # type: ignore[arg-type]
     service._hidden_sections = {SECTION_MAILS} if hidden else set()
 
-    served = CardSection(status=CardStatus.OK, generated_at=datetime.now(UTC), data={"items": []})
+    served = CardSection(status=status, generated_at=datetime.now(UTC), data={"items": []})
 
     async def _read_cache(_key: str) -> CardSection | None:
         return served if cached else None

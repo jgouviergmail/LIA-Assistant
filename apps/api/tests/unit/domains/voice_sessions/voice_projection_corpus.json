@@ -67,6 +67,11 @@
       "expected": "Demain, ta journée est libre. L'événement du jour Intitulé : Anniversaire de Nicolas Type : Journée entière 0 créneau occupé"
     },
     {
+      "id": "html-response-with-timeline-and-rows",
+      "input": "<div class=\"lia-response\"><div class=\"lia-lead\"><p class=\"lia-lead__kicker\">Monday</p><p class=\"lia-lead__title\">A quiet day, with <strong>one late task</strong>.</p></div><h2><span class=\"material-symbols-outlined\">calendar_month</span>Agenda</h2><ol class=\"lia-timeline\"><li><time>18:30</time><p><strong>Lesson</strong></p><p>One guest has not answered.</p></li><li><time>20:00</time><p>Dinner</p></li></ol><h2><span class=\"material-symbols-outlined\">mail</span>Inbox</h2><ul class=\"lia-rows\"><li><time>06:43</time><strong>Digest</strong><span class=\"lia-rows__meta\">Ten topics</span><span class=\"lia-chip\">News</span></li></ul></div>",
+      "expected": "Monday A quiet day, with one late task. Agenda 18:30 Lesson. One guest has not answered. 20:00 Dinner. Inbox 06:43 Digest Ten topics News."
+    },
+    {
       "id": "literal-values",
       "input": "✅ **Réunion &#60;lundi&#62; &#91;1&#93;**\n\n- **Objet** : 2&#42;3&#42;4 a&#95;b &#126;x&#126; &#96;c&#96; back&#92;slash &#38;#233; &#233;",
       "expected": "✅ Réunion <lundi> [1] Objet : 2*3*4 a_b ~x~ `c` back\\slash &#233; é."

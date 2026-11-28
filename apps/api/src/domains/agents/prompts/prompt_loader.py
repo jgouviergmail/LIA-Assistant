@@ -63,7 +63,34 @@ PromptVersion = str  # Accept any version string, validated at runtime
 # tests/unit/domains/agents/prompts/test_prompt_name_literal_sync.py —
 # an entry without a file (or a file without an entry) fails CI.
 PromptName = Literal[
+    "structured_output_json_directive",
+    "language_partner_prompt",
+    "language_coach_prompt",
+    "language_help_prompt",
+    "language_live_prompt",
+    "language_situations",
+    "language_levels",
+    "language_variants",
+    "language_cast",
+    "language_card_prompt",
+    "language_drill_prompt",
+    "language_drill_grading_prompt",
+    "language_session_rules",
+    "language_acoustic_terms",
+    "theatre_actor_prompt",
+    "theatre_research_prompt",
+    "theatre_live_prompt",
+    "theatre_opening_signal",
+    "theatre_feedback_prompt",
+    "theatre_scenarios",
+    "training_history_lines",
     "world_message_translator_prompt",
+    "world_companion_remarks_prompt",
+    "world_companion_places",
+    "focus_coach_prompt",
+    "writing_assist_prompt",
+    "writing_assist_lines",
+    "writing_operation_lines",
     "world_public_translator_prompt",
     "application_draft_modifier_prompt",
     "card_composition_context",
@@ -154,6 +181,7 @@ PromptName = Literal[
     "email_subject_generation_prompt",
     # The reply a mailbox draft holds, written from the received e-mail (ADR-344)
     "mailbox_reply_draft_prompt",
+    "sms_content_prompt",
     # How the person writes, learned from their sent mail, and the block the writers read (ADR-383)
     "writing_style_profile_prompt",
     "writing_style_lines",
@@ -189,6 +217,9 @@ PromptName = Literal[
     "discussion_control_lines",
     # The source adapters' evidence frames and usage nuances (ADR-284)
     "discussion_evidence_lines",
+    # What a person did in their private workspaces (Focus, Theatre): how many, how
+    # long, under which titles — ONE rendering for every surface (ADR-392 amendment)
+    "private_sessions_lines",
     # The FRESH line a push-driven wake opens its decision context with (ADR-261)
     "heartbeat_wake_fresh_prompt",
     "moment_fresh_prompt",
@@ -300,6 +331,9 @@ PromptName = Literal[
     "telephony_verification_prompt",
     "telephony_self_call_relay_prompt",
     "telephony_self_call_lines",
+    # What the four phone prompts say of the SYSTEM tools the vendor's agent
+    # holds (ADR-393), rendered by telephony/agent_toolbox.py.
+    "telephony_agent_toolbox_lines",
     "voice_relay_lines",
     # Live read-only tools during an owner call (lot 7): the vendor-facing
     # description of each tool, and what a lookup answers besides its data.
@@ -355,6 +389,22 @@ PromptName = Literal[
     # One mail attachment read by the vision slot (image, scanned PDF).
     "email_attachment_vision_prompt",
     "email_attachment_vision_lines",
+    # A page of a document whose words are pictures, transcribed by the document_ocr slot, and the
+    # lines the reading door writes where words could not be read (ADR-400) — READ through the
+    # central store (`core.prompt_store`) by document_ocr/ and rag_spaces/.
+    "document_ocr_prompt",
+    "document_reading_lines",
+    # The inbox analysis of the Tools — LOADED by mail_analysis/ through a path-based read
+    # of this store (no agents import: the assistant's tools read the analysis).
+    "mail_analysis_sort",
+    "mail_analysis_brief",
+    "mail_analysis_lines",
+    # The Media section's AI (lot H) — LOADED by media/ai/ through a path-based read of this
+    # store (no agents import: the assistant's Media tools import the media domain).
+    "media_tonight",
+    "media_search",
+    "media_why",
+    "media_translate",
     # Meeting minutes synthesis (ADR-258) — LOADED by meetings/prompts.py (path-based
     # read of this store, no agents import — same cycle break as telephony/documents).
     "meeting_synthesis_prompt",
@@ -375,6 +425,14 @@ PromptName = Literal[
     "workboard_brief_approved_action",
     "workboard_brief_parent_step",
     "workboard_brief_substeps",
+    "workboard_brief_handoff",
+    "workboard_brief_contract",
+    "workboard_brief_contract_review",
+    "workboard_brief_contract_lines",
+    # The check of a ticket's contract after a run (lot 29b): read by path from
+    # `workboard/contract_judge.py`, like the brief.
+    "workboard_contract_judge_prompt",
+    "workboard_contract_judge_lines",
     # Personal radio (ADR-324): READ BY PATH from `radio/prompting.py` and
     # `radio/delivery.py` (`core.prompt_store`), like every domain outside agents.
     "radio_writer_prompt",

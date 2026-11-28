@@ -13493,5 +13493,345 @@
         "layer": "surface"
       }
     ]
+  },
+  "AlignCenter": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "AlignJustify": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "AlignLeft": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "AlignRight": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Heading1": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Heading2": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Heading3": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 4,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Outdent": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "RemoveFormatting": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 4,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Strikethrough": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Subscript": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Superscript": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "RectangleHorizontal": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "surface",
+        "layer": "surface"
+      }
+    ]
+  },
+  "RectangleVertical": {
+    "family": "type",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "surface",
+        "layer": "surface"
+      }
+    ]
   }
 }

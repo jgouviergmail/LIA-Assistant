@@ -1,8 +1,8 @@
 """Declared capability degradations per circuit-breaker service.
 
 Alternatives are NEVER invented: an entry exists only where a real substitute
-capability exists in the platform (both web-search providers, both weather
-providers). An open breaker with no entry is still reported — capability =
+capability exists in the platform (both web-search providers). An open breaker
+with no entry is still reported — capability =
 the service name, alternative None. Whether the user can actually use the
 alternative (connector configured, capability enabled) stays the existing
 catalogue's authority; the advisor only suggests.
@@ -27,8 +27,6 @@ class BreakerDegradation:
 BREAKER_DEGRADATIONS: dict[str, BreakerDegradation] = {
     "brave_search": BreakerDegradation(capability="web_search", alternative="perplexity"),
     "perplexity": BreakerDegradation(capability="web_search", alternative="brave_search"),
-    "openweathermap": BreakerDegradation(capability="weather", alternative="google_weather"),
-    "google_weather": BreakerDegradation(capability="weather", alternative="openweathermap"),
     "browser_cdp": BreakerDegradation(capability="browser", alternative=None),
 }
 

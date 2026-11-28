@@ -18,6 +18,7 @@ import { usePsycheStore } from '@/stores/psycheStore';
 import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
 import { useCompanionActivityStore } from '@/stores/companionActivityStore';
 import type { NotificationType } from '@/hooks/useNotifications';
+import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
 
 const { push, pathname } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -303,6 +304,30 @@ it('keeps owned SMS reception alive when its avatar is minimized', async () => {
   await screen.findByRole('button', { name: AVATAR });
   await user.click(screen.getByRole('button', { name: MINIMIZE }));
   expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
+});
+
+it('keeps the channel an open inbox analysis listens to alive when its avatar is minimized', async () => {
+  // Measured 2026-11-24: a panel that hears nothing stays on « reading » until a reload.
+  const unlisten = useMailAnalysisSignalStore.getState().listen();
+  try {
+    const { user } = renderWithProviders(
+      <CompanionPresence isAuthenticated ownerId="owner" renderAvatar={false} />
+    );
+    await screen.findByRole('button', { name: AVATAR });
+    await user.click(screen.getByRole('button', { name: MINIMIZE }));
+    expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
+  } finally {
+    unlisten();
+  }
+});
+
+it('lets the channel go with the avatar once nothing listens to it', async () => {
+  const { user } = renderWithProviders(
+    <CompanionPresence isAuthenticated ownerId="owner" renderAvatar={false} />
+  );
+  await screen.findByRole('button', { name: AVATAR });
+  await user.click(screen.getByRole('button', { name: MINIMIZE }));
+  expect(notifications.calls.at(-1)?.enableSSE).toBe(false);
 });
 
 it('publishes fresh owner samples from its existing single poll and rejects a late result after disposal', async () => {

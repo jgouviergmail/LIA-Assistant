@@ -42,6 +42,7 @@ import { Disclosure } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HabitExplanation } from '@/components/settings/HabitExplanation';
 import { Label } from '@/components/ui/label';
+import { RetryButton } from '@/components/ui/retry-button';
 import { RowActions } from '@/components/ui/row-actions';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Switch } from '@/components/ui/switch';
@@ -74,6 +75,8 @@ export function HabitsSettings({ lng }: BaseSettingsProps) {
   const learns = capabilityAvailable(config, 'habits');
   const {
     overview,
+    loading,
+    refreshing,
     unavailable,
     loadError,
     refetch,
@@ -148,13 +151,15 @@ export function HabitsSettings({ lng }: BaseSettingsProps) {
       {loadError ? (
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">{t('common.error')}</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="text-sm text-primary hover:underline"
+          {/* Room on the right for the spinner its read shows. */}
+          <RetryButton
+            variant="link"
+            className="h-auto p-0 pr-3"
+            busy={loading || refreshing}
+            onRetry={refetch}
           >
             {t('common.retry')}
-          </button>
+          </RetryButton>
         </div>
       ) : (
         enabled &&
@@ -213,7 +218,7 @@ function HabitsOverviewBody({
       {/* Streak block (Lot 1-A4): rendered only when a run is CURRENT —
           a broken streak is not a fact worth a permanent banner. */}
       {overview.streak.current > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-4 py-3">
           <Flame className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           <span className="text-sm font-semibold text-foreground">
             {t('settings.habits.streak_current', { count: overview.streak.current })}

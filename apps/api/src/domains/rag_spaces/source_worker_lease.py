@@ -1,11 +1,11 @@
-"""An ephemeral native worker identity holds fresh account/parent/source mutation fences."""
+"""Every source run carries a unique identity and fresh account/parent/source fences."""
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,8 @@ from src.domains.users.models import User
 
 NATIVE_SOURCE_WORKER_PREFIX = "native-"
 NATIVE_DOCUMENT_WORKER_PREFIX = "native-doc-"
+SourceKind = Literal["drive", "mail"]
+SourceAuthority = Literal["application", "sync"]
 
 
 def native_source_worker_id(command_id: UUID) -> str:
@@ -26,12 +28,12 @@ def native_source_worker_id(command_id: UUID) -> str:
 
 
 class SourceLeaseLost(RuntimeError):
-    """A stale/revoked native worker must perform no later source effect."""
+    """A stale or revoked worker must perform no later source effect."""
 
 
 @dataclass(frozen=True, slots=True)
 class SourceWorkerLease:
-    kind: Literal["drive", "mail"]
+    kind: SourceKind
     source_id: UUID
     space_id: UUID
     actor_id: UUID
@@ -41,13 +43,29 @@ class SourceWorkerLease:
     max_items: int | None = None
     max_file_bytes: int | None = None
     max_chunks: int | None = None
+    authority: SourceAuthority = "application"
 
 
-_CURRENT: ContextVar[SourceWorkerLease | None] = ContextVar("native_source_worker", default=None)
+_CURRENT: ContextVar[SourceWorkerLease | None] = ContextVar("source_worker", default=None)
+
+
+def background_source_lease(
+    kind: SourceKind, source_id: UUID, space_id: UUID, actor_id: UUID
+) -> SourceWorkerLease:
+    """Allocate before acquisition; the exact token must travel to the worker."""
+    return SourceWorkerLease(
+        kind, source_id, space_id, actor_id, f"sync-{uuid4().hex}", authority="sync"
+    )
 
 
 def current_source_worker() -> SourceWorkerLease | None:
     return _CURRENT.get()
+
+
+def is_native_source_worker() -> bool:
+    """Application consent policy is independent from background sync ownership."""
+    scope = current_source_worker()
+    return scope is not None and scope.authority == "application"
 
 
 def require_source_target(
@@ -95,7 +113,7 @@ async def require_source_worker(
     actor_id: UUID | None = None,
     space_id: UUID | None = None,
 ) -> None:
-    """Account, parent, then source; no scope leaves legacy callers unaffected."""
+    """Fence scoped mutations in account, parent, source order."""
     scope = current_source_worker()
     if scope is None:
         return
@@ -106,7 +124,8 @@ async def require_source_worker(
     ):
         raise SourceLeaseLost("Native source capability is disabled")
     try:
-        await require_capability_fresh(db, PlatformCapability.APPLICATION_TOOLS)
+        if scope.authority == "application":
+            await require_capability_fresh(db, PlatformCapability.APPLICATION_TOOLS)
         await require_capability_fresh(db, PlatformCapability.RAG_SPACES)
     except AuthorizationError as error:
         raise SourceLeaseLost("Native source capability is unavailable") from error

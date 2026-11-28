@@ -256,3 +256,87 @@ loop that relaunched a call and succeeded still listed the first attempt, and th
 « no page was produced » beside the page. `failure_context._recovered_failures` leaves out a failed
 call a later call of the same tool answered, one success for one failure. See
 [ADR-370](ADR-370-A-Page-The-Model-Writes-Runs-In-The-Chat-In-The-Strictest-Frame.md).
+
+## Amendment 2026-11-20: a failed producer is a dependency failure
+
+Production logs showed `get_current_location_tool` returning
+`geolocation_unavailable`: no browser position was available and the opt-in
+last-known position was stale. Its weather consumer nevertheless navigated
+`$steps.step_1.locations[0].locality`, reporting a missing field instead of the
+producer's declared failure. Merging the producer also discarded its error code
+because that code was outside `ToolErrorCode`.
+
+The reference resolver now checks the producer's explicit verdict before reading
+its data. A failed producer raises `StepDependencyError`; the executor records
+`DEPENDENCY_ERROR` with the producer's identity and bounded error code, without a
+reference-resolution traceback or a tool call. Nested, embedded and comma-separated
+references propagate the same refusal. Explicit reads of failure fields remain
+available to fallback steps, and an ordering dependency alone does not require
+success. A missing field on a successful producer remains a contract error.
+
+The merged failure retains the tool's bounded original code when no typed executor
+code supersedes it. The response therefore keeps the geolocation hint and its
+cause; independent branches continue. The location tool separately uses the shared
+configured-home fallback, stating its source, under the owner's clarified rule
+in [ADR-219](ADR-219-Derniere-Position-Connue-Generalisee.md).
+Regression coverage exercises the resolver, result merging and real wave
+scheduling without a provider call.
+
+## Amendment 2026-11-24: an answer nobody wrote is said, never an empty success
+
+In production, on the morning of 2026-11-24, six time routines of ten finished
+`scheduled_action_executed_success` with `response_length: 0`. Claude, then serving the
+`response` slot, had refused each answer (`stop_reason: refusal`; the cause, a reasoning
+scratchpad read back, is ADR-310's 2026-11-24 amendment). The response node passed the empty
+content on: the person read nothing, no notification left (`notify_result` pushes only a text),
+and the routine's week said it ran. The node's own fallbacks had the same gap: on its timeout or
+an exception it answered an apology, which a routine read as an answer.
+
+**Decision.** An answer the model did not write is said, and read as what it is.
+
+- ONE reading of « the provider declined to answer » (`infrastructure/llm/output_refusal.py`,
+  beside `output_truncation`): Anthropic's `stop_reason: refusal` with its
+  `stop_details.category` (`cyber`, `bio`, `frontier_llm`, `reasoning_extraction`,
+  `general_harms`, else `refusal`), the OpenAI family's `refusal` field and `content_filter`
+  stop, Gemini's safety stops (`safety`) — the provider's own verdict, never the text's shape.
+  The structured-output door reads it too, in place of its Anthropic-only check.
+  `langchain-anthropic` keeps `stop_reason` and drops `stop_details`: the stream hook carries
+  the category, and the category alone, onto the stream's last chunk
+  (`anthropic_hooks.with_refusal_category`).
+- The response node settles what its chain returned (`services/unanswered.settled_answer`):
+  a refusal — even after a few words, a cut — or a reply with no text becomes the sentence that
+  says so, in the person's language (`core/i18n_unanswered.py`: the provider declined, or the
+  model returned nothing; neither claims anything about what the turn did). The sentence takes
+  the place of the answer the node post-processes while the model's text stays its baseline, so
+  the node's content replacement replaces whatever the stream already showed (a cut, a reply
+  of blanks) and the thread keeps the sentence. An answer drops what an earlier attempt of the
+  same run declared: every attempt carries the run's id, and the one that answered decides. The timeout and
+  exception fallbacks keep their apology (`failed_answer`). All four are declared for the run
+  and attached to the `done` chunk through `answer_annotations`, the hand-off « nothing new »
+  uses (`done.metadata.answer_not_produced = reason`), and counted:
+  `response_answer_not_produced_total{reason}`, on the agents pipeline dashboard.
+- With nobody watching, a run that ends on such an answer FAILED
+  (`out_of_turn_run._unanswered_of`, `error_code = answer_not_produced`), never retried: the
+  turn ran its tools. A routine is marked failed and told by its notice alone — the first
+  failure of a series, the pause — never by its apology pushed beside it
+  (`scheduled_action_executor._run_pipeline`; the apology stays in the chat). A ticket's run
+  reads it as a run failure (`workboard_run_failed`).
+- A refused answer an earlier version left in a thread — no text in its content, no call, and a
+  model view reduced to the bare prior-answer marker (both read: an answer of widgets alone has
+  a bare view and markup the person saw) — is removed at the next turn start
+  (`message_filters.empty_answer_removals`, composed into `turn_start_history_repairs`, counted
+  as `langgraph_history_repairs_total{shape="empty_answer"}`).
+
+**Rejected.** Retrying a refused answer: the same request is refused again (measured: 8 of 9),
+and the turn's tools would run twice. The vendor's server-side `fallbacks`, which answer with
+another model: a decision on which model answers, left to the owner. Pushing the apology as the
+routine's result: two notifications for one event, and every later failure of a series pushed
+where the series doctrine tells the first.
+
+Pinned by `tests/unit/infrastructure/llm/test_output_refusal.py`,
+`tests/unit/infrastructure/llm/providers/test_anthropic_hooks.py::TestARefusalSaysWhy` (the real
+client),
+`tests/unit/domains/agents/services/test_unanswered.py` (the real response node included),
+`tests/unit/infrastructure/scheduler/test_out_of_turn_run.py::TestAnAnswerNobodyWroteIsAFailure`,
+`tests/unit/infrastructure/scheduler/test_scheduled_action_executor.py::TestAFailedRoutineSaysSo`
+and `tests/unit/domains/agents/nodes/test_react_final_message.py::TestTheTurnsNobodyWrote`.

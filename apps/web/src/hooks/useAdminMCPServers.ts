@@ -55,6 +55,7 @@ export function useAdminMCPServers() {
   const {
     data: servers,
     loading,
+    refreshing,
     error,
     refetch,
     ownerId,
@@ -108,6 +109,8 @@ export function useAdminMCPServers() {
   return {
     servers: servers ?? [],
     loading,
+    /** A re-read while the list, or its failure, stays on screen (a retry included). */
+    refreshing,
     error,
     refetch,
     toggleServer,

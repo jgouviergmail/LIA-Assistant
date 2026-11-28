@@ -24,6 +24,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
 from src.core.constants import (
+    CONTACT_GROUPS_PER_SAVE_MAX,
     WORKBENCH_CONTACT_ADDRESS_MAX_CHARS,
     WORKBENCH_CONTACT_HISTORY_MAX_ADDRESSES,
     WORKBENCH_CONTACT_HISTORY_MAX_PHONES,
@@ -136,17 +137,20 @@ _Addresses = Annotated[list[ContactAddressInput], Field(max_length=WORKBENCH_CON
 OptionalAddresses = Annotated[
     list[ContactAddressInput] | None, Field(max_length=WORKBENCH_CONTACT_VALUES_MAX)
 ]
+#: The names of a contact's groups in one save: each is one provider request.
+_GroupNames = Annotated[list[Name], Field(max_length=CONTACT_GROUPS_PER_SAVE_MAX)]
+OptionalGroupNames = Annotated[list[Name] | None, Field(max_length=CONTACT_GROUPS_PER_SAVE_MAX)]
 
 
 #: Why a source has what it has: ``used`` (it was read, maybe finding nothing), ``disabled`` (no
 #: connector, a capability switched off, or LIA holds no record of that kind at all),
 #: ``unavailable`` (the read failed) and ``not_requested`` (the contact gives it nothing to look
-#: under: no address for mail and meetings, no number for calls and texts).
+#: under: no address for mail and meetings, no number for calls, no name or number for texts).
 HistorySource = Literal["used", "disabled", "unavailable", "not_requested"]
 
 
 class ContactHistoryQuery(BaseModel):
-    """Whose exchanges are asked: an address never carries a search operator, a number is a value."""
+    """The contact's addresses, phone numbers and optional name for SMS resolution."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -160,11 +164,16 @@ class ContactHistoryQuery(BaseModel):
         max_length=WORKBENCH_CONTACT_HISTORY_MAX_PHONES,
         description="The contact's numbers, written as they were saved.",
     )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The contact's stored name for resolving SMS through Relations.",
+    )
 
     @model_validator(mode="after")
     def _something_to_look_under(self) -> Self:
-        if not self.address and not self.phone:
-            raise ValueError("a contact's history is asked by an address or a number")
+        if not self.address and not self.phone and self.name is None:
+            raise ValueError("a contact's history requires an address, a number, or a name")
         return self
 
 
@@ -209,7 +218,7 @@ class HistoryCall(BaseModel):
 
 
 class HistoryText(BaseModel):
-    """One text a contact's number sent: never the number it came from."""
+    """One matching SMS, with the sender omitted from the preview."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -248,7 +257,7 @@ class ContactHistory(BaseModel):
         description="LIA placed more calls than were read, and the list is not full."
     )
     sms: HistorySource = Field(description="What became of the texts' read.")
-    texts: list[HistoryText] = Field(description="The latest texts their numbers sent.")
+    texts: list[HistoryText] = Field(description="The latest SMS matching their name or numbers.")
     texts_window: int = Field(description="How many of the archive's latest senders were read.")
     texts_cut: bool = Field(description="The archive holds more senders than were read.")
 
@@ -344,6 +353,18 @@ class ContactGroups(BaseModel):
     groups: list[ContactGroup] = Field(description="Its groups, the person's own first.")
 
 
+class SavedContact(Contact):
+    """A contact as a create or a change left it, and the groups it could not be put in or out of.
+
+    A group the provider refused never turns the save into a failure: the contact is there, and a
+    retry would make a second one. The page says which groups were not applied.
+    """
+
+    groups_not_applied: list[str] = Field(
+        default_factory=list, description="The groups named but not applied, by their names."
+    )
+
+
 class _ContactDetailFields(BaseModel):
     """What a write carries beyond a name, a company and notes: left out, it is kept."""
 
@@ -365,6 +386,10 @@ class NewContact(_ContactDetailFields):
     addresses: _Addresses = Field(default_factory=list, description="Their postal addresses.")
     organization: OptionalOrganization = Field(default=None, description="Where they work.")
     notes: OptionalNotes = Field(default=None, description="Notes about them.")
+    groups: _GroupNames = Field(
+        default_factory=list,
+        description="The groups it is put in, by name; a name nobody holds makes the group.",
+    )
     idempotency_key: UUID = Field(description="One key per submission (a replay creates nothing).")
 
 
@@ -375,24 +400,6 @@ class OtherContactSave(BaseModel):
 
     id: ProviderId = Field(description="The contact, as « other contacts » names it.")
     idempotency_key: UUID = Field(description="One key per submission (a replay saves nothing).")
-
-
-class GroupJoin(BaseModel):
-    """A contact joining a group by its name: a name nobody holds makes the group."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    contact_id: ProviderId = Field(description="The contact.")
-    name: Name = Field(description="The group's name.")
-
-
-class GroupLeave(BaseModel):
-    """A contact leaving a group."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    contact_id: ProviderId = Field(description="The contact.")
-    group_id: ProviderId = Field(description="The group.")
 
 
 class GroupRename(BaseModel):
@@ -432,6 +439,10 @@ class ContactChange(_ContactDetailFields):
     emails: OptionalValues = Field(default=None, description="The e-mails, replaced whole.")
     phones: OptionalValues = Field(default=None, description="The phones, replaced whole.")
     addresses: OptionalAddresses = Field(default=None, description="The addresses, replaced whole.")
+    groups: OptionalGroupNames = Field(
+        default=None,
+        description="Every group it ends in, by name, replaced whole; left out, they are kept.",
+    )
     clear_birthday: bool = Field(default=False, description="Take the birthday off.")
 
     @model_validator(mode="after")

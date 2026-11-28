@@ -14,6 +14,7 @@ import {
   Bell,
   Cake,
   Calendar,
+  Clapperboard,
   CloudSun,
   FileText,
   Heart,
@@ -39,4 +40,6 @@ export const BRIEFING_CARD_ICONS: Record<BriefingSection, LucideIcon> = {
   documents: FileText,
   // The workboard's own glyph: its header destination, its page, its hub section.
   workboard: SquareKanban,
+  // The Media section's own glyph, as in the header and the settings.
+  media: Clapperboard,
 };

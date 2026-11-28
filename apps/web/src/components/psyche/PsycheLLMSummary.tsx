@@ -43,12 +43,12 @@ function OwnedSummary({
   onGenerated,
 }: PsycheLLMSummaryProps & { isOpen: boolean; refreshKey: number }) {
   const { t } = useTranslation(lng);
-  const { data, loading, error } = useApplicationAccountQuery<{ summary: string }>(
+  const { data, loading, refreshing, error } = useApplicationAccountQuery<{ summary: string }>(
     '/psyche/summary',
     'PsycheLLMSummary',
     isOpen,
     onGenerated,
-    { deps: [refreshKey] }
+    { refreshOn: [refreshKey] }
   );
   const text = data?.summary?.trim();
   const failed = !!error || (data !== undefined && !text);
@@ -56,7 +56,7 @@ function OwnedSummary({
   return (
     <section
       aria-label={t('psyche.presentation.point')}
-      aria-busy={loading}
+      aria-busy={loading || refreshing}
       className="min-w-0 space-y-3"
     >
       {!hideHeading && (

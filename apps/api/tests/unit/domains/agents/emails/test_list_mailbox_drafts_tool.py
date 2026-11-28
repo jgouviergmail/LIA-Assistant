@@ -19,7 +19,11 @@ from uuid import uuid4
 import pytest
 
 from src.core.config import settings
-from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_SET_ASIDE_ON_PAGE
+from src.core.field_names import (
+    FIELD_MAILBOX_DRAFT_HTML,
+    FIELD_MAILBOX_DRAFT_ID,
+    FIELD_SET_ASIDE_ON_PAGE,
+)
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.tools.mailbox_drafts_tools import ListMailboxDraftsTool
 
@@ -37,6 +41,7 @@ def _draft(index: int, body: str = "Short note.") -> dict[str, Any]:
         "id": f"m{index}",
         "threadId": f"t{index}",
         FIELD_MAILBOX_DRAFT_ID: f"r-{index}",
+        FIELD_MAILBOX_DRAFT_HTML: "<p>Editable in the native composer.</p>",
         "labelIds": ["DRAFT"],
         "subject": f"Subject {index}",
         "from": "me@example.com",
@@ -115,6 +120,7 @@ async def test_the_model_reads_the_persons_own_words(
 
     first = result["emails"][0]
     assert first["body"] == "Thanks Paul, the figures are attached and the budget holds."
+    assert FIELD_MAILBOX_DRAFT_HTML not in first
     assert first["quotes_history"] is True
     assert result["emails"][1]["quotes_history"] is False
 

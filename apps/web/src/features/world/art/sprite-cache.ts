@@ -3,6 +3,9 @@ import type { Sprite } from './painter';
 export function freeSprite(sprite: Sprite): void {
   sprite.canvas.width = sprite.canvas.height = 0;
 }
+export function spriteBytes(sprite: Sprite): number {
+  return sprite.canvas.width * sprite.canvas.height * 4;
+}
 export class SpriteCache {
   private values = new Map<string, { sprite: Sprite; bytes: number }>();
   private used = 0;
@@ -21,7 +24,7 @@ export class SpriteCache {
       return found.sprite;
     }
     const sprite = factory();
-    const bytes = sprite.canvas.width * sprite.canvas.height * 4;
+    const bytes = spriteBytes(sprite);
     if (bytes > this.maxBytes) {
       freeSprite(sprite);
       throw new Error('world_actor_texture_limit');

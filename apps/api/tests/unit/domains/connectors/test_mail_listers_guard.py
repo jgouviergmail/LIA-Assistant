@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from src.domains.connectors.mail_listers import MAIL_LISTERS, Standing
+from src.domains.connectors.mail_listers import MAIL_LISTERS, CommandMail, Standing
 
 pytestmark = pytest.mark.unit
 
@@ -25,8 +25,9 @@ _SRC = Path(__file__).resolve().parents[4] / "src"
 #: The client layer implements the listing; everything else calls it.
 _CLIENT_LAYER = "domains/connectors/clients/"
 #: How a mailbox is listed: the search every client shares (``EmailClientProtocol``),
-#: and Gmail's own search under labels.
-_LISTINGS = frozenset({"search_emails", "search_in_labels"})
+#: Gmail's own search under labels, and the listing of ids alone (``mail_refs``) — a
+#: lister reading ids then their messages is a lister all the same.
+_LISTINGS = frozenset({"search_emails", "search_in_labels", "list_message_refs"})
 #: The door (``domains/connectors/mail_reply_states``), by what each standing asks of
 #: it: a conversation read, the mailbox's own mark alone, or nothing.
 _DOOR = frozenset({"attach_reply_states", "reply_states_of"})
@@ -161,3 +162,45 @@ class TestTheDetectorsReadCallsNotWords:
             "async def f(c, m):\n    return await door.reply_states_of(c, m, user_timezone=None)"
         )
         assert _DOOR & _called(direct) and _DOOR & _called(qualified)
+
+
+#: How a module leaves LIA's SMS command e-mails unread (spec 2026-11-18, § 5.5).
+_COMMAND_FILTERS = frozenset({"without_sms_commands", "is_sms_command_message"})
+#: Readers BY ID whose message reaches a model: none lists, each must still leave a command
+#: e-mail unread — the chat's mail tool by ids, the Tools' assists, the push delta's wake
+#: (``wake_context.fetch_mail_metadata`` reads the delta's headers for the verdict and the
+#: mail watches).
+_MODEL_READERS_BY_ID = (
+    "domains/agents/tools/emails_tools.py",
+    "domains/tool_assists/mail.py",
+    "domains/heartbeat/wake_context.py",
+)
+
+
+class TestLiaNeverReadsItsOwnCommandMail:
+    """The code a command e-mail carries never reaches a model, a style or a wake (§ 5.5)."""
+
+    def test_every_lister_says_what_it_does_with_them(self) -> None:
+        assert {lister.command_mail for lister in MAIL_LISTERS.values()} <= set(CommandMail)
+
+    def test_a_lister_that_drops_them_calls_the_predicate_and_one_that_shows_them_does_not(
+        self,
+    ) -> None:
+        wrong = {
+            module: lister.command_mail.value
+            for module, lister in MAIL_LISTERS.items()
+            if bool(_COMMAND_FILTERS & _calls_of(module))
+            != (lister.command_mail is CommandMail.DROPPED)
+        }
+        assert not wrong, f"a command-mail declaration that is not what the module does: {wrong}"
+
+    def test_only_the_person_s_own_mail_client_shows_them(self) -> None:
+        shown = {
+            m for m, lister in MAIL_LISTERS.items() if lister.command_mail is CommandMail.SHOWN
+        }
+        assert shown == {"domains/workbench/mail_reading.py"}
+        assert all(len(MAIL_LISTERS[module].command_mail_reason.split()) >= 5 for module in shown)
+
+    @pytest.mark.parametrize("module", _MODEL_READERS_BY_ID)
+    def test_a_reader_by_id_for_a_model_leaves_them_unread(self, module: str) -> None:
+        assert _COMMAND_FILTERS & _calls_of(module), f"{module} reads command e-mails"

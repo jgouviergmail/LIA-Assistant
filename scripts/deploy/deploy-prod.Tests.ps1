@@ -49,6 +49,17 @@ BeforeAll {
         (& $script:BashExe -c "cygpath -u '$fwd'").Trim()
     }
 
+    # --- the bundle alone, with no driver around it ----------------------------
+    function Invoke-Prepare([string]$Proj) {
+        Push-Location $Proj
+        try {
+            $out = & pwsh -NoProfile -File (Join-Path $Proj "scripts/deploy/prepare-prod.ps1") -Clean 2>&1 | Out-String
+            @{ ExitCode = $LASTEXITCODE; Output = $out }
+        } finally {
+            Pop-Location
+        }
+    }
+
     # --- sandbox project ------------------------------------------------------
     function New-DeploySandbox([string]$Root) {
         $proj = Join-Path $Root "proj"
@@ -56,6 +67,7 @@ BeforeAll {
         Copy-Item (Join-Path $RepoDeployDir "deploy-prod.ps1") (Join-Path $proj "scripts/deploy/")
         Copy-Item (Join-Path $RepoDeployDir "prepare-prod.ps1") (Join-Path $proj "scripts/deploy/")
         Copy-Item (Join-Path $RepoDeployDir "lib/deploy_readiness_gate.sh") (Join-Path $proj "scripts/deploy/lib/")
+        Copy-Item (Join-Path $RepoDeployDir "lib/deploy_volume_carry.sh") (Join-Path $proj "scripts/deploy/lib/")
         # ADR-250: le pilote source cette bibliotheque au demarrage. Absente du
         # bac a sable, il refuserait de demarrer -- ce qui est le comportement
         # voulu en production, et une panne de fixture ici.
@@ -161,19 +173,50 @@ FERNET_KEY=fake-fernet
         New-Item -ItemType Directory (Join-Path $proj "apps/web/src") -Force | Out-Null
         Set-Content (Join-Path $proj "apps/web/src/page.tsx") "// WEB_SENTINEL"
         Set-Content (Join-Path $proj "apps/web/Dockerfile.prod") "FROM scratch"
-        Set-Content (Join-Path $proj "apps/web/package.json") '{"version": "9.9.9-test"}'
+        # The build command is where prepare-prod.ps1 READS the scripts to stage.
+        Set-Content (Join-Path $proj "apps/web/package.json") (
+            '{"version": "9.9.9-test", "scripts": {"build": "node scripts/copy-ort-runtime.mjs' +
+            ' && node scripts/copy-pdf-runtime.mjs && node scripts/copy-writing-runtime.mjs' +
+            ' && next build --webpack"}}')
         # The web image's `pnpm run build` runs this script before `next build`
         # (ADR-329): left out of the bundle, the production build failed on
         # "Cannot find module .../copy-ort-runtime.mjs" (2026-10-01 deploy).
         New-Item -ItemType Directory (Join-Path $proj "apps/web/scripts") -Force | Out-Null
         Set-Content (Join-Path $proj "apps/web/scripts/copy-ort-runtime.mjs") "// ORT_SENTINEL"
         Set-Content (Join-Path $proj "apps/web/scripts/copy-pdf-runtime.mjs") "// PDF_SENTINEL"
+        # Same failure again, "Cannot find module .../copy-writing-runtime.mjs"
+        # (2026-11-24 deploy): the build command had gained a third script.
+        Set-Content (Join-Path $proj "apps/web/scripts/copy-writing-runtime.mjs") "// WRITING_SENTINEL"
         # Modules the tests under src/ import, which `next build` type-checks:
         # left out of the bundle, the build failed on "Cannot find module
         # '../../scripts/double-cast.mjs'" (2026-10-24 deploy).
         Set-Content (Join-Path $proj "apps/web/coverage-exclusions.mjs") "// COVERAGE_SENTINEL"
         Set-Content (Join-Path $proj "apps/web/scripts/decision-points.mjs") "// DECISION_SENTINEL"
         Set-Content (Join-Path $proj "apps/web/scripts/double-cast.mjs") "// CAST_SENTINEL"
+        # Same failure, "Cannot find module '../../scripts/installed-lockfile.mjs'"
+        # (2026-11-18 evening deploy).
+        Set-Content (Join-Path $proj "apps/web/scripts/installed-lockfile.mjs") "// LOCKFILE_SENTINEL"
+        # A fixture two unit tests under src/ share with the browser journeys: the
+        # bundle carries src/ and never e2e/, so the build failed on "Cannot find
+        # module '../../../e2e/fixtures/training'" (2026-11-18 deploy).
+        New-Item -ItemType Directory (Join-Path $proj "apps/web/e2e/fixtures") -Force | Out-Null
+        Set-Content (Join-Path $proj "apps/web/e2e/fixtures/training.ts") "// TRAINING_SENTINEL"
+        foreach ($fixture in @("app-config", "focus-session", "language-data", "test-user", "training-live", "live")) {
+            Set-Content (Join-Path $proj "apps/web/e2e/fixtures/$fixture.ts") "// SHARED_FIXTURE_$fixture"
+        }
+        # A name git writes in UTF-8: read through the console's code page, as
+        # Windows PowerShell 5.1 reads a native command, it would not survive.
+        Set-Content (Join-Path $proj "apps/web/src/accentué.ts") "// ACCENT_SENTINEL"
+        # An App Router segment: brackets are a wildcard to PowerShell's cmdlets.
+        [IO.Directory]::CreateDirectory((Join-Path $proj "apps/web/src/app/[lng]")) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proj "apps/web/src/app/[lng]/page.tsx"), "// ROUTE_SENTINEL")
+        # The filters of the two build contexts (the bundle root for the web
+        # image, apps/api for the API). The bundle carried neither until
+        # 2026-11-24: production images were built from unfiltered contexts, the
+        # web one serving the 661 MB of development media under public/, the API
+        # one holding what this very filter keeps out.
+        Set-Content (Join-Path $proj ".dockerignore") "**/node_modules`napps/web/public/landing-media-dev/`n.env"
+        Set-Content (Join-Path $proj "apps/api/.dockerignore") "config/firebase-service-account.json`ntests"
 
         # Real git repo → prepare-prod's `git rev-parse HEAD` yields a
         # deterministic, assertable provenance SHA. autocrlf off: silence
@@ -369,6 +412,42 @@ exit 0
         $docker = @'
 #!/bin/sh
 echo "docker $*" >> "$SHIM_LOG"
+# The NEW image declares its durable storage roots the way a real one does
+# (ADR-395, scripts/storage_roots.py): a silent image is a refused carry-over.
+case "$*" in
+  *"python -m scripts.storage_roots"*)
+    printf 'STORAGE_ROOT\t/app/data/rag_uploads\nSTORAGE_ROOT\t/app/data/exports\n'
+    exit 0 ;;
+  # The stack the recreation lists (recreate_services_collectors_last): the
+  # collector last, once the others, its receiver among them, are back.
+  *"compose config --services")
+    printf 'postgres\nprometheus\nloki\npromtail\ntempo\napi\nweb\n'
+    exit 0 ;;
+esac
+if [ "${CARRY_CASE:-empty}" != empty ]; then
+  case "$*" in
+    *" ps -a -q api") echo old-api; exit 0 ;;
+    *" stop api")
+      mkdir -p "$CARRY_LAB/source/rag_uploads"
+      printf 'last shutdown write' > "$CARRY_LAB/source/rag_uploads/final.txt"
+      echo stopped > "$CARRY_LAB/state"
+      exit 0 ;;
+    "inspect --format "*)
+      if [ -f "$CARRY_LAB/state" ]; then echo 'false false'; else echo 'true false'; fi
+      exit 0 ;;
+    "diff old-api") echo 'A /app/data/rag_uploads/final.txt'; exit 0 ;;
+    "cp old-api:/app/data/rag_uploads -") tar -c -C "$CARRY_LAB/source" rag_uploads; exit $? ;;
+    *"api tar -x -C /app/data")
+      [ "$CARRY_CASE" = fail_restore ] && exit 1
+      mkdir -p "$CARRY_LAB/target"
+      tar -x -C "$CARRY_LAB/target"
+      exit $? ;;
+    *"up -d --force-recreate --wait "*)
+      # A real API may write as soon as it starts. Never admit it before the
+      # shutdown's final write is present in the target volume.
+      [ -f "$CARRY_LAB/target/rag_uploads/final.txt" ] || exit 91 ;;
+  esac
+fi
 if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then
   case "$*" in
     *--format*) echo "sha256:fakeimageid"; exit 0 ;;
@@ -705,35 +784,56 @@ Describe "deploy-prod.ps1 bundle + transfer sequence (hermetic, deploy step fail
             Should -Match "ORT_SENTINEL"
         Get-Content (Join-Path $prod "apps/web/scripts/copy-pdf-runtime.mjs") -Raw |
             Should -Match "PDF_SENTINEL"
+        Get-Content (Join-Path $prod "apps/web/scripts/copy-writing-runtime.mjs") -Raw |
+            Should -Match "WRITING_SENTINEL"
     }
 
-    It "stages the modules a type-checked file under src/ imports" {
-        # `next build` type-checks the tests under src/ too; the unit guard
-        # test_prepare_prod_web_imports_guard.py derives this list from their imports.
+    It "stages every file git holds under apps/web, the modules src/ imports among them" {
+        # `next build` type-checks the tests under src/ too, so what they import
+        # must travel: a list of those modules broke four deployments
+        # (2026-10-24, 2026-11-18 twice, 2026-11-22). The bundle now carries
+        # apps/web as git holds it, as CI builds it.
         Get-Content (Join-Path $prod "apps/web/coverage-exclusions.mjs") -Raw |
             Should -Match "COVERAGE_SENTINEL"
         Get-Content (Join-Path $prod "apps/web/scripts/decision-points.mjs") -Raw |
             Should -Match "DECISION_SENTINEL"
         Get-Content (Join-Path $prod "apps/web/scripts/double-cast.mjs") -Raw |
             Should -Match "CAST_SENTINEL"
+        Get-Content (Join-Path $prod "apps/web/scripts/installed-lockfile.mjs") -Raw |
+            Should -Match "LOCKFILE_SENTINEL"
+        Get-Content (Join-Path $prod "apps/web/e2e/fixtures/training.ts") -Raw |
+            Should -Match "TRAINING_SENTINEL"
+        foreach ($fixture in @("app-config", "focus-session", "language-data", "test-user", "training-live", "live")) {
+            Get-Content (Join-Path $prod "apps/web/e2e/fixtures/$fixture.ts") -Raw |
+                Should -Match "SHARED_FIXTURE_$fixture"
+        }
+        Get-Content -LiteralPath (Join-Path $prod "apps/web/src/accentué.ts") -Raw |
+            Should -Match "ACCENT_SENTINEL"
+        [IO.File]::ReadAllText((Join-Path $prod "apps/web/src/app/[lng]/page.tsx")) |
+            Should -Match "ROUTE_SENTINEL"
     }
 
-    It "stages every script apps/web's build command names" {
-        # The staging list is hand-maintained; the build command is the
-        # authority on what the web image runs. Read both from the REPOSITORY
-        # and refuse any `scripts/<file>` the build names and the list forgets.
+    It "keeps no list of its own of what apps/web holds" {
+        # Six deployments broke on a file one of these lists had not caught up
+        # with (2026-10-01 to 2026-11-24). git's view of the tree is the list.
         $repoRoot = (Resolve-Path (Join-Path $script:RepoDeployDir "../..")).Path
         $prepare = Get-Content (Join-Path $repoRoot "scripts/deploy/prepare-prod.ps1") -Raw
-        $block = [regex]::Match($prepare, '(?m)\$webScripts = @\((?<body>[\s\S]*?)^\)').Groups['body'].Value
-        $staged = @()
-        $staged = [regex]::Matches($block, '"(?<name>[A-Za-z0-9_.-]+)"') | ForEach-Object { $_.Groups['name'].Value }
-        $build = (Get-Content (Join-Path $repoRoot "apps/web/package.json") -Raw | ConvertFrom-Json).scripts.build
-        $named = @()
-        $named = [regex]::Matches($build, 'scripts/(?<file>[A-Za-z0-9_.-]+)') | ForEach-Object { $_.Groups['file'].Value }
-        $named | Should -Contain "copy-ort-runtime.mjs"
-        $named | Should -Contain "copy-pdf-runtime.mjs"
-        foreach ($file in $named) {
-            $staged | Should -Contain $file
+        foreach ($list in @("webFiles", "webScripts", "webImportedModules", "webDirs")) {
+            ($prepare -match ('\$' + $list + '\s*=\s*@\(')) |
+                Should -BeFalse -Because "prepare-prod.ps1 must not keep `$$list beside git's view"
+        }
+        ($prepare -match 'ls-files') | Should -BeTrue -Because "apps/web is read from git's view"
+    }
+
+    It "carries the filter of each build context, byte for byte" {
+        # Without them the host built the web image from an unfiltered context
+        # (661 MB of development media served by production, measured
+        # 2026-11-24) and the API image with what its filter excludes.
+        $source = Split-Path $prod -Parent
+        foreach ($filter in @(".dockerignore", "apps/api/.dockerignore")) {
+            (Join-Path $prod $filter) | Should -Exist
+            [IO.File]::ReadAllBytes((Join-Path $prod $filter)) |
+                Should -Be ([IO.File]::ReadAllBytes((Join-Path $source $filter)))
         }
     }
 
@@ -768,14 +868,33 @@ Describe "deploy-prod.ps1 bundle + transfer sequence (hermetic, deploy step fail
     It "generated deploy.sh with the readiness-gate wiring in the right order" {
         $deploySh = Get-Content (Join-Path $prod "deploy.sh") -Raw
         $deploySh | Should -Match '\[ -f "provenance\.env" \] && \. \./provenance\.env'
-        $deploySh | Should -Match '\[ -f "deploy_readiness_gate\.sh" \] && \. \./deploy_readiness_gate\.sh'
+        $deploySh | Should -Match '(?m)^\. \./deploy_readiness_gate\.sh$'
+        $deploySh | Should -Match 'deploy_readiness_gate\.sh incomplet'
         $iCapture = $deploySh.IndexOf("capture_rollback_point")
         $iBuild = $deploySh.IndexOf("docker compose -f docker-compose.prod.yml -f docker-compose.skill-sandbox.yml -f docker-compose.devops.yml build")
-        $iUp = $deploySh.IndexOf("up -d --force-recreate --wait")
-        $iGate = $deploySh.IndexOf("run_readiness_gate")
+        $iUp = $deploySh.IndexOf("recreate_services_collectors_last --wait")
+        $iGate = $deploySh.IndexOf("run_readiness_gate || exit 1")
         $iCapture | Should -BeGreaterThan 0
         $iBuild | Should -BeGreaterThan $iCapture
         $iUp | Should -BeGreaterThan $iBuild
+        $iGate | Should -BeGreaterThan $iUp
+    }
+
+    It "generated deploy.sh carries the unmounted durable directories around the switch (ADR-395)" {
+        $deploySh = Get-Content (Join-Path $prod "deploy.sh") -Raw
+        $deploySh | Should -Match '(?m)^\. \./deploy_volume_carry\.sh$'
+        $iSettings = $deploySh.IndexOf("python -m scripts.validate_settings")
+        $iCarryOut = $deploySh.IndexOf('CARRY_PROJECT="$LIVE_PROJECT" capture_unmounted_data')
+        $iSwap = $deploySh.IndexOf("SWAP_MARKER")
+        $iUp = $deploySh.IndexOf("recreate_services_collectors_last --wait")
+        $iCarryIn = $deploySh.IndexOf("if ! restore_unmounted_data; then")
+        $iGate = $deploySh.IndexOf("run_readiness_gate || exit 1")
+        # Out of the stopped OLD container before the switch, into the NEW
+        # volumes before startup, then judge the running service's readiness.
+        $iCarryOut | Should -BeGreaterThan $iSettings
+        $iSwap | Should -BeGreaterThan $iCarryOut
+        $iCarryIn | Should -BeGreaterThan $iSwap
+        $iUp | Should -BeGreaterThan $iCarryIn
         $iGate | Should -BeGreaterThan $iUp
     }
 
@@ -788,6 +907,7 @@ Describe "deploy-prod.ps1 bundle + transfer sequence (hermetic, deploy step fail
     It "shipped LF-only bash artifacts (deploy.sh, gate lib, provenance.env)" {
         Test-HasCrlf (Join-Path $prod "deploy.sh") | Should -BeFalse
         Test-HasCrlf (Join-Path $prod "deploy_readiness_gate.sh") | Should -BeFalse
+        Test-HasCrlf (Join-Path $prod "deploy_volume_carry.sh") | Should -BeFalse
         Test-HasCrlf (Join-Path $prod "provenance.env") | Should -BeFalse
     }
 
@@ -846,6 +966,82 @@ Describe "deploy-prod.ps1 bundle + transfer sequence (hermetic, deploy step fail
         (Join-Path $installed "cloudflared") | Should -Exist
         (Join-Path $installed "lia-supervision") | Should -Exist
         (Join-Path $installed "__pycache__") | Should -Not -Exist
+    }
+
+    Context "the tunnel metrics timer (ADR-119 amendment 2026-11-20)" {
+        BeforeAll {
+            # The block runs as shipped against a lab standing for the host: CRLF
+            # sources on purpose (the units carry no shebang, the bundle's LF pass
+            # never sees them), `sudo` running its command as is, and a systemctl
+            # that records its calls and answers what each case needs.
+            function Invoke-TunnelMetricsBlock([string]$Name, [int]$CatRc, [int]$EnableRc, [int]$StartRc) {
+                $deploySh = Get-Content (Join-Path $prod "deploy.sh") -Raw
+                $begin = $deploySh.IndexOf('# --- tunnel-metrics-begin ---')
+                $end = $deploySh.IndexOf('# --- tunnel-metrics-end ---')
+                $begin | Should -BeGreaterThan 0
+                $end | Should -BeGreaterThan $begin
+                $block = $deploySh.Substring($begin, $end - $begin)
+
+                $lab = Join-Path $TestDrive $Name
+                $units = Join-Path $lab "infrastructure/logwatch/systemd"
+                New-Item -ItemType Directory $units -Force | Out-Null
+                New-Item -ItemType Directory (Join-Path $lab "etc/systemd/system") -Force | Out-Null
+                New-Item -ItemType Directory (Join-Path $lab "var/lib/node_exporter/textfile_collector") -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $lab "var/lib/node_exporter/textfile_collector/lia_tunnel.prom"), "stale`n")
+                [IO.File]::WriteAllText((Join-Path $units "lia-tunnel-metrics.service"),
+                    "[Service]`r`nExecStart=/usr/bin/python3 -I x --state-dir /var/lib/y`r`n")
+                [IO.File]::WriteAllText((Join-Path $units "lia-tunnel-metrics.timer"),
+                    "[Timer]`r`nUnit=lia-tunnel-metrics.service`r`n")
+                $labBash = ConvertTo-BashPath $lab
+                $runSh = "set -e`nsudo() { `"`$@`"; }`n" +
+                    "systemctl() { echo `"`$*`" >> '$labBash/systemctl.calls'; case `"`$1`" in " +
+                    "cat) return $CatRc ;; enable) return $EnableRc ;; start) return $StartRc ;; esac; }`n" +
+                    $block.Replace("/etc/systemd/system/", "$labBash/etc/systemd/system/").Replace(
+                        "/var/lib/node_exporter/", "$labBash/var/lib/node_exporter/") +
+                    "`necho TUNNEL_METRICS_BLOCK_DONE`n"
+                [IO.File]::WriteAllText((Join-Path $lab "run.sh"), $runSh)
+                $out = & $script:BashExe -c "cd '$labBash' && bash ./run.sh" 2>&1 | Out-String
+                return @{ Lab = $lab; Out = $out; Rc = $LASTEXITCODE }
+            }
+        }
+
+        It "installs the units without a carriage return where cloudflared runs, and says a failed first run" {
+            $run = Invoke-TunnelMetricsBlock "tunnel-present" 0 0 1
+            $run.Rc | Should -Be 0 -Because $run.Out
+            $run.Out | Should -Match "TUNNEL_METRICS_BLOCK_DONE"
+            $run.Out | Should -Match "ATTENTION: premier releve du tunnel en echec"
+            foreach ($name in @("lia-tunnel-metrics.service", "lia-tunnel-metrics.timer")) {
+                $installed = Join-Path $run.Lab "etc/systemd/system/$name"
+                $installed | Should -Exist
+                Test-HasCrlf $installed | Should -BeFalse
+            }
+            (Get-Content (Join-Path $run.Lab "systemctl.calls")) | Should -Be @(
+                "cat cloudflared.service",
+                "daemon-reload",
+                "enable --now lia-tunnel-metrics.timer",
+                "start lia-tunnel-metrics.service"
+            )
+        }
+
+        It "installs nothing where no cloudflared runs, and removes a former timer and its file" {
+            $run = Invoke-TunnelMetricsBlock "tunnel-absent" 1 0 0
+            $run.Rc | Should -Be 0 -Because $run.Out
+            $run.Out | Should -Match "Pas de cloudflared sur cet hote"
+            (Join-Path $run.Lab "etc/systemd/system/lia-tunnel-metrics.timer") | Should -Not -Exist
+            (Join-Path $run.Lab "var/lib/node_exporter/textfile_collector/lia_tunnel.prom") | Should -Not -Exist
+            (Get-Content (Join-Path $run.Lab "systemctl.calls")) | Should -Be @(
+                "cat cloudflared.service",
+                "disable --now lia-tunnel-metrics.timer"
+            )
+        }
+
+        It "says an install that systemd refused, and the deployment goes on" {
+            $run = Invoke-TunnelMetricsBlock "tunnel-refused" 0 1 0
+            $run.Rc | Should -Be 0 -Because $run.Out
+            $run.Out | Should -Match "TUNNEL_METRICS_BLOCK_DONE"
+            $run.Out | Should -Match "minuteur lia-tunnel-metrics NON installe"
+            (Get-Content (Join-Path $run.Lab "systemctl.calls")) | Should -Not -Contain "start lia-tunnel-metrics.service"
+        }
     }
 
     It "stages the Firebase credential the compose file mounts into the API" {
@@ -1044,18 +1240,6 @@ Describe "prepare-prod.ps1 never ships push without its credential" {
     # script only printed a yellow line. Push died for every account for two
     # days. The production environment says whether push is on; when it is,
     # the credential it names is a precondition of the bundle, like the locales.
-    BeforeAll {
-        function Invoke-Prepare([string]$Proj) {
-            Push-Location $Proj
-            try {
-                $out = & pwsh -NoProfile -File (Join-Path $Proj "scripts/deploy/prepare-prod.ps1") -Clean 2>&1 | Out-String
-                @{ ExitCode = $LASTEXITCODE; Output = $out }
-            } finally {
-                Pop-Location
-            }
-        }
-    }
-
     It "refuses to build the bundle when push is on and the credential is missing" {
         $proj = New-DeploySandbox (Join-Path $TestDrive "no-credential")
         Remove-Item (Join-Path $proj "apps/api/config") -Recurse -Force
@@ -1091,6 +1275,248 @@ Describe "prepare-prod.ps1 never ships push without its credential" {
     }
 }
 
+Describe "prepare-prod.ps1 ships apps/web as git holds it" {
+    # Six deployments broke between 2026-10-01 and 2026-11-24 on a file the web
+    # image's build needed and the bundle's hand-kept lists did not carry: a
+    # script of the build command (twice), a module a test under src/ imports
+    # (three times), a fixture's own dependency. CI builds from the whole
+    # repository and never saw one missing. The bundle now carries apps/web as
+    # git holds it, plus what an operator placed in public/; and the copy of
+    # public/ that carried everything also carried 661 MB of development media
+    # the image then served.
+    BeforeAll {
+        function New-WebSandbox([string]$Name, [string[]]$GitIgnore = @()) {
+            $proj = New-DeploySandbox (Join-Path $TestDrive $Name)
+            if ($GitIgnore.Count -gt 0) {
+                Set-Content (Join-Path $proj ".gitignore") ($GitIgnore -join "`n")
+            }
+            $proj
+        }
+        function Set-WebFile([string]$Proj, [string]$Relative, [string]$Content) {
+            $path = Join-Path $Proj $Relative
+            New-Item -ItemType Directory (Split-Path $path -Parent) -Force | Out-Null
+            Set-Content -LiteralPath $path $Content
+        }
+    }
+
+    It "ships what git holds with no list to bring up to date" {
+        $proj = New-WebSandbox "git-holds"
+        # A script a `prebuild` runs (pnpm runs it before `build`), one nested
+        # below scripts/, a fixture a test imports, a browser journey, a config.
+        Set-Content (Join-Path $proj "apps/web/package.json") (
+            '{"version": "9.9.9-test", "scripts": {"prebuild": "node scripts/copy-new-runtime.mjs",' +
+            ' "build": "node scripts/vendor/copy-nested.mjs && next build --webpack"}}')
+        Set-WebFile $proj "apps/web/scripts/copy-new-runtime.mjs" "// NEW_SENTINEL"
+        Set-WebFile $proj "apps/web/scripts/vendor/copy-nested.mjs" "// NESTED_SENTINEL"
+        Set-WebFile $proj "apps/web/e2e/fixtures/new-fixture.ts" "// FIXTURE_SENTINEL"
+        Set-WebFile $proj "apps/web/e2e/smoke/journey.spec.ts" "// JOURNEY_SENTINEL"
+        Set-WebFile $proj "apps/web/vitest.config.mts" "// CONFIG_SENTINEL"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $web = Join-Path $proj "PROD/apps/web"
+        Get-Content (Join-Path $web "scripts/copy-new-runtime.mjs") -Raw | Should -Match "NEW_SENTINEL"
+        Get-Content (Join-Path $web "scripts/vendor/copy-nested.mjs") -Raw | Should -Match "NESTED_SENTINEL"
+        Get-Content (Join-Path $web "e2e/fixtures/new-fixture.ts") -Raw | Should -Match "FIXTURE_SENTINEL"
+        Get-Content (Join-Path $web "e2e/smoke/journey.spec.ts") -Raw | Should -Match "JOURNEY_SENTINEL"
+        Get-Content (Join-Path $web "vitest.config.mts") -Raw | Should -Match "CONFIG_SENTINEL"
+        Get-Content (Join-Path $web "package.json") -Raw | Should -Match "prebuild"
+    }
+
+    It "leaves at home what git ignores outside public/" {
+        $proj = New-WebSandbox "git-ignores" @("apps/web/.env.local", "apps/web/coverage/", ".next/")
+        Set-WebFile $proj "apps/web/.env.local" "SECRET=LOCAL_ENV_SENTINEL"
+        Set-WebFile $proj "apps/web/coverage/report.json" "{}"
+        Set-WebFile $proj "apps/web/.next/cache/chunk.js" "// BUILD_OUTPUT"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $web = Join-Path $proj "PROD/apps/web"
+        (Join-Path $web ".env.local") | Should -Not -Exist
+        (Join-Path $web "coverage") | Should -Not -Exist
+        (Join-Path $web ".next") | Should -Not -Exist
+    }
+
+    It "carries what an operator placed in public/ though git ignores it" {
+        # A search-console verification page: the public repository must not
+        # hold it, the production site must serve it.
+        $proj = New-WebSandbox "operator-file" @("google*.html", "apps/web/public/ort/")
+        Set-WebFile $proj "apps/web/public/google0000000000000000.html" "VERIFICATION_SENTINEL"
+        # A runtime the build copies there again: carried as before, harmless.
+        Set-WebFile $proj "apps/web/public/ort/1.0.0/ort.wasm" "WASM_SENTINEL"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        Get-Content (Join-Path $proj "PROD/apps/web/public/google0000000000000000.html") -Raw |
+            Should -Match "VERIFICATION_SENTINEL"
+        (Join-Path $proj "PROD/apps/web/public/ort/1.0.0/ort.wasm") | Should -Exist
+    }
+
+    It "leaves at home what the build context drops by its path" {
+        # Docker reads the same .dockerignore on the host: a path it names never
+        # reaches the image, so it does not travel either. A pattern is left to
+        # Docker: this reading can ship more than the image needs, never less.
+        $proj = New-WebSandbox "context-drops" @("apps/web/public/landing-media-dev/")
+        Set-Content (Join-Path $proj ".dockerignore") (
+            "**/node_modules`napps/web/public/landing-media-dev/`n/apps/web/public/word`n**/*.log")
+        Set-WebFile $proj "apps/web/public/landing-media-dev/clip.mp4" "DEV_MEDIA_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/engine.mjs" "// WORD_SENTINEL"
+        Set-WebFile $proj "apps/web/public/wordsmith.txt" "SIBLING_SENTINEL"
+        Set-WebFile $proj "apps/web/public/debug.log" "PATTERN_SENTINEL"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $public = Join-Path $proj "PROD/apps/web/public"
+        (Join-Path $public "landing-media-dev") | Should -Not -Exist
+        (Join-Path $public "word") | Should -Not -Exist
+        # A sibling whose name merely starts like a dropped path still travels.
+        (Join-Path $public "wordsmith.txt") | Should -Exist
+        (Join-Path $public "debug.log") | Should -Exist
+    }
+
+    It "refuses the bundle when git cannot list apps/web" {
+        $proj = New-WebSandbox "no-git"
+        Remove-Item (Join-Path $proj ".git") -Recurse -Force
+        # Never a repository above the sandbox: git stops at its parent.
+        $saved = $env:GIT_CEILING_DIRECTORIES
+        $env:GIT_CEILING_DIRECTORIES = Split-Path $proj -Parent
+        try {
+            $r = Invoke-Prepare $proj
+        } finally {
+            $env:GIT_CEILING_DIRECTORIES = $saved
+        }
+
+        # git's own failure, said as such: an empty listing read as an empty tree
+        # would ship a bundle without its filters.
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match "git ls-files .* a echoue"
+        (Join-Path $proj "PROD/deploy.sh") | Should -Not -Exist
+    }
+
+    It "refuses the bundle when git's view of apps/web has no package.json" {
+        # The web image's first stage copies apps/web/package.json: a view
+        # without it is not apps/web, whatever went wrong.
+        $proj = New-WebSandbox "no-manifest"
+        Remove-Item (Join-Path $proj "apps/web/package.json") -Force
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match "apps/web/package\.json"
+        (Join-Path $proj "PROD/deploy.sh") | Should -Not -Exist
+    }
+
+    It "ships what a negation of the context filter puts back under a dropped path" {
+        # Docker lets the last rule win: a `!` line puts a file back into the build
+        # context, so it travels even under a directory the filter drops.
+        $proj = New-WebSandbox "context-negation"
+        Set-Content (Join-Path $proj ".dockerignore") (
+            "apps/web/public/word/`n!apps/web/public/word/LICENSE.txt`n!**/keep.me")
+        Set-WebFile $proj "apps/web/public/word/engine.mjs" "// WORD_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/LICENSE.txt" "LICENSE_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/fonts/keep.me" "KEEP_SENTINEL"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $word = Join-Path $proj "PROD/apps/web/public/word"
+        (Join-Path $word "engine.mjs") | Should -Not -Exist
+        (Join-Path $word "LICENSE.txt") | Should -Exist
+        (Join-Path $word "fonts/keep.me") | Should -Exist
+    }
+
+    It "reads a negation as Docker does: a slash at either end, a space after the bang" {
+        # Docker trims the text after `!`, then cleans the path: `! /apps/web/x/`
+        # puts back what `!apps/web/x` does. Read literally, such a rule would match
+        # nothing, and a file the image keeps would be left out of the bundle.
+        $proj = New-WebSandbox "context-negation-spelling"
+        Set-Content (Join-Path $proj ".dockerignore") (
+            "apps/web/public/word/`n!/apps/web/public/word/LICENSE.txt`n" +
+            "!apps/web/public/word/fonts/`n! apps/web/public/word/NOTICE.txt")
+        Set-WebFile $proj "apps/web/public/word/engine.mjs" "// WORD_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/LICENSE.txt" "LICENSE_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/fonts/body.woff2" "FONT_SENTINEL"
+        Set-WebFile $proj "apps/web/public/word/NOTICE.txt" "NOTICE_SENTINEL"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $word = Join-Path $proj "PROD/apps/web/public/word"
+        (Join-Path $word "engine.mjs") | Should -Not -Exist
+        (Join-Path $word "LICENSE.txt") | Should -Exist -Because "a leading slash names the context's root"
+        (Join-Path $word "fonts/body.woff2") | Should -Exist -Because "a trailing slash names the same directory"
+        (Join-Path $word "NOTICE.txt") | Should -Exist -Because "Docker trims the text after the bang"
+    }
+
+    It "builds into an output folder named through a PowerShell drive" {
+        # The .NET calls resolve a path PowerShell's drive names: a `Name:\` path
+        # is no path to them.
+        $proj = New-WebSandbox "drive-output"
+        $out = Join-Path $TestDrive "drive-out"
+        New-Item -ItemType Directory $out -Force | Out-Null
+        $prepare = Join-Path $proj "scripts/deploy/prepare-prod.ps1"
+        Push-Location $proj
+        try {
+            $text = & pwsh -NoProfile -Command (
+                "New-PSDrive -Name LiaOut -PSProvider FileSystem -Root '$out' | Out-Null; " +
+                "& '$prepare' -OutputDir 'LiaOut:\PROD' -Clean") 2>&1 | Out-String
+            $code = $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
+
+        $code | Should -Be 0 -Because $text
+        (Join-Path $out "PROD/apps/web/package.json") | Should -Exist
+    }
+
+    It "refuses an empty view of apps/web even over a leftover package.json" {
+        # Asked of the output folder, a package.json left there stood in for the one
+        # git did not list. (A second run without -Clean stops earlier, on apps/api.)
+        $proj = New-WebSandbox "stale-output"
+        New-Item -ItemType Directory (Join-Path $proj "PROD/apps/web") -Force | Out-Null
+        Set-Content (Join-Path $proj "PROD/apps/web/package.json") '{"version": "0.0.0-leftover"}'
+        # A git that answers, exit 0, with a view that holds nothing: an empty
+        # repository that excludes everything, over the same tree.
+        $elsewhere = Join-Path $TestDrive "elsewhere"
+        & git init -q $elsewhere
+        Set-Content (Join-Path $elsewhere ".git/info/exclude") "*"
+        $saved = @{ GIT_DIR = $env:GIT_DIR; GIT_WORK_TREE = $env:GIT_WORK_TREE }
+        Push-Location $proj
+        try {
+            $env:GIT_DIR = Join-Path $elsewhere ".git"
+            $env:GIT_WORK_TREE = $proj
+            $text = & pwsh -NoProfile -File (Join-Path $proj "scripts/deploy/prepare-prod.ps1") 2>&1 | Out-String
+            $code = $LASTEXITCODE
+        } finally {
+            $env:GIT_DIR = $saved.GIT_DIR
+            $env:GIT_WORK_TREE = $saved.GIT_WORK_TREE
+            Pop-Location
+        }
+
+        $code | Should -Not -Be 0
+        $text | Should -Match "apps/web/package\.json"
+    }
+
+    It "refuses an entry of apps/web that git lists and that is a directory" {
+        # A submodule, or a link to a directory: this staging copies files, and the
+        # build would not find what it holds.
+        $proj = New-WebSandbox "gitlink"
+        New-Item -ItemType Directory (Join-Path $proj "apps/web/vendored") -Force | Out-Null
+        Set-Content (Join-Path $proj "apps/web/vendored/inner.ts") "// INNER_SENTINEL"
+        & git -C $proj update-index --add --cacheinfo "160000,0123456789abcdef0123456789abcdef01234567,apps/web/vendored"
+
+        $r = Invoke-Prepare $proj
+
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match "apps/web/vendored"
+        (Join-Path $proj "PROD/deploy.sh") | Should -Not -Exist
+    }
+}
+
 Describe "prepare-prod.ps1 runs under Windows PowerShell 5.1" {
     # `task deploy:prod` runs the driver — and prepare-prod.ps1 — through
     # powershell.exe 5.1, while this suite runs under pwsh 7. The static check
@@ -1111,6 +1537,8 @@ Describe "prepare-prod.ps1 runs under Windows PowerShell 5.1" {
         $code | Should -Be 0 -Because $out
         (Join-Path $proj "PROD/deploy.sh") | Should -Exist
         (Join-Path $proj "PROD/apps/api/config/firebase-service-account.json") | Should -Exist
+        Get-Content -LiteralPath (Join-Path $proj "PROD/apps/web/src/accentué.ts") -Raw |
+            Should -Match "ACCENT_SENTINEL"
         $expected = [Text.Encoding]::UTF8.GetBytes(
             "#!/bin/bash`nset -euo pipefail`necho `"État — LOGWATCH_SENTINEL 🐳`"`n")
         [IO.File]::ReadAllBytes((Join-Path $proj "PROD/infrastructure/logwatch/cron/00logwatch")) |
@@ -1758,18 +2186,22 @@ Describe "generated deploy.sh to readiness-gate wiring (bash)" {
     # (Defined here, not in the top BeforeAll, because it captures $prodPosix.)
     BeforeEach {
         $script:runDeploySh = {
-            param([string]$Mode, [string]$HasRollback, [string]$LogName)
+            param([string]$Mode, [string]$HasRollback, [string]$LogName, [string]$CarryCase = "empty")
             $log = Join-Path $TestDrive $LogName
             $logPosix = ConvertTo-BashPath $log
             $counter = ConvertTo-BashPath (Join-Path $TestDrive "$LogName.curlcount")
+            $lab = Join-Path $TestDrive "$LogName.carry"
+            New-Item -ItemType Directory -Path $lab -Force | Out-Null
+            $labPosix = ConvertTo-BashPath $lab
             $cmd = "cd '$prodPosix' && export PATH='$binPosix':`$PATH SHIM_LOG='$logPosix' " +
             "READY_RETRIES=1 READY_SLEEP=0 CURL_MODE=$Mode CURL_FAILS=2 CURL_COUNTER='$counter' " +
-            "HAS_ROLLBACK=$HasRollback && bash ./deploy.sh"
+            "HAS_ROLLBACK=$HasRollback CARRY_CASE=$CarryCase CARRY_LAB='$labPosix' CARRY_DIR='$labPosix/archives' && bash ./deploy.sh"
             $out = & $script:BashExe -c $cmd 2>&1 | Out-String
             @{
                 ExitCode = $LASTEXITCODE
                 Output   = $out
                 ShimLog  = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
+                CarryLab = $lab
             }
         }
     }
@@ -1779,7 +2211,14 @@ Describe "generated deploy.sh to readiness-gate wiring (bash)" {
         $r.ExitCode | Should -Be 0
         $r.Output | Should -Match "API prete"
         $r.ShimLog | Should -Match "docker compose -f docker-compose.prod.yml -f docker-compose.skill-sandbox.yml -f docker-compose.devops.yml build"
-        $r.ShimLog | Should -Match "up -d --force-recreate --wait"
+        $r.ShimLog | Should -Match "up -d --force-recreate --wait postgres prometheus loki api web"
+        $iOthers = $r.ShimLog.IndexOf("up -d --force-recreate --wait postgres prometheus loki api web")
+        $iCollector = $r.ShimLog.IndexOf("up -d --force-recreate --no-deps --wait promtail tempo")
+        $iCollector | Should -BeGreaterThan $iOthers
+        # ADR-395: the NEW image was asked for its durable roots, under the live
+        # project, and with no API container in place nothing was carried.
+        $r.ShimLog | Should -Match ([regex]::Escape("python -m scripts.storage_roots"))
+        $r.Output | Should -Match "rien a transferer"
         $manifest = Get-Content (Join-Path $prod "release-manifest.json") -Raw
         $manifest | Should -Match """git_commit_sha"": ""$sha"""
         $manifest | Should -Match '"app_version": "9.9.9-test"'
@@ -1803,6 +2242,38 @@ Describe "generated deploy.sh to readiness-gate wiring (bash)" {
         $r.ExitCode | Should -Be 1
         $r.Output | Should -Match "ERREUR CRITIQUE"
         (Join-Path $prod "release-manifest.json") | Should -Not -Exist
+    }
+
+    It "restores the final shutdown write before admitting the new API" {
+        $r = & $runDeploySh "green" "1" "wiring-carry.log" "files"
+        $r.ExitCode | Should -Be 0
+        Get-Content (Join-Path $r.CarryLab "target/rag_uploads/final.txt") -Raw | Should -Be "last shutdown write"
+        $r.ShimLog | Should -Match "stop api"
+        $r.ShimLog | Should -Match "up -d --force-recreate --wait"
+        (Join-Path $r.CarryLab "archives/carried.tsv") | Should -Not -Exist
+    }
+
+    It "keeps the API stopped and the archives available when restoration fails" {
+        $r = & $runDeploySh "green" "1" "wiring-carry-failure.log" "fail_restore"
+        $r.ExitCode | Should -Be 1
+        Get-Content (Join-Path $r.CarryLab "state") | Should -Be stopped
+        $r.ShimLog | Should -Not -Match "up -d"
+        (Join-Path $r.CarryLab "archives/carried.tsv") | Should -Exist
+        (Join-Path $r.CarryLab "archives/root-1.tar") | Should -Exist
+    }
+
+    It "refuses a missing storage migration library before replacing the API" {
+        $library = Join-Path $prod "deploy_volume_carry.sh"
+        $saved = [IO.File]::ReadAllBytes($library)
+        try {
+            Remove-Item -LiteralPath $library
+            $r = & $runDeploySh "green" "1" "wiring-missing-carry.log"
+        } finally {
+            [IO.File]::WriteAllBytes($library, $saved)
+        }
+        $r.ExitCode | Should -Be 1
+        $r.Output | Should -Match "deploy_volume_carry.sh"
+        $r.ShimLog | Should -Not -Match "up -d|stop api|devops.yml build"
     }
 }
 
@@ -1900,7 +2371,7 @@ Describe "deploy-prod.ps1 keeps the live directory intact during the build (A2)"
     It "swaps AFTER the build and BEFORE the services are recreated" {
         $iBuild = $deploySh.IndexOf("docker compose -f docker-compose.prod.yml -f docker-compose.skill-sandbox.yml -f docker-compose.devops.yml build")
         $iSwap = $deploySh.IndexOf("SWAP_MARKER")
-        $iUp = $deploySh.IndexOf("up -d --force-recreate --wait")
+        $iUp = $deploySh.IndexOf("recreate_services_collectors_last --wait")
         $iBuild | Should -BeGreaterThan 0
         $iSwap | Should -BeGreaterThan $iBuild
         $iUp | Should -BeGreaterThan $iSwap
@@ -1935,9 +2406,12 @@ Describe "deploy-prod.ps1 keeps the live directory intact during the build (A2)"
     It "refuses the deployment when the check fails, and says nothing was changed" {
         $deploySh | Should -Match ([regex]::Escape('ERREUR: les reglages sont refuses par la nouvelle image'))
         $deploySh | Should -Match ([regex]::Escape('rien n a ete bascule'))
-        $block = $deploySh.Substring($deploySh.IndexOf("python -m scripts.validate_settings"), 900)
+        # From the check to the switch, however long: the refusal exits there.
+        $iCheck = $deploySh.IndexOf("python -m scripts.validate_settings")
+        $iSwap = $deploySh.IndexOf("SWAP_MARKER")
+        $iSwap | Should -BeGreaterThan $iCheck
+        $block = $deploySh.Substring($iCheck, $iSwap - $iCheck)
         $block.IndexOf("exit 1") | Should -BeGreaterThan 0
-        $block.IndexOf("exit 1") | Should -BeLessThan $block.IndexOf("SWAP_MARKER")
     }
 
     It "warns when the dumps sit inside the tree the deploy replaces" {

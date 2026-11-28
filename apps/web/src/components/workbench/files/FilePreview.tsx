@@ -26,7 +26,13 @@ const PREVIEW_PATH = '/workbench/files/preview';
 export function FilePreview({ lng, file }: { lng: Language; file: WorkbenchFileDetail }) {
   const { t } = useTranslation(lng);
   const [large, setLarge] = useState(false);
-  const read = useShownDocument(file.previewable ? PREVIEW_PATH : null, { id: file.id });
+  // A new version of the same file is re-read in place: what is shown, and an open enlarged
+  // view, stay until it lands.
+  const read = useShownDocument(
+    file.previewable ? PREVIEW_PATH : null,
+    { id: file.id },
+    file.modified_at ?? null
+  );
   const { kind } = read.state;
 
   if (!file.previewable || kind === 'none') return null;

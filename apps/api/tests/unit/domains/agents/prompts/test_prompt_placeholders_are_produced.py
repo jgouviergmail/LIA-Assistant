@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import ast
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -115,6 +116,7 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
         "domains/open_loops/discussion_source.py",
         "domains/reminders/discussion_source.py",
         "domains/sms/discussion_source.py",
+        "infrastructure/proactive/private_session_discussion.py",
     ),
     # Loaded by the agents-side wrapper, rendered by the diagnostics builder.
     "runtime_failures_directive": ("domains/diagnostics/failure_context.py",),
@@ -124,15 +126,17 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
     # Loaded by the phone's mandates; its ``personality`` line is rendered by the
     # ONE helper every voice mandate shares (ADR-301, ``personality_block``).
     "telephony_self_call_lines": ("domains/voice_sessions/mandate.py",),
+    # Loaded once by ``mail_analysis/mail_block.lines``; the brief's context sections and its
+    # appointment line are rendered by ``brief_block``.
+    "mail_analysis_lines": ("domains/mail_analysis/brief_block.py",),
 }
 
 #: Files whose ``{{x}}`` is NOT a ``str.format`` escape but a third party's own
 #: variable syntax, filled by that party — the double brace must reach it intact.
-PROVIDER_TEMPLATE_SYNTAX: dict[str, str] = {
-    # ElevenLabs dynamic variables ({{objective}}, {{callee_name}}, …), injected by
-    # the vendor at call time — see ``telephony/agent_prompt.py``.
-    "telephony_agent_system_prompt": "ElevenLabs dynamic variables",
-}
+#: Empty since 2026-11-18 (ADR-393): the phone agent's prompt, whose ``{{x}}`` are a
+#: voice vendor's dynamic variables, became a ``str.format`` template (it takes the
+#: vendor's own tool names) and writes them with FOUR braces, like any escape.
+PROVIDER_TEMPLATE_SYNTAX: dict[str, str] = {}
 
 
 def _prompt_files() -> list[Path]:
@@ -140,18 +144,42 @@ def _prompt_files() -> list[Path]:
 
 
 def _is_excluded(path: Path) -> bool:
-    return any(path == p or (p.is_dir() and p in path.parents) for p in _NOT_LOADERS)
+    return any(path == p or p in path.parents for p in _NOT_LOADERS)
 
 
-def _loaders_of(stem: str) -> list[Path]:
-    """Modules quoting the stem, plus the declared renderers (which must exist)."""
-    needle = f'"{stem}"'
-    found: list[Path] = []
-    for path in sorted(SRC.rglob("*.py")):
+@dataclass
+class SourceSnapshot:
+    """This run's source texts and exact double-quoted strings, in path order."""
+
+    texts: dict[Path, str]
+    loaders: dict[str, list[Path]]
+
+
+def _read_sources(root: Path) -> SourceSnapshot:
+    """Read and index this run once, without filesystem or substring rescans."""
+    texts: dict[Path, str] = {}
+    loaders: dict[str, list[Path]] = {}
+    for path in sorted(root.rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        texts[path] = source
         if _is_excluded(path):
             continue
-        if needle in path.read_text(encoding="utf-8"):
-            found.append(path)
+        # Overlapping matches preserve the previous exact `"stem" in source`
+        # rule even where one quote ends a string and begins another match.
+        for stem in set(re.findall(r'(?="([^"\r\n]+)")', source)):
+            loaders.setdefault(stem, []).append(path)
+    return SourceSnapshot(texts, loaders)
+
+
+@pytest.fixture(scope="module")
+def source_texts() -> SourceSnapshot:
+    """Each new test invocation owns a fresh snapshot; nothing survives the run."""
+    return _read_sources(SRC)
+
+
+def _loaders_of(stem: str, sources: SourceSnapshot) -> list[Path]:
+    """Modules quoting the stem, plus the declared renderers (which must exist)."""
+    found = list(sources.loaders.get(stem, ()))
     for relative in RENDERED_BY.get(stem, ()):
         renderer = SRC / relative
         assert renderer.is_file(), f"RENDERED_BY[{stem!r}] names a missing module: {relative}"
@@ -202,18 +230,22 @@ class _Producers(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def _producers(path: Path) -> _Producers:
+def _producers(path: Path, sources: SourceSnapshot) -> _Producers:
     visitor = _Producers()
-    visitor.visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+    source = sources.texts.get(path)
+    if source is None:
+        # A declared renderer may sit outside the scanned application tree.
+        source = path.read_text(encoding="utf-8")
+    visitor.visit(ast.parse(source, filename=str(path)))
     return visitor
 
 
 @pytest.mark.parametrize("prompt", _prompt_files(), ids=lambda p: p.stem)
-def test_every_placeholder_has_a_producer(prompt: Path) -> None:
+def test_every_placeholder_has_a_producer(prompt: Path, source_texts: SourceSnapshot) -> None:
     """A ``{placeholder}`` nobody fills reaches the model as literal text."""
     text = prompt.read_text(encoding="utf-8")
     placeholders = set(_PLACEHOLDER_RE.findall(text))
-    loaders = _loaders_of(prompt.stem)
+    loaders = _loaders_of(prompt.stem, source_texts)
     if not loaders:
         assert prompt.stem in LOADED_INDIRECTLY, (
             f"{prompt.name} is loaded by no module quoting its stem — either it is an "
@@ -225,7 +257,7 @@ def test_every_placeholder_has_a_producer(prompt: Path) -> None:
         return
     produced: set[str] = set()
     for loader in loaders:
-        visitor = _producers(loader)
+        visitor = _producers(loader, source_texts)
         if visitor.spreads_kwargs:
             return  # keys invisible to the AST; only the brace rule applies
         produced |= visitor.keys
@@ -238,15 +270,15 @@ def test_every_placeholder_has_a_producer(prompt: Path) -> None:
 
 
 @pytest.mark.parametrize("prompt", _prompt_files(), ids=lambda p: p.stem)
-def test_doubled_braces_are_rendered_by_format(prompt: Path) -> None:
+def test_doubled_braces_are_rendered_by_format(prompt: Path, source_texts: SourceSnapshot) -> None:
     """``{{`` is an escape for ``str.format``; a ``.replace``-only loader ships it doubled."""
     text = prompt.read_text(encoding="utf-8")
     if "{{" not in text or prompt.stem in PROVIDER_TEMPLATE_SYNTAX:
         return
-    loaders = _loaders_of(prompt.stem)
+    loaders = _loaders_of(prompt.stem, source_texts)
     if not loaders:
         return  # covered by the producer test
-    formatting = [p for p in loaders if _producers(p).calls_format]
+    formatting = [p for p in loaders if _producers(p, source_texts).calls_format]
     assert formatting, (
         f"{prompt.name} contains '{{{{' (a str.format escape) but its loaders "
         f"({', '.join(p.relative_to(SRC).as_posix() for p in loaders)}) never call "

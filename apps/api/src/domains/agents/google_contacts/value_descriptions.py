@@ -9,6 +9,8 @@ sees the manifest (ADR-310).
 
 from typing import Final
 
+from src.core.constants import CONTACT_GROUPS_PER_SAVE_MAX
+
 CONTACT_EMAIL_DESCRIPTION: Final = (
     "New e-mail address: replaces the contact's primary e-mail; its other e-mails are kept."
 )
@@ -31,9 +33,19 @@ CONTACT_BIRTHDAY_DESCRIPTION: Final = (
 CONTACT_CLEAR_BIRTHDAY_DESCRIPTION: Final = (
     "true to REMOVE the contact's birthday. Never together with 'birthday'."
 )
+#: One bound for the groups one write names, the one the tool and the « Tools » form enforce.
+CONTACT_ADD_TO_GROUPS_DESCRIPTION: Final = (
+    "Names of the contact groups to put the contact in; a name no group bears makes the group. "
+    f"At most {CONTACT_GROUPS_PER_SAVE_MAX} names in one call, the groups left included."
+)
+CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION: Final = (
+    "Names of the contact groups to take the contact out of; the others are kept. "
+    "Never a name also in 'add_to_groups'."
+)
 
 __all__ = [
     "CONTACT_ADDRESS_DESCRIPTION",
+    "CONTACT_ADD_TO_GROUPS_DESCRIPTION",
     "CONTACT_BIRTHDAY_DESCRIPTION",
     "CONTACT_CLEAR_BIRTHDAY_DESCRIPTION",
     "CONTACT_EMAIL_DESCRIPTION",
@@ -41,5 +53,6 @@ __all__ = [
     "CONTACT_GIVEN_NAME_DESCRIPTION",
     "CONTACT_JOB_TITLE_DESCRIPTION",
     "CONTACT_PHONE_DESCRIPTION",
+    "CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION",
     "CONTACT_WEBSITE_DESCRIPTION",
 ]

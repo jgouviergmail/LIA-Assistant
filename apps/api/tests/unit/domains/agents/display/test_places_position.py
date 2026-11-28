@@ -219,7 +219,9 @@ def test_archive_budget_removes_details_from_the_end_without_losing_places_or_co
     for index, projected in enumerate(result.places):
         assert projected.ref == str(index)
         assert projected.position.lat == index and projected.position.lng == index
-        assert projected.url.startswith("https://www.google.com/maps/place/")
+        # The documented Maps URL: the place by its words and its id (2026-11-25).
+        assert projected.url.startswith("https://www.google.com/maps/search/?api=1&query=")
+        assert projected.url.endswith(f"&query_place_id={index}")
 
 
 def test_non_google_or_non_place_item_cannot_trigger_a_position_card():

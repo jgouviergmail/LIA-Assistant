@@ -48,13 +48,23 @@ import { workbenchRefusal } from '@/lib/workbench/errors';
 import { WORKBENCH_RECIPIENTS_PATH } from '@/lib/workbench/recipients';
 import type { CalendarEventDetail, WorkbenchCalendar } from '@/lib/workbench/types';
 import { cn, generateUUID } from '@/lib/utils';
+import type { MailSourceRef } from '@/lib/workbench/record-sources';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CancelButton, TOOL_FORM_SCREEN, ToolActions, ToolDialogHeader } from '../ToolForm';
 
 /** What the editor was opened on. */
 export type EditorTarget =
-  /** `conference`: a video call is asked with it, where the provider makes one (LIA read it). */
-  | { kind: 'new'; fields: EventFields; conference?: boolean; reviewDefaults?: boolean }
+  /**
+   * `conference`: a video call is asked with it, where the provider makes one (LIA read it).
+   * `source`: the mail it is made from, kept as its source once it is saved.
+   */
+  | {
+      kind: 'new';
+      fields: EventFields;
+      conference?: boolean;
+      reviewDefaults?: boolean;
+      source?: MailSourceRef;
+    }
   /**
    * `fields`: what the form opens on when a change is already asked (a drop on guests).
    * `series`: the whole series, rather than this occurrence.

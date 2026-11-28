@@ -330,6 +330,7 @@ export function useScheduledActions() {
     isCurrent,
     data: listData,
     loading,
+    refreshing,
     error,
     refetch,
     setData,
@@ -351,9 +352,9 @@ export function useScheduledActions() {
   const weatherConditionRule = listData?.weather_condition_rule;
   const recurrenceLimits = listData?.recurrence_limits;
   const week = isWeekResponse(weekData) ? weekData : null;
-  // The FIRST load only. `useApiQuery` raises `loading` on every refetch too,
-  // and swapping the section for a spinner then unmounts every card — the
-  // open disclosures, the keyboard focus and the timeline fold with them.
+  // The FIRST load only: swapping the section for a spinner on a re-read (a
+  // poll, a mutation's refetch) would unmount every card — the open
+  // disclosures, the keyboard focus and the timeline fold with them.
   // Monotone by construction: `data` is only ever SET, never cleared.
   const initialLoading = listData === undefined && loading;
 
@@ -520,7 +521,8 @@ export function useScheduledActions() {
     weatherConditionRule,
     /** What a time routine's schedule may ask; undefined until the server said. */
     recurrenceLimits,
-    loading,
+    // Any read in flight, a re-read of the shown routines included (`aria-busy`).
+    loading: loading || refreshing,
     initialLoading,
     error,
     refetch,

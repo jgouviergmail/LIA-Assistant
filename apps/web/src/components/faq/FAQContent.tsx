@@ -18,13 +18,13 @@ import { Card } from '@/components/ui/card';
 import { ChangelogItems } from '@/components/changelog/ChangelogItems';
 import { CHANGELOG_VERSION_KEYS, changelogDateKey, changelogTitleKey } from '@/lib/changelog';
 import { Button } from '@/components/ui/button';
+import { SearchInput } from '@/components/ui/search-input';
 import { FAQ_SECTION_ICONS, FAQ_SECTIONS } from './faq-sections';
 import {
   AudioLines,
   Zap,
   HelpCircle,
   Search,
-  X,
   Network,
   Brain,
   Lock,
@@ -56,6 +56,7 @@ import {
   Newspaper,
   RefreshCw,
   Layers,
+  LayoutGrid,
   LayoutTemplate,
   FolderOpen,
   BadgeCheck,
@@ -172,6 +173,7 @@ export const featureIcons = {
   imageGeneration: ImageIcon,
   documentGeneration: FileOutput,
   interactivePages: Gamepad2,
+  spaces: LayoutGrid,
   reactMode: Zap,
   proactiveInitiative: Compass,
   todayBriefing: Sunrise,
@@ -258,6 +260,8 @@ export const featureKeys = [
   'imageGeneration',
   'documentGeneration',
   'interactivePages',
+  // v6.0.0 (ADR-392, ADR-396, ADR-398, ADR-401): Writing, Media and the private practice spaces.
+  'spaces',
   'reactMode',
   'proactiveInitiative',
   'todayBriefing',
@@ -367,27 +371,15 @@ export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FA
           )}
 
           {/* Search Input */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
+          <div className="min-w-0 flex-1">
+            {/* Immediate: the matches follow each keystroke, as they always did. */}
+            <SearchInput
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onSearchChange={setSearchQuery}
+              debounceMs={0}
               placeholder={t('faq.search.placeholder')}
-              aria-label={t('faq.search.placeholder')}
-              className="flex h-10 w-full rounded-lg border border-input bg-background pl-10 pr-10 py-2 text-base shadow-sm transition-all duration-200 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:border-primary hover:border-primary/50 md:text-sm"
+              clearLabel={t('faq.search.clear')}
             />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 sm:h-7 sm:w-7 rounded-full bg-muted hover:bg-muted-foreground/20 flex items-center justify-center transition-colors"
-                title={t('faq.search.clear')}
-                aria-label={t('faq.search.clear')}
-                type="button"
-              >
-                <X className="h-3 w-3 text-muted-foreground" />
-              </button>
-            )}
           </div>
         </div>
         {isSearching && (

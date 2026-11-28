@@ -402,7 +402,7 @@ class UsageLimitService:
 
         Problem: if a user hasn't sent a message since the cycle rollover,
         UserStatistics.cycle_* still contains old cycle data (reset only happens
-        in StatisticsService.reset_cycle_if_needed on next message).
+        by the atomic native statistics writer on the next message or statistics read).
 
         Solution: compare stats.current_cycle_start with the theoretical
         current cycle start calculated from user.created_at.

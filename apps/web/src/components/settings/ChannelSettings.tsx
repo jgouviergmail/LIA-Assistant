@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
+import { formatDate } from '@/lib/format';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { lifecycleTone } from '@/lib/status-tone';
 import {
@@ -36,6 +37,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 
 interface ChannelSettingsProps {
   lng: Language;
@@ -201,8 +203,7 @@ function ChannelSettingsContent({
               @{telegramBotUsername}
             </a>
           )}
-          <Button onClick={handleGenerateOtp} disabled={generatingOtp}>
-            {generatingOtp && <LoadingSpinner className="mr-2 h-4 w-4" />}
+          <Button onClick={handleGenerateOtp} isLoading={generatingOtp}>
             <Link2 className="h-4 w-4 mr-1" />
             {t('settings.channels.link_button')}
           </Button>
@@ -211,52 +212,13 @@ function ChannelSettingsContent({
 
       {/* Telegram binding exists — show status */}
       {telegramBinding && (
-        <div className="rounded-lg border bg-background p-4 space-y-3">
-          {/* Row 1: Telegram label + status badge + toggle */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <span className="font-medium">Telegram</span>
-              <Badge variant={lifecycleTone(telegramBinding.is_active ? 'active' : 'inactive')}>
-                {telegramBinding.is_active
-                  ? t('settings.channels.status_active')
-                  : t('settings.channels.status_inactive')}
-              </Badge>
-            </div>
-            <Switch
-              checked={telegramBinding.is_active}
-              onCheckedChange={() => handleToggle(telegramBinding)}
-              busy={toggling}
-              aria-label={t('settings.channels.toggle_label')}
-            />
-          </div>
-
-          {/* Linked account info */}
-          {telegramBinding.channel_username && (
-            <p className="text-sm text-muted-foreground">
-              {t('settings.channels.linked_as', {
-                username: telegramBinding.channel_username,
-              })}
-            </p>
-          )}
-
-          {/* Linked date */}
-          <p className="text-xs text-muted-foreground">
-            {t('settings.channels.linked_since', {
-              date: new Date(telegramBinding.created_at).toLocaleDateString(),
-            })}
-          </p>
-
-          {/* Unlink button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setUnlinkingBindingId(telegramBinding.id)}
-            className="text-destructive hover:text-destructive"
-          >
-            <Unlink className="h-3 w-3 mr-1" />
-            {t('settings.channels.unlink_button')}
-          </Button>
-        </div>
+        <TelegramBindingCard
+          lng={lng}
+          binding={telegramBinding}
+          toggling={toggling}
+          onToggle={handleToggle}
+          onUnlink={setUnlinkingBindingId}
+        />
       )}
 
       {/* OTP Dialog */}
@@ -306,7 +268,7 @@ function ChannelSettingsContent({
                     title={t('common.copy')}
                   >
                     {copied ? (
-                      <Check className="h-4 w-4 text-green-500" />
+                      <Check className="h-4 w-4 text-success" />
                     ) : (
                       <Copy className="h-4 w-4" />
                     )}
@@ -347,7 +309,19 @@ function ChannelSettingsContent({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleUnlink} disabled={unlinking} variant="destructive">
+            {/* Busy, never disabled: a confirmation shown while an unlink runs keeps the
+                keyboard, and refuses. */}
+            <AlertDialogAction
+              onClick={event => {
+                if (unlinking) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleUnlink();
+              }}
+              aria-disabled={unlinking || undefined}
+              variant="destructive"
+            >
               {unlinking && <LoadingSpinner className="mr-2 h-4 w-4" />}
               {t('settings.channels.unlink_button')}
             </AlertDialogAction>
@@ -355,5 +329,75 @@ function ChannelSettingsContent({
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
+  );
+}
+
+/**
+ * The bound Telegram account. Once unlinked it leaves holding the focus its confirmation gave
+ * back to « Unlink »: it hands the keyboard on to what replaces it, the offer to link again.
+ */
+function TelegramBindingCard({
+  lng,
+  binding,
+  toggling,
+  onToggle,
+  onUnlink,
+}: {
+  lng: Language;
+  binding: ChannelBinding;
+  toggling: boolean;
+  onToggle: (binding: ChannelBinding) => void;
+  onUnlink: (bindingId: string) => void;
+}) {
+  const { t } = useTranslation(lng);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useHandOnLeave(cardRef);
+  return (
+    <div ref={cardRef} className="rounded-lg border bg-background p-4 space-y-3">
+      {/* Row 1: Telegram label + status badge + toggle */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="font-medium">Telegram</span>
+          <Badge variant={lifecycleTone(binding.is_active ? 'active' : 'inactive')}>
+            {binding.is_active
+              ? t('settings.channels.status_active')
+              : t('settings.channels.status_inactive')}
+          </Badge>
+        </div>
+        <Switch
+          checked={binding.is_active}
+          onCheckedChange={() => onToggle(binding)}
+          busy={toggling}
+          aria-label={t('settings.channels.toggle_label')}
+        />
+      </div>
+
+      {/* Linked account info */}
+      {binding.channel_username && (
+        <p className="text-sm text-muted-foreground">
+          {t('settings.channels.linked_as', {
+            username: binding.channel_username,
+          })}
+        </p>
+      )}
+
+      {/* Linked date */}
+      <p className="text-xs text-muted-foreground">
+        {t('settings.channels.linked_since', {
+          date: formatDate(binding.created_at, lng),
+        })}
+      </p>
+
+      {/* Unlink button */}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onUnlink(binding.id)}
+        className="text-destructive hover:text-destructive"
+      >
+        <Unlink className="h-3 w-3 mr-1" />
+        {t('settings.channels.unlink_button')}
+      </Button>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { isValidElement, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SmsMessage } from '@/types/sms';
@@ -6,19 +6,24 @@ interface NoticeOptions {
   id: string;
   description?: ReactNode;
   duration?: number;
-  action: { label: string; onClick: () => void };
+  action: ReactNode;
 }
-const { push, info, dismiss, get } = vi.hoisted(() => ({
+const { push, info, dismiss, get, post, success, error } = vi.hoisted(() => ({
   push: vi.fn(),
   dismiss: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+  post: vi.fn<(endpoint: string, body: unknown) => Promise<unknown>>(),
   info: vi.fn<(title: ReactNode, options: NoticeOptions) => void>(),
   get: vi.fn<
     (endpoint: string, config: { signal: AbortSignal; timeout: number }) => Promise<SmsMessage>
   >(),
 }));
 vi.mock('@/hooks/useLocalizedRouter', () => ({ useLocalizedRouter: () => ({ push }) }));
-vi.mock('sonner', () => ({ toast: { info, dismiss } }));
-vi.mock('@/lib/api-client', () => ({ default: { get } }));
+const { config } = vi.hoisted(() => ({ config: { current: {} as object } }));
+vi.mock('@/hooks/useAppConfig', () => ({ useAppConfig: () => ({ config: config.current }) }));
+vi.mock('sonner', () => ({ toast: { info, dismiss, success, error } }));
+vi.mock('@/lib/api-client', () => ({ default: { get, post } }));
 import {
   SMS_NOTICE_DURATION_MS,
   SMS_NOTICE_READ_TIMEOUT_MS,
@@ -33,6 +38,11 @@ const signal: SmsReceivedSignal = {
 };
 const message: SmsMessage = {
   id: signal.message_id,
+  direction: 'in',
+  state: null,
+  author: null,
+  in_reply_to_id: null,
+  error_code: null,
   sender: '+33600000000',
   display_name: 'Camille Martin',
   identity_source: 'contact',
@@ -43,11 +53,43 @@ const message: SmsMessage = {
   date_kind: 'source',
   origin: 'sms',
 };
-function textOf(node: ReactNode): string {
-  if (!isValidElement<{ children?: ReactNode }>(node)) return String(node);
-  return String(node.props.children);
+/** A part of the notice, drawn: its text, or its row of actions. */
+function drawn(node: ReactNode) {
+  expect(isValidElement(node)).toBe(true);
+  return render(<>{node}</>);
 }
-beforeEach(() => vi.clearAllMocks());
+const COMMAND = '55555555-5555-4555-8555-555555555555';
+const proposal = {
+  command_id: COMMAND,
+  operation_id: 'sms_messages.delete',
+  content_digest: 'b'.repeat(64),
+  after: {},
+  expires_at: new Date(Date.now() + 600_000).toISOString(),
+  before: {
+    sms_messages_to_delete: {
+      count: 1,
+      all_messages: false,
+      sender_id: null,
+      from_ts: null,
+      to_ts: null,
+      message_ids: [signal.message_id],
+    },
+  },
+};
+const completed = { outcome: { success: true, committed: true, phase: 'committed' }, secret: null };
+beforeEach(() => {
+  vi.clearAllMocks();
+  config.current = { features: { sms_enabled: true }, capabilities: { sms: { enabled: true } } };
+});
+it('shows nothing and reads nothing while the instance switched SMS off', async () => {
+  config.current = { features: { sms_enabled: true }, capabilities: { sms: { enabled: false } } };
+  get.mockResolvedValue(message);
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current(signal));
+  await act(async () => {});
+  expect(get).not.toHaveBeenCalled();
+  expect(info).not.toHaveBeenCalled();
+});
 it('reads the announced message and shows its sender as the title and its text below', async () => {
   get.mockResolvedValue(message);
   const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
@@ -59,12 +101,74 @@ it('reads the announced message and shows its sender as the title and its text b
   );
   const [title, options] = info.mock.calls[0];
   expect(title).toBe(message.display_name);
-  expect(textOf(options.description)).toBe(message.body);
+  drawn(options.description);
+  expect(screen.getByText(/See you at 7\?/)).toBeInTheDocument();
   expect(options.duration).toBe(SMS_NOTICE_DURATION_MS);
   expect(options.id).toBe(`sms:${signal.occurrence_id}`);
   expect(push).not.toHaveBeenCalled();
-  options.action.onClick();
+  // Open stands on the notice's row of actions, and closes the notice it leaves.
+  drawn(options.action);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.open' }));
   expect(push).toHaveBeenCalledWith(`/dashboard/sms?message=${signal.message_id}`);
+  expect(dismiss).toHaveBeenCalledWith(`sms:${signal.occurrence_id}`);
+});
+it('offers its three actions on one row, outside its text: Open, Reply, Delete', async () => {
+  get.mockResolvedValue(message);
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current(signal));
+  await waitFor(() => expect(info).toHaveBeenCalledOnce());
+  const [, options] = info.mock.calls[0];
+  const text = drawn(options.description);
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  text.unmount();
+  drawn(options.action);
+  const actions = screen.getAllByRole('button');
+  expect(actions.map(action => action.textContent)).toEqual([
+    'sms.notice.open',
+    'sms.notice.reply',
+    'sms.notice.delete',
+  ]);
+  // One row holds the three, nothing between them.
+  const row = actions[0].parentElement;
+  expect(row).not.toBeNull();
+  expect(actions.every(action => action.parentElement === row)).toBe(true);
+});
+it('answers from the notice: Reply opens the answer field', async () => {
+  get.mockResolvedValue(message);
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current(signal));
+  await waitFor(() => expect(info).toHaveBeenCalledOnce());
+  drawn(info.mock.calls[0][1].action);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.reply' }));
+  expect(push).toHaveBeenCalledWith(`/dashboard/sms?message=${signal.message_id}&reply=1`);
+  expect(dismiss).toHaveBeenCalledWith(`sms:${signal.occurrence_id}`);
+});
+it('deletes that one message from the notice, through the two steps, and says so', async () => {
+  get.mockResolvedValue(message);
+  post.mockResolvedValueOnce(proposal).mockResolvedValueOnce(completed);
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current(signal));
+  await waitFor(() => expect(info).toHaveBeenCalledOnce());
+  drawn(info.mock.calls[0][1].action);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.delete' }));
+  await waitFor(() => expect(success).toHaveBeenCalledWith('sms.notice.deleted'));
+  expect(post.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+    '/sms/commands',
+    `/sms/commands/${COMMAND}/confirm`,
+  ]);
+  expect(dismiss).toHaveBeenCalledWith(`sms:${signal.occurrence_id}`);
+});
+it('says a deletion that did not happen, and keeps the notice', async () => {
+  get.mockResolvedValue(message);
+  post.mockRejectedValueOnce(new Error('403'));
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current(signal));
+  await waitFor(() => expect(info).toHaveBeenCalledOnce());
+  drawn(info.mock.calls[0][1].action);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.delete' }));
+  await waitFor(() => expect(error).toHaveBeenCalledWith('sms.notice.not_deleted'));
+  expect(post).toHaveBeenCalledOnce();
+  expect(dismiss).not.toHaveBeenCalled();
 });
 it('still announces a new SMS when the message cannot be read', async () => {
   get.mockRejectedValue(new Error('gone'));
@@ -75,6 +179,13 @@ it('still announces a new SMS when the message cannot be read', async () => {
   expect(title).toBe('sms.new_received');
   expect(options.description).toBeUndefined();
   expect(options.duration).toBeUndefined();
+  // Nothing was read, so nothing can be answered or erased from here: Open alone.
+  drawn(options.action);
+  expect(screen.getAllByRole('button').map(action => action.textContent)).toEqual([
+    'sms.notice.open',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.open' }));
+  expect(push).toHaveBeenCalledWith(`/dashboard/sms?message=${signal.message_id}`);
 });
 it('aborts a read in flight and shows nothing after an account switch', async () => {
   let resolve: (value: SmsMessage) => void = () => undefined;
@@ -101,7 +212,8 @@ it('ignores late notices and stale clicks after an account switch', async () => 
   const { action } = info.mock.calls[0][1];
   rerender({ owner: '44444444-4444-4444-8444-444444444444' });
   act(() => old(signal));
-  action.onClick();
+  drawn(action);
+  fireEvent.click(screen.getByRole('button', { name: 'sms.notice.open' }));
   expect(get).toHaveBeenCalledOnce();
   expect(info).toHaveBeenCalledOnce();
   expect(push).not.toHaveBeenCalled();

@@ -75,6 +75,8 @@ class PlatformCapability(str, Enum):
     TELEPHONY = "telephony"
     MEETINGS = "meetings"
     SMS = "sms"
+    # Spec 2026-11-18 — an SMS handed to the person's iPhone through their own mailbox.
+    SMS_SENDING = "sms_sending"
     # ADR-299 — a duplex voice session on the person's provider key.
     LIVE = "live"
     AVATAR = "avatar"
@@ -110,6 +112,11 @@ class PlatformCapability(str, Enum):
     # ADR-324 — a personal radio produced on demand, and the newsroom behind it.
     RADIO = "radio"
     WORLD = "world"
+    FOCUS = "focus"
+    FOCUS_COACHING = "focus_coaching"
+    WRITING = "writing"
+    THEATRE = "theatre"
+    LANGUAGE_QUARTER = "language_quarter"
     # ADR-327 — skills found on a portal, installed and updated from their origin.
     SKILL_LIBRARY = "skill_library"
     # ADR-369 — the person reads and acts on their connected services by hand.
@@ -118,6 +125,18 @@ class PlatformCapability(str, Enum):
     TOOL_ASSISTS = "tool_assists"
     # ADR-386 — another system starts a routine with a signed call.
     ROUTINE_WEBHOOKS = "routine_webhooks"
+    # 2026-11-20 — thresholds on the places' weather and the authorities' warnings,
+    # notified by a sweep on the instance's weather key.
+    WEATHER_ALERTS = "weather_alerts"
+    # 2026-11-24 — the inbox analysis of the Tools: a sweep sorting every opted-in
+    # person's mails, and briefing the ones worth reading, on the instance's models.
+    MAIL_ANALYSIS = "mail_analysis"
+    # 2026-11-26 — the Media section: TV guides read from third-party sources and
+    # the cinema read from TMDB, on the page and through the assistant's tools.
+    MEDIA = "media"
+    # 2026-11-27 — the Media section's AI: tonight for me, a search in plain words, why
+    # watch it, a translation — each a click asking the instance's models.
+    MEDIA_AI = "media_ai"
 
 
 @dataclass(frozen=True)
@@ -167,6 +186,37 @@ class CapabilitySpec:
 
 
 CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
+    PlatformCapability.LANGUAGE_QUARTER: CapabilitySpec(
+        capability=PlatformCapability.LANGUAGE_QUARTER,
+        env_flag="language_quarter_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_LANGUAGE_QUARTER_ENABLED,
+        service_enforced=True,
+    ),
+    PlatformCapability.THEATRE: CapabilitySpec(
+        capability=PlatformCapability.THEATRE,
+        env_flag="theatre_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_THEATRE_ENABLED,
+        service_enforced=True,
+    ),
+    PlatformCapability.FOCUS: CapabilitySpec(
+        capability=PlatformCapability.FOCUS,
+        env_flag="focus_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_FOCUS_ENABLED,
+        service_enforced=True,
+    ),
+    PlatformCapability.FOCUS_COACHING: CapabilitySpec(
+        capability=PlatformCapability.FOCUS_COACHING,
+        env_flag="focus_coaching_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_FOCUS_COACHING_ENABLED,
+        service_enforced=True,
+    ),
+    PlatformCapability.WRITING: CapabilitySpec(
+        capability=PlatformCapability.WRITING,
+        env_flag="writing_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_WRITING_ENABLED,
+        family="work",
+        service_enforced=True,
+    ),
     PlatformCapability.WORLD: CapabilitySpec(
         capability=PlatformCapability.WORLD,
         family="people",
@@ -303,6 +353,20 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         setting_key=SystemSettingKey.CAPABILITY_SMS_ENABLED,
         route_enforced=True,
         service_enforced=True,
+    ),
+    # Spec 2026-11-18 — sending an SMS: a new way out of the instance, through the person's
+    # mailbox and iPhone. The routes ARE the ability (send, retry, the settings fold) and the
+    # sending door asks the switch again inside its claim; the sent SMS and the activation are
+    # records, kept while the switch is off.
+    PlatformCapability.SMS_SENDING: CapabilitySpec(
+        capability=PlatformCapability.SMS_SENDING,
+        family="knowledge",
+        env_flag="sms_sending_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_SMS_SENDING_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+        # The assistant's two sending tools leave the catalogue with the switch (§ 5.8).
+        tools=("send_sms_tool", "reply_sms_tool"),
     ),
     PlatformCapability.MEETINGS: CapabilitySpec(
         capability=PlatformCapability.MEETINGS,
@@ -558,6 +622,55 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         setting_key=SystemSettingKey.CAPABILITY_ROUTINE_WEBHOOKS_ENABLED,
         route_enforced=True,
         service_enforced=True,
+    ),
+    # Off, the settings answer « switched off » and the sweep reads and notifies
+    # nothing (the act) — while every rule, preference and notified fact stays
+    # recorded (ADR-280).
+    PlatformCapability.WEATHER_ALERTS: CapabilitySpec(
+        capability=PlatformCapability.WEATHER_ALERTS,
+        family="work",
+        env_flag="weather_alerts_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_WEATHER_ALERTS_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+    ),
+    # Off, the sweep reads no mailbox and asks no model (the act), read at every
+    # tick and before every person, and the routes that act refuse — while the
+    # panel, every row, analysis, rule and the person's switch stay readable and
+    # manageable (ADR-280).
+    PlatformCapability.MAIL_ANALYSIS: CapabilitySpec(
+        capability=PlatformCapability.MAIL_ANALYSIS,
+        family="work",
+        env_flag="mail_analysis_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_MAIL_ANALYSIS_ENABLED,
+        # The assistant's reading of the analysis leaves every turn with the switch.
+        tools=("get_inbox_analysis_tool",),
+        route_enforced=True,
+        service_enforced=True,
+    ),
+    # Off, no guide is downloaded (the sweep reads the switch at every tick) —
+    # while every stored guide generation stays as it is (ADR-280).
+    PlatformCapability.MEDIA: CapabilitySpec(
+        capability=PlatformCapability.MEDIA,
+        family="media",
+        env_flag="media_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_MEDIA_ENABLED,
+        # Off, the turn is offered neither the guide's nor the cinema's tools (lot F).
+        agents=("broadcast_agent", "film_agent"),
+        # The refresh sweep reads the switch at every tick; the API's reads ARE the
+        # ability (one's own choices stay readable, ADR-280).
+        route_enforced=True,
+        service_enforced=True,
+    ),
+    # Off, no model is asked for the section: its AI routes refuse, the page hides their
+    # controls, and what the AI wrote before stays kept (ADR-280). The routes ARE the ability,
+    # as for the Tools' assists: nothing else reaches the AI's door.
+    PlatformCapability.MEDIA_AI: CapabilitySpec(
+        capability=PlatformCapability.MEDIA_AI,
+        family="media",
+        env_flag="media_ai_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_MEDIA_AI_ENABLED,
+        route_enforced=True,
     ),
 }
 

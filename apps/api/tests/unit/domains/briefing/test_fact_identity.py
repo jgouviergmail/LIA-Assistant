@@ -25,22 +25,25 @@ import httpx
 import pytest
 
 from src.domains.briefing.exceptions import ConnectorAccessError, ConnectorNotConfiguredError
-from src.domains.briefing.fetchers import fetch_agenda, fetch_forecast_alert
-from src.domains.briefing.formatters import (
+from src.domains.briefing.fetchers import fetch_agenda
+from src.domains.briefing.forecast_alert import (
     ForecastAlertRule,
     detect_forecast_alert,
+)
+from src.domains.briefing.formatters import (
     event_instant,
     format_agenda_event,
     format_email_item,
     format_task_item,
     is_event_past,
 )
+from src.domains.briefing.weather_fetchers import fetch_forecast_alert
 from src.domains.users.user_location_service import NoLocationAvailableError
 
 pytestmark = pytest.mark.unit
 
 PARIS = ZoneInfo("Europe/Paris")
-_FETCHERS = "src.domains.briefing.fetchers"
+_FETCHERS = "src.domains.briefing.weather_fetchers"
 
 
 class TestTheItemsSayWhatTheyAre:
@@ -142,16 +145,15 @@ def _weather_env(*, client: Any, location: Any = None, no_location: bool = False
         yield MagicMock()
 
     locator = MagicMock()
-    locator.get_effective_location_for_proactive = AsyncMock(
+    locator.get_effective_location = AsyncMock(
         side_effect=NoLocationAvailableError() if no_location else None,
         return_value=location,
     )
     return (
         patch(f"{_FETCHERS}.get_db_context", _ctx),
-        patch(f"{_FETCHERS}.open_platform_weather_client", AsyncMock(return_value=client)),
+        patch(f"{_FETCHERS}.open_weather_client", AsyncMock(return_value=client)),
         patch(f"{_FETCHERS}.UserLocationService", MagicMock(return_value=locator)),
         patch(f"{_FETCHERS}.environment_enrichment_active", AsyncMock(return_value=True)),
-        patch(f"{_FETCHERS}.resolve_weather_client", AsyncMock(side_effect=AssertionError)),
     )
 
 
@@ -170,7 +172,7 @@ FOUR_HOURS_LIKELY = ForecastAlertRule(horizon=timedelta(hours=4), min_precipitat
 
 async def _read(client: MagicMock, **env_kwargs: Any) -> Any:
     env = _weather_env(client=client, **env_kwargs)
-    with env[0], env[1], env[2], env[3], env[4]:
+    with env[0], env[1], env[2], env[3]:
         return await fetch_forecast_alert(
             user=SimpleNamespace(id=uuid4()),
             user_tz=PARIS,
@@ -213,7 +215,6 @@ class TestTheWeatherRoutinesOwnRead:
             env[1],
             env[2],
             env[3],
-            env[4],
             patch(f"{_FETCHERS}.publish_companion_weather", AsyncMock(return_value=True)) as offer,
         ):
             await fetch_forecast_alert(
@@ -242,7 +243,7 @@ class TestTheWeatherRoutinesOwnRead:
         assert alert.starts_at == ROUTINE_NOW + timedelta(hours=3)
         assert alert.precipitation_percent == 70
 
-    async def test_no_platform_weather_is_not_configured_and_never_the_persons_provider(
+    async def test_no_platform_weather_is_not_configured(
         self,
     ) -> None:
         # Switched off by the administrator, or no platform key.
@@ -252,7 +253,6 @@ class TestTheWeatherRoutinesOwnRead:
             env[1],
             env[2],
             env[3],
-            env[4],
             pytest.raises(ConnectorNotConfiguredError) as err,
         ):
             await fetch_forecast_alert(

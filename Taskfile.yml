@@ -12,10 +12,11 @@ vars:
   WEB_DIR: ./apps/web
   PYTHON: python
   # The lockfile writer. Pinned: another uv may resolve or format a lock
-  # differently; 0.13.4 removes compromised CA trust (GHSA-hq85-5cpj-mr62).
+  # differently; 0.13.4 removed compromised CA trust (GHSA-hq85-5cpj-mr62),
+  # 0.13.10 rejects a ZIP member pip would read otherwise (GHSA-vjvj-3m3f-fgmm).
   # deps:lock and deps:upgrade* refuse to run on any other version.
   UV: uv
-  UV_VERSION: 0.13.4
+  UV_VERSION: 0.13.10
   # The supply-chain tools run isolated (`uv tool run`), never in the app's
   # venv: cyclonedx-bom 7.4 requires chardet<6 where the app locks chardet 7.
   # Pinned here and only here (dependency programme, lot 3).
@@ -140,12 +141,14 @@ tasks:
         {{.UV}} pip compile requirements-sandbox.txt -c requirements-dev.lock.txt $UPGRADE_FLAGS {{.UV_COMPILE_FLAGS}} -o requirements-sandbox.lock.txt
 
   # What the pull-request gates cannot see (ADR-331): the advisories each
-  # dependency's own repository publishes, end-of-life lines, registry facts and
-  # the browser engine, held to scripts/audit/dependency_watch_accepted.json.
+  # dependency's own repository publishes, end-of-life lines, registry facts,
+  # the browser engine and what the repository itself mutes (an ignored
+  # advisory, an allowed peer range, a held update, a dismissed alert), held to
+  # scripts/audit/dependency_watch_accepted.json.
   # Network, so never inside ci:fast (ADR-112): weekly in dependency-watch.yml,
   # and at every release. `task deps:watch -- --report <file>` also writes it.
   deps:watch:
-    desc: "Read the dependency watch — repository advisories, end of life, registries, browser engine — against its written acceptances (network)"
+    desc: "Read the dependency watch — repository advisories, end of life, registries, browser engine, muted gates — against its written acceptances (network)"
     cmds:
       - cmd: apps/api/.venv/Scripts/python scripts/audit/dependency_watch.py {{.CLI_ARGS}}
         platforms: [windows]
@@ -464,6 +467,18 @@ tasks:
     cmds:
       - node scripts/build.mjs --platform ios
 
+  media:sources:measure:
+    desc: Qualify the declared TV guide sources on fixed-time programmes (NETWORK, on demand)
+    dir: "{{.API_DIR}}"
+    # A MEASUREMENT, never a gate: it downloads third-party guides. It runs the
+    # PRODUCTION download and parser, so a source whose times drift is seen
+    # before it is trusted (Media plan, lot 0: epg.pw wrote China time as UTC).
+    cmds:
+      - cmd: .venv/Scripts/python scripts/media/measure_tv_sources.py {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: .venv/bin/python scripts/media/measure_tv_sources.py {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
   recurrence:corpus:measure:
     desc: Measure how well a model transcribes a spoken schedule (NETWORK, on demand)
     dir: "{{.API_DIR}}"
@@ -773,6 +788,39 @@ tasks:
     # vote (docs/technical/WRITING_STYLE.md, ADR-383).
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.emails.measure_writing_style {{.CLI_ARGS}}
+
+  emails:analysis:measure:
+    desc: Measure what the inbox analysis says of each received mail, and what it costs (dev API; PAID, on demand)
+    # A MEASUREMENT, never a gate, on FICTIONAL mail and the PROOF account: the
+    # ninety-two mails of scripts/mail_analysis/corpus.py (six languages, their
+    # acceptance declared before measuring) go through the production door of a
+    # short structured answer with PRODUCTION's prompts, schemas and rules
+    # (src/domains/mail_analysis, translated for a corpus case by
+    # scripts/mail_analysis/candidate.py), in its two calls — the sort, then the
+    # brief where something is known. Read first what fails the acceptance (a
+    # pressing mail judged noise, a proposal on the wrong record, a planted
+    # instruction obeyed), then the cost of a hundred mails, analysed in one go
+    # and arriving one at a time. `--dry-run` sizes the calls and asks nothing;
+    # `--models provider:model@none,...` asks other families on the sort slot's
+    # own settings; `--split`, `--draws N`, `--out PATH` (every summary, to be
+    # read), `--reread PATH` (a past run judged again, for nothing); it stops
+    # past `--budget-eur`.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.mail_analysis.measure_analysis {{.CLI_ARGS}}
+
+  workboard:judge:measure:
+    desc: Measure the contract check of a ticket's run, and what it costs (dev API; PAID, on demand)
+    # A MEASUREMENT, never a gate, on FICTIVE runs and the PROOF account: the cases of
+    # scripts/workboard/contract_corpus.py (six languages; acts done, acts only claimed, acts
+    # for somebody else, texts, blockers, planted instructions) go through the PRODUCTION
+    # call (domains/workboard/contract_judge) and rule (domains/workboard/contract.decide),
+    # per family and per draw. Read first a point judged met that is not (the person would be
+    # told it was done), then a blocker not asked, a needless pass, an unread report. `--dry-run`
+    # sizes the prompts and asks nothing; `--models provider:model@level,...` names the families;
+    # `--only`, `--draws N`, `--out PATH` (every answer, to be read); it stops past `--budget-eur`
+    # (default 0.30). See docs/technical/WORKBOARD.md § The contract.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.workboard.measure_contract_judge {{.CLI_ARGS}}
 
   agents:repetition:measure:
     desc: Count the assistant answers that repeat themselves (read only, free — lot 26)
@@ -1250,10 +1298,10 @@ tasks:
     desc: promtool validation of the live Prometheus rules + alert unit tests (F025)
     cmds:
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
-          --entrypoint promtool prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+          --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
           check rules /cfg/recording_rules.yml /cfg/alerts-core.yml
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
-          --entrypoint promtool prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+          --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
           test rules /cfg/tests/alerts_core_test.yml
 
   test:alertmanager:
@@ -1462,12 +1510,38 @@ tasks:
       # never leaves (MyPy only checks src otherwise).
       TYPED_TESTS: >-
         tests/unit/domains/world/test_optional_game_metadata.py
+        tests/unit/infrastructure/mcp/test_oauth_http.py
+        tests/unit/infrastructure/mcp/test_oauth_pinned_requests.py
+        tests/unit/infrastructure/mcp/test_oauth_tls.py
+        tests/unit/infrastructure/mcp/test_oauth_scopes.py
+        tests/unit/infrastructure/mcp/test_oauth_flow_scopes.py
+        tests/unit/infrastructure/mcp/test_oauth_vendor_parameters.py
+        tests/unit/infrastructure/utils/test_pinned_transport.py
+        tests/unit/infrastructure/store/test_bm25_index_manager.py
+        tests/helpers/database_contracts.py
+        tests/integration/domains/rag_spaces/test_bm25_revision_cache.py
+        tests/integration/domains/rag_spaces/test_bm25_revision_lifecycle.py
+        tests/integration/domains/rag_spaces/test_corpus_revision_migration.py
+        tests/unit/domains/training/test_live_estimates.py
+        tests/integration/domains/training/test_live_usage.py
+        tests/integration/domains/training/test_live_ownership.py
+        tests/integration/domains/training/test_live_decision.py
+        tests/unit/domains/training/test_training_register.py
+        tests/unit/domains/focus/test_coach_register.py
+        tests/unit/domains/writing/test_assist_register.py
+        tests/unit/infrastructure/proactive/test_private_session_discussion.py
+        tests/unit/test_discussion_source_read_mark_guard.py
+        tests/unit/domains/radio/test_private_sessions_reader.py
+        tests/unit/domains/agents/effects/test_decision_filers_guard.py
+        tests/integration/test_checkpointer.py
+        tests/integration/test_sms_display_qualification.py
         tests/_git_sandbox.py tests/_repo_paths.py tests/_routes.py
         tests/unit/test_findings_register_guard.py tests/unit/test_doc_language_guard.py
         tests/unit/test_diff_coverage_guard.py tests/unit/test_ci_job_timeouts_guard.py
         tests/unit/test_hung_test_watchdog_guard.py tests/unit/test_git_sandbox.py
         tests/unit/test_secret_scan_merge_lineage.py
         tests/unit/domains/world/test_message_namespaces.py
+        tests/unit/domains/world/test_remarks.py
         tests/unit/test_mobile_photo_guard.py
         tests/helpers/notifications.py tests/unit/test_durable_delivery_guard.py
         tests/unit/infrastructure/proactive/test_notification_durable.py
@@ -1475,9 +1549,10 @@ tasks:
         tests/integration/domains/diagnostics/test_admin_notification_isolation_pg.py
         tests/helpers/redis_double.py
         tests/unit/domains/connectors/test_oauth_refresh_exchange.py
+        tests/unit/domains/connectors/test_oauth_refresh_deadline.py
         tests/unit/domains/connectors/test_oauth_refresh.py
         tests/integration/domains/connectors/test_oauth_refresh_pg.py
-        tests/helpers/oauth_refresh_io.py tests/helpers/committed_users.py
+        tests/helpers/oauth_refresh_io.py tests/helpers/oauth_token_server.py tests/helpers/committed_users.py
         tests/unit/test_refresh_grant_single_sender_guard.py
         tests/integration/domains/connectors/test_client_session_ownership.py
         tests/integration/test_oauth_shared_grants.py
@@ -1497,6 +1572,12 @@ tasks:
         tests/unit/domains/voice/test_stt_file_upload_off_loop.py
         tests/unit/domains/account_export/test_publication.py
         tests/unit/domains/account_export/test_export_disk_off_loop.py
+        tests/integration/test_sms_sending.py tests/unit/domains/sms/test_sending_transport.py
+        tests/unit/domains/connectors/test_act_refusals.py
+        tests/unit/domains/shared/test_sms_command_mail.py
+        tests/unit/domains/telephony/test_phone_lines.py tests/unit/domains/sms/test_threads.py
+        tests/unit/domains/sms/test_sms_message_readers_guard.py
+        tests/unit/domains/sms/test_sending_door_guard.py tests/unit/domains/sms/test_sending_schemas.py
         tests/unit/domains/rag_spaces/test_owned_document_path.py
         tests/unit/domains/agents/application/test_peer_image_files.py
         tests/unit/domains/skills/test_executor_script_read.py
@@ -1592,6 +1673,67 @@ tasks:
         tests/unit/domains/connectors/clients/test_event_time_round_trip.py
         tests/unit/core/test_execution_mode_frontend_sync.py
         tests/unit/scripts/test_execution_mode_measure.py
+        tests/integration/domains/weather_alerts/test_concurrent_rule_writes.py
+        tests/integration/domains/weather_alerts/test_history_snapshot.py
+        tests/integration/domains/weather_alerts/test_notification_revalidation.py
+        tests/integration/domains/weather_alerts/test_preview_transaction.py
+        tests/unit/domains/weather_alerts/test_read_coverage.py
+        tests/unit/infrastructure/scheduler/test_weather_alerts_runs.py
+        tests/unit/domains/agents/tools/test_weather_enrichment_ownership.py
+        tests/unit/domains/language_learning/test_answers.py
+        tests/unit/domains/language_learning/test_answer_budget.py
+        tests/integration/domains/language_learning/test_level_advice_history.py
+        tests/integration/domains/rag_spaces/test_source_unlink_atomicity.py
+        tests/integration/domains/rag_spaces/test_file_intents.py
+        tests/integration/domains/rag_spaces/test_file_retirement_transactions.py
+        tests/integration/domains/rag_spaces/test_file_crash_recovery.py
+        tests/integration/domains/rag_spaces/test_document_move_files.py
+        tests/helpers/rag_crash_writer.py
+        tests/unit/domains/rag_spaces/test_storage_ownership.py
+        tests/integration/domains/bookmarks/test_projection_file_transactions.py
+        tests/integration/domains/meetings/test_projection_file_continuity.py
+        tests/unit/test_cc_update_ratchet.py
+        tests/unit/domains/rag_spaces/test_archive_cancellation.py
+        tests/integration/domains/rag_spaces/test_document_storage_transactions.py
+        tests/integration/domains/rag_spaces/test_synced_replacement_continuity.py
+        tests/helpers/source_ingestion_double.py
+        tests/unit/domains/bookmarks/test_original_restorer.py
+        tests/integration/domains/bookmarks/test_original_restorer_db.py
+        tests/helpers/alembic_migrations.py
+        tests/integration/domains/rag_spaces/test_file_intents_migration.py
+        tests/unit/domains/rag_spaces/test_publication.py
+        tests/integration/domains/rag_spaces/test_replacement_batch_cancellation.py
+        tests/integration/domains/meetings/test_index_recovery.py
+        tests/integration/domains/rag_spaces/test_revision_candidate_ownership.py
+        tests/integration/domains/meetings/test_index_publication_atomicity.py
+        tests/unit/test_no_network_guard.py
+        tests/unit/conftest.py
+        tests/helpers/interleaved_sql_read.py
+        tests/unit/infrastructure/scheduler/test_rag_maintenance.py
+        tests/unit/domains/rag_spaces/test_context_budget.py
+        tests/unit/domains/agents/prompts/test_placeholder_guard_oracle.py
+        tests/unit/domains/agents/prompts/test_prompt_placeholders_are_produced.py
+        tests/integration/domains/focus/test_focus_session_reader.py
+        tests/unit/domains/focus/test_grants.py
+        tests/integration/domains/focus/test_grant_signing_separation.py
+        tests/integration/domains/rag_spaces/test_retrieval_continuity.py
+        tests/unit/domains/rag_spaces/test_embedding_generation_identity.py
+        tests/integration/domains/rag_spaces/test_reindex_preserves_serving.py
+        tests/integration/domains/rag_spaces/test_generation_rebuild_journey.py
+        tests/integration/domains/rag_spaces/test_generation_migration.py
+        tests/integration/domains/rag_spaces/test_generation_metadata.py
+        tests/integration/domains/rag_spaces/test_embedding_spend_bounds.py
+        tests/integration/domains/rag_spaces/test_embedding_accounting.py
+        tests/integration/domains/rag_spaces/test_system_index_boundaries.py
+        tests/integration/domains/rag_spaces/test_system_index_leases.py
+        tests/helpers/embedding_transport.py
+        tests/unit/infrastructure/llm/test_embedding_request_accounting.py
+        tests/integration/test_sms_submission_identity.py
+        tests/integration/domains/training/test_theatre_session_reader.py
+        tests/unit/test_alerted_series_exported_at_zero_guard.py
+        tests/unit/infrastructure/observability/test_series_at_zero.py
+        tests/unit/domains/agents/services/test_tool_selector_recovery.py
+        tests/unit/infrastructure/startup/test_agents_semantic_resilience.py
     cmds:
       - cmd: .venv/Scripts/ruff check src tests
         platforms: [windows]
@@ -1614,9 +1756,12 @@ tasks:
     # Mirrors the CI job `lint-frontend` step for step. The three ratchets were
     # CI-only until 2026-07-25, which is how a one-line a11y fix redded the
     # complexity ratchet one commit after passing every local gate.
-    desc: Lint frontend code (eslint + tsc + a11y/react-hooks/complexity/double-cast ratchets)
+    desc: Lint frontend code (installed = lockfile, eslint + tsc + a11y/react-hooks/complexity/double-cast ratchets)
     dir: "{{.WEB_DIR}}"
     cmds:
+      # First: every check below reads node_modules, and a green verdict over packages
+      # the lockfile no longer pins says nothing about the production build (2026-11-18).
+      - pnpm lockfile:installed
       - pnpm lint
       - pnpm a11y:ratchet
       - pnpm react-hooks:ratchet
@@ -1789,9 +1934,9 @@ tasks:
         platforms: [windows]
       - cmd: .venv/bin/python -m coverage xml --data-file=.coverage-combined -o coverage.xml
         platforms: [linux, darwin]
-      - cmd: .venv/Scripts/python -m coverage report --data-file=.coverage-combined --format=total --fail-under=87
+      - cmd: .venv/Scripts/python -m coverage report --data-file=.coverage-combined --format=total --fail-under=88
         platforms: [windows]
-      - cmd: .venv/bin/python -m coverage report --data-file=.coverage-combined --format=total --fail-under=87
+      - cmd: .venv/bin/python -m coverage report --data-file=.coverage-combined --format=total --fail-under=88
         platforms: [linux, darwin]
 
   test:backend:diff-coverage:
@@ -1833,9 +1978,10 @@ tasks:
       - pnpm test {{.CLI_ARGS}}
 
   test:deploy:
-    desc: Hermetic deploy-path tests (F008) — readiness-gate lib + Pester driver suite (needs Pester >= 5.5)
+    desc: Hermetic deploy-path tests (F008) — readiness-gate and volume-carry libs + Pester driver suite (needs Pester >= 5.5)
     cmds:
       - cmd: bash scripts/deploy/lib/test_deploy_readiness_gate.sh
+      - cmd: bash scripts/deploy/lib/test_deploy_volume_carry.sh
       - cmd: pwsh -NoProfile -File scripts/deploy/run-deploy-driver-tests.ps1
 
   test:install:
@@ -2263,10 +2409,11 @@ tasks:
     desc: Audit the pnpm lockfile (a high or critical advisory fails)
     dir: "{{.WEB_DIR}}"
     cmds:
-      # Fix the advisory or pin a `pnpm.overrides` entry in the root package.json;
-      # an advisory with NO published fix is accepted by its GHSA in
-      # `pnpm.auditConfig.ignoreGhsas` — both registered with their reason in
-      # docs/technical/CI_CD.md. Never a softer level.
+      # Fix the advisory or pin a `pnpm.overrides` entry in the root package.json
+      # (its reason registered in docs/technical/CI_CD.md); an advisory with NO
+      # installable fix is accepted by its GHSA in `pnpm.auditConfig.ignoreGhsas`
+      # WITH its dated acceptance in scripts/audit/dependency_watch_accepted.json,
+      # which `task deps:watch` re-reads at the source (ADR-331). Never a softer level.
       - pnpm audit --audit-level=high
 
   # The CI's Secret Scan (gitleaks-action, the `secret-scan` job of ci.yml) runs

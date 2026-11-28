@@ -20,6 +20,7 @@ import { Pin, Search, Trash2 } from '@/lib/icons';
 
 import { libraryRefusal } from '@/components/settings/voice-library/wording';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FormSection } from '@/components/ui/form-section';
 import { Input } from '@/components/ui/input';
@@ -220,7 +221,7 @@ function PinnedVoiceList({
         return (
           <li
             key={voiceId}
-            className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
           >
             <span className="min-w-0 truncate text-sm">
               {label}
@@ -271,7 +272,7 @@ function PinCandidate({
   const full = pinned.length >= maxPins;
   const canPin = attested && !full && !pinning && !pinned.includes(candidate.voice_id);
   return (
-    <div className="space-y-3 rounded-md border p-3">
+    <div className="space-y-3 rounded-lg border p-3">
       <p className="text-sm">{t(`${KEY}.pinnedFound`, { label: describe(candidate) })}</p>
       <div className="flex items-start gap-2">
         <Checkbox
@@ -367,7 +368,7 @@ export function FishPinnedVoices({
           {libraryRefusal(pins.error, t, getIntlLocale(lng))}
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+        <ListSkeleton rows={2} label={t('common.loading')} />
       )}
       {acts.refusal && (
         <p role="alert" className="text-sm text-destructive">

@@ -219,3 +219,55 @@ rare, borné par l'échange, sans verrou de ligne. Une écriture contestée sert
 chaque rotation, le rafraîchissement suivant lirait `invalid_grant` sur un chiffré
 inchangé et déconnecterait la personne. Google ne fait pas tourner ses refresh tokens et
 Microsoft laisse l'ancien valide ; le pont Hue n'est pas mesuré.
+
+## Amendment 2026-11-22 — Enforce the exchange's declared total deadline (AC-029)
+
+V15 reopened AC-029 because a response delivered in small fragments could outlive
+the refresh claim. An [HTTPX read timeout](https://www.python-httpx.org/advanced/timeouts/)
+limits the wait for each chunk, not the complete response. Multiplying that timeout
+by the retry count did not enforce the bound that `claim_ttl_seconds()` relied on.
+
+`exchange_refresh_token` now runs the complete HTTP exchange, including every retry
+and backoff, inside one `asyncio.timeout(worst_case_refresh_seconds())`. The existing
+function remains the single budget source for the exchange and the claim. This
+enforces the existing decision; it adds no setting, lease mechanism or migration.
+Native HTTP phase limits and retry classification remain in place. The total
+deadline sits outside the retry loop: its expiry closes the client and produces
+`RefreshRefusal.TRANSIENT`, without starting another POST. The refresh door publishes
+`failed` to its waiters and leaves the stored credentials and consent unchanged.
+External cancellation remains cancellation. A successful exchange's conditional
+write keeps its existing protection against caller cancellation.
+
+The regression tests use a real loopback HTTP server: fragments arriving inside
+the read timeout, retries consuming the same budget, expiry during backoff,
+external cancellation with observed socket closure, and successful rotation.
+The PostgreSQL/Redis integration proof exercises two independent refresh actors
+for both a legacy connector and a shared grant, inspects `pg_stat_activity` during
+the slow response, checks the failed verdict and claim release, then proves that a
+later request can refresh and persist its token. The tests and this amendment are
+linked from AC-029 in the findings register.
+
+Limits remain explicit: [asyncio deadlines](https://docs.python.org/3.14/library/asyncio-task.html#timeouts)
+are cooperative, so they do not pre-empt a blocked event loop. Local cancellation
+cannot undo a provider-side token rotation whose answer did not arrive; the
+timeout is not evidence that the provider did nothing. Redis failure and write
+contention retain their previously documented behavior. This qualification uses
+synthetic credentials, not a live provider account.
+
+**Production verification, 2026-11-22.** `task deploy:prod` completed with exit 0.
+The qualified exchange file matched the shipped bundle and running container.
+A separate diagnostic process in that container exercised the deployed code with
+unchanged settings and a synthetic loopback provider: a fragmented response ended
+after 34.001 s against the configured 34 s total budget and 41 s claim, one request
+only, with the socket closed. A 503 followed by success used two requests; external
+cancellation remained `CancelledError` and closed its socket. Application workers,
+accounts and stored credentials were not modified by these probes. More than
+fifteen minutes after readiness, the API, web, PostgreSQL and Redis were healthy,
+with no observed HTTP 5xx, active alert, restart or OOM kill. The natural scheduler
+examined twenty connectors without error and reported twenty skips. That count
+includes shared grants already examined and does not establish each skip reason.
+The following scheduled cycle completed at 03:53:29 UTC with eleven refreshes,
+nine skips and zero errors. The API counters recorded eight successful connector
+refreshes and three successful shared-grant refreshes. These counts track
+successful exchanges regardless of whether the provider replaced the refresh token.
+AC-029 remains remediated pending independent audit.

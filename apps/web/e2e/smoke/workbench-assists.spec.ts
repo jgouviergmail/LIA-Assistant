@@ -562,7 +562,7 @@ test('switched off, the Tools are what they were', async ({ page, authenticate, 
 /** The rail with the tasks ready beside the mailbox, and what the tasks screen reads and posts. */
 async function playTheTasks(
   mockApi: (routes: MockRoute[]) => Promise<void>,
-  posted: { read: unknown[]; made: unknown[] }
+  posted: { read: unknown[]; made: unknown[]; kept: unknown[] }
 ) {
   await mockApi([
     {
@@ -597,6 +597,15 @@ async function playTheTasks(
       url: /\/api\/v1\/workbench\/tasks\?/,
       method: 'GET',
       json: { items: [], next_page_token: null },
+    },
+    {
+      // The mail a task is made from is kept as its source once it is saved (2026-11-25).
+      url: '**/api/v1/workbench/record-sources',
+      method: 'POST',
+      handler: async route => {
+        posted.kept.push(route.request().postDataJSON());
+        await route.fulfill({ status: 201, json: {} });
+      },
     },
     {
       url: /\/api\/v1\/workbench\/tasks$/,
@@ -651,7 +660,7 @@ for (const width of [1280, 390] as const) {
     await page.setViewportSize({ width, height: 844 });
     await authenticate({ timezone: 'Europe/Paris' });
     await playTheApi(mockApi);
-    const posted = { read: [] as unknown[], made: [] as unknown[] };
+    const posted = { read: [] as unknown[], made: [] as unknown[], kept: [] as unknown[] };
     await playTheTasks(mockApi, posted);
 
     await page.goto('/en/dashboard/tools/mail?id=m1');
@@ -666,8 +675,9 @@ for (const width of [1280, 390] as const) {
     expect(posted.read).toEqual([
       { message_id: 'm1', lists: ['Home', 'Work'], focus: 'Bring the figures' },
     ]);
+    // The task keeps no link to the mail: its source is kept once it is saved (2026-11-25).
     await expect(form.getByLabel('Notes')).toHaveValue(
-      /Camille Martin asks for the figures[\s\S]*\/en\/dashboard\/tools\/mail\?id=m1/
+      'Camille Martin asks for the figures of the quarter review.'
     );
     await expect(form.getByLabel('Due date')).toHaveValue('2026-11-12');
     await expect(form.getByLabel('List')).toHaveValue('l2');
@@ -683,5 +693,10 @@ for (const width of [1280, 390] as const) {
     expect(posted.made).toEqual([
       expect.objectContaining({ list_id: 'l2', due: '2026-11-12', title: expect.any(String) }),
     ]);
+    await expect
+      .poll(() => posted.kept)
+      .toEqual([
+        { record: { kind: 'task', container: 'l2', id: 't9' }, act: 'created', message_id: 'm1' },
+      ]);
   });
 }

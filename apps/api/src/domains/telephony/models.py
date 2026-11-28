@@ -163,7 +163,12 @@ class PhoneCall(ConversationOriginMixin, BaseModel):
         default=PhoneCallStatus.DIALING,
         index=True,
     )
-    elevenlabs_conversation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The vendor's id of the conversation, whichever vendor phoned. The COLUMN keeps
+    # the name it was created under (one vendor then): renaming it would rewrite a
+    # table for a word (ADR-393).
+    vendor_conversation_id: Mapped[str | None] = mapped_column(
+        "elevenlabs_conversation_id", Text, nullable=True
+    )
     call_seconds: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     structured_data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)

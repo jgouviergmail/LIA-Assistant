@@ -55,7 +55,6 @@ class TestIsSafePhotoUrl:
     def test_allows_internal_api_paths(self):
         """2.1: Allow internal API proxy paths."""
         assert _is_safe_photo_url("/api/v1/connectors/google-places/photo/abc123")
-        assert _is_safe_photo_url("/api/v1/connectors/google-drive/thumbnail/xyz")
         assert _is_safe_photo_url("/api/v1/connectors/test/image")
 
     def test_blocks_external_domains(self):

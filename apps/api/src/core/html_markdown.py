@@ -9,7 +9,18 @@ reach the SAME function through ``rag_spaces.processing.html_to_markdown``.
 
 from __future__ import annotations
 
-from src.core.markup_detection import looks_like_html
+import re
+
+from src.core.markup_detection import ICON_SPAN_RE, looks_like_html
+
+#: Two spans of the response vocabulary that stand side by side are drawn apart
+#: on screen (a tile's figure and its label, a row's detail and its chip):
+#: flattened as written they read « 0.5Felt ». Only a span of the vocabulary
+#: (a ``lia-`` class) is parted from the one before it — another document's
+#: highlighted code glues its spans on purpose. Linear: a tag never holds a « < ».
+_VOCABULARY_SPAN_AFTER_A_SPAN_RE = re.compile(
+    r"""</span>(?=<span[^<>]*\bclass=["']lia-)""", re.IGNORECASE
+)
 
 
 def html_to_markdown(raw_html: str) -> str:
@@ -17,7 +28,8 @@ def html_to_markdown(raw_html: str) -> str:
 
     Shared by the file extractor, the kept-answer renderer and the export of a
     discussion (a ``lia-response`` document is HTML): scripts, styles and
-    images never reach the text.
+    images never reach the text, and neither does the name of an icon — a
+    ligature the font draws, never a word of the document.
 
     Only ``img`` is on the strip list, on purpose. markdownify drops a
     ``script`` or ``style`` element WITH its content by default; naming them in
@@ -35,7 +47,9 @@ def html_to_markdown(raw_html: str) -> str:
     # ATX headings (``## Title``): the form every other Markdown of the corpus
     # uses (mail threads, minutes, kept answers), so a heading reads the same
     # whatever produced it.
-    return str(markdownify(raw_html, strip=["img"], heading_style="ATX"))
+    without_icons = ICON_SPAN_RE.sub("", raw_html)
+    parted = _VOCABULARY_SPAN_AFTER_A_SPAN_RE.sub("</span> ", without_icons)
+    return str(markdownify(parted, strip=["img"], heading_style="ATX"))
 
 
 def is_html_document(content: str) -> bool:

@@ -38,7 +38,7 @@ from typing import Any, Final
 import structlog
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 
 from src.core.config import settings
 from src.core.constants import (
@@ -52,11 +52,12 @@ from src.core.exceptions_domains import UsageLimitExceededError
 from src.core.field_names import FIELD_BODY
 from src.core.i18n import get_language_name, normalize_language
 from src.core.llm_config_helper import get_llm_config_for_agent, short_answer_config
-from src.domains.agents.emails.detail_levels import paginate_body
+from src.core.text_paging import paginate_body
 from src.domains.agents.prompts import load_prompt
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.observability.metrics_extractions import email_digest_cache_total
 from src.infrastructure.utils.single_flight import run_single_flight
@@ -71,7 +72,7 @@ CATEGORIES: frozenset[str] = frozenset(
 IMPORTANCES: frozenset[str] = frozenset({"high", "normal", "low"})
 
 
-class EmailDigest(BaseModel):
+class EmailDigest(OutputSchema):
     """What the model says about one message. Sizes are TRIMMED, never refused."""
 
     gist: str = Field(

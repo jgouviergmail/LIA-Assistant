@@ -28,17 +28,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
         unstyled: true,
         closeButtonAriaLabel: t('common.close'),
         classNames: {
-          toast: 'lia-overlay-surface lia-notification rounded-2xl border text-foreground',
+          toast: 'lia-overlay-surface lia-notification rounded-surface border text-foreground',
           content: 'min-w-0 flex-1',
           icon: 'lia-notification-icon',
           title: 'text-sm font-semibold leading-relaxed',
           description: 'mt-1 text-sm leading-relaxed text-foreground/80',
           actionButton:
-            'inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+            'inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           cancelButton:
-            'inline-flex min-h-11 items-center justify-center rounded-xl bg-muted px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+            'inline-flex min-h-11 items-center justify-center rounded-lg bg-muted px-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           closeButton:
-            'lia-notification-close inline-flex h-11 w-11 items-center justify-center rounded-xl text-foreground/80 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+            'lia-notification-close inline-flex h-11 w-11 items-center justify-center rounded-lg text-foreground/80 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
         },
       }}
       {...props}

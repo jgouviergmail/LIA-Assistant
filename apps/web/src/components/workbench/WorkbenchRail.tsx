@@ -196,7 +196,7 @@ function RailLink({
         href={href}
         aria-current={current ? 'page' : undefined}
         className={cn(
-          'flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm transition-colors lg:min-h-9',
+          'flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors lg:min-h-9',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           current && 'border-primary/40 bg-primary/10 font-medium text-primary',
           !current &&

@@ -28,7 +28,9 @@ const PREFIX = 'settings.usage_preferences.exchange_rhythm';
  * The choice travels through the generic profile update, and the API publishes
  * the EFFECTIVE rhythm (the choice, else the instance default), so one option
  * is always checked. Native radios give the group semantics and the arrow-key
- * navigation; the fieldset disables both options while a choice is saved.
+ * navigation. While a choice is saved the group says it is busy and `choose`
+ * refuses another one: never `disabled`, which would throw the radio holding the
+ * focus back to `<body>`; the fieldset is disabled only without an account.
  */
 export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
@@ -59,7 +61,11 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
       icon={UserCog}
     >
       <div className="space-y-4">
-        <fieldset disabled={saving || !user} aria-describedby="exchange-rhythm-hint">
+        <fieldset
+          disabled={!user}
+          aria-busy={saving || undefined}
+          aria-describedby="exchange-rhythm-hint"
+        >
           <legend className="mb-1 text-sm font-medium text-foreground">
             {t(`${PREFIX}.legend`)}
           </legend>
@@ -76,7 +82,7 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
                   className={cn(
                     'flex cursor-pointer flex-col gap-1.5 rounded-lg border-2 p-3 transition-all hover:bg-accent',
                     'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
-                    'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60',
+                    'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[[aria-disabled=true]]:cursor-wait',
                     selected ? 'border-primary bg-primary/5' : 'border-border bg-background'
                   )}
                 >
@@ -85,6 +91,7 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
                     name="exchange-rhythm"
                     value={rhythm}
                     checked={selected}
+                    aria-disabled={saving || undefined}
                     onChange={() => void choose(rhythm)}
                     aria-labelledby={`exchange-rhythm-${rhythm}-label`}
                     aria-describedby={`exchange-rhythm-${rhythm}-description`}

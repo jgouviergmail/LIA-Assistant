@@ -32,7 +32,7 @@ export function AvailableConnectorCard({
   blockedMessage,
 }: AvailableConnectorCardProps) {
   return (
-    <div className="flex items-center justify-between gap-2 p-4 border rounded-lg bg-card hover:bg-accent/50 transition-colors">
+    <div className="flex items-center justify-between gap-2 p-4 border rounded-surface bg-card hover:bg-accent/50 transition-colors">
       {/* min-w-0 lets the text column wrap INSIDE the row on narrow phones —
           without it the flex track inflates to the description's intrinsic
           width and silently overflows the viewport (same mechanism as the
@@ -45,7 +45,7 @@ export function AvailableConnectorCard({
           <div className="font-medium break-words">{label}</div>
           <div className="text-sm text-muted-foreground break-words">{description}</div>
           {isBlocked && blockedMessage && (
-            <div className="text-xs text-amber-600 mt-0.5 break-words">{blockedMessage}</div>
+            <div className="text-xs text-warning mt-0.5 break-words">{blockedMessage}</div>
           )}
         </div>
       </div>
@@ -54,7 +54,7 @@ export function AvailableConnectorCard({
         size="icon"
         onClick={onConnect}
         disabled={isBlocked}
-        className="shrink-0 text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-500 dark:hover:text-green-400"
+        className="shrink-0 text-success hover:text-success hover:bg-success/10"
         title={connectTitle}
       >
         <Plug className="h-4 w-4" />

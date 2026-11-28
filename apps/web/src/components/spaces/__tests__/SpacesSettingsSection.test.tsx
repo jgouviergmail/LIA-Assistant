@@ -28,6 +28,7 @@ vi.mock('@/hooks/useSpaces', () => ({
     total: hook.spaces.length,
     activeCount: hook.spaces.filter(space => space.is_active).length,
     loading: hook.loading,
+    refreshing: false,
     error: null,
     refetch: vi.fn(),
     toggleSpace: hook.toggleSpace,

@@ -47,6 +47,7 @@ from src.core.constants import (
 from src.core.exceptions import AuthorizationError, BaseAPIException
 from src.infrastructure.external.turnstile_client import SiteverifyAnswer, TurnstileClient
 from src.infrastructure.observability.metrics_auth import turnstile_verifications_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 from src.infrastructure.utils.single_flight import run_single_flight
 
 logger = structlog.get_logger(__name__)
@@ -74,9 +75,11 @@ PROCEEDS_WHEN_UNAVAILABLE: frozenset[TurnstileAction] = frozenset({TurnstileActi
 
 # Every series exists from the start, at zero: `increase()` then sees the first
 # outage, and a panel reads a healthy 0 rather than « No data ».
-for _action in TurnstileAction:
-    for _outcome in TurnstileOutcome:
-        turnstile_verifications_total.labels(action=_action.value, outcome=_outcome.value)
+export_at_zero(
+    turnstile_verifications_total,
+    action=(action.value for action in TurnstileAction),
+    outcome=(outcome.value for outcome in TurnstileOutcome),
+)
 
 
 @dataclass(slots=True)

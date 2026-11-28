@@ -15,6 +15,7 @@ import structlog
 
 from src.core.config import settings
 from src.core.constants import TELEGRAM_WEBHOOK_SECRET_MIN_RECOMMENDED_LENGTH
+from src.core.exceptions import UsageLimitExceededError
 from src.infrastructure.scheduler.currency_sync import sync_currency_rates
 
 if TYPE_CHECKING:
@@ -282,6 +283,9 @@ async def index_system_rag_spaces() -> None:
         async with _sys_db_ctx() as sys_db:
             try:
                 result = await SystemSpaceIndexer(sys_db).index_faq_space()
+            except UsageLimitExceededError:
+                await sys_db.rollback()
+                result = {"status": "skipped", "reason": "usage_limit"}
             except Exception as exc:
                 # The previous corpus keeps serving — nothing is deleted before
                 # the new vectors exist. Rolling back leaves the session clean so

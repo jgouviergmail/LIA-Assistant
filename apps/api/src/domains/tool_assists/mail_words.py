@@ -19,12 +19,13 @@ from src.domains.tool_assists.door import AssistRun
 from src.domains.tool_assists.llm import ask_slot
 from src.domains.workbench.errors import ASSIST_NOT_FOUND, refuse
 from src.domains.workbench.schemas.mail_settings import FILTER_CRITERION_MAX_CHARS
+from src.infrastructure.llm.output_schema import OutputSchema
 
 #: How the prompt says the person has no label.
 _NO_LABELS: Final = "(none)"
 
 
-class SearchDraft(BaseModel):
+class SearchDraft(OutputSchema):
     """What the model says the person is looking for; empty means it was not said."""
 
     words: str = Field(default="", description="The search, in the search language.")
@@ -44,7 +45,7 @@ class ProposedSearch(BaseModel):
     last_day: str | None = Field(default=None, description="The last day, YYYY-MM-DD.")
 
 
-class FilterDraft(BaseModel):
+class FilterDraft(OutputSchema):
     """What the model says of a filter; empty means it was not said."""
 
     found: bool = Field(description="The sentence says which mail, and what to do with it.")

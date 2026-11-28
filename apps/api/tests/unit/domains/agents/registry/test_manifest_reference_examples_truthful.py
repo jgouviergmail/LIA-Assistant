@@ -39,6 +39,8 @@ from src.domains.agents.tools.weather_formatting import (
     _format_forecast_response,
     _format_hourly_response,
 )
+from src.domains.agents.tools.weather_official_alerts import official_alerts_view
+from src.domains.connectors.official_alerts import OfficialAlertsState
 from tests.unit.domains.agents.registry.reference_harness import (
     completed_step,
     root_key,
@@ -126,24 +128,37 @@ _CURRENT_DATA = _format_current_weather_response(
     2.35,
     "metric",
 )["data"]
-_DAILY_DATA = _format_forecast_response(
-    [
-        {
-            "date": "2026-08-03",
-            "temp_min": 14.0,
-            "temp_max": 25.0,
-            "temp_avg": 20.0,
-            "condition": "ensoleillé",
-            "humidity_avg": 50,
-            "wind_speed_avg": 3.0,
-        }
-    ],
-    "Paris",
-    "FR",
-    1,
-    "metric",
-    "2026-08-03",
-)["data"]
+#: What the tools attach beside their formatted data: the official alerts of the
+#: period, here none in force (the provider covers the point and lists none).
+_NO_ALERTS = official_alerts_view(
+    {"state": OfficialAlertsState.EMPTY, "alerts": [], "truncated": False},
+    "Europe/Paris",
+    (0, 1),
+)
+_DAILY_DATA = {
+    **_format_forecast_response(
+        [
+            {
+                "date": "2026-08-03",
+                "temp_min": 14.0,
+                "temp_max": 25.0,
+                "day": {
+                    "main": "Clear",
+                    "description": "ensoleillé",
+                    "icon": "01d",
+                    "pop": 0.1,
+                    "wind_speed": 3.0,
+                },
+            }
+        ],
+        "Paris",
+        "FR",
+        1,
+        "metric",
+        "2026-08-03",
+    )["data"],
+    "official_alerts": _NO_ALERTS,
+}
 _HOURLY_DATA = _format_hourly_response(
     {
         "list": [

@@ -144,6 +144,8 @@ const FLOORS: Partial<Record<WorldZone['id'], Ground>> = {
 };
 export const POND_ROWS = [6, 8, 10, 10, 10, 8, 6, 4] as const;
 export const POND = { x: 16, y: 66, width: 10, height: 8 } as const;
+/** Walkable cells of the boardwalk that reaches into the pond from its east bank. */
+export const PIER = { x: 23, y: 70, width: 3, height: 1 } as const;
 export const HOUSE_GROUNDS: GroundPatch[] = [
   { x: 30, y: 54, width: 3, height: 25, kind: 'path' },
   { x: 32, y: 76, width: 24, height: 3, kind: 'path' },
@@ -160,6 +162,8 @@ export const HOUSE_GROUNDS: GroundPatch[] = [
     height: 1,
     kind: 'water' as const,
   })),
+  // The boardwalk's three cells stand over the water: walkable ground laid above it.
+  { x: PIER.x, y: PIER.y, width: PIER.width, height: PIER.height, kind: 'grass' },
 ];
 export const HOUSE_WALL_RUNS: WallRun[] = [
   { x: 0, y: 6, length: 60, axis: 'x', height: 3, tone: 'teal', finish: 'brick' },

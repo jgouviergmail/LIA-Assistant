@@ -17,7 +17,6 @@ from src.core.demo_mode import forbid_account_linking_in_demo
 from src.core.dependencies import get_db
 from src.core.exceptions import (
     InternalServerError,
-    raise_configuration_missing,
     raise_connector_not_found,
     raise_connector_validation_errors,
     raise_external_service_connection_error,
@@ -935,98 +934,6 @@ async def google_tasks_oauth_callback(
 
     except Exception as e:
         return handle_oauth_callback_error_redirect(e, "google_tasks", is_native=is_native)
-
-
-# ========== GOOGLE DRIVE THUMBNAIL PROXY ==========
-
-
-@router.get(
-    "/google-drive/thumbnail/{file_id}",
-    summary="Proxy Google Drive thumbnail",
-    description="Proxy endpoint to fetch Google Drive file thumbnails using API key.",
-    responses={
-        200: {"content": {"image/png": {}}, "description": "Thumbnail image"},
-        404: {"description": "Thumbnail not found"},
-    },
-)
-async def proxy_drive_thumbnail(
-    file_id: str,
-    sz: int = 220,
-    current_user: User = Depends(get_current_active_session),
-) -> StreamingResponse:
-    """
-    Proxy Google Drive thumbnail with API key authentication.
-
-    This endpoint fetches thumbnails from Google Drive using the server's
-    API key, allowing the frontend to display thumbnails without OAuth.
-
-    Args:
-        file_id: Google Drive file ID
-        sz: Thumbnail size in pixels (default 220)
-
-    Returns:
-        StreamingResponse with the thumbnail image
-    """
-    import httpx
-
-    api_key = settings.google_api_key
-    if not api_key:
-        logger.warning("google_api_key_not_configured")
-        raise_configuration_missing("google_drive", "api_key")
-
-    # Google Drive thumbnail URL with API key
-    thumbnail_url = f"https://drive.google.com/thumbnail?id={file_id}&sz=w{sz}"
-
-    logger.debug(
-        "drive_thumbnail_proxy_request",
-        user_id=str(current_user.id),
-        file_id=file_id,
-        size=sz,
-    )
-
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                thumbnail_url,
-                follow_redirects=True,
-                timeout=settings.http_timeout_connector_standard,
-            )
-
-            if response.status_code != 200:
-                logger.warning(
-                    "drive_thumbnail_proxy_error",
-                    user_id=str(current_user.id),
-                    status_code=response.status_code,
-                    file_id=file_id,
-                )
-                raise_external_service_fetch_error(
-                    "google_drive", "thumbnail", response.status_code
-                )
-
-            content_type = response.headers.get("content-type", "image/png")
-
-            logger.info(
-                "drive_thumbnail_proxy_success",
-                user_id=str(current_user.id),
-                file_id=file_id,
-                content_length=len(response.content),
-            )
-
-            return StreamingResponse(
-                iter([response.content]),
-                media_type=content_type,
-                headers={
-                    "Cache-Control": "public, max-age=3600",  # Cache for 1 hour
-                },
-            )
-    except httpx.RequestError as e:
-        logger.error(
-            "drive_thumbnail_proxy_request_error",
-            user_id=str(current_user.id),
-            file_id=file_id,
-            error=str(e),
-        )
-        raise_external_service_connection_error("google_drive")
 
 
 # ========== GOOGLE PLACES PHOTO PROXY ==========

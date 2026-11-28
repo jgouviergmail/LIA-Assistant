@@ -3,8 +3,12 @@
  * screen allows it, and nothing moves where it does not.
  *
  * Every page and the header stand on one rail, whose ceiling is half as wide again as
- * the 1280 px it was; the chat's thread and composer gain the same half; and the words
- * of a long text keep a reading width that its tables, code and cards do not have.
+ * the 1280 px it was; the chat's composer gains the same half. The chat's thread has
+ * no ceiling of its own: it runs its whole panel at every width, so its bubbles never
+ * stop following the window (owner, 2026-11-26: its 1536 px made a step at a 1650 px
+ * window). The words of an ANSWER run the width of their bubble (owner, 2026-11-24:
+ * the reading width they kept is withdrawn there); a document and a FAQ answer still
+ * keep theirs.
  * Below `lg` none of it applies: a phone and a tablet draw what they drew.
  *
  * Geometry, so a browser is the only oracle: jsdom applies no stylesheet. The Tools
@@ -17,7 +21,6 @@ import { expectNoOverflow } from './overflow-report';
 
 /** The ceilings in pixels: `--container-*` in `src/styles/globals.css`. */
 const RAIL = 1920;
-const THREAD = 1536;
 const COMPOSER = 1344;
 const READING = 1024;
 /** What the thread and the composer keep below `lg`: `max-w-5xl`, `max-w-4xl`. */
@@ -73,7 +76,25 @@ function composer(page: Page): Locator {
 
 /** The thread: the column every message of the chat stands in. */
 function thread(page: Page): Locator {
-  return page.locator('[class*="max-w-chat-thread"]');
+  return page.locator('[data-chat-thread]');
+}
+
+/** The room the thread is given: its parent's content box, in whole pixels. */
+async function room(box: Locator): Promise<number> {
+  return box.evaluate(element => {
+    const parent = element.parentElement;
+    if (!parent) throw new Error('the thread has no parent');
+    const style = getComputedStyle(parent);
+    return Math.round(
+      parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    );
+  });
+}
+
+/** The thread fills the room it is given: no ceiling of its own. */
+async function expectThreadFillsItsRoom(page: Page, label: string): Promise<void> {
+  const given = await room(thread(page));
+  expect(Math.abs((await width(thread(page))) - given), label).toBeLessThanOrEqual(1);
 }
 
 async function openLongAnswer(
@@ -97,8 +118,12 @@ test('the page and the header stand on one rail, centred past its ceiling', asyn
   await page.goto('/en/dashboard/faq');
   await waitForHydration(page, 'main');
 
+  // The gutter grows with the window (`gutter-page`, owner 2026-11-26): 16 px up
+  // to 640 px, 32 px from 1024 px, in proportion between, never by a step.
+  const gutter = (width: number) => Math.min(32, Math.max(16, 16 + (width - 640) / 24));
   for (const sample of [
-    { width: 1023, gutter: 24 },
+    { width: 900, gutter: Math.round(gutter(900)) },
+    { width: 1023, gutter: Math.round(gutter(1023)) },
     { width: 1024, gutter: 32 },
     { width: 1280, gutter: 32 },
     { width: 1536, gutter: 32 },
@@ -120,7 +145,7 @@ test('the page and the header stand on one rail, centred past its ceiling', asyn
   }
 });
 
-test('the chat gains half its width, and its words stay at the reading width', async ({
+test('the thread runs its panel, the composer gains half, and the words run their bubble', async ({
   page,
   authenticate,
   mockApi,
@@ -128,25 +153,40 @@ test('the chat gains half its width, and its words stay at the reading width', a
   await page.setViewportSize({ width: RAIL, height: 1080 });
   const bubble = await openLongAnswer(page, authenticate, mockApi);
 
-  expect(await width(thread(page))).toBe(THREAD);
+  await expectThreadFillsItsRoom(page, 'chat 1920px');
   expect(await width(composer(page))).toBe(COMPOSER);
-  expect(await width(bubble.locator('.lia-response p'))).toBe(READING);
+  // No ceiling of their own: a paragraph is as wide as the answer that holds it.
+  const answer = await width(bubble.locator('.lia-response'));
+  expect(answer).toBeGreaterThan(READING);
+  expect(await width(bubble.locator('.lia-response p'))).toBe(answer);
   expect(await width(bubble.locator('table'))).toBeGreaterThan(READING);
   expect(await width(bubble.locator('.lia-card p'))).toBeGreaterThan(READING);
   await expectNoOverflow(page, 'chat 1920px');
 });
 
-test('a thread stops at its ceiling on the widest window', async ({
+test('a thread follows the window with no step of its own, up to the page rail', async ({
   page,
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 2560, height: 1080 });
-  await openLongAnswer(page, authenticate, mockApi);
+  await page.setViewportSize({ width: 1600, height: 1080 });
+  const bubble = await openLongAnswer(page, authenticate, mockApi);
 
-  expect(await width(thread(page))).toBe(THREAD);
+  // Either side of the 1650 px window where its former ceiling stopped it, then
+  // past the rail, where the page itself stops.
+  const widths: number[] = [];
+  for (const window of [1600, 1640, 1660, 1800, RAIL, 2560]) {
+    await page.setViewportSize({ width: window, height: 1080 });
+    await expectThreadFillsItsRoom(page, `chat ${window}px`);
+    widths.push(await width(bubble));
+    await expectNoOverflow(page, `chat ${window}px`);
+  }
+  // Wider at every step up to the rail, then held by the page's rail alone.
+  for (let index = 1; index < 5; index += 1) {
+    expect(widths[index]).toBeGreaterThan(widths[index - 1]);
+  }
+  expect(widths[5]).toBe(widths[4]);
   expect(await width(composer(page))).toBe(COMPOSER);
-  await expectNoOverflow(page, 'chat 2560px');
 });
 
 test('a laptop gains the room its panel has, past the 1024 px thread of a tablet', async ({

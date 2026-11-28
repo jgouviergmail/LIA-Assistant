@@ -22,6 +22,7 @@ from pathlib import Path
 from scripts.install import ntfy
 from scripts.install.addresses import web_origin
 from scripts.install.maps import MAPS_ENV_KEYS, validate_maps_settings
+from scripts.install.media import TMDB_ENV_KEYS, validate_media_settings
 from scripts.install.model import Exposure, PublicAnswers
 from scripts.install.turnstile import (
     TURNSTILE_ENV_KEYS,
@@ -54,6 +55,14 @@ ANSWER_DERIVED_KEYS: frozenset[str] = frozenset(
         "RADIO_ENABLED",
         "AVATAR_ENABLED",
         "WORLD_ENABLED",
+        "WRITING_ENABLED",
+        "WRITING_DOCX_ENABLED",
+        "FOCUS_ENABLED",
+        "FOCUS_COACHING_ENABLED",
+        "THEATRE_ENABLED",
+        "LANGUAGE_QUARTER_ENABLED",
+        "MEDIA_ENABLED",
+        "MEDIA_AI_ENABLED",
         "GRAFANA_ADMIN_USER",
         "GRAFANA_ADMIN_PASSWORD",
         "OBSERVABILITY_HOST",
@@ -239,6 +248,15 @@ def maps_environment(path: Path, provided: Mapping[str, str]) -> Mapping[str, st
     return {key: existing.get(key, "") for key in MAPS_ENV_KEYS}
 
 
+def media_environment(path: Path, provided: Mapping[str, str]) -> Mapping[str, str]:
+    """Keep a skipped TMDB key as configured; only a validated key replaces it."""
+    validated = validate_media_settings(provided)
+    if validated:
+        return validated
+    existing = _parse_env(path) if path.is_file() else {}
+    return {key: existing.get(key, "") for key in TMDB_ENV_KEYS}
+
+
 def turnstile_environment(path: Path, provided: Mapping[str, str]) -> Mapping[str, str]:
     """Keep a skipped check as configured; a validated complete pair switches it on."""
     validated = validate_turnstile_settings(provided)
@@ -321,6 +339,20 @@ def derive_environment(
         # Browser drawing and native SQL/Redis authority need no extra service
         # or credential. Native operator policy and participant consent remain.
         "WORLD_ENABLED": "true" if public.world else "false",
+        # Writing (ADR-398): plain text and Markdown, and Word through the native
+        # engine; each request to LIA is accounted to its person.
+        "WRITING_ENABLED": "true" if public.writing else "false",
+        "WRITING_DOCX_ENABLED": "true" if public.writing else "false",
+        # Personal growth (ADR-392, ADR-396): Focus and its optional coaching, the
+        # Theatre and the Language Quarter, one answer for the three spaces.
+        "FOCUS_ENABLED": "true" if public.personal_growth else "false",
+        "FOCUS_COACHING_ENABLED": "true" if public.personal_growth else "false",
+        "THEATRE_ENABLED": "true" if public.personal_growth else "false",
+        "LANGUAGE_QUARTER_ENABLED": "true" if public.personal_growth else "false",
+        # Media (ADR-401): the guide and its AI buttons, each click billed to its person;
+        # the cinema waits for TMDB_API_KEY, a private answer of its own.
+        "MEDIA_ENABLED": "true" if public.media else "false",
+        "MEDIA_AI_ENABLED": "true" if public.media else "false",
         "AVATAR_MINTS_PER_HOUR": "6",
         "AVATAR_SESSION_LENGTH_SECONDS": "3600",
         "AVATAR_IDLE_SECONDS": "3600",

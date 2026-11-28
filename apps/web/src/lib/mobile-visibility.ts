@@ -231,13 +231,14 @@ export const MOBILE_SURFACES: readonly MobileSurface[] = [
     location: 'app/[lng]/dashboard/DashboardLayoutClient',
     kind: 'action',
     tier: 'substituted',
-    minWidth: 1024,
+    minWidth: 1064,
     substitute:
       'The logo menu offers Record / Stop (RecorderAwareMobileNavMenu) and its trigger ' +
       'pulses red while a recording is live; the sticky banner keeps the one-tap Stop.',
     reason:
       'ADR-259: a seventh 44 px control overflows the phone header by ~26 px at 390 px ' +
-      '(measured), so below lg the command moves into the menu the logo already opens.',
+      '(measured), so below the row of destinations (`dock`, 1064 px since 2026-11-26) the ' +
+      'command moves into the menu the logo already opens.',
   },
   // The destination glyphs are the links themselves, not separate decoration;
   // their visibility is declared once, with the navigation they constitute.
@@ -246,15 +247,17 @@ export const MOBILE_SURFACES: readonly MobileSurface[] = [
     location: 'app/[lng]/dashboard/DashboardLayoutClient',
     kind: 'action',
     tier: 'substituted',
-    minWidth: 1024,
+    minWidth: 1064,
     substitute: 'The logo becomes a menu button (MobileNavMenu) listing the same destinations.',
     reason:
-      'The nav row cannot fit next to the header controls below 1024 px. It was the one ' +
+      'The nav row cannot fit next to the header controls below 1064 px. It was the one ' +
       'unsubstituted amputation on this table — every section change detoured through the ' +
       'home page — until A2 turned the logo, already the only landmark up there, into the ' +
       'entry point rather than adding a burger the row has no width for. R01 raised the ' +
       'boundary from 768 to 1024: with the fifth destination (Knowledge spaces) the ' +
-      'fr/de/es/it labels clip in the 768–1024 band (measured by the reachability spec).',
+      'fr/de/es/it labels clip in the 768–1024 band (measured by the reachability spec). ' +
+      'The owner raised it to the `dock` breakpoint, 1064 px, on 2026-11-26: the widest ' +
+      'row (15 icons) ran 24 px under the controls at 1024 px (measured).',
   },
 ] as const;
 

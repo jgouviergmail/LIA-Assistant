@@ -19,11 +19,14 @@ function authored(name, dependencies = {}) {
 }
 const authoring = authored('house-authoring.ts');
 const layout = authored('house-layout.ts', { './house-authoring': authoring });
+const trees = authored('tree-catalogue.ts');
 const world = authored('definition.ts', {
   './movement': authored('movement.ts'),
   './house-layout': layout,
+  './language-quarter': authored('language-quarter.ts', { './house-authoring': authoring, './tree-catalogue': trees, './activity-catalogue': authored('activity-catalogue.ts') }),
+  './theatre-pavilion': authored('theatre-pavilion.ts', { './house-authoring': authoring, './tree-catalogue': trees }),
   './house-furniture': authored('house-furniture.ts', { './house-authoring': authoring, './house-layout': layout, './wall-mounts': authored('wall-mounts.ts') }),
-  './house-garden': authored('house-garden.ts', { './house-authoring': authoring, './house-layout': layout }),
+  './house-garden': authored('house-garden.ts', { './house-authoring': authoring, './house-layout': layout, './garden-planting': authored('garden-planting.ts'), './tree-catalogue': trees }),
 }).WORLD;
 const nav = authored('navigation.ts', { './route-smoothing': authored('route-smoothing.ts') }).compileNavigation(world);
 const home = authored('home-catalogue.ts');

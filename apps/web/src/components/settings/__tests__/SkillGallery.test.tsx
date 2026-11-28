@@ -34,7 +34,7 @@ const t: TextTranslator = (key: string, options: TextTranslationOptions = {}) =>
 function cardOf(name: string): HTMLElement {
   const card = screen
     .getByRole('button', { name: `settings.skills.gallery.open_details:${name}` })
-    .closest<HTMLElement>('div.rounded-lg');
+    .closest<HTMLElement>('div.rounded-surface');
   if (!card) throw new Error(`no card for ${name}`);
   return card;
 }

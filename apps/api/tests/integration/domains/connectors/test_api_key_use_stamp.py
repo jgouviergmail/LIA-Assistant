@@ -59,7 +59,7 @@ async def _seed(maker: Maker, email: str) -> tuple[UUID, UUID]:
         await session.flush()
         connector = Connector(
             user_id=user.id,
-            connector_type=ConnectorType.OPENWEATHERMAP,
+            connector_type=ConnectorType.BRAVE_SEARCH,
             status=ConnectorStatus.ACTIVE,
             scopes=[],
             credentials_encrypted=encrypt_data(json.dumps({"api_key": "k" * 32})),
@@ -84,7 +84,7 @@ async def test_reading_the_key_leaves_the_row_unlocked(committed: tuple[Maker, s
 
     async with maker() as caller:
         credentials = await ConnectorService(caller).get_api_key_credentials(
-            user_id, ConnectorType.OPENWEATHERMAP
+            user_id, ConnectorType.BRAVE_SEARCH
         )
         assert credentials is not None
         # The caller's transaction is still open. Before ADR-304 it held the
@@ -108,7 +108,7 @@ async def test_the_stamp_keeps_a_key_written_meanwhile(committed: tuple[Maker, s
     async with maker() as caller:
         service = ConnectorService(caller)
         # The caller loads the row; somebody else then writes another key.
-        await service.repository.get_by_user_and_type(user_id, ConnectorType.OPENWEATHERMAP)
+        await service.repository.get_by_user_and_type(user_id, ConnectorType.BRAVE_SEARCH)
         async with maker() as writer:
             await writer.execute(
                 text(
@@ -118,7 +118,7 @@ async def test_the_stamp_keeps_a_key_written_meanwhile(committed: tuple[Maker, s
                 {"id": connector_id},
             )
             await writer.commit()
-        await service.get_api_key_credentials(user_id, ConnectorType.OPENWEATHERMAP)
+        await service.get_api_key_credentials(user_id, ConnectorType.BRAVE_SEARCH)
         await caller.commit()
 
     metadata = await _metadata(maker, connector_id)

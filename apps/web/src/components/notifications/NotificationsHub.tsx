@@ -7,6 +7,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Bell,
+  BellRing,
   CalendarClock,
   History,
   Lightbulb,
@@ -21,8 +22,10 @@ import { useTranslation } from 'react-i18next';
 import { SmsHubSection } from '@/components/sms/SmsHubSection';
 import { AlertsViewActions } from '@/components/notifications/AlertsViewActions';
 import { DiscussionsHubSection } from '@/components/notifications/DiscussionsHubSection';
+import { OfficialWeatherHubSection, useOfficialWeatherWarnings } from './OfficialWeatherHubSection';
 import { HeartbeatHistory } from '@/components/settings/HeartbeatHistory';
 import { InterestNotificationHistory } from '@/components/settings/InterestNotificationHistory';
+import { WeatherAlertFiringList } from '@/components/settings/weather-alerts/WeatherAlertActivity';
 import { HubSection, type HubSectionProps } from '@/components/notifications/HubSection';
 import { ProposalList } from '@/components/habits/ProposalRow';
 import { NeedsMeList } from '@/components/workboard/NeedsMeList';
@@ -30,7 +33,7 @@ import type { TicketRow } from '@/types/workboard';
 import { PendingRemindersList } from '@/components/notifications/PendingRemindersList';
 import { RelayedMessagesList } from '@/components/notifications/RelayedMessagesList';
 import { ScheduledActionsList } from '@/components/notifications/ScheduledActionsList';
-import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -45,7 +48,7 @@ import {
   type AlertCategory,
 } from '@/lib/alert-query';
 import { useAppConfig } from '@/hooks/useAppConfig';
-import { capabilityAvailable } from '@/lib/capability-availability';
+import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
 import {
   useProposalDecisions,
   type HabitProposal,
@@ -60,6 +63,9 @@ import type { InterestNotification } from '@/hooks/useInterestNotificationHistor
 import type { PendingReminder } from '@/components/notifications/PendingRemindersList';
 import type { RelayedMessage } from '@/components/notifications/RelayedMessagesList';
 import type { ScheduledActionRow } from '@/components/notifications/ScheduledActionsList';
+import type { WeatherAlertFiring, WeatherAlertFiringPage } from '@/types/weather-alerts';
+import { settingsSectionHref } from '@/lib/settings-sections';
+import Link from 'next/link';
 
 /** The resources whose readers on this page re-read on the application signal. */
 const SIGNALLED_RESOURCES: ReadonlySet<ApplicationResource> = new Set<ApplicationResource>([
@@ -83,6 +89,8 @@ function useHubSections(criteria: AlertCriteria) {
   const available = alertCategoryAvailability(config);
   // The proposals' router refuses once the operator switched the habits off.
   const habitsEnabled = capabilityAvailable(config, 'habits');
+  const heartbeatMounted = capabilityMounted(config, 'heartbeat');
+  const weatherAlertsMounted = capabilityMounted(config, 'weather_alerts');
   // ONE read for all badges, so a folded section can be chosen from
   // rather than opened to find out whether it holds anything.
   const {
@@ -98,6 +106,8 @@ function useHubSections(criteria: AlertCriteria) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const isOpen = (key: AlertCategory | 'offers') =>
     Boolean(open[key]) && (key === 'offers' || selected(key));
+  const openProactiveSection = (key: 'official_weather' | 'weather_alerts') =>
+    Boolean(open[key]) && selected('proactive');
   const track = (key: string) => (value: boolean) =>
     setOpen(previous => ({ ...previous, [key]: value }));
 
@@ -131,7 +141,18 @@ function useHubSections(criteria: AlertCriteria) {
     ...display,
     selectItems: payload => payload.notifications,
     selectTotal: payload => payload.total,
-    enabled: isOpen('proactive') && available.proactive,
+    enabled: isOpen('proactive') && heartbeatMounted,
+  });
+
+  const officialWeatherOpen = openProactiveSection('official_weather');
+  const officialWeather = useOfficialWeatherWarnings(officialWeatherOpen);
+  const weatherAlerts = usePagedSection<WeatherAlertFiringPage, WeatherAlertFiring>({
+    path: '/weather-alerts/history',
+    params: display.params,
+    selectAsOf: payload => payload.as_of ?? undefined,
+    selectItems: payload => payload.items,
+    selectTotal: payload => payload.total,
+    enabled: weatherAlertsMounted && openProactiveSection('weather_alerts'),
   });
 
   const interests = usePagedSection<
@@ -188,9 +209,19 @@ function useHubSections(criteria: AlertCriteria) {
   // the one a write elsewhere sends — so one publication refreshes all three
   // without a second read racing it.
   const refreshAll = () => {
-    for (const section of [offers, peers, proactive, interests, reminders, scheduled, workboard]) {
+    for (const section of [
+      offers,
+      peers,
+      proactive,
+      weatherAlerts,
+      interests,
+      reminders,
+      scheduled,
+      workboard,
+    ]) {
       section.refetch();
     }
+    if (officialWeatherOpen) void officialWeather.refetchVerified();
     if (ownerId) publishApplicationResources(ownerId, SIGNALLED_RESOURCES);
     else void retryCounts();
   };
@@ -209,6 +240,10 @@ function useHubSections(criteria: AlertCriteria) {
     offers,
     peers,
     proactive,
+    heartbeatMounted,
+    officialWeather,
+    weatherAlerts,
+    weatherAlertsMounted,
     interests,
     reminders,
     scheduled,
@@ -340,7 +375,7 @@ function NotificationRegister({
   return (
     <section
       aria-labelledby={id}
-      className={`min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5 ${className ?? ''}`}
+      className={`min-w-0 rounded-surface border border-border bg-card p-4 sm:p-5 ${className ?? ''}`}
     >
       <SectionHeader
         id={id}
@@ -358,11 +393,14 @@ function NotificationRegister({
 function DeliveredNotifications({
   sections,
   locale,
+  lng,
 }: {
   sections: ReturnType<typeof useHubSections>;
   locale: string;
+  lng: Language;
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { available, counts, track, peers, proactive, interests } = sections;
   const shell = <TItem,>(key: string, section: PagedSection<TItem>, countKey: keyof HubCounts) =>
     sectionShell(
@@ -387,7 +425,7 @@ function DeliveredNotifications({
           </HubSection>
         </div>
       )}
-      {available.proactive && (
+      {sections.heartbeatMounted && (
         <div hidden={!sections.selected('proactive')}>
           <HubSection icon={Sparkles} {...shell('proactive', proactive, 'proactive')}>
             <HeartbeatHistory
@@ -398,6 +436,36 @@ function DeliveredNotifications({
               error={null}
               locale={locale}
               presentation="timeline"
+            />
+          </HubSection>
+        </div>
+      )}
+      <div hidden={!sections.selected('proactive')}>
+        <OfficialWeatherHubSection
+          lng={lng}
+          reading={sections.officialWeather}
+          criteria={sections.criteria}
+          onOpenChange={track('official_weather')}
+        />
+      </div>
+      {sections.weatherAlertsMounted && (
+        <div hidden={!sections.selected('proactive')}>
+          <HubSection
+            icon={BellRing}
+            {...shell('weather_alerts', sections.weatherAlerts, 'weather_alerts')}
+            controls={
+              <Link
+                href={settingsSectionHref(lng, 'weather-alerts')}
+                className="inline-flex rounded-sm text-sm font-medium text-primary underline underline-offset-4"
+              >
+                {t('weather_page.alerts_configure')}
+              </Link>
+            }
+          >
+            <WeatherAlertFiringList
+              lng={lng}
+              items={sections.weatherAlerts.items ?? []}
+              timeZone={user?.timezone || undefined}
             />
           </HubSection>
         </div>
@@ -480,13 +548,14 @@ function OwnedNotificationsHub({
           <p role="alert" className="text-sm text-destructive">
             {t('notifications_hub.counts_error')}
           </p>
-          <Button
+          <RetryButton
             size="sm"
-            onClick={() => void sections.retryCounts()}
-            isLoading={sections.countsLoading}
+            variant="default"
+            busy={sections.countsLoading}
+            onRetry={() => void sections.retryCounts()}
           >
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
 
@@ -497,7 +566,7 @@ function OwnedNotificationsHub({
       />
 
       {habitsEnabled && (
-        <div className="rounded-2xl border border-primary/20 bg-primary/5 px-4 sm:px-5">
+        <div className="rounded-surface border border-primary/20 bg-primary/5 px-4 sm:px-5">
           <ProposalsHubSection
             enabled
             section={shell('offers', offers, 'offers')}
@@ -541,7 +610,7 @@ function OwnedNotificationsHub({
           icon={History}
           className="lg:col-start-1 lg:row-start-1"
         >
-          <DeliveredNotifications sections={sections} locale={locale} />
+          <DeliveredNotifications sections={sections} locale={locale} lng={lng} />
           <DiscussionsHubSection
             total={counts?.discussions ?? undefined}
             locale={locale}

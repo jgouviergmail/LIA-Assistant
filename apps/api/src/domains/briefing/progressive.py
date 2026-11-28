@@ -53,6 +53,7 @@ from src.domains.briefing.llm import (
     person_inputs_digest,
     synthesis_expected,
 )
+from src.domains.briefing.practice_context import read_practice
 from src.domains.briefing.schemas import (
     BriefingInitialResponse,
     BriefingTextResponse,
@@ -281,7 +282,8 @@ async def act_text(
             served=await served_sections(user_id=service.user.id, act_id=run_id)
         )
         prompt_sms = await read_prompt_sms(service.user.id, cards.sms)
-        key = await _text_key(service, cards, prompt_sms, now)
+        practice = await read_practice(service.user, service.user_tz)
+        key = await _text_key(service, cards, prompt_sms, practice, now)
         # « 0 disables »: nothing read, kept or waited for — each request generates its
         # own text (a waiter used to find nothing published and answer uncertain).
         kept = settings.briefing_text_cache_ttl_seconds > 0
@@ -290,9 +292,9 @@ async def act_text(
             _response(cached, reused=True, state="ready")
             if cached is not None
             else await (
-                _generate_once(service, cards, prompt_sms, key)
+                _generate_once(service, cards, prompt_sms, practice, key)
                 if kept
-                else _generate(service, cards, prompt_sms, key)
+                else _generate(service, cards, prompt_sms, practice, key)
             )
         )
     if consulted:
@@ -309,7 +311,11 @@ def _timed(step: str, started: float) -> None:
 
 
 async def _text_key(
-    service: BriefingService, cards: CardsBundle, prompt_sms: PromptSms, now: datetime
+    service: BriefingService,
+    cards: CardsBundle,
+    prompt_sms: PromptSms,
+    practice: str,
+    now: datetime,
 ) -> str:
     projected, statuses = project_cards(cards)
     signal = prompt_sms.signal
@@ -321,7 +327,7 @@ async def _text_key(
         f"{settings.briefing_greeting_prompt_version}/{settings.briefing_synthesis_prompt_version}",
         f"{signal.revision}:{signal.stamp}" if signal is not None else None,
         local_hour=local_hour(now.astimezone(service.user_tz)),
-        person=await person_inputs_digest(service.user),
+        person=await person_inputs_digest(service.user, practice),
     )
     return text_cache_key(
         user_id=service.user.id, language=service.language, fingerprint=fingerprint
@@ -329,7 +335,11 @@ async def _text_key(
 
 
 async def _generate_once(
-    service: BriefingService, cards: CardsBundle, prompt_sms: PromptSms, key: str
+    service: BriefingService,
+    cards: CardsBundle,
+    prompt_sms: PromptSms,
+    practice: str,
+    key: str,
 ) -> BriefingTextResponse:
     """Generate under a lease the workers share; a lost lease is never relaunched."""
     claim = f"{CLAIM_PREFIX}:briefing_text:{service.user.id}:{key.rsplit(':', 1)[-1]}"
@@ -339,22 +349,26 @@ async def _generate_once(
         claimed = await try_claim(redis, claim, token, ttl_seconds=TEXT_LEASE_SECONDS)
     except Exception as exc:  # noqa: BLE001 - without the cache, nothing can be shared
         logger.debug("briefing_text_claim_unavailable", error_type=type(exc).__name__)
-        return await _generate(service, cards, prompt_sms, key)
+        return await _generate(service, cards, prompt_sms, practice, key)
     if not claimed:
         return await _published_or_uncertain(service, redis, claim, key)
     try:
         # ``held_claim`` renews the lease while the model calls run and releases it by its token.
         async with held_claim(redis, claim, token, ttl_seconds=TEXT_LEASE_SECONDS):
-            return await _generate(service, cards, prompt_sms, key)
+            return await _generate(service, cards, prompt_sms, practice, key)
     except ClaimLost as lost:
         logger.info("briefing_text_lease_lost", reason=lost.reason)
         return _uncertain(service)
 
 
 async def _generate(
-    service: BriefingService, cards: CardsBundle, prompt_sms: PromptSms, key: str
+    service: BriefingService,
+    cards: CardsBundle,
+    prompt_sms: PromptSms,
+    practice: str,
+    key: str,
 ) -> BriefingTextResponse:
-    text = await service.compose_text(cards, prompt_sms)
+    text = await service.compose_text(cards, prompt_sms, practice)
     if prompt_sms.signal is not None and not await sms_signal_current(prompt_sms.signal):
         return _response(text, reused=False, state="sms_stale")
     if _keepable(text, cards, prompt_sms):

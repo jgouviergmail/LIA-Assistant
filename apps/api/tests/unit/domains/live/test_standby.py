@@ -120,6 +120,7 @@ def _provider(*, connection: str = "token", fails: bool = False) -> MagicMock:
     provider.delegation_wire = "tool"
     provider.default_model = "gemini-3.8-live"
     provider.billing = "tariff"
+    provider.audio_transports = ("websocket",)
     provider.capabilities_of = MagicMock(
         return_value=LiveModelCapabilities(
             async_delegation=True,
@@ -401,14 +402,18 @@ async def test_waking_a_session_that_is_awake_is_refused() -> None:
     ],
 )
 async def test_a_refused_wake_leaves_the_session_asleep(
-    allowed: bool, busy: bool, fails: bool, code: str
+    allowed: bool, busy: bool, fails: bool, code: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     harness = Harness(_record(), allowed=allowed)
     await harness.claim()
     await harness.standby()
     if busy:
-        for index in range(settings.live_max_concurrent_sessions):
-            await harness.store.register_active(f"other{index}", _now() + timedelta(minutes=5))
+        refusal = LiveRefusedError(
+            status_code=503, code="instance_busy", message="Synthetic refusal"
+        )
+        monkeypatch.setattr(
+            "src.infrastructure.streaming.live_capacity._claim", AsyncMock(side_effect=refusal)
+        )
     with pytest.raises(LiveRefusedError) as raised:
         await harness.wake(_provider(fails=fails))
     assert raised.value.code == code

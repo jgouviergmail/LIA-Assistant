@@ -46,6 +46,7 @@ from src.domains.meetings.schemas import (
     TranscriptTurn,
 )
 from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output_with_retry
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
@@ -62,7 +63,7 @@ class RewrittenTurn(BaseModel):
     text: str = Field(description="The rewritten turn.")
 
 
-class RewrittenTurns(BaseModel):
+class RewrittenTurns(OutputSchema):
     """The model's answer for one part: one entry per input turn."""
 
     turns: list[RewrittenTurn] = Field(default_factory=list)

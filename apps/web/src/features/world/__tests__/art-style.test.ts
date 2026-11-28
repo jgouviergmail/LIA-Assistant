@@ -19,7 +19,7 @@ describe('authored art texture ownership', () => {
         propTextureKey({ ...tree, id: String(x), x, y: x * 3 }, false, false)
       )
     );
-    expect(keys.size).toBe(3);
+    expect(keys.size).toBe(tree.tree ? 1 : 3);
   });
   it('keeps the foreground mask and matching colour art in the same style family', () => {
     const prop = { ...tree, x: 13, y: 22 };

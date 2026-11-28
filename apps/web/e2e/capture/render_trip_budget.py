@@ -1,7 +1,9 @@
 """Render a fictional, interactive trip-budget skill for the public UI captures.
 
-This fixture follows the skill frame contract. It runs locally during capture;
-it is not installed as a system skill and never contacts a booking provider.
+This fixture follows the skill output contract. ``render_native_cards.py`` passes
+its envelope through the production skill output builder, so the captures show
+the frame exactly as the API serves it (content policy and auto-resize included).
+It is not installed as a system skill and never contacts a booking provider.
 """
 
 import json
@@ -89,20 +91,27 @@ update();
 </script></body></html>"""
 
 
-def main() -> None:
-    """Emit the same frame envelope a scripted interactive skill returns."""
-    json.load(sys.stdin)
-    json.dump(
-        {
-            "frame": {
-                "title": "Weekend Budget Studio",
-                "html": HTML,
-                "aspect_ratio": 1.65,
-            }
+def envelope() -> dict:
+    """The stdout a scripted interactive skill writes: its text and its frame.
+
+    ``text`` is required by the skill output contract (``parse_skill_stdout``):
+    without it, the whole stdout would be read as plain text and no frame shown.
+    """
+    return {
+        "text": "An interactive budget studio for a weekend in Lyon: two travellers, "
+        "two nights, and a budget you can adjust.",
+        "frame": {
+            "title": "Weekend Budget Studio",
+            "html": HTML,
+            "aspect_ratio": 1.65,
         },
-        sys.stdout,
-        ensure_ascii=False,
-    )
+    }
+
+
+def main() -> None:
+    """Emit the envelope on stdout, as the skill runner reads it."""
+    json.load(sys.stdin)
+    json.dump(envelope(), sys.stdout, ensure_ascii=False)
 
 
 if __name__ == "__main__":

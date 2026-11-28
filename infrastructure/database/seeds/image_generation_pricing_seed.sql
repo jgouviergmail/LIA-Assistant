@@ -10,6 +10,14 @@
 -- output tokens at the published $30 per million, the input tokens not counted,
 -- like every OpenAI row here. It offers xhigh and max as well: no row, the
 -- family publishes low, medium and high).
+-- Amended: 2026-11-18 (Gemini Nano Banana 2.1, ADR-305, migration f2b8d4e6a1c9):
+-- the image tokens at the published 30 USD per million
+-- (ai.google.dev/gemini-api/docs/pricing, Standard tier, no introductory rate) --
+-- 1,120 tokens at 1K and 3,780 at 4K measured on the API that day (the size
+-- table's 2,520 at 4K is not what the API bills), 1,680 at 2K. Three
+-- orientations at each resolution; the family accepts every size of the vendor's
+-- table. Its reference images and its thinking are billed as TOKENS, at the
+-- model's tariff in llm_pricing_seed.sql, so no reference-image price here.
 -- Prices in USD per generated image, plus, for a family that bills them per
 -- image, per reference image sent to an edit (cost_per_input_image_usd).
 --
@@ -128,7 +136,16 @@ INSERT INTO image_generation_pricing (
     (gen_random_uuid(), 'qwen'::llm_provider_enum, 'qwen-image-3.0-pro', 'standard', '1024x1536', 0.034380, 0.002750, '2026-09-23T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'qwen'::llm_provider_enum, 'qwen-image-3.0-pro', 'standard', '2048x2048', 0.068761, 0.002750, '2026-09-23T00:00:00+00:00', true, NOW(), NOW()),
     (gen_random_uuid(), 'qwen'::llm_provider_enum, 'qwen-image-3.0-pro', 'standard', '2448x1632', 0.068761, 0.002750, '2026-09-23T00:00:00+00:00', true, NOW(), NOW()),
-    (gen_random_uuid(), 'qwen'::llm_provider_enum, 'qwen-image-3.0-pro', 'standard', '1632x2448', 0.068761, 0.002750, '2026-09-23T00:00:00+00:00', true, NOW(), NOW())
+    (gen_random_uuid(), 'qwen'::llm_provider_enum, 'qwen-image-3.0-pro', 'standard', '1632x2448', 0.068761, 0.002750, '2026-09-23T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '1024x1024', 0.033600, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '1264x848', 0.033600, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '848x1264', 0.033600, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '2048x2048', 0.050400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '2528x1696', 0.050400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '1696x2528', 0.050400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '4096x4096', 0.113400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '5056x3392', 0.113400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW()),
+    (gen_random_uuid(), 'gemini'::llm_provider_enum, 'gemini-nano-banana-2.1', 'standard', '3392x5056', 0.113400, NULL, '2026-11-18T00:00:00+00:00', true, NOW(), NOW())
 ON CONFLICT (model, quality, size, effective_from) DO NOTHING;
 
 SET session_replication_role = DEFAULT;

@@ -9,8 +9,9 @@ travels under a sibling key with the same TTL. Every Redis transition is
 atomic and owner-checked. SQL retains the discussion reservation even when
 the Redis claim expires; expiry never proves a writer has stopped.
 
-The instance cap is a sorted set scored by expiry, pruned on read: a soft
-bound sized for the delegated-turn load, never a security boundary.
+The sorted set scored by expiry is a display/metrics count, pruned on read.
+The native SQL reservation owns atomic instance admission and retains unknown
+work even after this cache disappears; this count never grants capacity.
 
 A session may sleep (ADR-329): in standby no provider connection exists, the
 record lives to the standby bound instead of its cap, the cap is frozen and
@@ -21,10 +22,11 @@ instance count — a slot it does not use is a slot someone else may.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from redis.asyncio import Redis
 
@@ -36,8 +38,13 @@ from src.core.constants import (
     REDIS_KEY_LIVE_STANDBY,
     REDIS_KEY_LIVE_TOOL_BUDGET_PREFIX,
 )
-from src.core.conversation_execution import ExecutionRevoked
+from src.core.conversation_execution import ExecutionRevoked, TrainingLiveTarget
 from src.domains.live import session_scripts
+from src.domains.live.training_binding import (
+    encode_training_target,
+    stored_destination,
+    validate_training_binding,
+)
 
 _RECORD_SUFFIX: Final = ":record"
 #: The turns of a DIRECT session, kept until its end (ADR-301): a Redis LIST
@@ -113,11 +120,41 @@ class LiveSessionRecord:
     lia_conversation_revision: int | None = None
     lia_activity_id: uuid.UUID | None = None
     record_revision: int = 0
+    purpose: Literal["ordinary", "training"] = "ordinary"
+    training: TrainingLiveTarget | None = None
+    training_setup_digest: str | None = None
 
     def __post_init__(self) -> None:
         """A partial or malformed durable binding never silently becomes Main."""
         if type(self.record_revision) is not int or self.record_revision < 0:
             raise ValueError("Invalid Live record revision")
+        self._check_setup_digest()
+        if self.purpose == "training":
+            validate_training_binding(
+                self.training,
+                owner=self.user_id,
+                activity=self.lia_activity_id,
+                conversation=self.lia_conversation_id,
+                revision=self.lia_conversation_revision,
+                setup_empty=not self.setup_inputs,
+                mode=self.mode,
+            )
+            return
+        if self.purpose != "ordinary" or self.training is not None:
+            raise ValueError("Invalid Live purpose")
+        self._check_discussion_binding()
+
+    def _check_setup_digest(self) -> None:
+        """A private setup digest belongs to a training session and reads as a SHA-256."""
+        if self.training_setup_digest is not None and (
+            self.purpose != "training"
+            or not isinstance(self.training_setup_digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", self.training_setup_digest) is None
+        ):
+            raise ValueError("Invalid private Live setup digest")
+
+    def _check_discussion_binding(self) -> None:
+        """An ordinary session is bound to a discussion wholly, or not at all."""
         binding = (self.lia_conversation_id, self.lia_conversation_revision, self.lia_activity_id)
         if all(value is None for value in binding):
             return
@@ -132,6 +169,9 @@ class LiveSessionRecord:
     def to_json(self) -> str:
         """The record as stored."""
         payload: dict[str, Any] = asdict(self)
+        payload["training"] = (
+            encode_training_target(self.training) if self.training is not None else None
+        )
         payload["user_id"] = str(self.user_id)
         for name in ("lia_conversation_id", "lia_activity_id"):
             value = getattr(self, name)
@@ -141,6 +181,11 @@ class LiveSessionRecord:
             payload[name] = value.isoformat() if value else None
         payload["provider_conversation_ids"] = list(self.provider_conversation_ids)
         return json.dumps(payload)
+
+    def require_ordinary(self) -> None:
+        """A private practice session can never reach ordinary transcript or relay storage."""
+        if self.purpose != "ordinary":
+            raise ExecutionRevoked()
 
     # -- the standby (ADR-329) ---------------------------------------------------
 
@@ -211,6 +256,7 @@ class LiveSessionRecord:
     def from_json(cls, raw: str) -> LiveSessionRecord:
         """The record as read."""
         payload = json.loads(raw)
+        purpose, training = stored_destination(payload)
         started_at = datetime.fromisoformat(str(payload["started_at"]))
         # A record minted by the previous release carries no expiry: it was
         # minted under the default cap, and lives at most that cap plus grace.
@@ -260,6 +306,9 @@ class LiveSessionRecord:
                 else None
             ),
             record_revision=payload.get("record_revision", 0),
+            purpose=purpose,
+            training=training,
+            training_setup_digest=payload.get("training_setup_digest"),
         )
 
 
@@ -308,6 +357,7 @@ class LiveSessionStore:
         Returns:
             How many rows were kept.
         """
+        record.require_ordinary()
         if not rows:
             return 0
         kept = int(
@@ -340,6 +390,7 @@ class LiveSessionStore:
         belongs to the next connection, and two standbys racing never relay
         a row twice. The list never holds more than ``max_rows``.
         """
+        record.require_ordinary()
         raw = await self._redis.eval(
             session_scripts.DRAIN,
             2,
@@ -362,6 +413,7 @@ class LiveSessionStore:
 
     async def _read_list(self, record: LiveSessionRecord, key: str) -> list[bytes | str]:
         """Read the named session's side list atomically with its ownership check."""
+        record.require_ordinary()
         raw = await self._redis.eval(
             session_scripts.READ_LIST, 2, self._claim_key(record.user_id), key, record.token
         )

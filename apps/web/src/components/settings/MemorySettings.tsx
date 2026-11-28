@@ -18,6 +18,8 @@ import {
   X,
 } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -250,8 +252,10 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
   // Confirm deletion of pinned memory
   const handleConfirmDeletePinned = async () => {
     if (memoryPendingDelete) {
-      await handleDeleteMemory(memoryPendingDelete.id);
-      setMemoryPendingDelete(null);
+      const acted = memoryPendingDelete;
+      await handleDeleteMemory(acted.id);
+      // A confirmation opened meanwhile for another memory stays open: only this one is done.
+      setMemoryPendingDelete(current => (current?.id === acted.id ? null : current));
     }
   };
 
@@ -301,10 +305,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
   const content = (
     <div className="space-y-4">
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoadingSpinner size="default" />
-          {t('common.loading')}
-        </div>
+        <ListSkeleton rows={4} label={t('common.loading')} />
       ) : (
         <>
           {/* Global Toggle */}
@@ -361,9 +362,14 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
               key: 'delete-all',
               label: t('memories.delete_all'),
               icon: Trash2,
-              disabled: total === 0 || deletingAll,
+              // Busy, never disabled, while the deletion runs: the confirmation
+              // hands the focus back to this control as it closes. Nothing left to
+              // delete — what that very deletion brings — is refused, never disabled.
+              blocked: total === 0,
               loading: deletingAll,
-              onSelect: () => setConfirmDeleteAllOpen(true),
+              onSelect: () => {
+                if (total > 0) setConfirmDeleteAllOpen(true);
+              },
             }}
           />
           {/* The Import action opens it: out of the page for every reader, so
@@ -413,11 +419,11 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
 
           {/* Memories List */}
           {total === 0 ? (
-            <div className="rounded-lg border border-dashed bg-background p-6 text-center text-muted-foreground">
-              <Brain className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              <p>{t('memories.empty')}</p>
-              <p className="text-xs mt-1">{t('memories.empty_hint')}</p>
-            </div>
+            <EmptyState
+              icon={Brain}
+              title={t('memories.empty')}
+              description={t('memories.empty_hint')}
+            />
           ) : (
             <Accordion type="multiple" defaultValue={[]} className="space-y-2">
               {Object.entries(groupedMemories).map(([category, categoryMemories]) => (
@@ -639,13 +645,10 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
                 </Button>
                 <Button
                   onClick={handleSaveEdit}
-                  disabled={updating || !isMemoryTextSavable(editForm, limits)}
+                  disabled={!isMemoryTextSavable(editForm, limits)}
+                  isLoading={updating}
                 >
-                  {updating ? (
-                    <LoadingSpinner size="default" className="mr-1" />
-                  ) : (
-                    <Save className="h-4 w-4 mr-1" />
-                  )}
+                  <Save className="h-4 w-4 mr-1" />
                   {t('common.save')}
                 </Button>
               </DialogFooter>
@@ -676,13 +679,10 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
                 </Button>
                 <Button
                   onClick={handleSaveCreate}
-                  disabled={creating || !isMemoryTextSavable(createForm, limits)}
+                  disabled={!isMemoryTextSavable(createForm, limits)}
+                  isLoading={creating}
                 >
-                  {creating ? (
-                    <LoadingSpinner size="default" className="mr-1" />
-                  ) : (
-                    <Plus className="h-4 w-4 mr-1" />
-                  )}
+                  <Plus className="h-4 w-4 mr-1" />
                   {t('memories.create_button')}
                 </Button>
               </DialogFooter>
@@ -708,7 +708,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
                 <AlertDialogDescription>
                   {t('memories.confirm_delete_pinned_description')}
                   {memoryPendingDelete && (
-                    <span className="block mt-2 p-2 bg-card rounded text-foreground text-sm">
+                    <span className="block mt-2 p-2 bg-card rounded-lg text-foreground text-sm">
                       {memoryPendingDelete.content}
                     </span>
                   )}
@@ -717,8 +717,15 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={deleting}>{t('common.cancel')}</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={handleConfirmDeletePinned}
-                  disabled={deleting}
+                  // Busy, never disabled: the focused confirm keeps the keyboard, the guard refuses.
+                  aria-disabled={deleting || undefined}
+                  onClick={event => {
+                    if (deleting) {
+                      event.preventDefault();
+                      return;
+                    }
+                    void handleConfirmDeletePinned();
+                  }}
                   variant="destructive"
                 >
                   {deleting ? (

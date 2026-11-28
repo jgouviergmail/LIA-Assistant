@@ -89,6 +89,12 @@ class LLMAgentConfig(BaseModel):
         gt=0,
         description="Maximum tokens for LLM output",
     )
+    writing_input_tokens: int | None = Field(
+        default=None, gt=0, description="Input token ceiling of the Writing slot"
+    )
+    writing_framing_tokens: int | None = Field(
+        default=None, gt=0, description="Tokens reserved for framing a Writing model call"
+    )
 
     # Optional timeout
     timeout_seconds: float | None = Field(

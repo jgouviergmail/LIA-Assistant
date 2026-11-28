@@ -4,7 +4,7 @@
  * A native radio group showing the EFFECTIVE rhythm the API publishes (the
  * person's choice, else the instance default), a choice persisted through the
  * generic profile update then refreshed and toasted, the no-op re-selection,
- * the error toast, and the group disabled while a choice is being saved.
+ * the error toast, and the group busy (never disabled) while a choice is being saved.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -93,20 +93,35 @@ describe('UsagePreferencesSettings', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('the group is disabled while a choice is being saved', async () => {
+  it('keeps the chosen radio focused while its choice is saved: busy, never disabled', async () => {
     let release: () => void = () => {};
     patch.mockReturnValue(new Promise<void>(resolve => (release = resolve)));
     useAuth.mockReturnValue(authed({ exchange_rhythm: 'occasional' }));
     const { user } = renderWithProviders(<UsagePreferencesSettings lng="en" />);
+    const group = screen.getByRole('group', { name: `${PREFIX}.legend` });
+    const frequent = screen.getByRole('radio', { name: OPTION('frequent') });
 
-    await user.click(screen.getByRole('radio', { name: OPTION('frequent') }));
+    await user.click(frequent);
 
-    await waitFor(() =>
-      expect(screen.getByRole('group', { name: `${PREFIX}.legend` })).toBeDisabled()
-    );
+    await waitFor(() => expect(group).toHaveAttribute('aria-busy', 'true'));
+    // Disabling the group would throw the radio holding the focus back to <body>.
+    expect(group).not.toBeDisabled();
+    expect(frequent).not.toBeDisabled();
+    expect(frequent).toHaveAttribute('aria-disabled', 'true');
+    expect(frequent).toHaveFocus();
+    // The guard, not an attribute, refuses another choice meanwhile.
+    await user.click(frequent);
+    expect(patch).toHaveBeenCalledTimes(1);
+
     release();
-    await waitFor(() =>
-      expect(screen.getByRole('group', { name: `${PREFIX}.legend` })).not.toBeDisabled()
-    );
+    await waitFor(() => expect(group).not.toHaveAttribute('aria-busy'));
+    expect(frequent).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('stays disabled without an account: there is nothing to choose for', () => {
+    useAuth.mockReturnValue({ user: null, refreshUser: vi.fn() });
+    renderWithProviders(<UsagePreferencesSettings lng="en" />);
+
+    expect(screen.getByRole('group', { name: `${PREFIX}.legend` })).toBeDisabled();
   });
 });

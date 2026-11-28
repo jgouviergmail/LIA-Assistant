@@ -279,8 +279,10 @@ class TestInjectAutoresizeScript:
         assert "getBoundingClientRect" in _AUTORESIZE_SCRIPT
         assert "rect.bottom" in _AUTORESIZE_SCRIPT
 
-    def test_snippet_resets_html_body_margin_padding(self) -> None:
-        # Inline <style> resets html/body margin+padding so default browser
-        # margins don't inflate the measurement.
+    def test_snippet_resets_html_body_margin_but_keeps_the_skills_padding(self) -> None:
+        # Inline <style> resets html/body margins: the browser's defaults sit
+        # outside the measured box and would cut the frame short. A skill's own
+        # padding lies inside that box and is its layout (every system skill sets
+        # one), so it is never forced to zero.
         assert "margin:0!important" in _AUTORESIZE_SCRIPT
-        assert "padding:0!important" in _AUTORESIZE_SCRIPT
+        assert "padding:0!important" not in _AUTORESIZE_SCRIPT

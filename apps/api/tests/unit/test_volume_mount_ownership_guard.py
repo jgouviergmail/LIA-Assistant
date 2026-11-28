@@ -50,6 +50,22 @@ _MKDIR_RE = re.compile(r"\bmkdir\b([^&|;\n]*)")
 # nothing about a directory that will host a volume.
 _CHOWN_RE = re.compile(r"(?<![-\w])chown\s([^&|;\n]*)")
 
+# A backslash at the end of a line continues the instruction on the next one:
+# joined first, or the paths after the break escape both commands above.
+_CONTINUATION_RE = re.compile(r"\\\r?\n")
+
+
+def _instructions(dockerfile: Path) -> str:
+    """The Dockerfile with every continued line joined to the one it continues.
+
+    Args:
+        dockerfile: Dockerfile to read.
+
+    Returns:
+        Its text, one logical instruction per line (offsets keep their order).
+    """
+    return _CONTINUATION_RE.sub(" ", dockerfile.read_text(encoding="utf-8"))
+
 
 def _compose() -> dict[str, Any]:
     """Parse the production compose file.
@@ -165,7 +181,7 @@ def _mkdir_sites(dockerfile: Path) -> list[tuple[int, list[str]]]:
     Returns:
         ``(character_offset, created_paths)`` pairs in file order.
     """
-    text = dockerfile.read_text(encoding="utf-8")
+    text = _instructions(dockerfile)
     return [(m.start(), _absolute_path_tokens(m.group(1))) for m in _MKDIR_RE.finditer(text)]
 
 
@@ -179,7 +195,7 @@ def _chown_sites(dockerfile: Path) -> list[tuple[int, str, list[str]]]:
         ``(character_offset, user, target_paths)`` triples in file order. ``user``
         is the part before ``:`` of the owner spec.
     """
-    text = dockerfile.read_text(encoding="utf-8")
+    text = _instructions(dockerfile)
     sites: list[tuple[int, str, list[str]]] = []
     for match in _CHOWN_RE.finditer(text):
         owner = ""
@@ -474,3 +490,21 @@ def test_mkdir_p_covers_its_ancestors(tmp_path: Path) -> None:
 
     assert _destinations_missing_creation(["/app/data/skills"], dockerfile) == []
     assert _destinations_missing_ownership(["/app/data/skills"], dockerfile) == []
+
+
+def test_a_continued_instruction_is_read_whole(tmp_path: Path) -> None:
+    """Paths after a ``\\`` line break are created AND owned, like the rest of the RUN.
+
+    Args:
+        tmp_path: pytest temporary directory.
+    """
+    dockerfile = _write_dockerfile(
+        tmp_path,
+        "FROM python\nRUN mkdir -p /app/data/attachments \\\n"
+        "        /app/data/rag_uploads /app/data/exports \\\n"
+        "    && chown -R appuser:appuser /app/data\nUSER appuser\n",
+    )
+    destinations = ["/app/data/rag_uploads", "/app/data/exports"]
+
+    assert _destinations_missing_creation(destinations, dockerfile) == []
+    assert _destinations_missing_ownership(destinations, dockerfile) == []

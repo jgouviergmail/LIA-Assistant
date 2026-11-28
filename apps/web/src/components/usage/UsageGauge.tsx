@@ -1,6 +1,9 @@
 'use client';
 
 import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+
+import { formatCompactNumber } from '@/lib/format';
 import type { LimitDetail } from '@/types/usage-limits';
 
 /** Color thresholds for usage gauge */
@@ -18,16 +21,6 @@ function getGaugeColor(pct: number | null): string {
   return 'bg-red-500';
 }
 
-/**
- * Format large numbers compactly: 1234 → 1 234, 1234567 → 1.23M, 1234567890 → 1.23B
- */
-function formatCompact(v: number): string {
-  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1)}B`;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 100_000) return `${(v / 1_000).toFixed(0)}K`;
-  return v.toLocaleString();
-}
-
 interface UsageGaugeProps {
   /** Limit detail with current value, limit, and percentage */
   detail: LimitDetail;
@@ -35,7 +28,7 @@ interface UsageGaugeProps {
   label: string;
   /** Mode: period or absolute */
   mode: 'period' | 'absolute';
-  /** Optional value formatter (defaults to compact formatting) */
+  /** Optional value formatter (defaults to a compact count in the app's language) */
   formatValue?: (v: number) => string;
   /** Translation function */
   t: TFunction;
@@ -53,10 +46,12 @@ export function UsageGauge({
   detail,
   label,
   mode: _mode,
-  formatValue = formatCompact,
+  formatValue,
   t,
   size = 'md',
 }: UsageGaugeProps) {
+  const { i18n } = useTranslation();
+  const format = formatValue ?? ((v: number) => formatCompactNumber(v, i18n.language));
   const isUnlimited = detail.limit === null;
   const pct = detail.usage_pct ?? 0;
   const cappedPct = Math.min(pct, 100);
@@ -72,7 +67,7 @@ export function UsageGauge({
             t('usage_limits.unlimited')
           ) : (
             <>
-              {formatValue(detail.current)}/{formatValue(detail.limit!)}{' '}
+              {format(detail.current)}/{format(detail.limit!)}{' '}
               <span className="text-muted-foreground">({Math.min(Math.round(pct), 9999)}%)</span>
             </>
           )}

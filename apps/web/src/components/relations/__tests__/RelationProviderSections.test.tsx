@@ -26,20 +26,10 @@ import {
   ProviderNote,
   hasPayload,
   providerNoteKey,
-  selectedSubjects,
 } from '../RelationProviderSections';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-
-// Chat deep links are REAL navigations since 2026-08-01 (ADR-192): the App
-// Router restored the search params of the entry it already held, so a second
-// deep link in a session left with the FIRST one's URL. The oracle is the same
-// href — only the door changed.
-const openChat = vi.fn();
-vi.mock('@/lib/chat-deep-link', () => ({
-  openChatDeepLink: (href: string) => openChat(href),
-}));
 
 function section(over: Partial<ContextSection> = {}): ContextSection {
   return {
@@ -183,14 +173,7 @@ describe('ProviderEmailsSection', () => {
   /** Renders the section and OPENS it — the panel starts folded. */
   async function renderEmails(shown: ContextSection = emails) {
     const utils = renderWithProviders(
-      <ProviderEmailsSection
-        section={shown}
-        personName="Gérard Dupont"
-        windowDays={365}
-        lng="fr"
-        busy={false}
-        onRefresh={vi.fn()}
-      />
+      <ProviderEmailsSection section={shown} windowDays={365} busy={false} onRefresh={vi.fn()} />
     );
     await utils.user.click(screen.getByRole('button', { name: /relations.section_emails/ }));
     return utils;
@@ -236,7 +219,7 @@ describe('ProviderEmailsSection', () => {
     const { container } = await renderEmails();
     // 'Relance' has excerpt: null — its row must carry the subject and no
     // empty line pretending the message was blank.
-    const relance = screen.getByText('Relance').closest('label');
+    const relance = screen.getByText('Relance').closest('li');
     expect(relance).not.toBeNull();
     // Four lines at most since 2026-10-22: twice what a phone used to show.
     expect(relance?.querySelectorAll('.line-clamp-4')).toHaveLength(0);
@@ -250,72 +233,10 @@ describe('ProviderEmailsSection', () => {
     expect(screen.getAllByText(/\d{2}:\d{2}/).length).toBeGreaterThan(0);
   });
 
-  it('offers the summary only once something is selected', async () => {
-    const { user } = await renderEmails();
-    expect(screen.queryByRole('button', { name: /relations.emails_summarize/ })).toBeNull();
-
-    await user.click(screen.getAllByRole('checkbox')[0]);
-    expect(screen.getByRole('button', { name: /relations.emails_summarize/ })).toBeInTheDocument();
-  });
-
-  it('sends the request to the chat as an auto-sent INTENT', async () => {
-    openChat.mockClear();
-    const { user } = await renderEmails();
-
-    await user.click(screen.getAllByRole('checkbox')[1]);
-    await user.click(screen.getByRole('button', { name: /relations.emails_summarize/ }));
-
-    expect(openChat).toHaveBeenCalledTimes(1);
-    const href = String(openChat.mock.calls[0][0]);
-    // `?intent=` and not `?draft=`: ticking messages and pressing a named
-    // button IS the deliberate act — and the request goes to LIA, not to a
-    // human (ADR-173, where `?draft=` is reserved for writing to someone).
-    expect(href).toContain('intent=');
-    expect(href).not.toContain('draft=');
-  });
-
-  it('counts only the ticked messages STILL on the page', async () => {
-    // A refresh can retire a message whose id is still selected. Offering to
-    // summarize three while handing over two would be a claim the request
-    // itself contradicts.
-    const { user, rerender } = renderWithProviders(
-      <ProviderEmailsSection
-        section={emails}
-        personName="Gérard Dupont"
-        windowDays={365}
-        lng="fr"
-        busy={false}
-        onRefresh={vi.fn()}
-      />
-    );
-    await user.click(screen.getByRole('button', { name: /relations.section_emails/ }));
-    await user.click(screen.getAllByRole('checkbox')[0]);
-    await user.click(screen.getAllByRole('checkbox')[1]);
-    expect(screen.getByRole('button', { name: /relations.emails_summarize/ })).toBeVisible();
-
-    // The section comes back with only ONE of the two selected messages.
-    rerender(
-      <ProviderEmailsSection
-        section={section({ status: 'ok', emails: [emails.emails[0]] })}
-        personName="Gérard Dupont"
-        windowDays={365}
-        lng="fr"
-        busy={false}
-        onRefresh={vi.fn()}
-      />
-    );
-    await user.click(screen.getByRole('button', { name: /relations.section_emails/ }));
-    expect(selectedSubjects([emails.emails[0]], [emails.emails[0].id, 'gone'])).toBe(
-      '« Devis chantier »'
-    );
-  });
-
-  it('unticking removes the message from the request', async () => {
-    const { user } = await renderEmails();
-    const [first] = screen.getAllByRole('checkbox');
-    await user.click(first);
-    await user.click(first);
-    expect(screen.queryByRole('button', { name: /relations.emails_summarize/ })).toBeNull();
+  it('offers nothing to tick: a row reads as it is (owner request 2026-11-24)', async () => {
+    await renderEmails();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /summar/i })).toBeNull();
   });
 });
 
@@ -556,50 +477,5 @@ describe('the one sentence unusable sections may say', () => {
   it('renders nothing at all for a null key', () => {
     const { container } = renderWithProviders(<ProviderNote noteKey={null} />);
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('selectedSubjects', () => {
-  const emails = [
-    {
-      id: 'm1',
-      direction: 'received' as const,
-      subject: 'Devis',
-      occurred_at: null,
-      excerpt: null,
-    },
-    {
-      id: 'm2',
-      direction: 'sent' as const,
-      subject: 'Relance',
-      occurred_at: null,
-      excerpt: null,
-    },
-    {
-      id: 'm3',
-      direction: 'received' as const,
-      subject: 'Merci',
-      occurred_at: null,
-      excerpt: null,
-    },
-  ];
-
-  it('carries ONLY what was ticked', () => {
-    expect(selectedSubjects(emails, ['m2'])).toBe('« Relance »');
-  });
-
-  it('keeps the list order, not the click order', () => {
-    // The reader asked about a conversation; a chronological request reads
-    // like one.
-    expect(selectedSubjects(emails, ['m3', 'm1'])).toBe('« Devis », « Merci »');
-  });
-
-  it('is empty when nothing is ticked', () => {
-    expect(selectedSubjects(emails, [])).toBe('');
-  });
-
-  it('ignores an id that is no longer on the page', () => {
-    // A refresh can retire a message while its id is still selected.
-    expect(selectedSubjects(emails, ['gone', 'm1'])).toBe('« Devis »');
   });
 });

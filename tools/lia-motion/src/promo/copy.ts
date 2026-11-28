@@ -2,7 +2,7 @@
  * Every word the film shows, in one place (French edition).
  *
  * Claims are the landing page's own (`apps/web/locales/fr/translation.json`,
- * `landing.*`): 20+ specialised agents, 14 personalities, six interface
+ * `landing.*`): 39 specialised agents, 14 personalities, six interface
  * languages, sensitive actions confirmed by the person. Names and data are
  * fictitious. Another language is another copy of this object, rendered as
  * its own reviewed composition.
@@ -54,7 +54,7 @@ export const COPY = {
     memory: ['Mémoire avancée', 'Chaque souvenir qualifié, rappelé au bon moment.'],
     interests: ['Centres d’intérêt', 'Elle suit tes sujets et t’en apporte l’essentiel.'],
     habits: ['Habitudes', 'Ton rythme appris, visible et corrigeable.'],
-    commitments: ['Engagements', '« Je dois », « On me doit » : rien ne se perd.'],
+    growth: ['Développement personnel', 'Répète, pratique une langue, concentre-toi.'],
     portrait: ['Comment LIA te perçoit', 'Son regard sur toi, en toute transparence.'],
     psyche: ['Sa psyché', 'Humeur et émotions qui nuancent chaque échange.'],
     personas: ['Personnalités et avatars', '14 caractères, des compagnons animés.'],
@@ -67,7 +67,7 @@ export const COPY = {
     skills: ['Compétences (skills)', 'Tes savoir-faire, décrits en une phrase.'],
     mcp: ['MCP et plugins', 'Branche tes outils et tes extensions.'],
     spaces: ['Espaces de connaissances', 'Interroge tes documents, sources citées.'],
-    menus: ['Menus contextuels', 'Un clic sur un mail : « Demander à LIA ».'],
+    writing: ['Rédaction', 'Ses propositions, en modifications suivies.'],
     pages: ['Pages interactives', 'Un jeu, un quiz, un outil, en une phrase.'],
   },
   foresee: {
@@ -77,7 +77,7 @@ export const COPY = {
     discussions: ['Discussions proactives', 'Elle ouvre la conversation au bon moment.'],
     reminders: ['Rappels', 'Uniques ou récurrents, jamais oubliés.'],
     routines: ['Actions planifiées', 'À l’heure dite, sur condition ou par webhook.'],
-    push: ['Notifications push', 'Sur ton téléphone comme sur ton ordinateur.'],
+    media: ['Média', 'Le film de ta liste ? Elle te dit quand il passe.'],
     radio: ['Radio LIA', 'Tes infos et ta journée, lues pour toi.'],
   },
   channels: {
@@ -113,7 +113,7 @@ export const COPY = {
   },
   linked: {
     title: 'Tout est relié.',
-    agents: '20+ agents spécialisés. Une seule assistante.',
+    agents: '39 agents spécialisés. Une seule assistante.',
   },
   simple: {
     devices: 'Sur ordinateur et téléphone.',

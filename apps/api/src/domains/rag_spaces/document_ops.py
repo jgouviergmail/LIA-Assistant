@@ -20,26 +20,34 @@ import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
+import structlog
 from fastapi import status
 
 from src.core.config import settings
 from src.core.constants import RAG_SPACES_ARCHIVE_MISSING_MEMBER
 from src.core.exceptions import BaseAPIException
-from src.domains.rag_spaces.archive_names import archive_name_reservations, unique_archive_name
+from src.domains.rag_spaces.archive_names import (
+    archive_name_reservations,
+    unique_archive_name,
+)
 from src.domains.rag_spaces.document_access import (
     document_file_path,
     managed_document_code,
     owned_document,
+    raise_document_file_missing,
     raise_document_not_found,
 )
-from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
 from src.domains.rag_spaces.document_move_files import (
     StagedDocumentFile,
-    rollback_staged_file,
+    publish_staged_file,
     stage_document_file,
 )
+from src.domains.rag_spaces.file_lifecycle import (
+    cleanup_retired_files,
+    close_failed_file,
+)
+from src.domains.rag_spaces.generation_repository import RAGGenerationRepository
 from src.domains.rag_spaces.models import is_terminal_document_status
-from src.domains.rag_spaces.reindex import get_reindex_status
 from src.domains.rag_spaces.schemas import (
     RAGBatchSkipped,
     RAGDocumentBatchResponse,
@@ -47,14 +55,14 @@ from src.domains.rag_spaces.schemas import (
 )
 from src.domains.rag_spaces.service import raise_system_space_protected
 from src.domains.users.file_writers import account_file_write
+from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.file_transfer import LocalFileRead
-from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
     from src.domains.rag_spaces.models import RAGDocument, RAGSpace
     from src.domains.rag_spaces.service import RAGSpaceService
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
 
 __all__ = [
     "build_archive",
@@ -72,16 +80,6 @@ __all__ = [
 # ---------------------------------------------------------------------------
 # Refusals (stable ``code`` the frontend localizes)
 # ---------------------------------------------------------------------------
-
-
-def raise_document_file_missing(document_id: uuid.UUID) -> NoReturn:
-    """404: the row exists but its file is gone from the disk."""
-    raise BaseAPIException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail={"code": "document_file_missing"},
-        log_event="rag_document_file_missing",
-        document_id=str(document_id),
-    )
 
 
 def raise_archive_too_large(max_mb: int) -> NoReturn:
@@ -120,7 +118,7 @@ async def download_document(
         BaseAPIException: 404 when the row is not the caller's or the file is gone.
     """
     document = await owned_document(service, space_id, document_id, user_id)
-    path = document_file_path(document)
+    path = await asyncio.to_thread(document_file_path, document)
     if not await asyncio.to_thread(path.is_file):
         raise_document_file_missing(document_id)
     return path, document
@@ -181,14 +179,14 @@ async def build_archive(
     missing: list[str] = []
     taken = archive_name_reservations()
     for doc in documents:
-        path = document_file_path(doc)
+        path = await asyncio.to_thread(document_file_path, doc)
         name = unique_archive_name(doc.original_filename, taken)
         if await asyncio.to_thread(path.is_file):
             members.append((name, path))
         else:
             missing.append(name)
 
-    archive_path = await asyncio.to_thread(_write_archive, members, missing)
+    archive_path = await _owned_archive(members, missing)
     logger.info(
         "rag_archive_built",
         space_id=str(space_id),
@@ -196,6 +194,16 @@ async def build_archive(
         missing=len(missing),
     )
     return Path(archive_path), f"{space.name}.zip"
+
+
+async def _owned_archive(members: list[tuple[str, Path]], missing: list[str]) -> str:
+    """Join the writer and remove its unclaimed temporary file before cancellation returns."""
+    worker = asyncio.create_task(asyncio.to_thread(_write_archive, members, missing))
+    try:
+        return await finish_owned_task(worker)
+    except asyncio.CancelledError:
+        await finish_owned_task(asyncio.create_task(asyncio.to_thread(os.remove, worker.result())))
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -218,7 +226,11 @@ def document_move_refusal(document: RAGDocument, source: RAGSpace, target: RAGSp
 
 
 async def relocate_document_rows(
-    service: RAGSpaceService, document: RAGDocument, space_id: uuid.UUID, *, commit: bool = True
+    service: RAGSpaceService,
+    document: RAGDocument,
+    space_id: uuid.UUID,
+    *,
+    commit: bool = True,
 ) -> None:
     """Point a validated document and its chunks at the target in one transaction.
 
@@ -259,7 +271,7 @@ async def _move_one(
     if min(room_left, current_room) <= 0:
         return "document_limit_exceeded"
     try:
-        staged, digest = await _stage_gui_file(document, target.id, owner_id)
+        staged = await _stage_gui_file(document, target.id, owner_id)
     except OSError as exc:
         logger.warning(
             "rag_document_move_failed",
@@ -268,28 +280,31 @@ async def _move_one(
             error_type=type(exc).__name__,
         )
         return "document_move_failed"
-    filename, source_id = document.filename, source.id
-    committing = False
+    retirement: uuid.UUID | None = None
     try:
         await relocate_document_rows(service, document, target.id, commit=False)
-        committing = True
+        if staged is not None:
+            retirement = await publish_staged_file(service.db, staged)
         await service.db.commit()
     except BaseException:
-        if not committing:
+        if staged is None:
             await service.db.rollback()
-            if staged is not None:
-                await rollback_staged_file(staged)
-        # Unknown ACK keeps source and prepared destination available.
+        else:
+            await finish_owned_task(
+                asyncio.create_task(close_failed_file(service.db, staged.file_ticket))
+            )
         raise
-    await cleanup_deleted_document_file(owner_id, source_id, filename, digest)
+    if retirement is not None:
+        await cleanup_retired_files(only_ids=(retirement,))
     return None
 
 
 async def _stage_gui_file(
     document: RAGDocument, target_id: uuid.UUID, owner_id: uuid.UUID
-) -> tuple[StagedDocumentFile | None, str | None]:
+) -> StagedDocumentFile | None:
     try:
-        reader = LocalFileRead.open(document_file_path(document))
+        path = await asyncio.to_thread(document_file_path, document)
+        reader = await LocalFileRead.async_open(path)
     except FileNotFoundError:
         digest = None
     else:
@@ -297,7 +312,7 @@ async def _stage_gui_file(
             digest = reader.identity_digest
         finally:
             await reader.close()
-    staged = await stage_document_file(
+    return await stage_document_file(
         owner_id,
         document.space_id,
         target_id,
@@ -305,7 +320,6 @@ async def _stage_gui_file(
         digest,
         document.file_size,
     )
-    return staged, digest
 
 
 async def move_documents(
@@ -330,7 +344,7 @@ async def move_documents(
         The moved ids and the skipped ones with their reasons.
     """
     async with account_file_write(service.db, user_id):
-        if (await get_reindex_status()).get("in_progress"):
+        if await RAGGenerationRepository(service.db).has_unfinished_rebuilds():
             raise_reindex_in_progress()
         source = await service.get_space(space_id, user_id)
         target = await service.get_space(request.target_space_id, user_id)
@@ -399,7 +413,9 @@ async def bulk_delete_documents(
             skipped.append(RAGBatchSkipped(id=document_id, code=_skip_code(exc)))
         except Exception as exc:  # noqa: BLE001 - reported per document, never raised for the batch
             logger.warning(
-                "rag_document_bulk_delete_failed", document_id=str(document_id), error=str(exc)
+                "rag_document_bulk_delete_failed",
+                document_id=str(document_id),
+                error_type=type(exc).__name__,
             )
             skipped.append(RAGBatchSkipped(id=document_id, code="delete_failed"))
         else:

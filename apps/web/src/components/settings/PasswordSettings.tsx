@@ -143,7 +143,18 @@ export function PasswordSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDisable} disabled={busy} variant="destructive">
+            <AlertDialogAction
+              // Busy, never disabled: the focused confirm keeps the keyboard, the guard refuses.
+              aria-disabled={busy || undefined}
+              onClick={event => {
+                if (busy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleDisable();
+              }}
+              variant="destructive"
+            >
               {t('settings.security.password.disable_confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -13,7 +13,11 @@ from uuid import uuid4
 import pytest
 
 from src.domains.ingestion.delivery_types import DeliveryDisposition, DeliveryResult
-from src.domains.notifications.ntfy_delivery import NtfyBatch, NtfyTargetsUnreadable
+from src.domains.notifications.ntfy_delivery import (
+    NtfyBatch,
+    NtfyTargetsUnreadable,
+    NtfyViewAction,
+)
 from src.infrastructure.external.ntfy_client import NtfyOutcome
 from src.infrastructure.scheduler import ingestion_transport
 from src.infrastructure.scheduler.ingestion_delivery import DeliveryEnvelope
@@ -95,3 +99,9 @@ async def test_it_carries_the_generic_notice_and_opens_the_message(
     kwargs = door.await_args_list[-1].kwargs
     assert (kwargs["title"], kwargs["body"]) == ("Generic", "Generic")
     assert kwargs["click_path"] == f"/fr/dashboard/sms?message={envelope.message_id}"
+    # Open is the click; Reply opens the answer field. ntfy carries no act on LIA's data.
+    assert kwargs["actions"] == (
+        NtfyViewAction(
+            label="Répondre", path=f"/fr/dashboard/sms?message={envelope.message_id}&reply=1"
+        ),
+    )

@@ -47,6 +47,8 @@ export interface ConfirmOptions {
   description?: string;
   /** Label of the confirming button (defaults to the shared "Confirm"). */
   confirmLabel?: string;
+  /** Label of the refusing button, when "Cancel" would not say what staying means. */
+  cancelLabel?: string;
   /** Styles the confirming button as destructive. Defaults to true: every
    *  current caller is an irreversible admin action. */
   destructive?: boolean;
@@ -112,7 +114,7 @@ export function useConfirm(look: ConfirmLook = {}): UseConfirmReturn {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel variant={look.cancelVariant} onClick={() => settle(false)}>
-            {t('common.cancel')}
+            {options?.cancelLabel ?? t('common.cancel')}
           </AlertDialogCancel>
           {/* The variant, not a class rewrite: `AlertDialogAction` now resolves
               it through `buttonVariants`, so this button sits inside the

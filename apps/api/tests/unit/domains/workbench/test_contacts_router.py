@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 
 from src.core.constants import (
+    CONTACT_GROUPS_PER_SAVE_MAX,
     WORKBENCH_CONTACT_PHOTO_MAX_BYTES,
     WORKBENCH_CONTACT_VALUES_MAX,
     WORKBENCH_CONTACTS_IMPORT_MAX_BYTES,
@@ -39,11 +40,11 @@ from src.domains.workbench import router as router_module
 from src.domains.workbench.contacts_transfer import ContactsFile
 from src.domains.workbench.schemas.contacts import (
     Contact,
-    ContactGroup,
     ContactGroups,
     ContactHistory,
     ContactsImported,
     ContactsPage,
+    SavedContact,
 )
 
 pytestmark = pytest.mark.unit
@@ -60,14 +61,15 @@ _CONTACT = Contact(
     addresses=[],
     notes=None,
 )
+_SAVED = SavedContact(**_CONTACT.model_dump(), groups_not_applied=["Famille"])
 _PAGE = ContactsPage(items=[], next_page_token=None, truncated=False)
 _SERVICES: dict[str, Any] = {
     "list_contacts": _PAGE,
     "search_other": _PAGE,
     "list_groups": ContactGroups(groups=[]),
     "read_contact": _CONTACT,
-    "create_contact": _CONTACT,
-    "update_contact": _CONTACT,
+    "create_contact": _SAVED,
+    "update_contact": _SAVED,
     "delete_contact": None,
 }
 
@@ -124,6 +126,20 @@ _HISTORY = ContactHistory(
 
 
 class TestAHistory:
+    async def test_a_name_alone_can_request_sms(self, http: tuple[AsyncClient, object]) -> None:
+        client, _ = http
+        read = AsyncMock(return_value=_HISTORY)
+
+        with patch.object(contacts_history, "contact_history", read):
+            answer = await client.get(
+                "/workbench/contacts/history", params={"name": "Élodie Martin"}
+            )
+
+        assert answer.status_code == 200
+        assert answer.headers["cache-control"] == "no-store"
+        query = read.await_args.args[2]
+        assert (query.name, query.phone, query.address) == ("Élodie Martin", [], [])
+
     async def test_it_is_read_by_each_address_on_the_person_s_clock(
         self, http: tuple[AsyncClient, Any]
     ) -> None:
@@ -257,20 +273,6 @@ class TestAGroup:
         [
             ("GET", "/workbench/contacts/member-of?id=people/c1", None, "groups_of", 200),
             (
-                "POST",
-                "/workbench/contacts/groups/join",
-                {"contact_id": "people/c1", "name": "Family"},
-                "join_group",
-                200,
-            ),
-            (
-                "POST",
-                "/workbench/contacts/groups/leave",
-                {"contact_id": "people/c1", "group_id": "contactGroups/f"},
-                "leave_group",
-                204,
-            ),
-            (
                 "PATCH",
                 "/workbench/contacts/groups",
                 {"id": "contactGroups/f", "name": "Kin"},
@@ -290,10 +292,7 @@ class TestAGroup:
         code: int,
     ) -> None:
         client, _ = http
-        answers = {
-            "groups_of": ContactGroups(groups=[]),
-            "join_group": ContactGroup(id="contactGroups/f", name="Family", count=None),
-        }
+        answers = {"groups_of": ContactGroups(groups=[])}
         act = AsyncMock(return_value=answers.get(service))
 
         with patch.object(contacts_groups, service, act):
@@ -308,10 +307,10 @@ class TestAGroup:
         client, _ = http
         act = AsyncMock()
 
-        with patch.object(contacts_groups, "join_group", act):
-            answer = await client.post(
-                "/workbench/contacts/groups/join",
-                json={"contact_id": "people/c1", "name": "x" * 600},
+        with patch.object(contacts_groups, "rename_group", act):
+            answer = await client.patch(
+                "/workbench/contacts/groups",
+                json={"id": "contactGroups/f", "name": "x" * 600},
             )
 
         assert answer.status_code == 422
@@ -439,6 +438,14 @@ _ROUTES = [
     (
         "PATCH",
         "/workbench/contacts",
+        {"id": "people/c1", "groups": ["Famille", "Voisins"]},
+        "update_contact",
+        200,
+        "workbench_write",
+    ),
+    (
+        "PATCH",
+        "/workbench/contacts",
         {"id": "people/c1", "phones": []},
         "update_contact",
         200,
@@ -486,6 +493,21 @@ async def test_each_route_reaches_its_service_under_its_window(
                 ],
             },
         ),
+        (
+            "PATCH",
+            "/workbench/contacts",
+            {"id": "c1", "groups": [f"g{i}" for i in range(CONTACT_GROUPS_PER_SAVE_MAX + 1)]},
+        ),
+        (
+            "POST",
+            "/workbench/contacts",
+            {
+                "name": "Ana",
+                "groups": [f"g{i}" for i in range(CONTACT_GROUPS_PER_SAVE_MAX + 1)],
+                "idempotency_key": _KEY,
+            },
+        ),
+        ("PATCH", "/workbench/contacts", {"id": "c1", "groups": ["   "]}),
     ],
 )
 async def test_an_odd_request_asks_nothing(

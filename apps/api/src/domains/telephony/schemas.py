@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from src.core.constants import (
     PHONE_NUMBER_INPUT_MAX_LENGTH,
     PHONE_VERIFICATION_CODE_INPUT_MAX_LENGTH,
 )
+from src.domains.connectors.models import CONNECTOR_FUNCTIONAL_CATEGORIES, ConnectorType
 from src.domains.shared.phone_domains import PHONE_DOMAINS
 from src.domains.telephony.models import CallKind, PhoneCallOutcome, PhoneCallStatus
 from src.domains.voice_sessions.session import VoiceSessionMode
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class StructuredCallData(BaseModel):
@@ -63,7 +73,7 @@ class SelfCallData(BaseModel):
     )
 
 
-class SelfCallRelay(BaseModel):
+class SelfCallRelay(OutputSchema):
     """Structured output of the relay synthesis after an owner call (lot 4).
 
     ``relay_message`` is what the person would have typed — it becomes their
@@ -85,7 +95,7 @@ class SelfCallRelay(BaseModel):
     summary: str = Field(..., description="Neutral third-person recap of the call.")
 
 
-class ReturnProposal(BaseModel):
+class ReturnProposal(OutputSchema):
     """Structured output of the post-call return synthesis (P4.2, extended T01).
 
     ``summary`` is the factual record persisted on the ``PhoneCall`` row; the raw
@@ -165,11 +175,11 @@ class ReturnProposal(BaseModel):
 
 
 class PhoneNumberInfo(BaseModel):
-    """A phone number available in the user's ElevenLabs workspace (GET phone-numbers)."""
+    """A phone number available in the user's vendor workspace."""
 
     model_config = ConfigDict(extra="ignore")
 
-    phone_number_id: str = Field(..., description="ElevenLabs phone number id.")
+    phone_number_id: str = Field(..., description="The vendor's phone number id.")
     phone_number: str = Field(..., description="E.164 phone number.")
     provider: str | None = Field(default=None, description="twilio | sip_trunk | exotel.")
     assigned_agent: str | None = Field(
@@ -189,16 +199,33 @@ class OutboundCallResult(BaseModel):
 
 
 class KeyValidationResult(BaseModel):
-    """Outcome of validating a user-supplied ElevenLabs API key."""
+    """Outcome of validating a user-supplied vendor API key."""
 
     is_valid: bool = Field(..., description="Whether the key authenticated successfully.")
     message: str = Field(..., description="Validation detail (localized by the caller).")
 
 
+def _telephony_provider(value: ConnectorType) -> ConnectorType:
+    """Refuse a connector type outside the telephony category."""
+    if value not in CONNECTOR_FUNCTIONAL_CATEGORIES["telephony"]:
+        raise ValueError("not a telephony provider")
+    return value
+
+
+#: The vendor a wizard request is about: a connector type of the telephony
+#: category. A client older than the choice sends none and means the vendor the
+#: wizard started with.
+TelephonyProvider = Annotated[ConnectorType, AfterValidator(_telephony_provider)]
+
+
 class TelephonyKeyValidateRequest(BaseModel):
     """Body for the wizard's key-validation step."""
 
-    api_key: str = Field(..., min_length=8, max_length=512, description="ElevenLabs API key.")
+    api_key: str = Field(..., min_length=8, max_length=512, description="The vendor API key.")
+    provider: TelephonyProvider = Field(
+        default=ConnectorType.ELEVENLABS_TELEPHONY,
+        description="The telephony vendor the key belongs to (a connector type).",
+    )
 
 
 class TelephonyKeyValidateResponse(BaseModel):
@@ -215,11 +242,19 @@ class TelephonyActivateRequest(BaseModel):
     """Body for the wizard's activation step."""
 
     api_key: str = Field(..., min_length=8, max_length=512)
-    agent_phone_number_id: str = Field(
-        ..., min_length=1, description="Chosen ElevenLabs number id."
+    provider: TelephonyProvider = Field(
+        default=ConnectorType.ELEVENLABS_TELEPHONY,
+        description="The telephony vendor to activate (a connector type).",
     )
-    webhook_secret: str = Field(
-        ..., min_length=1, description="HMAC secret of the workspace post-call webhook."
+    agent_phone_number_id: str = Field(..., min_length=1, description="Chosen vendor number id.")
+    webhook_secret: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=512,
+        description=(
+            "HMAC secret of the post-call webhook, where the vendor's webhook is set by hand "
+            "on its portal; omitted where LIA writes the webhook on the agent itself."
+        ),
     )
     caller_number_display: str | None = Field(
         default=None, description="Human-readable caller number for the UI."
@@ -230,7 +265,7 @@ class TelephonyConnectorResponse(BaseModel):
     """Public view of the activated telephony connector (no secrets)."""
 
     status: str = Field(..., description="Connector status, e.g. 'active'.")
-    agent_id: str = Field(..., description="LIA-controlled ElevenLabs agent id.")
+    agent_id: str = Field(..., description="LIA-controlled vendor agent id.")
     agent_phone_number_id: str = Field(..., description="Bound phone number id.")
 
 

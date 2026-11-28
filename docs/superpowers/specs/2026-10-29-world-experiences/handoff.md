@@ -32,7 +32,8 @@ refresh the fact rather than silently changing an accepted contract.
 
 Keep stable identifiers:
 
-- F01–F13: current contract evidence in [contracts](contracts.md).
+- F01–F13: dated contract evidence in [contracts](contracts.md), qualified for
+  focus by the [2026-11-16 source refresh](01-focus-source-refresh.md).
 - D01–D11: owner choices in [decisions](decisions.md).
 - FOC, THE, LNG and CMP: feature acceptance criteria in the corresponding briefs.
 - G0–G5: delivery gates in the [master plan](README.md).
@@ -83,8 +84,8 @@ to passed merely because the plan is complete.
 
 | Workstream | Current status | Consumes | Must leave for the next consumer |
 |---|---|---|---|
-| Shared framing | D01–D11 accepted on 2026-11-03; detailed focus framing is next | Native contracts with a source refresh per feature | Accepted choices, detailed design and evidence boundaries |
-| Focus | Not implemented by this dossier | G0, native World and accounting | Proven session/recovery conventions and optional ticket link |
+| Shared framing | D01–D11 accepted on 2026-11-03; focus source refresh and detailed proposals documented on 2026-11-16 | Native contracts with a source refresh per feature | Accepted choices kept separate from R01–R12 fact corrections and P1–P9 proposals |
+| Focus | Design and B0–B6 corrected by the 2026-11-16 critical review; no implementation or runtime qualification | G0, native World and accounting, explicit native prerequisites in B1/B4a | Next: implementation only on explicit request; prove the corrected contracts and native regressions before reuse |
 | Theatre | Not implemented by this dossier | G0; focus conventions where useful | Isolated training lifecycle, Live matrix, feedback and attempt fixtures |
 | Language | Not implemented by this dossier | Qualified shared training contracts | Pedagogical extension, supported language evidence, saved-progress lifecycle |
 | Base camps | Not implemented by this dossier | Workboard; optional focus integration | Durable outcomes/references, permissions and real-work evidence |
@@ -183,3 +184,195 @@ informational and are not reported as repaired. The diff contains only the twelv
 dossier documents and their documentation-index entry. HEAD and the Git index
 byte hash match the starting snapshot; the pre-existing untracked entry remains.
 No runtime/source re-audit or feature implementation is claimed.
+
+## Focus framing update — 2026-11-16
+
+**Scope achieved:** detailed focus framing only, inline. Delivered the
+[complete product/technical design](01-focus-design.md),
+[fresh source/reuse/drift assessment](01-focus-source-refresh.md) and
+[ordered implementation and FOC validation plan](../../plans/2026-11-16-world-focus-lounge.md).
+Updated the focus brief, dossier reading order, historical-contract caveat and
+documentation index. D01–D11 and FOC-01–FOC-10 are unchanged; no new acceptance is
+recorded by silence. No shared interface has been implemented and G1 remains open.
+
+**Baseline:** `main`, HEAD `bde4c921c447884ac6411f660598dac0b7f38d53`, clean Git
+index/tracked working tree/ordinary untracked inventory. Index SHA-256:
+`17F74CA781DF1A00625C346B54BF219197949AF3E4275D51C4E26FBA4E653F1C`.
+The nested checkout mentioned in older histories was not used; ignored paths
+and other existing files were left alone. An initial broad file inventory met
+one access-denied cache directory under the API; subsequent source inspection
+used explicit paths and did not alter permissions or that directory.
+
+**Design conclusions:**
+
+- SQL-owned individual intervals and separately consented shared rhythms;
+  World and a native route host the same private controls.
+- Shared timing and admitted names are sufficient for co-presence. Private work,
+  ticket selection, coaching, recap and usage never enter the shared projection.
+- Proposed V1 has no pause or host-wide stop. Late arrivals accept remaining time;
+  departure preserves other people's deadline and outcome.
+- Optional written coaching has a stable attempt/run, requester attribution,
+  native quotas/registers and no automatic retry after uncertain dispatch.
+  Actual billing persistence and provider success are separate facts.
+- D07's 24-hour default covers transient content; the proposed clock starts at
+  effective interval termination, with bounded preparation. Saved outcomes and
+  native billing follow separate lifetimes; late output cannot recreate content.
+- Actual ticket changes stay in Workboard. Focus creates neither a camp, a
+  training lifecycle, a voice session nor a monetary reservation service.
+
+**Fact refresh, separate from decisions:** the current limiter's infrastructure
+location, ownerless instance-quota branch, tracker cancellation/persistence,
+native assist pattern, Workboard workspace/categories, effective capability
+publication, discussion runtime cleanup and Live discussion affinity all affect
+implementation. R01–R12 distinguish current code from historical explanatory
+prose. No deployed settings, production state or provider behavior was checked.
+
+**Remaining recommendations:** P1–P9, including independent focus/coaching
+capabilities, one private slot, small invite-only cohorts, no pause and bounded
+polling, remain reviewable. Numerical proposals and slot defaults require the
+measurements in the plan. Pilot thresholds must be agreed before analyzing
+outcomes. There is no contradiction requiring a new D arbitration now.
+
+**Implementation dependencies:** prove native accounting under recoverable
+persistence faults without double counting; make uncertain local-worker recovery
+explicit; integrate peer/account revocation atomically without import cycles;
+prove encrypted export/delete and physical mobile/audio behavior. Do not infer
+these from source readability or a green documentation audit.
+
+**Next step:** review this framing, then request business implementation explicitly
+if desired. The implementer starts at B0 with a fresh inventory and proceeds
+inline through B1–B6. Future theatre may borrow only proven contracts/fixtures;
+ordinary Live still archives/relays/learns and needs its own training isolation.
+Language follows that boundary; camps retain native ticket authority.
+
+**Documentation verification:** initial `task lint:docs:preview` exited 0 on the
+clean baseline. It reported no living broken links, stale code paths or orphan
+documents, and no quoted-fact drift. Historical findings were informational.
+
+| Final check, from the repository root | Exit / evidence |
+|---|---|
+| `task lint:docs:preview` | 0. No living broken links, stale paths or orphans; 118 quoted facts, 4 exempt, none drifted; maps current; language ratchet has no new/stale entries. Informational inventory remains 7 historical broken links, 408 historical stale paths and 24 roadmap paths. |
+| `apps/api/.venv/Scripts/python -B scripts/audit/agents_mirror.py` | 0. Generated mirror matches the unchanged source. |
+| `apps/api/.venv/Scripts/python -B scripts/audit/findings_register.py` | 0. Register consistent: 49 findings, 17 open including 3 P1, none past their horizon. This does not resolve those findings. |
+| `apps/api/.venv/Scripts/python -B scripts/audit/claude_md_budget.py` | 0. Existing instructions remain within their current budget. |
+| Inline read-only Python audit over the dossier, new plan and index | 0. 16 Markdown files, 639 local links and 11 Markdown anchors resolved; no stale source reference in this scope. Planned paths are explicitly identified. |
+| `git diff --check -- docs/INDEX.md docs/superpowers/specs/2026-10-29-world-experiences docs/superpowers/plans/2026-11-16-world-focus-lounge.md` | 0. A separate inline whitespace/newline check also covered all eight changed/new documents, including untracked additions. |
+| Read-only comparison with `HEAD` | FOC-01–FOC-10 rows and the complete accepted-decisions file are identical to baseline. |
+
+The inline design review checked time/lock ordering, command replay versus fresh
+source acquisition, invitation-preview consent, quota/dispatch uncertainty,
+source-dependent answer revocation and hosted-export expiry. The design and
+plan now state those boundaries explicitly. These checks qualify the documents
+only: no feature test count or runtime success is claimed.
+
+**Preservation:** HEAD, branch and the index byte hash match the baseline above;
+the staged diff remains empty. The ordinary Git inventory contains exactly this
+task's eight documentation paths: five modified files (index, dossier README,
+contracts, focus brief and handoff), plus the three new linked design, source
+refresh and plan documents. No unrelated working-tree change was observed in
+the final comparison. Ignored paths were not modified by this work.
+
+No business source, migration, feature test or runtime configuration was written.
+No feature/runtime test, paid model call, runtime mutation, stage, commit, push,
+deployment, worktree, subagent or another chat was used by this framing.
+
+## Critical review update — 2026-11-16
+
+The owner requested a complete critical review and documentary correction,
+without business code, subagents or Git operations. The review was performed
+inline against current source files. No Git command, including an audit task
+that internally calls Git, was invoked in this review phase.
+
+[C01–C15](01-focus-critical-review.md) record the original gaps, priorities,
+source evidence and corrections. The detailed design, B0–B6, brief, source
+refresh, contract caveat and reading order now agree. D01–D11 and all ten FOC
+acceptance rows remain unchanged.
+
+The most consequential corrections are mandatory native accounting-batch
+idempotency, monotonic capability revocation, separate content-free execution
+ownership, the actual peer-removal lock boundary, silent block handling,
+cross-worker cancellation and complete native export lifetime propagation.
+The plan now orders B3 before B4 and makes B4a a prerequisite to the paid offer.
+No monetary reservation, training system or new Workboard authority was added.
+
+This is a corrected implementation contract, not proof that those native
+extensions already exist. Provider uncertainty, already-delivered copies and
+unmeasured platform combinations keep the limits stated in the review. Native
+accounting/publication behavior must be proved on actual disposable services;
+document checks cannot pass G1.
+
+**Current documentation verification, from the repository root:**
+
+| Check | Exit / evidence |
+|---|---|
+| `apps/api/.venv/Scripts/python -B scripts/audit/agents_mirror.py` | 0. The generated mirror matches its unchanged source; no staged/index mode was used. |
+| `apps/api/.venv/Scripts/python -B scripts/audit/findings_register.py` | 0. Existing audit register consistent: 49 findings, 17 open including 3 P1, none past their horizon. These repository findings are distinct from C01–C15 and were not remediated by this review. |
+| `apps/api/.venv/Scripts/python -B scripts/audit/claude_md_budget.py` | 0. The unchanged instruction source remains within its existing budget. |
+| Inline `apps/api/.venv/Scripts/python -B -` filesystem audit | 0. 17 Markdown documents reachable from the index, 690 local links, 12 Markdown anchors and 25 inline source-reference occurrences checked. No broken link/anchor or unannotated stale source path in this scope. Whitespace, final newline and decoding checks pass for the eight review documents. |
+| Filesystem SHA-256 and accepted-row comparison against the review's captured starting files | No read failure. The complete accepted-decisions file and `docs/INDEX.md` are byte-identical; all ten FOC acceptance rows are identical. Seven existing documents changed and one critical-review document was added. |
+
+The inline audit calls only the read-only link/path parsers with filesystem
+existence (`tracked=None`), checks local heading anchors and scoped navigation,
+and forbids child-process creation. No Git discovery, network request, code
+generation or audit repair is part of that check. The full `lint:docs:preview`
+task was deliberately not run in this phase because its index/preview discovery
+invokes Git. Its earlier success above qualifies the initial framing only.
+
+No business source, migration, test or configuration file was written. No feature
+or runtime test was executed; there is no runtime pass count or provider/device
+qualification. All C01–C15 are corrected in the implementation documents, while
+their actual behavioral proofs remain assigned to B0–B6. This phase used no Git
+operation, subagent or runtime mutation.
+
+## Implementation authorization — 2026-11-16
+
+After the review the owner said “si tu es prêt, alors GO !”. Implementation is
+authorized inline, still without subagents or Git operations. The historical
+documentation-only verification above remains a record of those earlier phases.
+
+The [implementation ledger](../../plans/2026-11-16-world-focus-lounge-progress.md)
+records actual changes, commands, limits and outstanding batches. The first
+native prerequisite adds administrative setting revisions and a transaction
+fence for absent keys. It does not yet implement a Focus interval, a policy
+snapshot consumer or any of the ten complete acceptance journeys.
+
+## Theatre framing handoff — 2026-11-17
+
+The complete documentation-only Theatre framing is in the
+[product/UX/World design](02-theatre-design.md), [current-source map](02-theatre-source-refresh.md),
+[technical contracts](02-theatre-contracts.md), [qualification matrix](02-theatre-qualification.md),
+[inline critical review](02-theatre-critical-review.md) and
+[ordered T0–T8 plan](../../plans/2026-11-17-world-theatre.md). The
+[owner request](02-theatre-owner-request.md) preserves the full launch and Focus
+lessons; the [shared training contract and documented fixtures](training-contract.md)
+prepare Language reuse independently of Theatre's switch.
+
+Recommendation: a dedicated east-terrace pavilion and one private native workspace,
+with preparation, written/true-Live rehearsal, separate optional coach and one
+History. Current native accounting batches, capability revisions and Focus export
+guards were inspected; their earlier design gaps must not be repeated as current
+absence. Ordinary Live still needs purpose-aware isolation at every lifecycle
+door. Provider/device/SQL/audio/World evidence remains to be collected.
+
+D01–D11 and THE-01–THE-12 remain unchanged. No new material owner arbitration was
+needed for this proposal. This phase authorizes no Theatre implementation and
+passes neither G2 nor G3. Its read-only documentary checks and filesystem
+preservation limits are recorded in the critical review; Focus implementation
+authorization above does not extend to Theatre. Continue from T0 only under the
+next explicit authorization and fresh source evidence.
+
+## Language framing handoff — 2026-11-19
+
+The [Language handoff and critical review](03-language-handoff.md) records the
+actual index and working-tree comparison, later owner decisions and qualification
+limits. The [brief](03-language.md) links the product and private workspace,
+annotated physical implantation, reuse/contract matrix, LNG acceptance and
+provider corpus, complete owner request and ordered L0–L8 implementation plan.
+
+Recommend a paved extension from the east Theatre forecourt with a station and
+café, two practical goals, one private native workspace and packs for the five approved conversation languages
+for qualification in writing and true Live. Reuse Theatre's implemented
+isolated training, Live and accounting paths. Both runtime independence and
+Language-specific evidence still need proof. Confirm whether the 18 November
+Focus/Theatre kept-until-deleted default also applies to Language. G4 is open.
+This handoff authorizes no implementation or provider/device experiment.

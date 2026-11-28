@@ -17,18 +17,21 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import FISHAUDIO_TELEPHONY_WEBHOOK_PATH
 from src.core.dependencies import get_db
 from src.core.exceptions import raise_invalid_webhook_signature, raise_not_found_or_unauthorized
 from src.core.i18n import normalize_language
 from src.core.security.utils import encrypt_data
 from src.core.session_dependencies import get_current_active_session
 from src.core.user_display import resolve_user_display_name
+from src.domains.connectors.models import ConnectorType
 from src.domains.feature_switches.guard import capability_dependencies
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.telephony.connector import TelephonyConnectorService
@@ -48,17 +51,17 @@ from src.domains.telephony.schemas import (
     TelephonyKeyValidateRequest,
     TelephonyKeyValidateResponse,
 )
+from src.domains.telephony.vendors import telephony_vendor
 from src.domains.telephony.verification import TelephonyVerificationService
-from src.domains.telephony.webhook_handler import (
-    SIGNATURE_HEADER,
-    WebhookOutcome,
-    authenticate_and_reconcile,
-)
+from src.domains.telephony.webhook_handler import WebhookOutcome, authenticate_and_reconcile
 from src.domains.users.models import User
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_telephony import telephony_webhook_ignored_total
+
+if TYPE_CHECKING:
+    from src.domains.telephony.vendor import TelephonyVendor
 
 logger = get_logger(__name__)
 
@@ -79,7 +82,7 @@ record_router = APIRouter(prefix="/telephony", tags=["Telephony"])
 @router.post(
     "/connector/validate-key",
     response_model=TelephonyKeyValidateResponse,
-    summary="Validate an ElevenLabs API key + list workspace numbers",
+    summary="Validate a telephony vendor API key + list workspace numbers",
 )
 async def validate_key(
     body: TelephonyKeyValidateRequest,
@@ -88,8 +91,12 @@ async def validate_key(
 ) -> TelephonyKeyValidateResponse:
     """Step 1 of the wizard: confirm the key and surface importable numbers."""
     service = TelephonyConnectorService(db)
-    result = await service.validate_key(body.api_key)
-    numbers = await service.list_numbers(body.api_key) if result.is_valid else []
+    result = await service.validate_key(body.api_key, connector_type=body.provider)
+    numbers = (
+        await service.list_numbers(body.api_key, connector_type=body.provider)
+        if result.is_valid
+        else []
+    )
     return TelephonyKeyValidateResponse(
         is_valid=result.is_valid, message=result.message, numbers=numbers
     )
@@ -110,6 +117,7 @@ async def activate(
     user_name = resolve_user_display_name(user.full_name, user.email)
     connector = await service.activate(
         user_id=user.id,
+        connector_type=body.provider,
         api_key=body.api_key,
         agent_phone_number_id=body.agent_phone_number_id,
         webhook_secret=body.webhook_secret,
@@ -145,29 +153,29 @@ async def deactivate(
     logger.info("telephony_connector_deactivated_api", user_id=str(user.id))
 
 
-# On the record's door: the vendor delivers a call's end ONCE. A call placed
-# before the switch was flipped must still be closed from its explicit result
-# (ADR-263) — refused here, its transcript and its account would be lost.
-@record_router.post(
-    "/webhook",
-    include_in_schema=False,
-    summary="ElevenLabs post-call webhook",
-)
-async def telephony_webhook(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    """Receive the ElevenLabs post-call webhook (unauthenticated — per-user HMAC).
+async def _receive_post_call(
+    request: Request, db: AsyncSession, vendor: TelephonyVendor
+) -> dict[str, bool]:
+    """Receive one vendor's post-call event (unauthenticated — per-user HMAC).
 
     Foreign-filter → resolve → agent match → per-user HMAC verify (see
     ``webhook_handler``). Returns 200 immediately and reconciles in the
     background; a forged signature on a known call is rejected (4xx). No PII is
     logged on any path.
+
+    Args:
+        request: The vendor's request (raw body, signature header).
+        db: Request session.
+        vendor: The vendor whose route received the event.
     """
     body = await request.body()
-    sig = request.headers.get(SIGNATURE_HEADER, "")
+    sig = request.headers.get(vendor.signature_header, "")
     auth = await authenticate_and_reconcile(
-        body, sig, db, tolerance_seconds=settings.telephony_webhook_tolerance_seconds
+        body,
+        sig,
+        db,
+        vendor=vendor,
+        tolerance_seconds=settings.telephony_webhook_tolerance_seconds,
     )
 
     if auth.outcome is WebhookOutcome.OK and auth.call is not None and auth.payload is not None:
@@ -194,6 +202,48 @@ async def telephony_webhook(
     if auth.outcome is WebhookOutcome.BAD_SIGNATURE:
         raise_invalid_webhook_signature("telephony")
     return {"ok": True}  # foreign / unknown / malformed → 200, silently dropped
+
+
+# On the record's door: the vendor delivers a call's end ONCE. A call placed
+# before the switch was flipped must still be closed from its explicit result
+# (ADR-263) — refused here, its transcript and its account would be lost.
+#
+# The path is the one every ElevenLabs workspace was given by hand: it never moves.
+@record_router.post(
+    "/webhook",
+    include_in_schema=False,
+    summary="ElevenLabs post-call webhook",
+)
+async def telephony_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    """Receive the ElevenLabs post-call webhook (see :func:`_receive_post_call`)."""
+    return await _receive_post_call(
+        request, db, telephony_vendor(ConnectorType.ELEVENLABS_TELEPHONY)
+    )
+
+
+# The second vendor's own door (ADR-393), on the record's side for the same
+# reason. LIA writes this address on the agent it provisions, so it is the one
+# constant the agent's configuration reads too.
+@record_router.post(
+    FISHAUDIO_TELEPHONY_WEBHOOK_PATH.removeprefix("/telephony"),
+    include_in_schema=False,
+    summary="Fish Audio post-call webhook",
+)
+async def fishaudio_telephony_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    """Receive a Fish Audio call event (see :func:`_receive_post_call`).
+
+    A call sends up to three events; the vendor's binding hands back a record
+    for the one that reports its end, and the others are acknowledged and dropped.
+    """
+    return await _receive_post_call(
+        request, db, telephony_vendor(ConnectorType.FISHAUDIO_TELEPHONY)
+    )
 
 
 @record_router.get(

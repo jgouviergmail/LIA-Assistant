@@ -742,7 +742,7 @@ async def get_hub_counts(
         user: Authenticated session owner.
 
     Returns:
-        The five totals; 0 for any section whose read failed.
+        The exact totals, with a null count when a source could not be read.
     """
     counts = await resolve_hub_counts(user)
     return HubCountsResponse(
@@ -755,4 +755,5 @@ async def get_hub_counts(
         workboard=counts.workboard,
         discussions=counts.discussions,
         sms=counts.sms,
+        weather_alerts=counts.weather_alerts,
     )

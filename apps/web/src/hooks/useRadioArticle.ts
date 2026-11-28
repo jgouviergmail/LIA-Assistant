@@ -18,6 +18,8 @@ import type { RadioArticle } from '@/lib/radio/types';
 export interface UseRadioArticleReturn {
   article: RadioArticle | undefined;
   loading: boolean;
+  /** A re-read of what is shown — the article, or the failure it keeps said — is on its way. */
+  refreshing: boolean;
   /** The article could not be read (the network, or a story no longer served). */
   failed: boolean;
   retry: () => Promise<void>;
@@ -26,9 +28,9 @@ export interface UseRadioArticleReturn {
 const COMPONENT = 'useRadioArticle';
 
 export function useRadioArticle(articleId: string): UseRadioArticleReturn {
-  const { data, loading, error, refetch } = useApiQuery<RadioArticle>(
+  const { data, loading, refreshing, error, refetch } = useApiQuery<RadioArticle>(
     RADIO_ENDPOINTS.article(articleId),
     { componentName: COMPONENT, config: { timeout: RADIO_ARTICLE_TIMEOUT_MS } }
   );
-  return { article: data, loading, failed: error !== null, retry: refetch };
+  return { article: data, loading, refreshing, failed: error !== null, retry: refetch };
 }

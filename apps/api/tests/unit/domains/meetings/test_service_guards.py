@@ -165,8 +165,9 @@ class TestDelete:
             AsyncMock(return_value=SimpleNamespace(is_active=True)),
         )
 
-    async def test_the_rag_document_goes_before_the_row(
-        self, service: MeetingService, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("mismatch", ["owner", "source"])
+    async def test_a_foreign_projection_blocks_deletion_before_any_write(
+        self, service: MeetingService, monkeypatch: pytest.MonkeyPatch, mismatch: str
     ) -> None:
         meeting = _meeting(MeetingStatus.READY)
         meeting.rag_document_id = uuid.uuid4()
@@ -175,10 +176,10 @@ class TestDelete:
         document = SimpleNamespace(
             id=meeting.rag_document_id,
             space_id=uuid.uuid4(),
-            user_id=meeting.user_id,
+            user_id=uuid.uuid4() if mismatch == "owner" else meeting.user_id,
             filename="stored.md",
             status="ready",
-            source_type="meeting",
+            source_type="upload" if mismatch == "source" else "meeting",
         )
         doc_repo = MagicMock()
         doc_repo.get_by_id = AsyncMock(return_value=document)
@@ -191,12 +192,11 @@ class TestDelete:
         monkeypatch.setattr(
             "src.domains.meetings.deletion.RAGSpaceService", MagicMock(return_value=rag_service)
         )
-        await service.delete(meeting.user_id, meeting.id)
-        rag_service.delete_document.assert_awaited_once_with(
-            document.space_id, document.id, meeting.user_id, commit=False
-        )
-        service.repo.delete_unless_leased.assert_awaited_once_with(meeting.id)
-        service.store.purge_meeting.assert_awaited_once_with(meeting.user_id, meeting.id)
+        with pytest.raises(BaseAPIException):
+            await service.delete(meeting.user_id, meeting.id)
+        rag_service.delete_document.assert_not_awaited()
+        service.repo.delete_unless_leased.assert_not_awaited()
+        service.store.purge_meeting.assert_not_awaited()
 
     async def test_a_meeting_without_projection_deletes_nothing_in_the_space(
         self, service: MeetingService, monkeypatch: pytest.MonkeyPatch

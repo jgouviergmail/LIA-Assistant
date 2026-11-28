@@ -1,6 +1,7 @@
 import {
   loadMapsSdk,
   mapFailures,
+  mapGestureHandling,
   type MapsLibrary,
   type MarkerLibrary,
   type MapsBoundsLiteral,
@@ -75,10 +76,10 @@ export function mountPlaceMap(
     zoom: 14,
     mapId,
     colorScheme: document.documentElement.classList.contains('dark') ? 'DARK' : 'LIGHT',
-    gestureHandling: 'cooperative',
+    gestureHandling: mapGestureHandling(),
     clickableIcons: false,
     streetViewControl: false,
-    fullscreenControl: false,
+    fullscreenControl: true,
     mapTypeControl: true,
     mapTypeControlOptions: {
       style: maps.MapTypeControlStyle.DROPDOWN_MENU,

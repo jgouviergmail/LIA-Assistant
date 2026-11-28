@@ -12,7 +12,9 @@
    — every class the app really uses is still generated, guarded by
    src/styles/__tests__/tailwind-source-scope.test.ts. */
 @import 'tailwindcss' source(none);
-@source '../**/*.{ts,tsx,js,jsx,mjs,cjs,md,mdx,css}';
+/* Markdown guides get their styles from GuideMarkdown, including the rendered
+   examples. Documentation and snippets do not define application utilities. */
+@source '../**/*.{ts,tsx,js,jsx,mjs,cjs,css}';
 /* No test ships, so no test is a source of the stylesheet. Measured
    2026-10-14: 1 064 of the 2 504 files scanned were tests, and the 22 rules
    only they produced were phantoms no production file and no backend card
@@ -20,6 +22,9 @@
    `row-1`, a stored theme name read as `.sepia`. */
 @source not '../**/__tests__/**';
 @source not '../**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}';
+/* API/type contracts define no UI utilities. Excluding these declarations
+   removes 46 scan dependencies with byte-identical generated CSS. */
+@source not '../types';
 @plugin "@tailwindcss/typography";
 
 /* V3 Display Architecture: Modern HTML components */
@@ -32,6 +37,8 @@
 @import './lia-cards-world.css';
 @import './lia-cards-knowledge.css';
 @import './lia-cards-location.css';
+@import './lia-cards-media.css';
+@import './lia-cards-motion.css';
 @import './dashboard-header.css';
 /* Expressive-eyes widget animation system (self-contained reduced-motion block) */
 @import './eyes.css';
@@ -56,20 +63,48 @@
   font-size: calc(--value(integer) * 1px * var(--lia-text-scale, 1));
 }
 
+/* The gutters of a frame grow WITH the window, never by steps (owner,
+   2026-11-26: « pourquoi ce n'est pas simplement responsive ? »). A step made a
+   wider window narrow what the frame holds: the page's 24 → 32 px at 1024 px
+   took 16 px from a chat answer for one more pixel of window, and the thread's
+   8 → 24 px at 880 px added 32 px to the jump of the avatar's column. Each
+   gutter rises in proportion between two widths, at a slope far under 1/2, so
+   the room between two gutters only ever widens with the window.
+   `gutter-page`: every page and the header, 16 px up to 640 px, 32 px from
+   1024 px. `gutter-chat`: the chat's column (its bar, thread, proposals and
+   composer), 8 px up to 640 px, 24 px from 880 px. */
+@utility gutter-page {
+  padding-inline: clamp(1rem, 1rem + (100vw - 40rem) / 24, 2rem);
+}
+@utility gutter-chat {
+  padding-inline: clamp(0.5rem, 0.5rem + (100vw - 40rem) / 15, 1.5rem);
+}
+
 @theme {
   /* Custom breakpoints - Mobile ends at 880px */
   --breakpoint-mobile: 880px;
+  /* The header draws its row of destinations from here (owner, 2026-11-26): the
+     width where its widest form (15 icons) fits beside the controls with the
+     dock wave's room. Below it, the logo's menu carries the destinations.
+     Measured before, on `lg`: at 1024 px the last icons ran 24 px under the
+     controls. */
+  --breakpoint-dock: 66.5rem;
 
   /* What a large screen opens (owner, 2026-11-04: the interface breathes when the
      screen allows it). Each ceiling is declared here alone, read by its `max-w-*`
      class and by the stylesheets: the rail of every page and of the header, then
-     the chat's thread and composer, all half as wide again as the 1280, 1024 and
-     896 px they were, and the width the words of a long text keep. The root rem
-     never scales, so none of them can act below `lg`. */
+     the chat's composer, half as wide again as the 1280 and 896 px they were, and
+     the width the words of a long text keep. The chat's thread has none: it runs
+     its whole panel (owner, 2026-11-26). The root rem never scales, so none of
+     them can act below `lg`. */
   --container-page: 120rem;
-  --container-chat-thread: 96rem;
   --container-chat-composer: 84rem;
   --container-reading: 64rem;
+
+  /* The corner of a surface (owner rule 2026-11-24): a card, a page's panel and a dialog wear
+     the card's 14 px (`rounded-surface`); a block inside a surface and every control wear 8 px
+     (`rounded-lg`). Read through the component token, so the two cannot drift apart. */
+  --radius-surface: var(--lia-radius-lg);
 
   /* Text scale (Settings › Personalization › Font size): Tailwind's own
      sizes times the reader's factor. Only text follows it — the root rem, so
@@ -718,6 +753,24 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* An open list never turns `body` back into a scrollport (ADR-171, amendment
+     2026-11-26). Radix's Select locks the page the way a modal dialog does:
+     `react-remove-scroll` puts `overflow: hidden` on both axes of `body` while
+     the list is open, and every `position: sticky` descendant re-anchors on it.
+     Measured on the Writing page scrolled 1680 px down: the header went from
+     top 0 to -1680, and the assistant's panel, which holds the list, from 65 to
+     -1439 — the panel the person had just clicked in left the screen. The
+     library offers no switch for it (the menus have one: `ui/dropdown-menu.tsx`),
+     so the two declarations it writes are answered here. A modal dialog keeps
+     its lock, and so does a list opened inside one. */
+  html
+    body[data-scroll-locked]:has([data-radix-select-viewport]):not(
+      :has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='open'])
+    ) {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+  }
 }
 
 @layer utilities {
@@ -1022,6 +1075,15 @@
     max-width: 100%;
   }
 
+  /* A composed HTML answer (anything beyond paragraphs) is a page: a size
+     container too (lia-components.css, `.lia-response`), for the same reason
+     and with the same consequence. An answer of plain paragraphs keeps a
+     bubble as wide as its words. */
+  .message-bubble-assistant:has(.lia-response > :not(p)) {
+    width: 100%;
+    max-width: 100%;
+  }
+
   /* On a phone these wide bubbles take the whole column, as every other
      bubble there does: at 95 % LIA's right-aligned answer left a strip on its
      left edge alone (measured 2026-10-22: 16 px of a 328 px column, owner
@@ -1029,7 +1091,8 @@
   @media (min-width: 880px) {
     .message-bubble:has(table),
     .message-bubble-assistant:has(.lia-card),
-    .message-bubble-assistant:has(.lia-page-app-widget) {
+    .message-bubble-assistant:has(.lia-page-app-widget),
+    .message-bubble-assistant:has(.lia-response > :not(p)) {
       width: 95%;
       max-width: 95%;
     }
@@ -1087,6 +1150,14 @@
     border-radius: 4px;
   }
 
+  /* A paragraph never ends on a lone word (owner, 2026-11-26): the last word of a
+     full line — an emoji flag Windows draws as two letters — was thrown alone
+     onto a line of its own. The browser balances the last lines instead; a
+     lead's title keeps its own `balance` (lia-components.css). */
+  .markdown-content :is(p, li) {
+    text-wrap-style: pretty;
+  }
+
   /* Tighter paragraph spacing inside list items — groups related content visually */
   .markdown-content li > p {
     margin-bottom: 0.25rem; /* ~mb-1, tighter than default mb-3 */
@@ -1096,11 +1167,11 @@
   }
 
   /* The words of a rendered text keep a reading width when the column opens
-     (owner, 2026-11-04): a long answer measured 136 characters a line at
-     1024 px, 217 across the wider thread. Tables and code keep the whole column,
-     and so do cards, named here because their paragraphs are paragraphs too. A
-     column narrower than the limit never meets it: no phone, no tablet. */
-  .markdown-content :is(p, li, blockquote):not(.lia-card *) {
+     (owner, 2026-11-04) — a Markdown document, whatever is rendered outside the
+     chat. Not in a chat ANSWER (owner, 2026-11-24): there the words run the width
+     of their bubble, as its tables, code and cards do; whoever finds a line too
+     long narrows the window. A column narrower than the limit never meets it. */
+  .markdown-content :is(p, li, blockquote):not(.lia-card *, .message-bubble *) {
     max-width: var(--container-reading);
   }
 

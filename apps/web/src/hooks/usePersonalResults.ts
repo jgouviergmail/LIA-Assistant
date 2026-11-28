@@ -39,8 +39,8 @@ export function usePersonalResults() {
 
   return {
     results: data,
-    // Monotone: derived from the absence of data, never from `error` (which a
-    // refetch clears and which would unmount the block mid-refresh).
+    // Monotone: derived from the absence of data, never from `error` (which says
+    // a read failed, not that nothing is on screen).
     firstLoad: data === undefined && loading,
     error,
   };

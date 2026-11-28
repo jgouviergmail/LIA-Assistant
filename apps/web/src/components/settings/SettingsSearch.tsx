@@ -39,6 +39,7 @@ import {
 } from '@/lib/settings-search';
 import { cn, findNormalizedMatches, normalizeSearchText } from '@/lib/utils';
 import { trackSettingsSearch } from '@/lib/product-telemetry';
+import { Input } from '@/components/ui/input';
 
 export interface SettingsSearchProps {
   lng: Language;
@@ -206,7 +207,7 @@ export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchPr
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
-      <input
+      <Input
         ref={inputRef}
         type="text"
         role="combobox"
@@ -229,12 +230,7 @@ export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchPr
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
-        className={cn(
-          'flex h-9 w-full rounded-lg border border-input bg-background pl-10 pr-10 text-base shadow-sm',
-          'transition-colors placeholder:text-muted-foreground md:text-sm',
-          'hover:border-primary/50 focus-visible:border-primary focus-visible:outline-none',
-          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1'
-        )}
+        className="pl-10 pr-10"
       />
       {isSearching && (
         <button
@@ -244,7 +240,7 @@ export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchPr
             inputRef.current?.focus();
           }}
           aria-label={t('settings.search.clear')}
-          className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

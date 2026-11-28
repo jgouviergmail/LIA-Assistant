@@ -5,6 +5,9 @@ import { mountWallArt } from './wall-mounts';
 import type { ZoneId, WorldProp } from './types';
 
 const ROOMS: Record<ZoneId, Furnishing[]> = {
+  'language-quarter': [], // Outdoor furnishings are authored in campus coordinates.
+  grounds: [], // The open air between places holds nothing of a room's own.
+  theatre: [], // Its global-coordinate furnishings belong to theatre-pavilion.
   garden: [],
   terrace: [],
   arrival: [
@@ -150,7 +153,7 @@ const ROOMS: Record<ZoneId, Furnishing[]> = {
     ['poster', 5.3, 0.35, 1.4, 0.12, 2.6, 'teal'],
     ['poster', 9.3, 0.35, 1.4, 0.12, 2.6, 'clay'],
     ['plant', 14, 10, 1, 1, 1.8, 'sage'],
-    ['sofa', 2, 10, 3, 1, 1.25, 'violet', 'home-lounge', 3],
+    ['sofa', 2, 10, 3, 1, 1.25, 'violet', 'home-lounge', 3, 'focus'],
     ['rug', 1.5, 8, 5, 4, 0.06, 'violet'],
     ['plant', 1, 11, 1, 1, 1.7, 'sage'],
   ],

@@ -142,6 +142,30 @@ def test_argon_resolves_to_mandatory_level_reasoning_with_a_medium_default() -> 
     assert profile.supports_budget is False
 
 
+@pytest.mark.parametrize(
+    ("model", "unasked"), [("gemini-4-carbon", "medium"), ("gemini-4-hydrogen", "high")]
+)
+def test_carbon_and_hydrogen_resolve_to_argons_family_with_their_own_default(
+    model: str, unasked: str
+) -> None:
+    """Neither name matched a rule before 2026-11-18: no kwarg, no ladder offered."""
+    profile = resolve_reasoning_profile("gemini", model)
+    assert profile.family == "gemini_level"
+    assert profile.levels == ("low", "medium", "high")
+    assert profile.can_disable is False
+    assert profile.default_enabled is True
+    assert profile.implicit_level == unasked
+    assert profile.supports_budget is False
+
+
+def test_gpt_6_2_does_not_take_the_gpt_6_off_switch() -> None:
+    """Its name continues ``gpt-6``, whose rule offers ``none``; OpenAI refuses it there."""
+    for model in ("gpt-6.2-astra", "gpt-6.2-sol"):
+        profile = resolve_reasoning_profile("openai", model)
+        assert profile.levels == ("low", "medium", "high", "xhigh", "max"), model
+        assert profile.can_disable is False, model
+
+
 def test_a_negative_rule_wins_over_a_broad_one() -> None:
     """``gpt-4.1`` must not inherit the ``gpt-5``-era OpenAI family."""
     assert resolve_reasoning_profile("openai", "gpt-4.1").family == "none"

@@ -14,7 +14,12 @@ import type {
 import type { Skill, SkillListResponse } from '../../src/hooks/useSkills';
 import type { UserStatistics } from '../../src/hooks/useUserStatistics';
 import type { PsycheHistoryEntry, PsycheState } from '../../src/types/psyche';
-import type { BoardPage, TicketDetail, TicketRow } from '../../src/types/workboard';
+import type {
+  BoardPage,
+  BoardSummary,
+  TicketDetail,
+  TicketRow,
+} from '../../src/types/workboard';
 import type {
   MeetingDetail,
   MeetingListResponse,
@@ -30,6 +35,7 @@ import type {
 import { psycheEfficacyProfile } from '../fixtures/psyche-efficacy';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { surfaceMemoryLimits } from '../fixtures/settings-surfaces';
+import { SPACES_NAMES, spacesScreenshotRoutes } from './spaces-screenshot-data';
 import { WORKFLOW_NAMES, workflowScreenshotRoutes } from './workflow-screenshot-data';
 import {
   landingProofRoutes,
@@ -60,6 +66,7 @@ export const EXTENDED_NAMES = [
   'avatar-picker',
   'meetings-list',
   ...WORKFLOW_NAMES,
+  ...SPACES_NAMES,
 ] as const;
 export type ExtendedName = (typeof EXTENDED_NAMES)[number];
 const OWNER = '00000000-0000-4000-8000-000000000001';
@@ -447,6 +454,9 @@ export const TICKETS: TicketRow[] = [
     index === 0
       ? 'The brief targets 19 October. The supplier proposes 22 October. Compare the sources, ask for a confirmed date, and prepare a short written recap for approval.'
       : 'A fictional Atlas project task, with a clear owner and a visible next step.',
+  done_when: null,
+  close_when_met: false,
+  contract_verdict: null,
   status,
   priority: index === 0 ? 'urgent' : index < 3 ? 'high' : 'medium',
   start_at: '2026-10-09T08:00:00Z',
@@ -488,6 +498,39 @@ export const EXTENDED_BOARD: BoardPage = {
   counts_by_status: boardCounts,
   // The account of this proof has no category: its board is the flat one.
   lanes: [],
+};
+
+const openTickets = TICKETS.filter(ticket => ticket.status !== 'done');
+const late = (ticket: TicketRow) => ticket.due_at !== null && ticket.due_at < PROOF_TIME;
+const sum = (pick: (ticket: TicketRow) => number) =>
+  TICKETS.reduce((total, ticket) => total + pick(ticket), 0);
+
+/**
+ * The board at a glance over the same tickets, with the predicates the API counts by
+ * (`workboard/summary_queries.py`, `board_queries.needs_me_stmt`): every figure exact.
+ */
+export const EXTENDED_BOARD_SUMMARY: BoardSummary = {
+  total: TICKETS.length,
+  counts_by_status: boardCounts,
+  overdue: openTickets.filter(late).length,
+  held_by_lia: TICKETS.filter(ticket => ticket.assignee_kind === 'lia').length,
+  held_by_me: TICKETS.filter(ticket => ticket.assignee_kind === 'human').length,
+  needs_me: openTickets.filter(
+    ticket =>
+      late(ticket) ||
+      ((ticket.status === 'waiting' || ticket.status === 'confirming') &&
+        ticket.assignee_kind === 'human')
+  ).length,
+  lanes: [],
+  owned: TICKETS.length,
+  max_tickets: 200,
+  max_runs_per_ticket: 10,
+  runs_total: sum(ticket => ticket.run_count),
+  tokens_in: sum(ticket => ticket.total_tokens_in),
+  tokens_out: sum(ticket => ticket.total_tokens_out),
+  tokens_cache: sum(ticket => ticket.total_tokens_cache),
+  google_requests: sum(ticket => ticket.total_google_requests),
+  cost_eur: sum(ticket => ticket.total_cost_eur),
 };
 export const EXTENDED_TICKET: TicketDetail = {
   ticket: TICKETS[0],
@@ -935,11 +978,18 @@ export function extendedScreenshotRoutes(): LandingProofRoute[] {
           rag_spaces_mail_sync_enabled: true,
           workbench_enabled: true,
           tool_assists_enabled: true,
+          // The v6.0.0 spaces: their header destinations and their pages.
+          writing_enabled: true,
+          media_enabled: true,
+          theatre_enabled: true,
+          language_quarter_enabled: true,
         },
         capabilities: {
           skills: { enabled: true, family: 'knowledge' },
           workbench: { enabled: true, family: 'work' },
           tool_assists: { enabled: true, family: 'work' },
+          writing: { enabled: true, family: 'work' },
+          media: { enabled: true, family: 'media' },
         },
       },
     },
@@ -967,6 +1017,7 @@ export function extendedScreenshotRoutes(): LandingProofRoute[] {
     { url: '**/api/v1/scheduled-actions', json: EXTENDED_ROUTINES },
     { url: '**/api/v1/scheduled-actions/week*', json: EXTENDED_WEEK },
     { url: '**/api/v1/workboard/tickets*', json: EXTENDED_BOARD },
+    { url: '**/api/v1/workboard/summary', json: EXTENDED_BOARD_SUMMARY },
     { url: `**/api/v1/workboard/tickets/${TICKET_ID}`, json: EXTENDED_TICKET },
     { url: '**/api/v1/peers/connections', json: [] },
     { url: '**/api/v1/rag-spaces*', json: EXTENDED_SPACES },
@@ -1039,5 +1090,6 @@ export function extendedScreenshotRoutes(): LandingProofRoute[] {
     { url: '**/api/v1/admin/llm-config/metadata/models*', json: modelMetadata },
     { url: '**/api/v1/chat/users/me/statistics', json: EXTENDED_STATISTICS },
     ...workflowScreenshotRoutes(),
+    ...spacesScreenshotRoutes(),
   ];
 }

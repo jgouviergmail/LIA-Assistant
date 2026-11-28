@@ -45,6 +45,7 @@ from src.domains.agents.nodes.react_execution import (
     execute_checkpointed_batch,
     latest_answered_calls,
 )
+from src.domains.agents.nodes.react_final_message import scratchpad_repairs, without_scratchpad
 from src.domains.agents.nodes.react_history import (
     window_messages_for_react as _window_messages_for_react,
 )
@@ -648,6 +649,11 @@ async def react_finalize_node(
     # answer, the last draft it had taken off the thread, which IS the answer.
     recovery = recovery_report(state, last_message, cut=reason is not None)
     final_content = proven_final_content(state, recovery.pop("final_message", final_content))
+    # The reasoning the prompt asks for in ``<thought>`` stays in the loop: read back
+    # by a later model it is reproduced reasoning, which Claude refuses
+    # (``reasoning_extraction``, ADR-310 amendment 2026-11-24). The declarations it
+    # held are kept.
+    final_content = without_scratchpad(final_content)
     _record_react_metrics(iteration, compute_s, "success" if final_content else "empty")
 
     logger.info(
@@ -680,9 +686,13 @@ async def react_finalize_node(
         # panel can see it: which capabilities the turn asked for and never got
         # is what says whether the budget is calibrated (B8).
         react_result["abandoned_calls"] = [m.name for m in abandoned if m.name]
+    # The abandoned calls' answers, then the turn's messages without their reasoning
+    # (same-id replacements, a removal for one that held nothing else): what the
+    # thread keeps is what any later model reads.
+    left = [*abandoned, *scratchpad_repairs(state.get("messages") or []).values()]
     update: dict[str, Any] = {"react_agent_result": react_result}
-    if abandoned:
-        update["messages"] = abandoned
+    if left:
+        update["messages"] = left
     # The loop's exit: it calls its model no more, so the notes close and fold
     # into the question the response and the later turns read (ADR-385).
     return merge_settled(update, await settle_turn_notes(state))

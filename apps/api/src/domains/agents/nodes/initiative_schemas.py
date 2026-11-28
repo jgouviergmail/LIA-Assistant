@@ -11,6 +11,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.domains.agents.orchestration.plan_schemas import ParameterItem
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
 class InitiativeAction(BaseModel):
@@ -51,7 +52,7 @@ class InitiativeAction(BaseModel):
         return data
 
 
-class InitiativeDecision(BaseModel):
+class InitiativeDecision(OutputSchema):
     """LLM decision for the initiative phase."""
 
     model_config = ConfigDict(extra="forbid")

@@ -16,6 +16,7 @@ import {
   Trash2,
 } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -338,10 +339,7 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
   const content = (
     <div className="space-y-4">
       {loading || settingsLoading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoadingSpinner size="default" />
-          {t('common.loading')}
-        </div>
+        <ListSkeleton rows={4} label={t('common.loading')} />
       ) : (
         <>
           {/* Global Toggle */}
@@ -443,9 +441,14 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
               key: 'delete-all',
               label: t('interests.delete_all'),
               icon: Trash2,
-              disabled: total === 0 || deletingAll,
+              // Busy, never disabled: the confirmation hands the focus back here while it runs.
+              // Nothing left to delete — what that very deletion brings — is refused, never
+              // disabled.
+              blocked: total === 0,
               loading: deletingAll,
-              onSelect: () => setConfirmDeleteAllOpen(true),
+              onSelect: () => {
+                if (total > 0) setConfirmDeleteAllOpen(true);
+              },
             }}
           />
           <AlertDialog open={confirmDeleteAllOpen} onOpenChange={setConfirmDeleteAllOpen}>
@@ -723,8 +726,11 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
                 <Button variant="outline" onClick={handleCloseCreate} disabled={creating}>
                   {t('common.cancel')}
                 </Button>
-                <Button onClick={handleSaveCreate} disabled={creating || !createForm.topic.trim()}>
-                  {creating ? <LoadingSpinner size="default" className="mr-1" /> : null}
+                <Button
+                  onClick={handleSaveCreate}
+                  disabled={!createForm.topic.trim()}
+                  isLoading={creating}
+                >
                   {t('interests.create_button')}
                 </Button>
               </DialogFooter>
@@ -806,8 +812,11 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
                 <Button variant="outline" onClick={handleCloseEdit} disabled={updating}>
                   {t('common.cancel')}
                 </Button>
-                <Button onClick={handleSaveEdit} disabled={updating || !editForm.topic.trim()}>
-                  {updating ? <LoadingSpinner size="default" className="mr-1" /> : null}
+                <Button
+                  onClick={handleSaveEdit}
+                  disabled={!editForm.topic.trim()}
+                  isLoading={updating}
+                >
                   {t('interests.edit_button')}
                 </Button>
               </DialogFooter>
@@ -825,7 +834,7 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
                 <AlertDialogDescription>
                   {t('interests.confirm_delete_description')}
                   {pendingDelete && (
-                    <span className="block mt-2 p-2 bg-card rounded text-foreground text-sm">
+                    <span className="block mt-2 p-2 bg-card rounded-lg text-foreground text-sm">
                       {pendingDelete.topic}
                     </span>
                   )}
@@ -834,13 +843,18 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={deleting}>{t('common.cancel')}</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={() => {
+                  onClick={event => {
+                    // Busy, never disabled: the focused confirmation keeps the keyboard.
+                    if (deleting) {
+                      event.preventDefault();
+                      return;
+                    }
                     if (pendingDelete) {
                       handleDelete(pendingDelete);
                       setPendingDelete(null);
                     }
                   }}
-                  disabled={deleting}
+                  aria-disabled={deleting || undefined}
                   variant="destructive"
                 >
                   {deleting ? <LoadingSpinner size="default" className="mr-1" /> : null}

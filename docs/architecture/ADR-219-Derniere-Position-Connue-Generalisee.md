@@ -117,3 +117,27 @@ migrées ×6, anciennes clés supprimées ×6.
 - Tests pivots : `tests/unit/domains/agents/tools/test_resolve_location.py`,
   `useGeolocation.test.ts` (cycle de vie PWA), `useLastKnownLocationSync.test.ts`,
   `GeolocationPrompt.test.tsx` (mode proactif)
+
+## Amendment 2026-11-20 — one cascade, including the configured home
+
+Owner clarification: the general location rule is the current position, with
+the configured home as the final fallback. This supersedes the exception in
+section 2 that excluded the home from current-position requests.
+
+`tools/location_resolution.resolve_implicit_location` owns the cascade:
+browser position, then the fresh opted-in last-known position, then configured
+home. `resolve_location` delegates every non-home request to it, including
+current-position and nearby phrases. `GetCurrentLocationTool` uses the same
+helper instead of maintaining a shorter copy. An explicit home request retains
+its own preference for the configured home.
+
+The result retains its actual source. The location tool publishes `home_location`
+when falling back to the configured home and keeps the capture time for a stored
+position; neither is described as a live browser position. The planner's manifest
+publishes this behavior. If no source exists, the localized hint still applies.
+
+`test_location_resolution_single_authority_guard.py` refuses raw-source calls
+outside the helper, following actual AST calls through import aliases. Failing
+fixtures prove the guard detects a bypass. Behavioral tests cover the source
+priorities, configured-home fallback, absence of every source, and the actual
+`locations[0].locality` result consumed by the weather step.

@@ -339,6 +339,43 @@ describe('GeminiLiveTransport', () => {
     expect(socket.sent).toHaveLength(1);
   });
 
+  it('joins a delayed close event and never calls a timeout a successful close', async () => {
+    vi.useFakeTimers();
+    try {
+      const { transport, socket } = await connected();
+      const finish = socket.close.bind(socket);
+      socket.close = vi.fn(() => {
+        socket.readyState = 2;
+      });
+      let joined = false;
+      const close = transport.close().then(() => {
+        joined = true;
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(joined).toBe(false);
+      finish();
+      await close;
+      expect(joined).toBe(true);
+
+      FakeWebSocket.instances = [];
+      const second = await connected();
+      const finishSecond = second.socket.close.bind(second.socket);
+      second.socket.close = vi.fn(() => {
+        second.socket.readyState = 2;
+      });
+      const timeout = expect(second.transport.close()).rejects.toThrow(
+        'live_socket_close_unconfirmed'
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      await timeout;
+      const retry = second.transport.close();
+      finishSecond();
+      await retry;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a malformed frame as an error and a close with its code', async () => {
     const { socket, ev, transport } = await connected();
     socket.onmessage?.({ data: '{not json' });

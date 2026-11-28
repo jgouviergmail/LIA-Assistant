@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { RetryButton } from '@/components/ui/retry-button';
 import { RowActions } from '@/components/ui/row-actions';
 import { Switch } from '@/components/ui/switch';
 import { useAppConfig } from '@/hooks/useAppConfig';
@@ -78,13 +79,15 @@ export function SandboxEgressSettings({ lng }: BaseSettingsProps) {
       {egress.loadError ? (
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">{t('common.error')}</p>
-          <button
-            type="button"
-            onClick={() => egress.refetch()}
-            className="text-sm text-primary hover:underline"
+          {/* Room on the right for the spinner its read shows. */}
+          <RetryButton
+            variant="link"
+            className="h-auto p-0 pr-3"
+            busy={egress.loading || egress.refreshing}
+            onRetry={egress.refetch}
           >
             {t('common.retry')}
-          </button>
+          </RetryButton>
         </div>
       ) : (
         <div className="space-y-3">
@@ -144,7 +147,7 @@ function ReachableList({ hosts, lng }: { hosts: ReachableHost[]; lng: Language }
           {t('settings.sandbox_egress.reachable_empty')}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
           {hosts.map(host => (
             <li key={host.host} className="flex items-center gap-3 px-3 py-2">
               {host.status === 'connector' ? (
@@ -215,7 +218,7 @@ function GrantList({
           {t('settings.sandbox_egress.grants_empty')}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
           {grants.map(grant => (
             <GrantRow
               key={grant.id}

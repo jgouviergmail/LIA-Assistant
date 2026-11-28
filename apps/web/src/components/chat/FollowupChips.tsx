@@ -15,6 +15,7 @@ import { CornerDownRight, Sparkles } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import type { Message } from '@/types/chat';
+import { FilterChip } from '@/components/ui/filter-chip';
 
 /**
  * Visibility rule (pure, exported for tests): chips belong to the LATEST
@@ -61,7 +62,7 @@ export function FollowupChips({ suggestions, motivation, onPick }: FollowupChips
     <div
       role="group"
       aria-label={t('chat.followups.aria')}
-      className="flex flex-wrap items-center gap-2 px-2 pb-2 mobile:px-6"
+      className="flex flex-wrap items-center gap-2 gutter-chat pb-2"
     >
       {motivation && (
         <span className="flex w-full items-center gap-1.5 text-xs italic text-muted-foreground">
@@ -70,16 +71,15 @@ export function FollowupChips({ suggestions, motivation, onPick }: FollowupChips
         </span>
       )}
       {suggestions.map(text => (
-        <button
+        <FilterChip
           key={text}
-          type="button"
-          onClick={() => onPick(text)}
+          size="compact"
+          tone="suggestion"
           title={text}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-foreground/90 hover:bg-primary/10 hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <CornerDownRight className="h-3 w-3 shrink-0 text-primary/70" aria-hidden />
-          <span className="truncate">{text}</span>
-        </button>
+          lead={<CornerDownRight className="text-primary/70" aria-hidden />}
+          label={<span className="truncate">{text}</span>}
+          onToggle={() => onPick(text)}
+        />
       ))}
     </div>
   );

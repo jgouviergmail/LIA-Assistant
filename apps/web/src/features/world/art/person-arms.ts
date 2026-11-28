@@ -6,7 +6,9 @@ import {
   type PersonInteraction,
 } from '../decor-presentation';
 import type { ActorMesh } from './actor-mesh';
+import { folkArm } from './folk-arms';
 import { shade } from './painter';
+import { umbrellaArm } from './umbrella';
 
 export function personArms(
   mesh: ActorMesh,
@@ -14,13 +16,20 @@ export function personArms(
   bob: number,
   cloth: string,
   skin: string,
-  interaction?: PersonInteraction
+  interaction?: PersonInteraction,
+  /** The hand an umbrella is held in, if any: that arm is raised beside the head. */
+  umbrella?: 'right' | 'left'
 ): void {
   const box = mesh.box.bind(mesh);
   for (const [x, step] of [
     [0.02, -stride],
     [0.84, stride],
   ]) {
+    if (umbrella === (x > 0.5 ? 'left' : 'right')) {
+      umbrellaArm(mesh, x, bob, cloth, skin);
+      continue;
+    }
+    if (folkArm(mesh, x, bob, cloth, skin, interaction)) continue;
     if (interaction?.kind === 'fish') {
       box(x, 0.27, 0.86 + bob, 0.17, 0.24, 0.26, cloth);
       box(x > 0.5 ? 0.58 : x + 0.015, 0.43, 0.95 + bob, 0.38, 0.18, 0.14, skin);

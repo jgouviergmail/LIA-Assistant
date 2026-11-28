@@ -2,6 +2,9 @@
 import { useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FocusWorkspace } from '@/components/focus/FocusWorkspace';
+import { TheatreWorkspace } from '@/components/theatre/TheatreWorkspace';
+import { LanguageWorkspace } from '@/components/language-quarter/LanguageWorkspace';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useTranslation } from '@/i18n/client';
@@ -45,27 +48,24 @@ const FocusedSms = dynamic(
   { loading: WorkspaceSkeleton }
 );
 
-export function WorldWorkspacePanel({
-  lng,
-  ownerId,
-  workspace,
-  onNavigate,
-  onCompose,
-  initialMeetingId,
-  initialFilters,
-  initialTicketId,
-  initialMessageId,
-}: {
+type WorkspacePanelProps = {
   lng: Language;
   ownerId: string;
   workspace: Exclude<WorldWorkspace, 'dashboard'>;
+  venue?: import('@/types/training').LanguageVenue;
+  /** The character of the quarter the person came to talk with. */
+  npc?: import('./quarter-folk').FolkId;
   initialMeetingId?: string;
   initialFilters?: BoardFilters;
   initialTicketId?: string;
   initialMessageId?: string;
+  initialReply?: boolean;
   onNavigate: (workspace: WorldWorkspace) => void;
   onCompose: () => void;
-}) {
+};
+
+export function WorldWorkspacePanel(props: WorkspacePanelProps) {
+  const { lng, ownerId, workspace } = props;
   const { user } = useAuth();
   const { config } = useAppConfig();
   const { t } = useTranslation(lng);
@@ -81,15 +81,40 @@ export function WorldWorkspacePanel({
     []
   );
   if (user?.id !== ownerId || !user.is_active) return null;
-  if (!workspaceAvailable(workspace, config))
+  if (workspace !== 'language' && !workspaceAvailable(workspace, config))
     return <p role="status">{t('world.functions.unavailable')}</p>;
-  let content;
+  return (
+    <div ref={scroll} className="h-full overflow-y-auto p-1">
+      <WorkspaceContent {...props} scrollPort={scrollPort} />
+    </div>
+  );
+}
+
+function WorkspaceContent({
+  lng,
+  workspace,
+  onNavigate,
+  onCompose,
+  venue,
+  npc,
+  initialMeetingId,
+  initialFilters,
+  initialTicketId,
+  initialMessageId,
+  initialReply,
+  scrollPort,
+}: WorkspacePanelProps & { scrollPort: { read(): number; write(top: number): void } }) {
   switch (workspace) {
+    case 'language':
+      return <LanguageWorkspace lng={lng} venue={venue} npc={npc} />;
+    case 'theatre':
+      return <TheatreWorkspace lng={lng} />;
+    case 'focus':
+      return <FocusWorkspace lng={lng} />;
     case 'relations':
-      content = <Relations lng={lng} scrollPort={scrollPort} />;
-      break;
+      return <Relations lng={lng} scrollPort={scrollPort} />;
     case 'workboard':
-      content = (
+      return (
         <Workboard
           key={JSON.stringify([initialFilters, initialTicketId])}
           lng={lng}
@@ -98,9 +123,8 @@ export function WorldWorkspacePanel({
           initialTicketId={initialTicketId}
         />
       );
-      break;
     case 'meetings':
-      content = (
+      return (
         <WorldMeetings
           key={initialMeetingId ?? 'list'}
           lng={lng}
@@ -108,26 +132,22 @@ export function WorldWorkspacePanel({
           initialMeetingId={initialMeetingId}
         />
       );
-      break;
     case 'alerts':
-      content = <Alerts lng={lng} onOpenJournal={() => onNavigate('registers')} />;
-      break;
+      return <Alerts lng={lng} onOpenJournal={() => onNavigate('registers')} />;
     case 'registers':
-      content = <Registers lng={lng} />;
-      break;
+      return <Registers lng={lng} />;
     case 'sms':
-      content = initialMessageId ? (
-        <FocusedSms key={initialMessageId} lng={lng} messageId={initialMessageId} />
+      return initialMessageId ? (
+        <FocusedSms
+          key={`${initialMessageId}:${initialReply ?? false}`}
+          lng={lng}
+          messageId={initialMessageId}
+          reply={initialReply}
+        />
       ) : (
         <Sms lng={lng} />
       );
-      break;
   }
-  return (
-    <div ref={scroll} className="h-full overflow-y-auto p-1">
-      {content}
-    </div>
-  );
 }
 
 function WorldMeetings({

@@ -12,7 +12,14 @@ export interface DecorPresentation {
 export type PersonInteraction =
   | { kind: 'coin'; phase: number }
   | { kind: 'press'; lift: number; reach: number }
-  | { kind: 'fish'; phase: number };
+  | { kind: 'fish'; phase: number }
+  /**
+   * A character of the language quarter greeting or at its work: two frames at most. Held, a map
+   * or a book is the right way up at 0 and the wrong way up at 1 (the tourist's, now and then).
+   */
+  | { kind: 'wave' | 'tend' | 'type' | 'strum' | 'paint' | 'hold'; phase: 0 | 1 }
+  /** What it carries or leads, still: its shopping, a dog's leash; or a hand under its chin. */
+  | { kind: 'carry' | 'lead' | 'chin' };
 export const NO_DECOR: DecorPresentation = Object.freeze({});
 export const FOUNTAIN_IMPACT = 0.52;
 export const FISHING_IMPACT = 0.34;

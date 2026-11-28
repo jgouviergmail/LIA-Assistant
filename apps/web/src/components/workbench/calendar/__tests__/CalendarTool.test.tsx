@@ -1274,6 +1274,30 @@ describe('CalendarTool — its keys', () => {
 });
 
 describe('CalendarTool — what another tool hands it', () => {
+  it('keeps the mail an event was handed from as its source, once it is saved', async () => {
+    // Owner, 2026-11-25: a real description and a « Source » badge, never a link.
+    handOff('owner', {
+      kind: 'event',
+      summary: 'Budget',
+      description: 'Claire confirms Thursday at 10.',
+      source: { message_id: 'm-1' },
+    });
+    const { user } = screenOf();
+    await screen.findByLabelText('workbench.calendar.editor.summary');
+
+    await user.click(screen.getByRole('button', { name: 'workbench.calendar.editor.create' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/workbench/record-sources', {
+        record: { kind: 'event', container: DETAIL.calendar_id, id: DETAIL.id },
+        act: 'created',
+        message_id: 'm-1',
+      })
+    );
+    const created = api.post.mock.calls.find(([path]) => path === '/workbench/calendar/events');
+    expect(created?.[1]).toMatchObject({ description: 'Claire confirms Thursday at 10.' });
+  });
+
   it('opens a new event holding what it was given', async () => {
     handOff('owner', { kind: 'event', summary: 'Budget', description: 'From a message' });
     screenOf();
@@ -1329,4 +1353,119 @@ describe('CalendarTool — panes sized by hand', () => {
 beforeEach(() => {
   setHandoffOwner(null);
   setHandoffOwner('owner');
+});
+
+describe('CalendarTool — the weather beside the days', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function forecast(date: string, description: string) {
+    return {
+      date_iso: date,
+      temp_min_c: 3.4,
+      temp_max_c: 7.6,
+      condition_code: 'Rain',
+      description,
+      precipitation_percent: 60,
+      thunderstorm_percent: null,
+      sunrise_local: null,
+      sunset_local: null,
+    };
+  }
+
+  /** Today is Wednesday 2026-11-04 in Paris; the provider's first day is the day before. */
+  function withWeather() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-04T09:30:00Z'));
+    const get = api.get.getMockImplementation();
+    api.get.mockImplementation((path: string, options?: unknown) =>
+      path === '/briefing/weather/days'
+        ? Promise.resolve({
+            status: 'ok',
+            error_code: null,
+            generated_at: '2026-11-04T09:00:00Z',
+            data: {
+              place: { name: 'Annecy', source: 'home' },
+              days: [
+                forecast('2026-11-03', 'Yesterday showers'),
+                forecast('2026-11-04', 'Wednesday showers'),
+                forecast('2026-11-05', 'Thursday showers'),
+              ],
+            },
+          })
+        : get?.(path, options)
+    );
+  }
+
+  function weatherCalls(): number {
+    return api.get.mock.calls.filter(([path]) => path === '/briefing/weather/days').length;
+  }
+
+  it('draws a day’s weather in the week band, from today on, read once', async () => {
+    withWeather();
+    const { container } = screenOf();
+
+    const wednesday = await screen.findByTitle('Annecycommon.label_separatorWednesday showers');
+    expect(screen.getByTitle('Annecycommon.label_separatorThursday showers')).toBeInTheDocument();
+    expect(screen.queryByTitle(/Yesterday showers/)).toBeNull();
+    expect(wednesday.textContent).toContain('3°');
+    expect(wednesday.textContent).toContain('60%');
+    expect(wednesday).toHaveClass('order-first');
+    // The five other days of the week keep the line's room: names and numbers stay aligned.
+    expect(container.querySelectorAll('[data-weather-room]')).toHaveLength(5);
+    expect(weatherCalls()).toBe(1);
+  });
+
+  it('reads no weather for a week of the past', async () => {
+    withWeather();
+    nav.search = 'day=2026-10-14&view=week';
+    const { container } = screenOf();
+    await screen.findByRole('grid');
+
+    expect(weatherCalls()).toBe(0);
+    expect(screen.queryByTitle(/showers/)).toBeNull();
+    expect(container.querySelector('[data-weather-room]')).toBeNull();
+  });
+
+  it('reads no weather for the agenda or the month', async () => {
+    withWeather();
+    nav.search = 'day=2026-11-04&view=agenda';
+    screenOf();
+    await waitFor(() => expect(windowCalls().length).toBeGreaterThan(0));
+    await screen.findByRole('button', { name: 'workbench.calendar.views.month' });
+
+    expect(weatherCalls()).toBe(0);
+  });
+
+  it('says a phone’s day weather above the day’s name, outside what the toolbar announces', async () => {
+    withWeather();
+    media.phone = true;
+    nav.search = 'day=2026-11-05&view=day';
+    screenOf();
+
+    const line = await screen.findByTitle('Annecycommon.label_separatorThursday showers');
+    const heading = within(line.parentElement as HTMLElement).getByRole('heading', { level: 2 });
+    expect(heading).toHaveAttribute('aria-live', 'polite');
+    expect(heading).not.toContainElement(line);
+    expect(heading.textContent).not.toContain('°');
+    expect(line).toHaveClass('sm:hidden');
+    expect(line).toHaveClass('order-first');
+  });
+
+  it('re-reads the weather when the person asks, never on an unasked return', async () => {
+    withWeather();
+    const { user } = screenOf();
+    await screen.findByTitle('Annecycommon.label_separatorWednesday showers');
+
+    vi.setSystemTime(new Date('2026-11-04T09:40:00Z'));
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() =>
+      expect(
+        api.get.mock.calls.filter(([path]) => path === '/workbench/calendar/events').length
+      ).toBeGreaterThan(1)
+    );
+    expect(weatherCalls()).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'workbench.states.refresh' }));
+    await waitFor(() => expect(weatherCalls()).toBe(2));
+  });
 });

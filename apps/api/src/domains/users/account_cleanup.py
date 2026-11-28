@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 
 from src.core.attachment_lifecycle import AttachmentStatus
@@ -16,6 +16,7 @@ from src.core.i18n_api_messages import APIMessages
 from src.domains.conversations.cleanup_contracts import CleanupState, ConversationAction
 from src.domains.conversations.cleanup_models import ConversationOperation
 from src.domains.conversations.execution_models import ConversationExecution
+from src.domains.conversations.live_models import LiveReservation
 from src.domains.conversations.models import Conversation
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.domains.users.account_cleanup_port import account_cleanup
@@ -53,6 +54,14 @@ async def refuse_account_writers(db: AsyncSession, owner: UUID) -> None:
         .limit(1)
     )
     files = Base.metadata.tables["attachments"]
+    live = await db.scalar(
+        select(LiveReservation.id)
+        .where(
+            LiveReservation.user_id == owner,
+            LiveReservation.phase != ExecutionPhase.CLOSED,
+        )
+        .limit(1)
+    )
     uploader = await db.scalar(
         select(files.c.id)
         .where(
@@ -68,7 +77,7 @@ async def refuse_account_writers(db: AsyncSession, owner: UUID) -> None:
         )
         .limit(1)
     )
-    if execution is not None or uploader is not None or writer is not None:
+    if execution is not None or live is not None or uploader is not None or writer is not None:
         raise cleanup_pending()
 
 
@@ -143,6 +152,14 @@ async def require_account_cleanup_complete(db: AsyncSession, owner: UUID) -> Non
     file_id = await db.scalar(select(files.c.id).where(files.c.user_id == owner).limit(1))
     if operation is not None or file_id is not None:
         raise cleanup_pending()
+    # All writers have explicitly joined. Closed native ownership may now leave
+    # with the account, cascading its content-free contribution ledger.
+    await db.execute(
+        delete(LiveReservation).where(
+            LiveReservation.user_id == owner,
+            LiveReservation.phase == ExecutionPhase.CLOSED,
+        )
+    )
 
 
 async def clean_account_runtime_page(db: AsyncSession, owner: UUID) -> int:

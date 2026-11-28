@@ -60,6 +60,7 @@ async def _counts(**over: object):
         "reminders": 1,
         "scheduled": 4,
         "workboard": 5,
+        "weather_alerts": 6,
     }
     defaults.update(over)
     with patch(
@@ -81,6 +82,7 @@ class TestWhatTheHubPublishes:
         assert result.reminders == 1
         assert result.scheduled == 4
         assert result.workboard == 5
+        assert result.weather_alerts == 6
 
     async def test_zero_is_a_real_answer_not_a_missing_one(self) -> None:
         """An empty section must read as empty, never as unknown."""
@@ -122,7 +124,7 @@ class TestTheProbesDegradeRatherThanFail:
 
         source = Path("src/domains/notifications/hub_counts.py").read_text(encoding="utf-8")
         # One context manager per probe that reads a table.
-        assert source.count("async with get_db_context()") == 9
+        assert source.count("async with get_db_context()") == 10
         assert "asyncio.gather" in source
 
 

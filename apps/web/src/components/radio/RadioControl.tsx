@@ -3,12 +3,12 @@
 /**
  * The radio's header control (ADR-324): the station on and off from any page.
  *
- * - `RadioControl`: the header toggle from `lg` up, the shape of the recorder's
+ * - `RadioControl`: the header toggle from `dock` up, the shape of the recorder's
  *   and the voice toggles beside it. Off: « Start the radio » — the click
  *   itself starts the station's music, which is what lets every segment after
  *   it play (the browser's autoplay rule). On air: « Stop the radio ».
  * - `useRadioMenuAction`: the same command as an entry of the logo menu below
- *   `lg`, where the header has no width for another control (the recorder's
+ *   `dock`, where the header has no width for another control (the recorder's
  *   measured constraint, ADR-259).
  *
  * - `useRadioCommand`: that one command, for any other surface that offers it

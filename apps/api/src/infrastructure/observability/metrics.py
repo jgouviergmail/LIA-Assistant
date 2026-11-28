@@ -15,9 +15,11 @@ from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.routing import WebSocketRoute
 from starlette.types import ASGIApp, Scope
 
 from src.core.field_names import FIELD_NODE_NAME
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
@@ -220,7 +222,11 @@ http_request_body_rejected_total = Counter(
 user_registrations_total = Counter(
     "user_registrations_total",
     "Total user registrations (new account creations)",
-    ["provider", "status"],  # provider: password, google | status: success, error
+    ["provider", "status"],
+)
+# RegistrationBurst reads a burst from its first account (ADR-119).
+export_at_zero(
+    user_registrations_total, provider=("password", "google"), status=("success", "error")
 )
 
 user_logins_total = Counter(
@@ -366,7 +372,12 @@ def _served_routes(app: Starlette) -> _ServedRoutes:
     templates: dict[int, str] = {}
     ambiguous: set[int] = set()
     for context in iter_route_contexts(app.routes):
-        if not context.path:
+        # A WebSocket route serves no HTTP request, and this middleware sees
+        # only those: routing answers its path « unmatched ». The walk returned
+        # an included one with an EMPTY path until FastAPI 0.143.1, so it was
+        # skipped here by that accident; with its full path and no methods it
+        # read as a route serving ANY method (21 labels apart on 0.163.2).
+        if not context.path or isinstance(context.original_route, WebSocketRoute):
             continue
         path_regex = getattr(context, "path_regex", None)
         if isinstance(path_regex, re.Pattern):

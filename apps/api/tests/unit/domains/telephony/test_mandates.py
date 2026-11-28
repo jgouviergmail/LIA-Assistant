@@ -9,11 +9,13 @@ refuses a kind without one.
 
 from __future__ import annotations
 
+from dataclasses import fields
 from datetime import UTC, datetime
 
 import pytest
 
 from src.core.time_utils import format_datetime_for_display
+from src.domains.telephony.elevenlabs_vendor import ELEVENLABS_TOOLBOX
 from src.domains.telephony.mandates import (
     MANDATES,
     MandateInputs,
@@ -65,6 +67,7 @@ def _inputs(**overrides: object) -> MandateInputs:
         "availability_summary": "Busy: 10:00-11:00",
         "now": datetime(2026, 9, 16, 9, 30, tzinfo=UTC),
         "timezone": "Europe/Paris",
+        "toolbox": ELEVENLABS_TOOLBOX,
         "verification_code": "",
     }
     base.update(overrides)
@@ -76,8 +79,7 @@ def test_self_override_is_fully_rendered_for_the_vendor() -> None:
     inputs = _inputs()
     override = build_override(CallKind.SELF, inputs)
     assert override is not None
-    agent = override["agent"]
-    prompt = agent["prompt"]["prompt"]
+    prompt = override.prompt
     assert "{" not in prompt  # no placeholder survives
     assert "go over the week's plan" in prompt
     assert "10:00 dentist" in prompt
@@ -85,14 +87,12 @@ def test_self_override_is_fully_rendered_for_the_vendor() -> None:
     # The clock is spoken in the person's language and zone, like the third-party
     # agent's anchor (a bare ISO date is not what a voice reads out).
     assert format_datetime_for_display(inputs.now, "Europe/Paris", "fr") in prompt
-    assert "Alex" in agent["first_message"]
-    assert "{{" not in agent["first_message"]
+    assert "Alex" in override.first_message
+    assert "{{" not in override.first_message
     # The language, the duration cap and the tools are the portal's or the
     # agent's (owner decision 2026-09-16): an override is the prompt and the
-    # greeting, nothing else.
-    assert set(override) == {"agent"}
-    assert set(agent) == {"prompt", "first_message"}
-    assert set(agent["prompt"]) == {"prompt"}
+    # greeting, nothing else — whichever vendor writes it on its wire.
+    assert {field.name for field in fields(override)} == {"prompt", "first_message"}
 
 
 @pytest.mark.unit
@@ -106,7 +106,7 @@ def test_self_override_carries_the_assistant_s_personality() -> None:
         CallKind.SELF, _inputs(personality="Dry and playful; {{never}} pompous.")
     )
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert "Dry and playful; { {never} } pompous." in prompt
     assert (
         neutralise_vendor_syntax(
@@ -122,7 +122,7 @@ def test_self_override_without_a_personality_keeps_the_default_voice() -> None:
 
     override = build_override(CallKind.SELF, _inputs(personality=""))
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert voice_lines()["default_personality"] in prompt
 
 
@@ -130,7 +130,7 @@ def test_self_override_without_a_personality_keeps_the_default_voice() -> None:
 def test_self_override_without_context_says_so_rather_than_leaving_a_hole() -> None:
     override = build_override(CallKind.SELF, _inputs(user_context=""))
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert "{" not in prompt
     assert "user_context" not in prompt
 
@@ -140,19 +140,19 @@ def test_vendor_variable_syntax_in_values_is_neutralised() -> None:
     """A ``{{x}}`` in the person's data must not become a vendor variable."""
     override = build_override(CallKind.SELF, _inputs(user_context="subject: {{hello}} world"))
     assert override is not None
-    assert "{{hello}}" not in override["agent"]["prompt"]["prompt"]
-    assert "hello" in override["agent"]["prompt"]["prompt"]
+    assert "{{hello}}" not in override.prompt
+    assert "hello" in override.prompt
 
 
 @pytest.mark.unit
 def test_verification_override_speaks_the_code_digit_by_digit() -> None:
     override = build_override(CallKind.VERIFICATION, _inputs(verification_code="4719"))
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert "4 7 1 9" in prompt
     assert "4719" not in prompt  # never one number the TTS would read as "four thousand"
     assert "{" not in prompt
-    assert set(override) == {"agent"}
+    assert {field.name for field in fields(override)} == {"prompt", "first_message"}
 
 
 @pytest.mark.unit
@@ -166,8 +166,9 @@ def test_greetings_exist_in_every_language(language: str) -> None:
     for kind in (CallKind.SELF, CallKind.VERIFICATION):
         override = build_override(kind, _inputs(language=language, verification_code="1234"))
         assert override is not None
-        assert override["agent"]["first_message"].strip()
-        assert "language" not in override["agent"]  # the spoken language is the portal's
+        assert override.first_message.strip()
+        # The spoken language is the portal's: an override has no field for it.
+        assert not hasattr(override, "language")
 
 
 # ---------------------------------------------------------------------------
@@ -184,18 +185,18 @@ def test_self_override_names_the_live_lookups_by_domain_and_carries_no_ids() -> 
     tool's own description beside it."""
     override = build_override(CallKind.SELF, _inputs(live_tool_domains=("event", "task")))
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert "Calendar, Tasks" in prompt
     assert "get_events_tool" not in prompt
     assert "no live lookup" not in prompt
-    assert "tool_ids" not in override["agent"]["prompt"]
+    assert not hasattr(override, "tool_ids")
 
 
 @pytest.mark.unit
 def test_self_override_without_live_tools_says_so() -> None:
     override = build_override(CallKind.SELF, _inputs())
     assert override is not None
-    assert "no live lookup" in override["agent"]["prompt"]["prompt"]
+    assert "no live lookup" in override.prompt
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +225,7 @@ def test_the_live_override_carries_the_shared_delegation_block_and_no_data() -> 
     inputs = _inputs(result_budget_tokens=350, personality="warm and brisk")
     override = build_override(CallKind.SELF, inputs, mode="delegated")
     assert override is not None
-    prompt = override["agent"]["prompt"]["prompt"]
+    prompt = override.prompt
     assert "{" not in prompt
     # The block is the browser mandate's own, rendered for an ASYNC delegation.
     block = render_delegation_block(
@@ -238,7 +239,7 @@ def test_the_live_override_carries_the_shared_delegation_block_and_no_data() -> 
     assert "Busy: 10:00-11:00" not in prompt
     assert "<what_you_know>" not in prompt
     assert "warm and brisk" in prompt
-    assert "Alex" in override["agent"]["first_message"]
+    assert "Alex" in override.first_message
 
 
 @pytest.mark.unit
@@ -265,5 +266,5 @@ def test_the_owner_override_carries_the_cue_block_only_for_an_engine_that_perfor
     words = build_override(CallKind.SELF, _inputs(), mode=mode)
     assert cues is not None and words is not None
     block = live_cues_block(ELEVENLABS_AGENT_TAGS, PERSON_CUES)
-    assert block in cues["agent"]["prompt"]["prompt"]
-    assert "<voice_cues>" not in words["agent"]["prompt"]["prompt"]
+    assert block in cues.prompt
+    assert "<voice_cues>" not in words.prompt

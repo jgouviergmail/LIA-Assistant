@@ -7,7 +7,7 @@ User guide: [GUIDE_IPHONE_SHORTCUTS_HEALTH](../guides/GUIDE_IPHONE_SHORTCUTS_HEA
 
 ## Purpose
 
-Ingest **daily sample batches** from an iPhone Shortcut automation (heart rate and step counts, each sample carrying its own `date_start` / `date_end`), persist them per-user as **polymorphic** rows in a single table, and visualize them in the Settings UI at five period granularities.
+Ingest **daily sample batches** from an iPhone Shortcut automation (heart rate and step counts, each sample carrying its own `date_start` / `date_end`), persist them per-user as **polymorphic** rows in a single table, and visualize them on the Health data page at five period granularities.
 
 The design intentionally avoids hourly push requirements (which would require a permanently unlocked iPhone). Instead, the client sends the full daily batch whenever the Shortcut runs, and the server upserts on `(user_id, kind, date_start, date_end)` — re-sends are idempotent and last-wins.
 
@@ -26,7 +26,7 @@ service.ingest_batch()  ──▶  per-sample validation (mixed — reject one, 
     ├─▶  health_samples UPSERT ON CONFLICT (user_id, kind, date_start, date_end)
     └─▶  last_used_at UPDATE on the token
 
-Settings UI
+Health data page
     │   GET /api/v1/health-metrics/aggregate?period=…
     ▼
 router.py  ─────────────▶  service.aggregate()  (the account's zone)
@@ -149,7 +149,7 @@ It rejects naive (tz-less) datetimes, converts to UTC, and truncates microsecond
 
 ## Aggregation
 
-`chart_read.read_chart_statistics()` is the ONE chart reader: the Settings chart
+`chart_read.read_chart_statistics()` is the ONE chart reader: the health page chart
 (`GET /health-metrics/aggregate`), the assistant's `health_chart.read` command and
 the proactive-discussion source all read it. It issues one SQL statement per kind
 over `fusion.counted_samples`, grouped by `date_trunc(period, timezone(<zone>, date_start))`,
@@ -279,6 +279,13 @@ Logs carry `user_id`, `kind`, `source`, counts, and validation metadata — neve
 `infrastructure/observability/grafana/dashboards/21-health-metrics.json` — panels cover upsert rate by kind/operation, latency percentiles, validation rejections per field/reason, auth/rate-limit failures, token lifecycle, and deletions by scope.
 
 ## Frontend
+
+The header's Personal development menu opens `/dashboard/health`: Statistics,
+Charts and Data management. Ingestion API and Assistant remain in Settings.
+`useHealthMetrics` scopes reads to the visible surface (`data` or `settings`),
+including account-owned refreshes: the page never reads ingestion tokens and
+settings never reads aggregates. Erasure still requires the existing confirmation.
+
 
 - Hook: [apps/web/src/hooks/useHealthMetrics.ts](../../apps/web/src/hooks/useHealthMetrics.ts)
 - Settings section: [apps/web/src/components/settings/HealthMetricsSettings.tsx](../../apps/web/src/components/settings/HealthMetricsSettings.tsx)

@@ -1,7 +1,9 @@
 /** A Playwright CLI program, not a test spec. Data never comes from a real API. */
 import type { Page } from '@playwright/test';
+import { NOTHING_WAITING_DATA } from '../fixtures/chat';
 import {
   CAPTURE_TIME,
+  DEBUG_HISTORY_KEY,
   debugHistory,
   messages,
   publicScreenshotRoutes,
@@ -13,6 +15,7 @@ interface CaptureInput {
   time: string;
   routes: { url: string | { regex: string }; json: unknown; status?: number }[];
   debug: typeof debugHistory;
+  debugKey: string;
   skillMessages: ReturnType<typeof messages>;
 }
 
@@ -38,13 +41,14 @@ async function capture(page: Page, input: CaptureInput) {
       await route.abort();
     } else await route.continue();
   });
+  // A data route is JSON: Playwright types `json` only when it is truthy, so `null` would arrive as text.
   for (const fixture of input.routes) {
     const url = typeof fixture.url === 'string' ? fixture.url : new RegExp(fixture.url.regex);
     await page.route(url, route =>
       route.fulfill(
         fixture.status === 204
           ? { status: 204, body: '' }
-          : { status: fixture.status ?? 200, json: fixture.json }
+          : { status: fixture.status ?? 200, contentType: 'application/json', json: fixture.json }
       )
     );
   }
@@ -65,7 +69,7 @@ async function capture(page: Page, input: CaptureInput) {
     { name: 'lia_gender', value: 'male', domain: new URL(input.baseUrl).hostname, path: '/' },
   ]);
   await page.addInitScript(
-    ({ debug, time }) => {
+    ({ debug, debugKey, time }) => {
       // Init scripts also run in the skill's opaque sandbox; leave that frame alone.
       if (window !== window.top) return;
       // Playwright's serviceWorkers:block script throws inside opaque srcdoc frames.
@@ -98,9 +102,9 @@ async function capture(page: Page, input: CaptureInput) {
           version: 0,
         })
       );
-      sessionStorage.setItem('lia_debug_metrics_history', JSON.stringify(debug));
+      sessionStorage.setItem(debugKey, JSON.stringify(debug));
     },
-    { debug: input.debug, time: input.time }
+    { debug: input.debug, debugKey: input.debugKey, time: input.time }
   );
 
   const report: { name: string; path: string; emails: string[] }[] = [];
@@ -111,7 +115,28 @@ async function capture(page: Page, input: CaptureInput) {
       throw new Error('The user message must precede the assistant reply.');
   };
   const showChatStart = async () => {
-    await page.mouse.move(220, 450);
+    // The person's wheel is what releases the thread from following its end (a scroll
+    // the page writes is followed back down). An answer now runs the thread's whole
+    // width, so the wheel turns in the thread's left gutter, never on a widget frame,
+    // which would keep it.
+    const thread = await page
+      .locator('[data-message-id]')
+      .first()
+      .evaluate(node => {
+        let scroller = node.parentElement;
+        while (
+          scroller &&
+          !(
+            /auto|scroll/.test(getComputedStyle(scroller).overflowY) &&
+            scroller.scrollHeight > scroller.clientHeight
+          )
+        )
+          scroller = scroller.parentElement;
+        if (!scroller) throw new Error('The chat thread has no scroller');
+        const box = scroller.getBoundingClientRect();
+        return { x: box.left, y: box.top, height: box.height };
+      });
+    await page.mouse.move(thread.x + 12, thread.y + thread.height / 2);
     await page.mouse.wheel(0, -4000);
     await page.waitForTimeout(500);
   };
@@ -130,6 +155,23 @@ async function capture(page: Page, input: CaptureInput) {
     if (minimized && (await page.locator('.lia-eyes-widget [data-character]').count())) {
       await page.locator('.lia-eyes-widget').hover();
       await page.getByRole('button', { name: 'Hide the eyes', exact: true }).click();
+      // The restore dot stays where the companion was placed, on this dashboard's cards:
+      // carry it, as a person would, to free room — the right-hand gutter, or the title
+      // row on a phone, where the cards leave no gutter.
+      const room = page.viewportSize();
+      const dot = page.getByRole('button', { name: 'Show the eyes', exact: true });
+      const from = await dot.boundingBox();
+      if (!from || !room) throw new Error('The restore dot is not drawn');
+      const to =
+        room.width < 600
+          ? { x: room.width - 40, y: 97 }
+          : { x: room.width - 8, y: room.height / 2 };
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 16 });
+      await page.mouse.up();
+      if (await page.locator('.lia-eyes-widget [data-character]').count())
+        throw new Error('Moving the restore dot showed the companion again');
     }
     const viewport = page.viewportSize();
     if (fullPage && viewport) {
@@ -174,7 +216,7 @@ async function capture(page: Page, input: CaptureInput) {
     });
     const text = await page.locator('body').innerText();
     if (
-      /Something went wrong|Error in (?:chat|dashboard)|Could not generate|Failed to load|\bNaN\b/.test(
+      /Something went wrong(?:\.|$| while)|Error in (?:chat|dashboard)|Could not generate|Failed to load|\bNaN\b/m.test(
         text
       )
     )
@@ -220,24 +262,20 @@ async function capture(page: Page, input: CaptureInput) {
   await ready('/en/dashboard', 'Design review');
   await save('homepage', true);
   await page.setViewportSize({ width: 1600, height: 1500 });
-  await page
-    .getByRole('heading', { name: 'My dashboard', exact: true })
-    .evaluate(element =>
-      window.scrollTo({
-        top: element.getBoundingClientRect().top + window.scrollY - 85,
-        behavior: 'instant',
-      })
-    );
+  await page.getByRole('heading', { name: 'My dashboard', exact: true }).evaluate(element =>
+    window.scrollTo({
+      top: element.getBoundingClientRect().top + window.scrollY - 85,
+      behavior: 'instant',
+    })
+  );
   await save('dashboard-wide');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page
-    .getByRole('heading', { name: 'My dashboard', exact: true })
-    .evaluate(element =>
-      window.scrollTo({
-        top: element.getBoundingClientRect().top + window.scrollY - 85,
-        behavior: 'instant',
-      })
-    );
+  await page.getByRole('heading', { name: 'My dashboard', exact: true }).evaluate(element =>
+    window.scrollTo({
+      top: element.getBoundingClientRect().top + window.scrollY - 85,
+      behavior: 'instant',
+    })
+  );
   await save('dashboard-narrow');
   await page.setViewportSize({ width: 1600, height: 1100 });
 
@@ -372,17 +410,21 @@ export function createCaptureCode(
   skillFrame: { title: string; html: string; aspect_ratio: number },
   eventCards: string
 ): string {
-  const routes = publicScreenshotRoutes(eventCards).flatMap(route =>
-    route.json !== undefined
-      ? [
-          {
-            url: typeof route.url === 'string' ? route.url : { regex: route.url.source },
-            json: route.json,
-            status: route.status,
-          },
-        ]
-      : []
-  );
+  const routes = [
+    ...publicScreenshotRoutes(eventCards).flatMap(route =>
+      route.json !== undefined
+        ? [
+            {
+              url: typeof route.url === 'string' ? route.url : { regex: route.url.source },
+              json: route.json,
+              status: route.status,
+            },
+          ]
+        : []
+    ),
+    // A handler does not survive the serialization: the waiting door crosses as data.
+    NOTHING_WAITING_DATA,
+  ];
   const skillMessages = messages(
     '<h2>Shape your weekend, right here</h2><p>A small Python skill prepares this interactive budget studio. Adjust the trip and watch the categories, total and remaining budget change together. These are example estimates; no booking prices were checked.</p><div class="lia-skill-app" data-registry-id="demo-weekend-budget"></div>',
     {
@@ -403,5 +445,5 @@ export function createCaptureCode(
     },
     'Create a visual budget studio for a weekend in Lyon: two travellers, two nights, and a budget I can adjust.'
   );
-  return `async (page) => (${capture.toString()})(page, ${JSON.stringify({ baseUrl, outputDir, time: CAPTURE_TIME, routes, debug: debugHistory, skillMessages })})`;
+  return `async (page) => (${capture.toString()})(page, ${JSON.stringify({ baseUrl, outputDir, time: CAPTURE_TIME, routes, debug: debugHistory, debugKey: DEBUG_HISTORY_KEY, skillMessages })})`;
 }

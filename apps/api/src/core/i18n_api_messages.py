@@ -2128,6 +2128,22 @@ class APIMessages:
         return messages.get(resolve_language(language), messages["en"])
 
     @staticmethod
+    def contact_saved_without_groups(
+        saved: str, groups: list[str], language: SupportedLanguage | None = None
+    ) -> str:
+        """A contact written, and the groups a provider would not put it in or take it out of."""
+        names = ", ".join(groups)
+        messages = {
+            "fr": f"{saved}. Groupes non appliqués : {names}",
+            "en": f"{saved}. Groups not applied: {names}",
+            "es": f"{saved}. Grupos no aplicados: {names}",
+            "de": f"{saved}. Nicht angewendete Gruppen: {names}",
+            "it": f"{saved}. Gruppi non applicati: {names}",
+            "zh-CN": f"{saved}。未能应用的群组：{'、'.join(groups)}",
+        }
+        return messages.get(resolve_language(language), messages["en"])
+
+    @staticmethod
     def contact_deleted_successfully(
         name: str | None = None, language: SupportedLanguage | None = None
     ) -> str:
@@ -3471,6 +3487,34 @@ class APIMessages:
                 "Eliminane alcuni per conservarne di nuovi."
             ),
             "zh-CN": f"你已达到 {max_per_user} 个书签的上限。请删除一些以保存新的书签。",
+        }
+        return messages.get(resolve_language(language), messages["en"])
+
+    @staticmethod
+    def media_watchlist_full(watchlist_max: int, language: SupportedLanguage | None = None) -> str:
+        """The person keeps as many films to watch as they may (409)."""
+        messages = {
+            "fr": (
+                f"Ta liste à voir contient déjà {watchlist_max} films. "
+                "Retires-en un pour en garder un autre."
+            ),
+            "en": (
+                f"Your watch list already holds {watchlist_max} films. "
+                "Remove one to keep another."
+            ),
+            "es": (
+                f"Tu lista para ver ya tiene {watchlist_max} películas. "
+                "Quita una para guardar otra."
+            ),
+            "de": (
+                f"Deine Merkliste enthält bereits {watchlist_max} Filme. "
+                "Entferne einen, um einen anderen zu behalten."
+            ),
+            "it": (
+                f"La tua lista da vedere contiene già {watchlist_max} film. "
+                "Rimuovine uno per tenerne un altro."
+            ),
+            "zh-CN": f"你的待看清单已有 {watchlist_max} 部电影。请先移除一部再添加。",
         }
         return messages.get(resolve_language(language), messages["en"])
 

@@ -137,17 +137,23 @@ store, so a reload shows what the server holds.
 ### Knowledge spaces: download, archive, move, bulk delete
 
 `document_access.py` is the only place that turns a row into a path (root /
-owner / space / stored name, each segment resolved and contained) and the
+owner / space / stored name, with directory links refused at every account/space
+boundary) and the
 one ownership check every operation shares. `document_ops.py` adds a
 download, a zip archive of a selection (members named after the original
 filenames, deduplicated, a `_missing.txt` listing files gone from the disk,
 refused beyond `RAG_SPACES_ARCHIVE_MAX_MB`), a move and a bulk delete. A
 batch never fails as a whole for one document: every id is reported done or
-skipped with a stable reason the UI localizes. A move updates the row **and
-its chunks** (fact 5), commits, THEN moves the file; a rename that fails
-reverts both and reports `document_move_failed` for that document only. It is
+skipped with a stable reason the UI localizes. A move first writes a complete,
+exclusively owned destination, then publishes the row **and its chunks** with
+the old file's durable retirement in one commit (ADR-395). A failed copy leaves
+the original intact and reports `document_move_failed`; an unknown commit
+answer never permits speculative rollback of the published file. It is
 refused wholesale while a reindex runs, and Drive-synced or meeting-owned
 documents stay where their owner put them.
+
+An archive request joins its disk worker through repeated cancellation and
+removes a completed temporary archive that no response will claim.
 
 ### Meeting list actions (owner decision, 2026-11-09)
 

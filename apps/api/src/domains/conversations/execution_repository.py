@@ -25,6 +25,11 @@ from src.domains.conversations.execution_models import (
     ACTIVE_EXECUTION_PREDICATE,
     ConversationExecution,
 )
+from src.domains.conversations.live_authority import (
+    claim_ordinary,
+    hold_live_admission,
+    require_free_live,
+)
 from src.domains.conversations.models import Conversation
 from src.domains.users.conversation_authority import hold_conversation_source
 from src.infrastructure.database.owner_lock import hold_owner_lock
@@ -131,11 +136,15 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         """
         _check_run_id(run_id)
         _check_run_id(stream_id)
+        if kind == ExecutionKind.LIVE:
+            await hold_live_admission(self.db, target.owner_id)
         await hold_owner_lock(self.db, CONVERSATION_OWNER_LOCK_SCOPE, target.owner_id)
         await self._hold_target(target)
         busy = await self.active_for_owner(target.owner_id, kind=kind)
         if busy is not None:
             return busy
+        if kind == ExecutionKind.LIVE:
+            await require_free_live(self.db, target.owner_id)
         row = ConversationExecution(
             user_id=target.owner_id,
             conversation_id=target.id,
@@ -151,7 +160,10 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         )
         self.db.add(row)
         await self.db.flush()
-        return _admission(row)
+        admission = _admission(row)
+        if kind == ExecutionKind.LIVE:
+            await claim_ordinary(self.db, admission)
+        return admission
 
     async def _hold_target(self, target: ConversationRef) -> None:
         """Owner then conversation SHARE locks are incompatible with retirement."""
@@ -396,6 +408,8 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         Every target phase is past RUNNING, so the invocation stops taking notes in
         the same statement (ADR-385).
         """
+        if admission.kind != ExecutionKind.GRAPH:
+            raise ExecutionRevoked()
         closing = phase == ExecutionPhase.CLOSED
         changed = await self.db.scalar(
             update(ConversationExecution)

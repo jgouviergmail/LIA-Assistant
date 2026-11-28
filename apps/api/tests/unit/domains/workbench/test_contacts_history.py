@@ -543,7 +543,7 @@ class TestWhatItNeverDoes:
 
 
 class TestTheRequest:
-    def test_a_contact_with_neither_address_nor_number_asks_nothing(self) -> None:
+    def test_a_contact_without_an_identifier_asks_nothing(self) -> None:
         with pytest.raises(ValidationError):
             ContactHistoryQuery(address=[], phone=[])
 
@@ -630,7 +630,7 @@ class TestByTheirNumbers:
                 ContactHistoryQuery(phone=[_NUMBER, _NUMBER, "01 40 00 00 00"]),
             )
 
-        phone.assert_awaited_once_with(USER, [_NUMBER, "01 40 00 00 00"])
+        phone.assert_awaited_once_with(USER, [_NUMBER, "01 40 00 00 00"], name=None)
 
     async def test_what_the_phone_records_hold_reaches_the_page(self) -> None:
         with _phone():
@@ -657,3 +657,21 @@ class TestByTheirNumbers:
 
         assert "12 34 56 78" not in history.model_dump_json()
         assert "12345678" not in history.model_dump_json()
+
+
+async def test_lia_s_own_sms_command_email_is_no_exchange_with_anyone() -> None:
+    """Spec 2026-11-18, § 5.5: a self-addressed e-mail whose subject is the sending code is an
+    SMS handed to the iPhone, never mail exchanged with the person the card is about."""
+    from src.domains.shared.sms_command_mail import mint_code
+
+    command = {
+        **_exchanged("command", 2, mine=True),
+        "to": "Me <me@x.org>",
+        "subject": mint_code(),
+    }
+    mail = _mail({f"from:{ANA}": [_exchanged("r1", 5, mine=False)], f"in:sent to:{ANA}": [command]})
+    mail.conversations_of = AsyncMock(return_value={})
+
+    history = await _history(mail, _calendar())
+
+    assert [row.id for row in history.received] == ["r1"] and history.sent == []

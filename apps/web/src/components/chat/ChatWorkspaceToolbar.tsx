@@ -27,7 +27,7 @@ function ChatHeaderSearch({ value, onChange, mobileOpen, toggleMobile }: Toolbar
         aria-expanded={mobileOpen}
         aria-label={t('chat.search.open_mobile')}
         data-eyes-anchor-start
-        className="mobile:hidden min-h-10 min-w-10 rounded-full p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mobile:hidden min-h-10 min-w-10 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Search className="mx-auto h-4 w-4 text-muted-foreground" aria-hidden="true" />
       </button>
@@ -43,14 +43,14 @@ function ChatHeaderSearch({ value, onChange, mobileOpen, toggleMobile }: Toolbar
           onChange={event => onChange(event.target.value)}
           placeholder={t('conversations.search_placeholder')}
           aria-label={t('conversations.search_placeholder')}
-          className="h-8 w-48 max-w-full rounded-full border bg-background pl-7 pr-7 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+          className="h-10 w-48 max-w-full rounded-lg border bg-background pl-7 pr-7 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         {value && (
           <button
             type="button"
             onClick={() => onChange('')}
             aria-label={t('conversations.search_clear')}
-            className="absolute right-1 rounded-full p-0.5 hover:bg-muted"
+            className="absolute right-1 rounded-lg p-0.5 hover:bg-muted"
           >
             <X className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
           </button>
@@ -88,6 +88,10 @@ interface ChatWorkspaceToolbarProps {
  *   row holds six controls: the search keeps a line and the centre group
  *   wraps, which is the net that keeps every control on screen. The bounds are
  *   in rem on purpose — they follow the interface text size.
+ *
+ * Every control of the row, and the desktop search field, wears ONE shape: the
+ * discussion selector's 40 px and the controls' radius (`header-chrome.ts`,
+ * owner request 2026-11-24).
  */
 export function ChatWorkspaceToolbar({
   apiAvailable,
@@ -101,7 +105,7 @@ export function ChatWorkspaceToolbar({
   const { t } = useTranslation();
   const blocked = leavingCancelsTurn(typing, switcher?.rules);
   return (
-    <div className="@container relative border-b bg-card/60 px-2 py-2 shadow-sm backdrop-blur-xl sm:px-6 sm:py-4">
+    <div className="@container relative border-b bg-card/60 gutter-chat py-2 shadow-sm backdrop-blur-xl sm:py-4">
       <div
         className={cn(
           'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1',
@@ -113,7 +117,7 @@ export function ChatWorkspaceToolbar({
           {!apiAvailable && (
             // With no room for its words the pill keeps its sign: the words
             // stay the accessible name (`lib/mobile-visibility.ts`).
-            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-destructive @min-[640px]:rounded-full @min-[640px]:border @min-[640px]:border-destructive/25 @min-[640px]:bg-destructive/10 @min-[640px]:px-2 @min-[640px]:py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-destructive @min-[640px]:h-10 @min-[640px]:rounded-lg @min-[640px]:border @min-[640px]:border-destructive/25 @min-[640px]:bg-destructive/10 @min-[640px]:px-2">
               <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="sr-only @min-[640px]:not-sr-only @min-[640px]:min-w-0 @min-[640px]:truncate">
                 {t('chat.input.status.offline')}

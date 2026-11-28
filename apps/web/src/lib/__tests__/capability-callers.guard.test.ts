@@ -115,8 +115,6 @@ const OPEN_CHAINS: Readonly<Record<string, readonly string[]>> = {
   rag_spaces: [
     'app/[lng]/dashboard/spaces/[id]/page.tsx',
     'app/api/rag-upload/[spaceId]/route.ts',
-    'components/chat/KnowledgeDocumentPickerDialog.tsx',
-    'hooks/useAttachableDocuments.ts',
     'hooks/useDriveSources.ts',
     'hooks/useMailSources.ts',
     'hooks/useSpaceDocuments.ts',
@@ -125,11 +123,8 @@ const OPEN_CHAINS: Readonly<Record<string, readonly string[]>> = {
   sms: [
     'components/chat/ApplicationIngestionTokenCard.tsx',
     'components/sms/SmsArchive.tsx',
-    'components/sms/SmsFocusedMessage.tsx',
     'components/sms/SmsIdentityRefresh.tsx',
     'hooks/useSmsArchive.ts',
-    'hooks/useSmsManagement.ts',
-    'hooks/useSmsReceivedToast.ts',
   ],
   stt: ['lib/voice-input-service.ts'],
   tool_assists: [
@@ -173,7 +168,7 @@ const OPEN_CHAINS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The size of `OPEN_CHAINS`; lowered with every line that leaves. */
-const OPEN_CHAINS_CEILING = 64;
+const OPEN_CHAINS_CEILING = 59;
 
 // ---------------------------------------------------------------------------
 // One reading of the API's table and of `src/`, at collection

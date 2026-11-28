@@ -4,13 +4,14 @@
 
 **Phase**: evolution — AI Image Generation
 **Created**: 2026-03-25
-**Last Updated**: 2026-09-25 (keeping a generated image past its deadline, [ADR-319](../architecture/ADR-319-A-Generated-File-Can-Be-Kept.md); prompt enhancement, [ADR-315](../architecture/ADR-315-Image-Prompt-Enhancement.md); sharing with a connection, [ADR-316](../architecture/ADR-316-Sharing-A-Generated-Image-With-A-Connection.md))
+**Last Updated**: 2026-11-18 (Gemini Nano Banana 2.1, the encoded-image contract and the token part of a bill, [ADR-305](../architecture/ADR-305-Image-Model-Declares-Its-Offer.md) amendment); 2026-09-25 (keeping a generated image past its deadline, [ADR-319](../architecture/ADR-319-A-Generated-File-Can-Be-Kept.md); prompt enhancement, [ADR-315](../architecture/ADR-315-Image-Prompt-Enhancement.md); sharing with a connection, [ADR-316](../architecture/ADR-316-Sharing-A-Generated-Image-With-A-Connection.md))
 **Status**: Implemented
 
 > **ADR-305**: an image model declares its offer through its **family**, and one
-> provider **client** serves it. OpenAI GPT Image and Qwen Image 3.0 are served
-> today. A model no family declares cannot be priced, offered, selected or run —
-> and the image slot's model list comes from the image domain alone.
+> provider **client** serves it. OpenAI GPT Image, Qwen Image 3.0 and Gemini Nano
+> Banana 2.1 are served today. A model no family declares cannot be priced,
+> offered, selected or run — and the image slot's model list comes from the image
+> domain alone.
 
 ---
 
@@ -26,12 +27,12 @@ as cards below the assistant response.
 
 | Feature | Description |
 |---------|-------------|
-| Several vendors | OpenAI GPT Image (`gpt-image-*`) and Qwen Image 3.0 (`qwen-image-3.0`, `qwen-image-3.0-pro`), each through its own client |
+| Several vendors | OpenAI GPT Image (`gpt-image-*`), Qwen Image 3.0 (`qwen-image-3.0`, `qwen-image-3.0-pro`) and Gemini Nano Banana 2.1 (`gemini-nano-banana-2.1`), each through its own client |
 | Families | What a model accepts (qualities, sizes, billing tiers, reference images) is declared once in `families.py` and read by every surface |
 | User preferences | Quality and size among what the configured model offers (a stored preference survives a model change and is mapped onto the new offer), and the output format every image is delivered in |
 | Admin LLM Config | Model selection via the admin UI; only servable image models are listed, and an unserved one is refused on write |
 | Admin Pricing | Full CRUD on `image_generation_pricing`; every row is validated against its family (quality, size, reference-image price) |
-| Cost tracking | Output images per (quality, size), plus the reference image of an edit where the vendor bills it per image, in the one exchange rate |
+| Cost tracking | Output images per (quality, size), plus the reference image of an edit where the vendor bills it per image, plus the tokens a vendor bills beside the image (Gemini: the prompt, a reference image, the thinking), in the one exchange rate |
 | Attachment storage | Disk + DB with TTL-based cleanup via the attachment system |
 | Usage limits | Image costs included in per-user usage limit enforcement |
 | Prompt enhancement | Optional rewrite of a generation prompt with recognised techniques, the person's opt-in (ADR-315) |
@@ -56,26 +57,32 @@ image_generation/
 ├── pricing_service.py   what one call costs (output + reference images)
 ├── resize.py            an edit's source: EXIF orientation, family box, byte limit
 ├── encoding.py          flattening and encoding, and the person's output format
-│                        (the vendor's PNG converted once, for every vendor)
+│                        (the vendor's image converted once, for every vendor —
+│                        kept byte for byte when already in that format)
+├── billed_call.py       one billed vendor call: the images, and the tokens beside
 ├── client.py            provider → client registry, completeness checked at import
 └── providers/
-    ├── base.py          ImageGenerationClient, ImageResult (PNG bytes), SourceImage,
-    │                    the failure contract (ImageGenerationError and its facts)
-    ├── openai_sdk.py    the SDK client both vendors share (key, base URL, timeout)
-    │                    and the translation of its failures into the contract
+    ├── base.py          ImageGenerationClient, ImageResult (the encoded image, its
+    │                    type, the tokens billed beside it), ImageTokenUsage,
+    │                    SourceImage, the failure contract (ImageGenerationError)
+    ├── keys.py          the vendor key, resolved as the chat factory resolves it
+    ├── openai_sdk.py    the SDK client the OpenAI-wire vendors share (base URL,
+    │                    timeout) and the translation of its failures
     ├── openai_images.py images.generate / images.edit on the configured model
     ├── qwen_images.py   the workspace's OpenAI-compatible /images/generations
+    ├── gemini_images.py the Interactions API (one request, store false)
     └── result_download.py  a vendor result URL, held to the vendor's hosts
 ```
 
-| | OpenAI GPT Image | Qwen Image 3.0 |
-|---|---|---|
-| Qualities | `low`, `medium`, `high` | `standard` |
-| Sizes | 1024x1024, 1536x1024, 1024x1536 | any `WxH`, area 512²–2048², aspect ≤ 8:1 |
-| Billing tier | none | 1K when area ≤ 2,250,000 px, else 2K |
-| Reference image of an edit | billed as tokens by OpenAI (not priced per image) | billed per image at the output's tier |
-| Source sent to an edit | fitted within the output size | fitted within 2048 px and 10 MB of file (a larger base64 form is accepted — measured) |
-| Transport | base64 in the answer | a URL valid 24 hours, downloaded at once |
+| | OpenAI GPT Image | Qwen Image 3.0 | Gemini Nano Banana 2.1 |
+|---|---|---|---|
+| Qualities | `low`, `medium`, `high` | `standard` | `standard` (no such vendor setting) |
+| Sizes | 1024x1024, 1536x1024, 1024x1536 | any `WxH`, area 512²–2048², aspect ≤ 8:1 | the vendor's table: 14 ratios at 1K, 2K and 4K (`GEMINI_IMAGE_SIZES`), sent as `aspect_ratio` + `image_size` |
+| Billing tier | none | 1K when area ≤ 2,250,000 px, else 2K | 1K, 2K, 4K (the table's resolution) |
+| Reference image of an edit | billed as tokens by OpenAI (not counted) | billed per image at the output's tier | billed as input tokens, counted with the call's token part |
+| Source sent to an edit | fitted within the output size | fitted within 2048 px and 10 MB of file (a larger base64 form is accepted — measured) | fitted within the output size, at most 14 MiB (a request is capped at 20 MB, base64 included) |
+| Transport | base64 PNG in the answer | a PNG URL valid 24 hours, downloaded at once | base64 JPEG in the answer — the only output the API takes |
+| Beside the image | — | — | tokens: the prompt and a reference image in, the thinking and any text out |
 
 The registry refuses to import when a family's provider has no client or a client
 serves no family; `run_failfast_validations()` converts that into a refused boot. A
@@ -97,9 +104,10 @@ Task Orchestrator → parallel_executor invokes generate_image
   ├─ 2. active_image_options(): the configured model's offer (or the reason it
   │     is not served)
   ├─ 3. effective_quality / effective_size: the preferences mapped onto the offer
-  ├─ 4. create_image_client(provider).generate(...) → PNG bytes
-  ├─ 5. track_image_generation_call() → cost in TrackingContext
-  ├─ 6. encode_for_delivery(): the PNG in the person's format (png, jpeg, webp),
+  ├─ 4. create_image_client(provider).generate(...) → the image and its type
+  ├─ 5. track_image_generation_call() → the image's cost in TrackingContext, and
+  │     track_image_token_usage() → the tokens the vendor billed beside it
+  ├─ 6. encode_for_delivery(): the image in the person's format (png, jpeg, webp),
   │     then saved as an Attachment (disk + DB, TTL cleanup)
   ├─ 7. store_pending_image(conversation_id, url, alt)
   └─ 8. Return UnifiedToolOutput.action_success()
@@ -123,8 +131,8 @@ edit_image (source_attachment_id optional)
   │     within the billing tier of the person's preferred size
   ├─ 5. prepare_source_image(): oriented, fitted within family.source_box(),
   │     PNG (JPEG when the PNG exceeds the vendor's byte limit)
-  ├─ 6. client.edit(prompt, source, model, quality, size) → PNG bytes
-  ├─ 7. track_image_generation_call(input_image_count=1)
+  ├─ 6. client.edit(prompt, source, model, quality, size) → the image and its type
+  ├─ 7. track_image_generation_call(input_image_count=1), and the tokens beside it
   └─ 8. Save, queue the card, return
 ```
 
@@ -159,13 +167,17 @@ edit_image (source_attachment_id optional)
    model.
 
 5. **The person's format is applied once, for every vendor.** Every client returns
-   a PNG; `encode_for_delivery` writes it in the format the person chose before it
-   is stored — PNG kept byte for byte, JPEG flattened onto white (no alpha channel),
-   WebP keeping its transparency, lossy formats at `IMAGE_GENERATION_ENCODING_QUALITY`.
-   Asking each vendor instead would be one path per vendor, and Qwen answers with a
-   PNG URL whatever it is asked. The image is already billed when it is converted,
-   so a conversion that fails delivers the PNG. Measured on a real 1024×1024 image:
-   826 KiB as PNG, 58 KiB as JPEG (19 ms), 19 KiB as WebP (135 ms).
+   an encoded image and its type — PNG from OpenAI and Qwen, JPEG from Gemini, which
+   answers nothing else (`image/png` is a 400, measured 2026-11-18);
+   `encode_for_delivery` writes it in the format the person chose before it is
+   stored — kept byte for byte when it already is in that format (a vendor JPEG is
+   never re-encoded as JPEG, which would only lose detail again), JPEG flattened
+   onto white (no alpha channel), WebP keeping its transparency, lossy formats at
+   `IMAGE_GENERATION_ENCODING_QUALITY`. Asking each vendor instead would be one path
+   per vendor, and Qwen answers with a PNG URL whatever it is asked. The image is
+   already billed when it is converted, so a conversion that fails delivers it as
+   the vendor sent it. Measured on a real 1024×1024 image: 826 KiB as PNG, 58 KiB as
+   JPEG (19 ms), 19 KiB as WebP (135 ms); a Gemini 4K image is an 8.6 MB JPEG.
 
 6. **Attachment-based storage** (not inline base64): images are saved to disk and
    served via `/api/v1/attachments/{id}`, keeping multi-MB data out of the LLM
@@ -187,6 +199,26 @@ edit_image (source_attachment_id optional)
     the failure. The image tool and a document's illustrations both go through it,
     so a picture a document carries is priced, attributed to the turn and bounded
     by the two ceilings exactly like an image the person asked for.
+
+11. **A bill in two parts is recorded in two parts** (ADR-305 amendment 2026-11-18).
+    Gemini bills each image at its per-image price AND, beside it, tokens: the
+    prompt and a reference image in (1.50 USD per million), the thinking and any
+    text out (7.50) — measured at 16 to 30 % on top of a 1K image (three calls
+    on 2026-11-18; the thinking alone varies from one call to the next). Its client
+    returns them as `ImageTokenUsage` (output = everything generated but the image's
+    tokens, plus the thinking; without the per-modality breakdown nothing is billed
+    twice); `call_billed` records them as an `image_generation` call of the run,
+    under the provider that served it (the register's `provider`, as on every native
+    door), at the model's token tariff (`llm_model_pricing`) — beside a delivered image, a lost
+    one, or a call that thought and drew nothing (`ImageGenerationError` carries the
+    tokens it reported). A cancelled call records nothing.
+
+12. **The vendor keeps nothing.** By default the Interactions API stores every
+    interaction 55 days (paid tier) for a server-side state an image request never
+    reads back: the Gemini client sends `store: false` — and so does the Gemini
+    speech client, on the same API. One request, never sent again (ADR-221: a
+    billed generation is not relaunched); a 4K answer (~23 MB of JSON) is parsed off
+    the event loop.
 
 ## Pictures in a generated document (ADR-388)
 
@@ -344,6 +376,10 @@ confirmation. `POST /peers/connections/{connection_id}/images`
 | `QWEN_BASE_URL` | Qwen's OpenAI-compatible base URL — the workspace host of the region whose price grid is seeded |
 
 Defaults and bounds live in `src/core/config/image_generation.py` and `.env.example`.
+Gemini needs no setting of its own: its client calls the Gemini API root
+(`GEMINI_API_BASE_URL`) with the Gemini key of the LLM configuration (else
+`GOOGLE_GEMINI_API_KEY`), under the Interactions revision its code was written for
+(`GEMINI_INTERACTIONS_API_REVISION`).
 
 Both tools carry the standard `@track_tool_metrics` + `@rate_limit` decorators (per-user
 sliding window). The rate limit is a technical anti-runaway ceiling for a paid external
@@ -383,10 +419,14 @@ does not. The EUR figure uses the pricing cache's exchange rate, the one every c
 family reads.
 
 The reference seed (`infrastructure/database/seeds/image_generation_pricing_seed.sql`)
-carries the OpenAI rows and the Qwen Image 3.0 rows of the Germany (Frankfurt) grid,
-deployment scope Global; migration `a9d3f1c7e5b2` carries the Qwen rows to instances
-that never replay seeds. The seed is the reference for the figures; a guard test
-holds it equal to the migration and holds every row to its family's rules.
+carries the OpenAI rows, the Qwen Image 3.0 rows of the Germany (Frankfurt) grid,
+deployment scope Global, and the Gemini Nano Banana 2.1 rows — three orientations at
+1K, 2K and 4K, each the image tokens at 30 USD per million (1,120 tokens at 1K and
+3,780 at 4K measured; the vendor's size table says 2,520 at 4K, which the API does
+not bill); migrations `a9d3f1c7e5b2` and `f2b8d4e6a1c9` carry them to instances that
+never replay seeds, the latter with Gemini's catalogue row and the token tariff of
+its bill (`llm_model_pricing`). The seed is the reference for the figures; guard
+tests hold it equal to the migrations and hold every row to its family's rules.
 
 ### Cost Consolidation
 
@@ -404,10 +444,13 @@ Image generation costs are consolidated into the single `cost_eur` value shown t
 1. Declare its family in `families.py` (qualities, size rule, billing tiers,
    reference-image billing, source limits) and add a rule for its model prefixes.
 2. Write its client under `providers/` (implement `generate`, `edit`, `aclose`;
-   return PNG bytes). A vendor speaking the OpenAI wire builds its SDK client with
-   `openai_sdk_client` and wraps its calls in `vendor_errors`; one with a native SDK
+   return the encoded image and its type — PNG or JPEG — and, when the vendor bills
+   tokens beside the image, an `ImageTokenUsage`; resolve the key with
+   `keys.require_provider_key`). A vendor speaking the OpenAI wire builds its SDK
+   client with `openai_sdk_client` and wraps its calls in `vendor_errors`; another
    translates its own failures into `ImageGenerationError` the same way — status,
-   vendor code, timeout — so the tool's classification needs no change.
+   vendor code, timeout, and the tokens it reported — so the tool's classification
+   needs no change.
 3. Register the client in `client.py` — the import-time check refuses a family
    without a client and a client without a family.
 4. Price its models: seed rows, plus a migration mirroring them for instances that

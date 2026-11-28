@@ -2,13 +2,14 @@
 
 import { useEffectRequest } from '@/hooks/useEffectRequest';
 
-import { useState, useEffect, useCallback, useOptimistic, useTransition } from 'react';
+import { useState, useEffect, useCallback, useOptimistic, useRef, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Clock, DollarSign, Download, Plus, RefreshCw, Trash2, Upload } from '@/lib/icons';
 import { Badge } from '@/components/ui/badge';
 import { capabilityProvenanceTone } from '@/lib/status-tone';
 import { CatalogueStatusPanel } from './CatalogueStatusPanel';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { SearchInput } from '@/components/ui/search-input';
@@ -73,6 +74,8 @@ import { SectionToolbar } from '@/components/settings/SectionToolbar';
 import { AdminPricingSheetDialog } from '@/components/settings/AdminPricingSheetDialog';
 import { WeekdayToggleGroup } from '@/components/recurrence/WeekdayToggleGroup';
 import { useLLMPricingSheet } from '@/hooks/useLLMPricingSheet';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
+import { usePressedButton } from '@/hooks/usePressedButton';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import type { BaseSettingsProps } from '@/types/settings';
 import type { TextTranslator } from '@/i18n/types';
@@ -255,9 +258,31 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
   );
 
   const [isPending, startTransition] = useTransition();
+  // A row's act on its way says so on the button pressed; the others refuse, focusable.
+  const rowAct = usePressedButton<string>(isPending);
+  /**
+   * Starts `work` as a transition; the promise settles once it is over, so a pressed act that
+   * returns it is forgotten when the act ends, not when it starts.
+   */
+  const runTransition = (work: () => Promise<void>): Promise<void> =>
+    new Promise(settle => {
+      startTransition(async () => {
+        try {
+          await work();
+        } finally {
+          settle();
+        }
+      });
+    });
   // W4b: replaces the native `confirm()` — an OS dialog whose buttons
   // ignore the app's language and theme, on irreversible admin actions.
   const { confirm, confirmDialog } = useConfirm();
+  // A deactivated row leaves at once, holding the focus its confirmation gives back: the
+  // keyboard goes to the control of the same kind now at its place, else to the toolbar's
+  // first control (« Add a model »).
+  const tableRegionRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useFocusKeeper(tableRegionRef, { fallbacks: () => [toolbarRef.current] });
 
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -535,7 +560,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
     });
     if (!confirmed) return;
 
-    startTransition(async () => {
+    await runTransition(async () => {
       updateOptimisticModels({ id: pricing_id, deleted: true });
       try {
         const result = await deactivateLLMPricing(pricing_id);
@@ -580,48 +605,51 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         {/* The one header bar (ADR-208). The hand-rolled row it replaces stacked
             two raw buttons; adding export and import to it would have put four
             of them one under another on a phone. Export stays pinned — folded
-            into the "⋯" it reads as absent (owner arbitration 2026-08-05). */}
-        <SectionToolbar
-          count={
-            total > 1
-              ? t('settings.admin.llm.results_count_plural', { total })
-              : t('settings.admin.llm.results_count', { total })
-          }
-          menuLabel={t('settings.admin.llm.more_actions')}
-          primary={{
-            key: 'add',
-            label: t('settings.admin.llm.add_model'),
-            icon: Plus,
-            onSelect: () => setShowAddModal(true),
-          }}
-          secondary={[
-            {
-              key: 'export',
-              label: t('settings.admin.llm.sheet.export'),
-              icon: Download,
-              onSelect: exportSheet,
-              pinned: true,
-            },
-            {
-              key: 'import',
-              label: t('settings.admin.llm.sheet.import'),
-              icon: Upload,
-              onSelect: () => setShowSheetDialog(true),
-            },
-            {
-              key: 'reload',
-              label: t('settings.admin.llm.reload_cache'),
-              icon: RefreshCw,
-              onSelect: handleReloadCache,
-              loading: reloadingCache,
-            },
-          ]}
-        />
+            into the "⋯" it reads as absent (owner arbitration 2026-08-05). The
+            wrapper is the table's focus fallback: its first control is « Add ». */}
+        <div ref={toolbarRef}>
+          <SectionToolbar
+            count={
+              total > 1
+                ? t('settings.admin.llm.results_count_plural', { total })
+                : t('settings.admin.llm.results_count', { total })
+            }
+            menuLabel={t('settings.admin.llm.more_actions')}
+            primary={{
+              key: 'add',
+              label: t('settings.admin.llm.add_model'),
+              icon: Plus,
+              onSelect: () => setShowAddModal(true),
+            }}
+            secondary={[
+              {
+                key: 'export',
+                label: t('settings.admin.llm.sheet.export'),
+                icon: Download,
+                onSelect: exportSheet,
+                pinned: true,
+              },
+              {
+                key: 'import',
+                label: t('settings.admin.llm.sheet.import'),
+                icon: Upload,
+                onSelect: () => setShowSheetDialog(true),
+              },
+              {
+                key: 'reload',
+                label: t('settings.admin.llm.reload_cache'),
+                icon: RefreshCw,
+                onSelect: handleReloadCache,
+                loading: reloadingCache,
+              },
+            ]}
+          />
+        </div>
       </div>
 
       <CatalogueStatusPanel status={catalogueStatus} t={t} />
 
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div ref={tableRegionRef} className="overflow-x-auto rounded-lg border border-border">
         <table className="min-w-full divide-y divide-border" role="table">
           <thead className="bg-muted/50">
             <tr>
@@ -746,8 +774,12 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setEditingModel(model)}
-                      disabled={isPending}
+                      {...rowAct(`edit:${model.id}`, () => {
+                        setEditingModel(model);
+                        // It only opens the modal: no act of the row is on its way.
+                        return false;
+                      })}
+                      {...focusKeyProps('edit', model.id)}
                       className="min-w-[100px] justify-center"
                       aria-label={t('settings.admin.llm.edit')}
                     >
@@ -756,8 +788,10 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
                     <Button
                       variant="destructive"
                       size="sm"
-                      onClick={() => handleDeactivate(model.id, model.model_name)}
-                      disabled={isPending}
+                      {...rowAct(`disable:${model.id}`, () =>
+                        handleDeactivate(model.id, model.model_name)
+                      )}
+                      {...focusKeyProps('disable', model.id)}
                       className="min-w-[100px] justify-center"
                       aria-label={t('settings.admin.llm.disable')}
                     >
@@ -811,6 +845,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         <ModelPricingModal
           lng={lng}
           model={editingModel}
+          pending={isPending}
           onClose={() => {
             setShowAddModal(false);
             setEditingModel(null);
@@ -839,6 +874,8 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
 interface ModelPricingModalProps {
   lng: Language;
   model: LLMModelPricing | null;
+  /** The section's change is on its way: the submit says so and refuses another. */
+  pending: boolean;
   onClose: () => void;
   onSubmit: (data: ModelPricingFormData) => void;
 }
@@ -864,23 +901,20 @@ function PricingModelFields({
       </legend>
 
       <div>
-        <label htmlFor="provider" className="block text-sm font-medium text-foreground mb-3">
-          {t('settings.admin.llm.modal.provider_label')}
-        </label>
-        <select
+        <NativeSelect
           id="provider"
+          label={t('settings.admin.llm.modal.provider_label')}
           value={formData.provider}
           onChange={e => setFormData({ ...formData, provider: e.target.value as LLMProviderName })}
           disabled={isEdit}
           required
-          className="w-full rounded-md border border-input bg-[var(--lia-field-background,var(--color-background))] px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {PROVIDER_OPTIONS.map(p => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {isEdit && (
           <p className="text-xs text-muted-foreground mt-1">
             {t('settings.admin.llm.modal.provider_immutable_hint')}
@@ -1016,7 +1050,7 @@ function PricingReasoningLadder({
 
   if (familyLoading) {
     return (
-      <p className="rounded-md border border-border bg-background [--lia-field-background:var(--color-card)] px-3 py-3 text-xs text-muted-foreground">
+      <p className="rounded-lg border border-border bg-background [--lia-field-background:var(--color-card)] px-3 py-3 text-xs text-muted-foreground">
         {t('settings.admin.llm.modal.reasoning.resolving')}
       </p>
     );
@@ -1027,13 +1061,13 @@ function PricingReasoningLadder({
   // read. Saying it beats rendering an empty list that looks like a bug.
   if (!family || levels.length === 0) {
     return (
-      <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-3 py-3">
-        <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+      <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-3">
+        <p className="text-xs font-medium text-warning">
           {t('settings.admin.llm.modal.reasoning.no_family_title', {
             model: formData.model_name || t('settings.admin.llm.modal.reasoning.this_model'),
           })}
         </p>
-        <p className="text-xs text-amber-700 dark:text-amber-400">
+        <p className="text-xs text-foreground">
           <Trans
             i18nKey="settings.admin.llm.modal.reasoning.no_family_body"
             components={{ code: <code className="font-mono" /> }}
@@ -1044,7 +1078,7 @@ function PricingReasoningLadder({
   }
 
   return (
-    <fieldset className="space-y-3 rounded-md border border-border bg-background [--lia-field-background:var(--color-card)] px-3 py-3">
+    <fieldset className="space-y-3 rounded-lg border border-border bg-background [--lia-field-background:var(--color-card)] px-3 py-3">
       <legend className="px-1 text-sm font-medium text-foreground">
         {t('settings.admin.llm.modal.reasoning.accepted_depths')}
       </legend>
@@ -1103,11 +1137,9 @@ function PricingReasoningFields({
       </legend>
 
       <div>
-        <label htmlFor="kind" className="block text-sm font-medium text-foreground mb-3">
-          {t('settings.admin.llm.modal.reasoning.kind')}
-        </label>
-        <select
+        <NativeSelect
           id="kind"
+          label={t('settings.admin.llm.modal.reasoning.kind')}
           value={formData.kind}
           onChange={e => {
             const nextKind = e.target.value as LLMModelKindName;
@@ -1119,14 +1151,13 @@ function PricingReasoningFields({
               pricing_unit: defaultPricingUnitForKind(nextKind),
             }));
           }}
-          className="w-full rounded-md border border-input bg-[var(--lia-field-background,var(--color-background))] px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
         >
           {KIND_OPTIONS.map(k => (
             <option key={k} value={k}>
               {k}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       <div className="space-y-2 pt-1">
@@ -1221,7 +1252,7 @@ function PricingTimeSlotRow({
     ['output_unit_price', 'output_price_label', true],
   ] as const;
   return (
-    <fieldset className="rounded-md border border-border bg-card [--lia-field-background:var(--color-background)] p-3 space-y-3">
+    <fieldset className="rounded-lg border border-border bg-card [--lia-field-background:var(--color-background)] p-3 space-y-3">
       <legend className="px-1 text-xs font-semibold text-foreground">
         {t('settings.admin.llm.modal.time_slots_slot_title', { index: slotNumber })}
       </legend>
@@ -1399,23 +1430,20 @@ function PricingFields({
       </legend>
 
       <div>
-        <label htmlFor="pricing-unit" className="block text-sm font-medium text-foreground mb-3">
-          {t('settings.admin.llm.modal.pricing_unit_label')}
-        </label>
-        <select
+        <NativeSelect
           id="pricing-unit"
+          label={t('settings.admin.llm.modal.pricing_unit_label')}
           value={formData.pricing_unit}
           onChange={e =>
             setFormData({ ...formData, pricing_unit: e.target.value as PricingUnitName })
           }
-          className="w-full rounded-md border border-input bg-[var(--lia-field-background,var(--color-background))] px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
         >
           {PRICING_UNIT_OPTIONS.map(u => (
             <option key={u} value={u}>
               {t(`settings.admin.llm.modal.pricing_unit_${u}`)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <p className="text-xs text-muted-foreground mt-1">
           {t('settings.admin.llm.modal.pricing_unit_hint')}
         </p>
@@ -1609,7 +1637,13 @@ function buildInitialPricingFormData(model: LLMModelPricing | null): ModelPricin
   return model ? pricingFormFromModel(model) : { ...DEFAULT_PRICING_FORM };
 }
 
-export function ModelPricingModal({ lng, model, onClose, onSubmit }: ModelPricingModalProps) {
+export function ModelPricingModal({
+  lng,
+  model,
+  pending,
+  onClose,
+  onSubmit,
+}: ModelPricingModalProps) {
   const { t } = useTranslation(lng, 'translation');
   const isEdit = model !== null;
 
@@ -1670,6 +1704,9 @@ export function ModelPricingModal({ lng, model, onClose, onSubmit }: ModelPricin
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // The busy submit cancels its own click, Enter's implicit one included: this refuses a
+    // submit that reaches the form otherwise.
+    if (pending) return;
     if (slotsErrorCode || audioErrorCode) {
       setSubmitAttempted(true);
       return;
@@ -1694,7 +1731,7 @@ export function ModelPricingModal({ lng, model, onClose, onSubmit }: ModelPricin
       aria-labelledby="modal-title"
     >
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-xl border border-border shadow-xl p-6 max-w-lg w-full">
+        <div className="bg-card [--lia-field-background:var(--color-background)] rounded-surface border border-border shadow-xl p-6 max-w-lg w-full">
           <h3 id="modal-title" className="text-lg font-bold mb-4 text-foreground">
             {isEdit
               ? t('settings.admin.llm.modal.title_edit', { name: model.model_name })
@@ -1728,7 +1765,7 @@ export function ModelPricingModal({ lng, model, onClose, onSubmit }: ModelPricin
               <Button type="button" variant="outline" onClick={onClose} className="flex-1">
                 {t('settings.admin.llm.modal.cancel')}
               </Button>
-              <Button type="submit" variant="default" className="flex-1">
+              <Button type="submit" variant="default" className="flex-1" isLoading={pending}>
                 {isEdit
                   ? t('settings.admin.llm.modal.submit_edit')
                   : t('settings.admin.llm.modal.submit_create')}

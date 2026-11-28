@@ -1,13 +1,15 @@
 'use client';
 import { useDashboardRoute } from '../DashboardNavigation';
-import { BellPlus, MessageSquare, Phone, ShieldBan, UserPlus } from '@/lib/icons';
+import { BellPlus, MessageSquare, Phone, Reply, ShieldBan, UserPlus } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { BriefingCard } from '../BriefingCard';
 import { getIntlLocale } from '@/i18n/settings';
 import { formatNumberLocale } from '@/lib/briefing-utils';
 import { homeLanguage, telHref } from '@/lib/briefing-tools';
 import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
+import { useAppConfig } from '@/hooks/useAppConfig';
 import { useSmsManagement } from '@/hooks/useSmsManagement';
+import { smsAvailable, smsSendingAvailable } from '@/lib/sms/availability';
 import { SmsConfirmation } from '@/components/sms/SmsConfirmation';
 import type { CardItemAction } from './CardItemActions';
 import { CardItemRow } from './CardItemRow';
@@ -37,7 +39,7 @@ export function SmsCard({ section, isRefreshing, onRefresh, staggerIndex }: Prop
   );
 }
 /**
- * A message opens on the SMS page; its menu (owner, 2026-11-07) calls the sender, saves them in
+ * A message opens on the SMS page; its menu (owner, 2026-11-07) opens a reply, calls the sender, saves them in
  * the contacts tool where an address book is connected, blocks them through the reviewed command
  * the SMS page uses (it asks first, `SmsConfirmation`), or sets a reminder. No model in any of it.
  */
@@ -48,6 +50,10 @@ function SmsContent({ data }: { data: SmsData }) {
   const lng = homeLanguage(i18n.language);
   const tools = useHomeTools();
   const management = useSmsManagement();
+  // The block is SMS's own command: offered only while the instance offers SMS (a closed
+  // route would answer a refusal only).
+  const { config } = useAppConfig();
+  const manages = smsAvailable(config);
   const { remind, dialog } = useHomeReminder(lng);
   const dates = new Intl.DateTimeFormat(getIntlLocale(lng), {
     dateStyle: 'short',
@@ -58,6 +64,16 @@ function SmsContent({ data }: { data: SmsData }) {
     const call = telHref(item.sender);
     const who = { sender: item.display_name };
     return [
+      ...(smsSendingAvailable(config)
+        ? [
+            {
+              icon: Reply,
+              label: t('sms.send.reply_open'),
+              onSelect: () =>
+                navigate(`/${lng}/dashboard/sms?message=${encodeURIComponent(item.id)}&reply=1`),
+            },
+          ]
+        : []),
       ...(call
         ? [
             {
@@ -78,16 +94,20 @@ function SmsContent({ data }: { data: SmsData }) {
             },
           ]
         : []),
-      {
-        icon: ShieldBan,
-        label: t('dashboard.briefing.home_acts.block', who),
-        busy: management.busy,
-        onSelect: () =>
-          void management.propose('sms_sender_block.update', {
-            sender: item.sender,
-            blocked: true,
-          }),
-      },
+      ...(manages
+        ? [
+            {
+              icon: ShieldBan,
+              label: t('dashboard.briefing.home_acts.block', who),
+              busy: management.busy,
+              onSelect: () =>
+                void management.propose('sms_sender_block.update', {
+                  sender: item.sender,
+                  blocked: true,
+                }),
+            },
+          ]
+        : []),
       {
         icon: BellPlus,
         label: t('dashboard.briefing.home_acts.remind'),

@@ -21,7 +21,7 @@ from src.domains.agents.services.recurrence_ledger import (
     record_occurrence,
     record_occurrence_if_allowed,
 )
-from src.infrastructure.observability.metrics_agents import recurrence_ledger_writes_total
+from src.infrastructure.observability.metrics_habits import recurrence_ledger_writes_total
 
 TODAY = date(2026, 8, 4)  # a Tuesday
 #: The operator's habits switch, read by every habit act (ADR-280); its OFF side

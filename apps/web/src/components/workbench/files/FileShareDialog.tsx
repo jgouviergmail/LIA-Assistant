@@ -134,6 +134,7 @@ export function FileShareDialog({ lng, file, onClose }: FileShareDialogProps) {
           loading={sharing.loading}
           error={sharing.error}
           onRetry={() => void sharing.refresh()}
+          retrying={sharing.refreshing}
           onRemove={removeAccess}
         />
         {sharing.item && (
@@ -184,6 +185,7 @@ function SharedPeople({
   loading,
   error,
   onRetry,
+  retrying,
   onRemove,
 }: {
   lng: Language;
@@ -191,6 +193,8 @@ function SharedPeople({
   loading: boolean;
   error: unknown;
   onRetry: () => void;
+  /** The retry's read is on its way. */
+  retrying: boolean;
   onRemove: (permissionId: string) => void;
 }) {
   const { t } = useTranslation(lng);
@@ -229,7 +233,7 @@ function SharedPeople({
   return (
     <EmptyState
       description={refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.files.failed')}
-      action={{ label: t('workbench.states.retry'), onClick: onRetry }}
+      action={{ label: t('workbench.states.retry'), onClick: onRetry, busy: retrying }}
     />
   );
 }

@@ -53,7 +53,7 @@ export function AssistantMessageBody({ content, searchHighlight }: AssistantMess
         icon={LayoutList}
         title={t('chat.card_group.summary')}
         defaultOpen={revealed}
-        className="lia-card-group mt-3"
+        className="lia-card-group mt-3 bg-muted"
       >
         <MarkdownContent content={split.cards} isUser={false} searchHighlight={searchHighlight} />
       </Disclosure>

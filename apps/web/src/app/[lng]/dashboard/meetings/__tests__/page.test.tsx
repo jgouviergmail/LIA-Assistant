@@ -28,6 +28,7 @@ const list = vi.hoisted(() => ({
   meetings: [] as MeetingSummary[],
   total: 0,
   isLoading: false,
+  firstLoad: false,
   isUnavailable: false,
   isDeleting: false,
   bulkDelete: vi.fn(),
@@ -95,6 +96,7 @@ beforeEach(() => {
   list.meetings = [];
   list.total = 0;
   list.isLoading = false;
+  list.firstLoad = false;
   list.isUnavailable = false;
   list.isDeleting = false;
   list.bulkDelete.mockResolvedValue({ deleted: [], skipped: [] });
@@ -155,6 +157,7 @@ describe('MeetingsPage', () => {
 
   it('announces the first load', () => {
     list.isLoading = true;
+    list.firstLoad = true;
     renderWithProviders(<MeetingsPage params={params} />);
     expect(screen.getByRole('status')).toBeInTheDocument();
   });

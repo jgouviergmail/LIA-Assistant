@@ -5,7 +5,10 @@ a whole selection, each folder selected once: a login per message would be the f
 thing a mail server throttles. A UID names a message within ONE folder, so a message
 moved to another has another id. It is found there by its ``Message-ID``, read before
 the move: one hit makes its id, anything else leaves it unknown, and the message has
-still moved. That header is the sender's: nothing but a plain ``<…>`` is ever searched.
+still moved. That header is the sender's: nothing but a plain ``<…>`` is ever searched
+(``message_id_header``). The way back to a mail (``find_by_message_id``) searches every
+folder in one session, the inbox first and the trash last: a copy outside the trash opens
+before one in it.
 
 A session that fails after a folder moved leaves the rest unanswered instead of
 raising, because a refusal would hide the messages already moved; and nothing is
@@ -23,7 +26,6 @@ the mailbox's own is never touched, found by its flag or its name.
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -41,6 +43,7 @@ from src.domains.connectors.clients.apple_imap import (
     SENT_ROLE,
     TRASH_ROLE,
     authenticated_imap_mailbox,
+    located_message,
     mailbox_scope,
     move_messages,
     remove_messages,
@@ -74,7 +77,12 @@ from src.domains.connectors.clients.mail_read_state import (
     unique_ids,
 )
 from src.domains.connectors.clients.mailbox_drafts import MailboxFolderUnavailableError
-from src.domains.connectors.clients.normalizers.imap_handles import INBOX, message_handle
+from src.domains.connectors.clients.message_id_header import plain_message_id
+from src.domains.connectors.clients.normalizers.imap_handles import (
+    INBOX,
+    folder_digest,
+    message_handle,
+)
 from src.domains.connectors.schemas import AppleCredentials
 
 logger = structlog.get_logger(__name__)
@@ -85,8 +93,6 @@ _ROLE_FOLDERS: Final[dict[MailPlaceRole, str]] = {
     "spam": JUNK_ROLE,
     "trash": TRASH_ROLE,
 }
-#: A ``Message-ID`` fit for a quoted search: no space, no quote, no backslash.
-_PLAIN_MESSAGE_ID: Final = re.compile(r"<[!#-\[\]-~]+>")
 _NOT_SELECTABLE: Final = "\\noselect"
 #: The roles a server flags its own folders with.
 _SYSTEM_FLAGS: Final = frozenset(
@@ -126,6 +132,10 @@ class _AppleActsHost(Protocol):
     async def _empty_trash_impl(self, limit: int) -> dict[str, Any]: ...
 
     async def _unread_counts_impl(self, folders_max: int) -> UnreadCounts: ...
+
+    async def _find_by_message_id_impl(self, plain: str) -> str | None: ...
+
+    async def _in_trash_impl(self, message_id: str) -> bool: ...
 
 
 class AppleMailboxActsMixin:
@@ -198,6 +208,55 @@ class AppleMailboxActsMixin:
         return await self._execute_with_retry(
             "unread_counts", self._unread_counts_impl, folders_max
         )
+
+    async def find_by_message_id(self: _AppleActsHost, rfc_message_id: str) -> str | None:
+        """The id of a message carrying this ``Message-ID`` (``EmailClientProtocol``).
+
+        Args:
+            rfc_message_id: The header, as a mailbox handed it over.
+
+        Returns:
+            Its handle — its folder and its UID there —, or None (none carries it, or the
+            header is not plain, and no session is opened).
+        """
+        plain = plain_message_id(rfc_message_id)
+        if plain is None:
+            return None
+        found: str | None = await self._execute_with_retry(
+            "find_by_message_id", self._find_by_message_id_impl, plain
+        )
+        return found
+
+    async def _find_by_message_id_impl(self: _AppleActsHost, plain: str) -> str | None:
+        principal = self.credentials.apple_id
+
+        def find(mailbox: MailBox) -> str | None:
+            return _first_carrying(mailbox, plain, principal)
+
+        found: str | None = await self._in_session(find)
+        return found
+
+    async def in_trash(self: _AppleActsHost, message_id: str) -> bool:
+        """Whether the folder the id names is the trash the server flags (``EmailClientProtocol``).
+
+        Raises:
+            ImapMessageNotFoundError: The id names no message of this mailbox.
+        """
+        trashed: bool = await self._execute_with_retry("in_trash", self._in_trash_impl, message_id)
+        return trashed
+
+    async def _in_trash_impl(self: _AppleActsHost, message_id: str) -> bool:
+        location = located_message(message_id)
+
+        def read(mailbox: MailBox) -> bool:
+            try:
+                trash = special_folder(mailbox, TRASH_ROLE)
+            except MailboxFolderUnavailableError:
+                return False
+            return location.folder_digest == folder_digest(trash)
+
+        trashed: bool = await self._in_session(read)
+        return trashed
 
     async def create_folder(self: _AppleActsHost, name: str) -> str:
         """Create a folder of the person's own; « / » nests it, as a label's name does.
@@ -364,6 +423,25 @@ class AppleMailboxActsMixin:
         return counted
 
 
+def _first_carrying(mailbox: MailBox, plain: str, principal: str) -> str | None:
+    """The handle of the first message carrying a header: the inbox first, the trash last."""
+    try:
+        trash: str | None = special_folder(mailbox, TRASH_ROLE)
+    except MailboxFolderUnavailableError:
+        trash = None
+    folders = [
+        info.name
+        for info in mailbox.folder.list()
+        if _NOT_SELECTABLE not in {flag.casefold() for flag in info.flags}
+    ]
+    for folder in sorted(folders, key=lambda name: (name == trash, name.upper() != INBOX)):
+        mailbox.folder.set(folder)
+        hits = mailbox.uids(AND(header=Header("Message-ID", plain)))
+        if hits:
+            return message_handle(folder, hits[0], scope=mailbox_scope(mailbox, folder, principal))
+    return None
+
+
 def _delimiter(mailbox: MailBox) -> str:
     """The server's own separator of a folder's path."""
     return next((info.delim for info in mailbox.folder.list() if info.delim), "/")
@@ -463,7 +541,7 @@ def _own_ids(mailbox: MailBox, uids: list[str]) -> dict[str, str]:
     for message in mailbox.fetch(AND(uid=uids), mark_seen=False, headers_only=True):
         values = message.headers.get("message-id") or ()
         own_id = str(values[0]).strip() if values else ""
-        if _PLAIN_MESSAGE_ID.fullmatch(own_id) and message.uid:
+        if plain_message_id(own_id) and message.uid:
             found[message.uid] = own_id
     return found
 

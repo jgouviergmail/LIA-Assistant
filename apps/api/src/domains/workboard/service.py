@@ -28,7 +28,6 @@ stranger cannot probe whether an id exists.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from uuid import UUID
 
 import structlog
@@ -52,21 +51,28 @@ from src.domains.workboard.constants import (
     ActorKind,
     AssigneeKind,
     TicketEventKind,
-    TicketPriority,
     TicketStatus,
     WorkboardError,
 )
 from src.domains.workboard.creation_fence import lock_creation_scope
+from src.domains.workboard.field_rules import (
+    check_dates,
+    clean_comment,
+    clean_description,
+    clean_done_when,
+    clean_title,
+    valid_priority,
+    valid_status,
+)
 from src.domains.workboard.history import holder_fields
+from src.domains.workboard.link_service import asked_order, write_order
 from src.domains.workboard.models import WorkboardComment, WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.repository import WorkboardRepository
 from src.domains.workboard.schemas import BoardSummary, CommentCreate, TicketCreate, TicketUpdate
 from src.domains.workboard.summary_queries import read_board_summary
+from src.domains.workboard.withdrawal import withdraw_source
 
 logger = structlog.get_logger(__name__)
-
-_STATUSES = frozenset(status.value for status in TicketStatus)
-_PRIORITIES = frozenset(priority.value for priority in TicketPriority)
 
 
 @dataclass(frozen=True)
@@ -172,91 +178,6 @@ class WorkboardService:
     def _actor_kind(ticket: WorkboardTicket, user_id: UUID) -> str:
         """How the caller signs an event or a comment on this ticket."""
         return ActorKind.USER.value if ticket.owner_user_id == user_id else ActorKind.PEER.value
-
-    @staticmethod
-    def _clean_title(title: str) -> str:
-        """Validate a title against the published bound.
-
-        Args:
-            title: What the caller sent.
-
-        Returns:
-            The trimmed title.
-
-        Raises:
-            ValidationError: Blank, or longer than ``workboard_title_max_chars``.
-        """
-        cleaned = title.strip()
-        if not cleaned:
-            raise_invalid_input(WorkboardError.TITLE_REQUIRED.value)
-        if len(cleaned) > settings.workboard_title_max_chars:
-            raise_invalid_input(WorkboardError.TITLE_TOO_LONG.value)
-        return cleaned
-
-    @staticmethod
-    def _clean_description(description: str | None) -> str | None:
-        """Validate a description against the published bound.
-
-        Args:
-            description: What the caller sent, or None.
-
-        Returns:
-            The description, unchanged.
-
-        Raises:
-            ValidationError: Longer than ``workboard_description_max_chars``.
-        """
-        if description is not None and len(description) > settings.workboard_description_max_chars:
-            raise_invalid_input(WorkboardError.DESCRIPTION_TOO_LONG.value)
-        return description
-
-    @staticmethod
-    def _valid_status(status: str) -> str:
-        """Refuse a column the board does not have.
-
-        Args:
-            status: The requested column.
-
-        Returns:
-            The status.
-
-        Raises:
-            ValidationError: When it is not a declared column.
-        """
-        if status not in _STATUSES:
-            raise_invalid_input(WorkboardError.STATUS_INVALID.value)
-        return status
-
-    @staticmethod
-    def _valid_priority(priority: str) -> str:
-        """Refuse a priority the board does not have.
-
-        Args:
-            priority: The requested level.
-
-        Returns:
-            The priority.
-
-        Raises:
-            ValidationError: When it is not a declared level.
-        """
-        if priority not in _PRIORITIES:
-            raise_invalid_input(WorkboardError.PRIORITY_INVALID.value)
-        return priority
-
-    @staticmethod
-    def _check_dates(start_at: datetime | None, due_at: datetime | None) -> None:
-        """Refuse a deadline that precedes its own start.
-
-        Args:
-            start_at: When work may start.
-            due_at: When it is due.
-
-        Raises:
-            ValidationError: When the pair is inverted.
-        """
-        if start_at is not None and due_at is not None and due_at < start_at:
-            raise_invalid_input(WorkboardError.DATES_INVERTED.value)
 
     async def _resolve_assignment(
         self, owner_id: UUID, assignee: str | None, assignee_user_id: UUID | None
@@ -378,11 +299,11 @@ class WorkboardService:
         self, actor: User, data: TicketCreate
     ) -> tuple[TicketCreate, str, UUID | None]:
         """Return source-normalized values and assignment, with no insert or notification."""
-        title = self._clean_title(data.title)
-        description = self._clean_description(data.description)
-        status = self._valid_status(data.status)
-        priority = self._valid_priority(data.priority)
-        self._check_dates(data.start_at, data.due_at)
+        title = clean_title(data.title)
+        description = clean_description(data.description)
+        status = valid_status(data.status)
+        priority = valid_priority(data.priority)
+        check_dates(data.start_at, data.due_at)
         if await self.repo.count_owned(actor.id) >= settings.workboard_max_tickets_per_user:
             raise_invalid_input(WorkboardError.TOO_MANY_TICKETS.value)
         parent = None if data.parent_id is None else await self._check_parent(actor, data.parent_id)
@@ -394,6 +315,10 @@ class WorkboardService:
                 update={
                     "title": title,
                     "description": description,
+                    "done_when": clean_done_when(data.done_when),
+                    # The order is refused HERE, before anything is written: a
+                    # ticket never exists a moment without the wait it was asked.
+                    "after": await asked_order(self.db, actor.id, None, data.after),
                     "status": status,
                     "priority": priority,
                     # NORMALISED here, never in `create`: the assistant's
@@ -433,6 +358,8 @@ class WorkboardService:
             "parent_id": data.parent_id,
             "title": data.title,
             "description": data.description,
+            "done_when": data.done_when,
+            "close_when_met": data.close_when_met,
             "status": status,
             "priority": data.priority,
             "start_at": data.start_at,
@@ -456,6 +383,8 @@ class WorkboardService:
             TicketEventKind.CREATED,
             {"status": status, **holder_fields("to", kind, holder)},
         )
+        if data.after:
+            await self._order(ticket, actor, data.after)
         logger.info(
             "workboard_ticket_created",
             ticket_id=str(ticket.id),
@@ -601,13 +530,20 @@ class WorkboardService:
         )
         is_owner = ticket.owner_user_id == actor.id
 
+        previous_words = (ticket.title, ticket.description)
         self._apply_words(ticket, data, is_owner=is_owner)
+        if previous_words != (ticket.title, ticket.description):
+            await withdraw_source(self.db, ticket.id)
         # The mode is the OWNER's to set — LIA runs on their account, and a
         # holder choosing the loop would be spending somebody else's quota. No
         # event: it changes nothing about the work, only how the next run is
         # driven, and a history line per toggle would bury the ones that matter.
         if data.execution_mode is not None and is_owner:
             ticket.execution_mode = data.execution_mode
+        # Whether a kept contract closes the ticket is the owner's choice too, for the
+        # same reason and with the same silence (Q3).
+        if data.close_when_met is not None and is_owner:
+            ticket.close_when_met = data.close_when_met
         await self._apply_priority(ticket, actor, data)
         await self._apply_dates(ticket, actor, data)
         # No event, like the mode: a lane is how the owner reads their board,
@@ -625,12 +561,32 @@ class WorkboardService:
                     reason=answer.value if answer is not None else None,
                 )
         if data.status is not None and data.status != ticket.status:
-            await self._transition(ticket, actor, self._valid_status(data.status))
+            await self._transition(ticket, actor, valid_status(data.status))
         await self._apply_follow(ticket, actor, data, is_owner=is_owner)
+        if data.after is not None:
+            await self._order(ticket, actor, data.after)
         return ticket
 
+    async def _order(self, ticket: WorkboardTicket, actor: User, after: list[UUID]) -> None:
+        """Replace what a ticket comes after — the owner's order, under the board's fence.
+
+        Args:
+            ticket: The following ticket, locked.
+            actor: The caller.
+            after: Every ticket it must now come after.
+
+        Raises:
+            ValidationError: A holder ordering it, a bound, or an order that loops.
+        """
+        events = await write_order(self.db, ticket, actor.id, after)
+        if self.mutation_events is not None:
+            self.mutation_events.extend(events)
+
     def _apply_words(self, ticket: WorkboardTicket, data: TicketUpdate, *, is_owner: bool) -> None:
-        """Set the title and the description — the owner's words, theirs alone.
+        """Set the title, the description and the contract — the owner's words, theirs alone.
+
+        A contract rewritten is a contract nobody has checked: the last verdict
+        goes with the words it judged (lot 29b).
 
         Args:
             ticket: The row being edited.
@@ -640,14 +596,17 @@ class WorkboardService:
         Raises:
             ValidationError: A holder editing them, or a bound.
         """
-        if data.title is None and data.description is None:
+        if data.title is None and data.description is None and data.done_when is None:
             return
         if not is_owner:
             raise_invalid_input(WorkboardError.PEER_CANNOT_EDIT_FIELD.value)
         if data.title is not None:
-            ticket.title = self._clean_title(data.title)
+            ticket.title = clean_title(data.title)
         if data.description is not None:
-            ticket.description = self._clean_description(data.description)
+            ticket.description = clean_description(data.description)
+        done_when = clean_done_when(data.done_when)
+        if data.done_when is not None and done_when != ticket.done_when:
+            ticket.done_when, ticket.contract_verdict = done_when, None
 
     async def _apply_priority(
         self, ticket: WorkboardTicket, actor: User, data: TicketUpdate
@@ -665,7 +624,7 @@ class WorkboardService:
         if data.priority is None or data.priority == ticket.priority:
             return
         previous = ticket.priority
-        ticket.priority = self._valid_priority(data.priority)
+        ticket.priority = valid_priority(data.priority)
         await self._event(
             ticket,
             actor,
@@ -707,7 +666,7 @@ class WorkboardService:
         due_at = None if data.clear_due_at else (data.due_at or ticket.due_at)
         if (start_at, due_at) == (ticket.start_at, ticket.due_at):
             return
-        self._check_dates(start_at, due_at)
+        check_dates(start_at, due_at)
         previous_start, previous_due = ticket.start_at, ticket.due_at
         ticket.start_at, ticket.due_at = start_at, due_at
         # The history is read to understand what happened, so it carries the
@@ -842,6 +801,7 @@ class WorkboardService:
             )
 
         previous = (ticket.assignee_kind, ticket.assignee_user_id)
+        await withdraw_source(self.db, ticket.id)
         ticket.assignee_kind, ticket.assignee_user_id = kind, holder
         # The next holder never inherits somebody else's subscription.
         ticket.follow_assignee = False
@@ -915,6 +875,10 @@ class WorkboardService:
         ticket.position = await self.repo.next_position(ticket.owner_user_id, status)
         if previous == TicketStatus.CONFIRMING.value:
             ticket.pending_action = None
+        # A person putting the ticket back to work opens a new cycle of its
+        # contract: every automatic pass is available again (lot 29b).
+        if actor is not None and status == TicketStatus.TODO.value:
+            ticket.contract_verdict = None
         await self._event(
             ticket,
             actor,
@@ -962,7 +926,7 @@ class WorkboardService:
             ResourceNotFoundError: Unknown or not on their board.
         """
         ticket = await self._visible_or_404(ticket_id, actor.id, for_update=True)
-        status = self._valid_status(status)
+        status = valid_status(status)
         await self.categories.file(ticket, actor.id, category_id, clear=clear_category)
         if ticket.status != status:
             await self._transition(ticket, actor, status)
@@ -1002,6 +966,7 @@ class WorkboardService:
         # reaper released three times stays under the attempts cap for ever,
         # and « Lancer maintenant » would move it to todo and change nothing.
         ticket.run_attempts = 0
+        ticket.contract_verdict = None
         if ticket.status != TicketStatus.TODO.value:
             await self._transition(ticket, actor, TicketStatus.TODO.value)
         logger.info("workboard_run_requested", ticket_id=str(ticket.id))
@@ -1031,15 +996,9 @@ class WorkboardService:
             raise_invalid_input(WorkboardError.CROSS_ACCOUNT_DELEGATION.value)
         return answer
 
-    @staticmethod
-    def clean_comment(body: str) -> str:
-        """Publish source normalization and bounds for writes and confirmation preparation."""
-        body = body.strip()
-        if not body:
-            raise_invalid_input(WorkboardError.COMMENT_REQUIRED.value)
-        if len(body) > settings.workboard_comment_max_chars:
-            raise_invalid_input(WorkboardError.COMMENT_TOO_LONG.value)
-        return body
+    #: A comment's own rule, published for the writes and for the confirmation
+    #: that prepares one — the same pure rule as the ticket's other fields.
+    clean_comment = staticmethod(clean_comment)
 
     async def comment(
         self, actor: User, ticket_id: UUID, data: CommentCreate, *, comment_id: UUID | None = None
@@ -1139,6 +1098,7 @@ class WorkboardService:
         """
         await self._visible_or_404(ticket_id, actor.id, for_update=True)
         ticket, children = await self.deletable(actor, ticket_id)
+        await withdraw_source(self.db, ticket.id)
         await self.repo.delete(ticket)
         logger.info("workboard_ticket_deleted", ticket_id=str(ticket.id), children=children)
         return children + 1
@@ -1160,6 +1120,7 @@ class WorkboardService:
         released: list[WorkboardTicket] = []
         for owner_id, holder_id in ((user_a, user_b), (user_b, user_a)):
             for ticket in await self.repo.list_held_between(owner_id, holder_id):
+                await withdraw_source(self.db, ticket.id)
                 ticket.assignee_kind = AssigneeKind.HUMAN.value
                 ticket.assignee_user_id = None
                 ticket.follow_assignee = False

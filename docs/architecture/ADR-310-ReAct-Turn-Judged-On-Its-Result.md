@@ -306,3 +306,98 @@ it each time; no final run after the change batched the two, so how the new one 
 measured. The decision rests on the mechanism; the measurement shows that the final sentences mark
 no first source in 24 runs where the old one marked two, and take no due mark away where the
 calls followed one another.
+
+## Amendment 2026-11-24: the loop's reasoning never leaves the loop
+
+In production, on the morning of 2026-11-24, six time routines of ten finished
+`scheduled_action_executed_success` with `response_length: 0`, and no answer reached the chat.
+The owner had moved the `response` slot from deepseek-flash to Claude Haiku 5.5 overnight (`low`,
+thinking omitted, the configuration that had served the response from 2026-10-12 to 2026-11-10).
+Every empty answer stored in the checkpoint carries `stop_reason: refusal`; replayed through the
+SDK's beta surface, which `langchain-anthropic` does not carry over, each one names
+`stop_details.category: reasoning_extraction`, « the Terms of Service restrictions on reverse
+engineering or duplicating model outputs ». The same refusals had already made the slot leave
+Claude on 2026-11-10 (Sonnet 5.5, 05:05 and 21:43), and the `react_agent` slot between 2026-11-18
+and 2026-11-22 (calls with no output at the routines' hours).
+
+The cause is the final-message rule of `react_agent_prompt.txt`: « Wrap all internal reasoning,
+loop planning, and observations inside `<thought>...</thought>` tags. » A loop on a model that
+writes its reasoning as text (deepseek-flash here) did, the final `AIMessage` kept the blocks in
+`messages`, and every later model-bound history read them back as earlier assistant turns: the
+response's, the loop's own cross-turn history, the post-response extractions, the compaction. All
+seven histories read from production held one to six such turns. A conversation whose assistant
+turns reproduce reasoning is what the vendor refuses. The instruction alone is not the trigger:
+Claude, given the prompt and a plain question, wrote no `<thought>` (its reasoning stays in its
+native thinking) and was never refused.
+
+**Measured** (2026-11-24, budget 0.50 EUR granted by the owner, 0.222 USD spent; Claude Haiku 5.5
+in the production request shape: adaptive thinking omitted, effort `low`, the binding-control
+beta; the history prepared by the response node's own code from each run's checkpoint, a reduced
+system prompt — identity and the HTML directive; read-only on the database):
+
+- four refused turns, sent as they were: 8 refusals in 9 sends, every one `reasoning_extraction`
+  (one block in the history is enough: the 05:05 turn held one, refused once in two);
+- the same turns with the blocks removed from the assistant turns: 9 answers in 9;
+- on dev, a synthetic history of three short turns, no personal data: 3 refusals in 3 with the
+  blocks, 3 answers in 3 without; the ReAct prompt itself with a plain question: 3 answers in 3;
+- the four refused turns through the fixed path (the turn-start repair applied by the production
+  reducer, then the response node's preparation): 8 answers in 8 with this module, 12 in 12 with
+  its first version, no block left.
+
+Why it began on 2026-11-10 cannot be read from here: from 2026-10-12 the loop already ran on
+deepseek-flash while Claude answered, about 800 responses without one empty output, and the
+histories of that time are no longer kept. The date points to the vendor's classifier, not to a
+change in LIA.
+
+**Decision.** What the loop wrote as reasoning stays in the loop. The two grammars of the final
+message live in one module (`nodes/react_final_message.py`): `UNRESOLVED_BLOCK`, read by the
+recovery and the metrics, and the scratchpad. One function says what a scratchpad is and removes
+it (`without_scratchpad`): a closed block read from its last opening before its closing — the rule
+`<unresolved>` follows — whatever its case, a block nested in a block going with it (bounded
+passes, so the time stays linear); an opening never closed is left alone, since nothing says
+where it ends; nothing else of the text changes. An `<unresolved>` declaration written inside the
+reasoning is kept. `scratchpad_repairs` turns it into reducer operations: a same-id replacement
+that keeps the calls, the provider metadata and the model view, a text block left empty dropped,
+and a removal for a message that held nothing else and calls nothing — an empty assistant turn is
+one more thing a provider refuses. It is applied where the loop's messages leave it:
+
+- its exit, `react_finalize_node`: the answer handed to the synthesis is the one without the
+  reasoning, and the turn's messages are repaired by id, so the thread keeps what any later model
+  may read;
+- its draft hand-off, `react_call_execution._draft_update`: a draft ends the loop without the
+  finalize node (the turn goes to the confirmation, then the response), so the same repairs leave
+  with the call's result;
+- the turn start, `router_node_v3`: what a checkpoint written before this amendment still holds,
+  mended before any model of the turn reads it, composed with the dangling-call repair into ONE
+  list of operations (`turn_start_history_repairs`) so one message gets one operation.
+
+Inside the loop, the recovery pass shows its draft again to every later call of the turn as an
+assistant message: the record keeps it without its reasoning, and « is there an answer » is judged
+on what remains, so a pass ending on reasoning alone hands the turn's draft back as it did on an
+empty reply. Only an assistant message is touched; the words a person or a tool wrote are theirs.
+A closed `<thought>` block is removed from every assistant message, whoever wrote it: an answer
+that quoted one loses it from what later models read, the archive the person reads unchanged (none
+in the 30 days of production answers read on 2026-11-24).
+
+The turn start alone counts what it mends, on
+`langgraph_history_repairs_total{shape="reasoning_scratchpad"}`, read by the existing « History
+Repairs » panel: the loop's exits remove reasoning as a matter of course, so the count says a
+message reached a later turn with it. It falls to zero once the old checkpoints are mended; one
+that does not means a writer still leaves reasoning in the thread.
+
+The prompt is unchanged. The tags are what makes the removal exact, findings outside and
+reasoning inside; dropping the instruction would change what the loop writes and is a decision to
+measure on its own. After the loop, nothing read the reasoning: the response prompt never
+mentioned the blocks, and the declarations are kept.
+
+**Rejected.** Stripping the blocks at each reader: eight readers through three projection
+functions, and a ninth would leak again. Removing the loop's answer from the history: its findings
+are context the later turns read. The vendor's `fallbacks`, which serve a refused request with
+another model: an answer, and the cause still in the thread. A refusal of any other kind is said,
+not shown as an empty success: ADR-303's amendment of the same day.
+
+Pinned by `apps/api/tests/unit/domains/agents/nodes/test_react_final_message.py` (the scratchpad and
+its linear time on hostile input, the repairs, the composition through the real reducer and the
+response node's preparation, the loop's exit through the real reducer, the recovery pass, the draft
+hand-off, the count at the turn start alone, the prompt naming the tag the code removes) and
+`test_router_state_isolation.py::TestRouterRepairsAnEarlierLoopsReasoning`.

@@ -1,11 +1,11 @@
 /**
  * ANTI-REGRESSION GUARDS for the "/more" small-attentions page.
  *
- * 1. Structural contract: exactly 134 unique cards across 6 sections, every
+ * 1. Structural contract: exactly 136 unique cards across 6 sections, every
  *    card mapped to one icon and one scene-label list — a card cannot be
  *    added or dropped as a silent side effect of an edit.
  * 2. Level contract: the page presents craft, one level below capabilities —
- *    its card keys must stay disjoint from the 36 major feature cards of the
+ *    its card keys must stay disjoint from the major feature cards of the
  *    editorial landing (REQUIRED_FEATURE_KEYS).
  *
  * The i18n content guards (every more.* key present, non-empty, in all 6
@@ -70,11 +70,18 @@ const STATIC_KEYS = [
 ] as const;
 
 describe('more-data structural contract', () => {
-  it('has 134 unique cards across 6 sections', () => {
+  it('has 136 unique cards across 6 sections', () => {
     expect(MORE_SECTIONS).toHaveLength(6);
-    expect(MORE_CARD_KEYS).toHaveLength(134);
-    expect(new Set(MORE_CARD_KEYS).size).toBe(134);
-    expect(MORE_SECTIONS.map(s => s.cards.length)).toEqual([9, 28, 15, 23, 28, 31]);
+    expect(MORE_CARD_KEYS).toHaveLength(136);
+    expect(new Set(MORE_CARD_KEYS).size).toBe(136);
+    expect(MORE_SECTIONS.map(s => s.cards.length)).toEqual([9, 28, 15, 24, 28, 32]);
+  });
+
+  it('presents the dock header beside the phone logo, and the quiet refresh among the unseen attentions', () => {
+    const find: readonly string[] = MORE_SECTIONS.find(s => s.id === 'find')?.cards ?? [];
+    expect(find.indexOf('header_dock')).toBe(find.indexOf('mobile_logo_nav') + 1);
+    expect(SCENE_LABEL_KEYS.header_dock).toEqual(['calendar', 'mail', 'files']);
+    expect(MORE_SECTIONS.find(s => s.id === 'unseen')?.cards).toContain('refresh_in_place');
   });
 
   it('presents the exchange-rhythm preference among the everyday attentions', () => {
@@ -92,7 +99,7 @@ describe('more-data structural contract', () => {
     expect(MORE_CARD_KEYS).toEqual(MORE_SECTIONS.flatMap(s => [...s.cards]));
   });
 
-  it('is disjoint from the 36 major feature cards of the editorial landing', () => {
+  it('is disjoint from the major feature cards of the editorial landing', () => {
     const majors = new Set<string>(REQUIRED_FEATURE_KEYS);
     expect(MORE_CARD_KEYS.filter(k => majors.has(k))).toEqual([]);
   });

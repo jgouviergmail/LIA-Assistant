@@ -58,6 +58,40 @@ describe('account-owned place routes', () => {
     );
   });
 
+  it('keeps the shown trip of a place while it is recomputed, never for another place', async () => {
+    const { result } = renderHook(() => usePlaceRoute('one'));
+    await act(async () => {
+      await result.current.load('east', east);
+    });
+    let finish!: (value: unknown) => void;
+    vi.mocked(apiClient.post).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+    let recompute!: ReturnType<typeof result.current.load>;
+    act(() => {
+      recompute = result.current.load('east', east, true);
+    });
+    expect(result.current.state.status).toBe('loading');
+    expect(result.current.state.result?.distance_meters).toBe(1200);
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(2));
+    expect(result.current.state.result?.distance_meters).toBe(1200);
+    await act(async () => {
+      finish({ ...response, distance_meters: 1500 });
+      await recompute;
+    });
+    expect(result.current.state.result?.distance_meters).toBe(1500);
+
+    vi.mocked(apiClient.post).mockImplementationOnce(() => new Promise(() => {}));
+    act(() => {
+      void result.current.load('west', west);
+    });
+    expect(result.current.state.status).toBe('loading');
+    expect(result.current.state.result).toBeNull();
+  });
+
   it('aborts superseded reads and ignores a response that still arrives after the newer route', async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(apiClient.post).mockImplementationOnce(

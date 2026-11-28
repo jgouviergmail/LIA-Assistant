@@ -74,6 +74,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "contacts_details": KeyScope.USER_CACHE,
     # The whole address book the recipient suggestions match (clients/contact_directory).
     "contacts_directory": KeyScope.USER_CACHE,
+    # Tonight's picks and their reasons, per account and TV day (the Media section, lot H).
+    "media:ai:tonight": KeyScope.USER_CACHE,
     "places_search": KeyScope.USER_CACHE,
     "places_nearby": KeyScope.USER_CACHE,
     "gmail:message": KeyScope.USER_CACHE,
@@ -128,6 +130,9 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     # ADR-304: consecutive truncated Drive push drains — a circuit breaker's
     # state, not a cache (``rag`` is): a reset must not re-arm the breaker.
     "rag:drive_push": KeyScope.USER_RUNTIME,
+    # ADR-395: the one restoration of lost originals running for the instance —
+    # a claim named by no account, released by its owner token.
+    "rag:originals": KeyScope.GLOBAL,
     # ADR-369: what became of a send or a create the person submitted from the
     # « Tools » section. A reset deleting it would let the same submission be
     # sent a second time — exactly what the key exists to prevent.
@@ -237,6 +242,19 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "pricing": KeyScope.GLOBAL,
     "plan:patterns": KeyScope.GLOBAL,
     "heartbeat:geocode": KeyScope.GLOBAL,
+    # Google Weather's and Environment's public answers per point and language
+    # (daily summaries, official alerts, air quality and pollen): no account in
+    # the key, the same answer for whoever stands there.
+    "weather:days": KeyScope.GLOBAL,
+    "weather:alerts": KeyScope.GLOBAL,
+    "weather:environment": KeyScope.GLOBAL,
+    # TMDB's public answers for the Media section's cinema, per endpoint, language,
+    # region and parameters: no account in the key, the same answer for everyone.
+    "media:tmdb": KeyScope.GLOBAL,
+    # What the Media section's AI wrote about a work or a text, per language (lot H):
+    # public facts only, one answer for the instance.
+    "media:ai:why": KeyScope.GLOBAL,
+    "media:ai:translation": KeyScope.GLOBAL,
     "telegram_update": KeyScope.GLOBAL,
     "channel_msg_lock": KeyScope.GLOBAL,
     # Sorted set of live sessions open across workers — the instance cap (ADR-299).

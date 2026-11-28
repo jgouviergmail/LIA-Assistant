@@ -124,7 +124,7 @@ describe('Jev administration', () => {
     vi.spyOn(apiClient, 'get').mockReturnValue(new Promise(() => {}));
     renderWithProviders(<AdminJevSection lng="en" />);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('common.loading');
+    expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
   });
 
   it('keeps a local preference visible when the global circuit is off', async () => {

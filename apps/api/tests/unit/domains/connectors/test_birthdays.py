@@ -2,9 +2,7 @@
 
 The birthday fetch/computation logic moved from ``briefing`` to a neutral
 ``connectors`` home so the heartbeat can consume it WITHOUT importing the
-briefing domain (briefing already imports ``heartbeat.geocoding`` — a
-heartbeat→briefing edge would create a domain import cycle, forbidden by
-the release contract).
+briefing domain: the shared fetch belongs to neither surface.
 
 Since 2026-11-07 the birthdays come from the ACTIVE contacts provider (Google,
 Apple or Microsoft) through the shared directory, read whole through the shared

@@ -1424,20 +1424,22 @@ class AgentRegistry:
         """
         Initialize the SemanticToolSelector with tool manifests.
 
-        Optional pre-warming method for the semantic tool selector.
-        The selector is also lazily initialized by router_node when needed.
+        Nothing initializes the selector lazily: a turn reads ``is_initialized()``
+        and runs unranked while it is False. The boot calls this once; when that
+        attempt fails, the background recovery calls it again until the selector
+        is ready (``tool_selector_recovery``, ADR-163 amendment 2026-11-26).
 
         Prerequisites:
             - Tool manifests must be registered before calling this method
-            - OpenAI API key must be configured for embeddings
+            - The memory embeddings provider must be reachable (a cache hit needs no call)
 
         Performance:
-            - Embedding computation: ~100-500ms depending on tool count
-            - Results are cached in the tool selector singleton
+            - Embedding the whole catalogue: tens of seconds on a cache miss
+              (48 s for 1,816 texts on 2026-11-25), nothing on a hit
+            - Results are cached in the tool selector singleton and on disk (ADR-163)
 
-        Example:
-            >>> # Optional pre-warming during app startup
-            >>> await registry.initialize_semantic_tool_selector()
+        Raises:
+            Exception: Whatever the initialization raised, re-raised after logging.
         """
         settings = get_settings()
 

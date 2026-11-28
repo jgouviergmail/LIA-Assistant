@@ -17,12 +17,14 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.core.constants import (
+    SMS_SEND_CODE_LENGTH,
     WRITING_STYLE_LEARN_WAIT_SECONDS,
     WRITING_STYLE_MAIL_HEAD_CHARS,
     WRITING_STYLE_MAIL_TAIL_CHARS,
     WRITING_STYLE_MIN_SENT_MAILS,
     WRITING_STYLE_PROFILE_MAX_CHARS,
     WRITING_STYLE_READ_CONCURRENCY,
+    WRITING_STYLE_SENT_PAGES_MAX,
 )
 from src.core.exceptions import UsageLimitExceededError
 from src.core.llm_config_helper import run_bound_seconds
@@ -525,9 +527,16 @@ class _Mailbox:
     """A mailbox as the door reads it: a listing, then — where the listing carries
     previews only — each message, which takes the longer the earlier it was listed."""
 
-    def __init__(self, *, whole: bool, listed: int, unreadable: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        whole: bool,
+        listed: int,
+        unreadable: str | None = None,
+        commands: frozenset[int] = frozenset(),
+    ) -> None:
         self.SEARCH_HITS_ARE_WHOLE = whole
-        self._listed, self._unreadable = listed, unreadable
+        self._listed, self._unreadable, self._commands = listed, unreadable, commands
         self.asked: list[tuple[str, int, bool]] = []
         self.started: list[str] = []
         self.reading = 0
@@ -538,13 +547,20 @@ class _Mailbox:
     ) -> dict[str, Any]:
         """One page, as a provider answers: never more than the agents' ceiling."""
         self.asked.append((query, max_results, use_cache))
-        hits = [{"id": f"m{index}", "body": f"listed {index}"} for index in range(self._listed)]
+        hits = [self._hit(index) for index in range(self._listed)]
         start = int(page_token or 0)
         end = start + min(max_results, _CEILING)
         return {
             "messages": hits[start:end],
             "next_page_token": str(end) if end < len(hits) else None,
         }
+
+    def _hit(self, index: int) -> dict[str, Any]:
+        """A listed sent e-mail; LIA's own SMS command e-mails at ``commands``."""
+        hit: dict[str, Any] = {"id": f"m{index}", "body": f"listed {index}"}
+        if index in self._commands:
+            hit |= {"subject": _CODE, "from": "Me <me@example.org>", "to": "me@example.org"}
+        return hit
 
     async def get_message(self, message_id: str, *, use_cache: bool) -> dict[str, Any]:
         assert use_cache is False
@@ -696,3 +712,45 @@ def test_the_profile_request_reads_the_mails_as_data() -> None:
     data = str(messages[-1].content)
     assert "Salut Paul" in data and "Hello Léa" in data and "\n\n---\n\n" in data
     assert "Salut Paul" not in str(messages[0].content)  # the static part holds no mail
+
+
+_CODE = "Q" * SMS_SEND_CODE_LENGTH
+
+
+async def test_lia_s_own_sms_command_emails_teach_no_style_and_the_read_fills_past_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-11-18, § 5.5: each SMS sent through LIA leaves a « +336… » e-mail in the
+    Sent folder; learned from, it would teach a style no person has, and show the code."""
+    mailbox = _Mailbox(whole=True, listed=30, commands=frozenset({0, 2, 3}))
+    _open(monkeypatch, _outlook(mailbox))
+
+    sent = await door._read_sent(USER, 12, None)
+
+    assert isinstance(sent, list) and len(sent) == 12
+    assert [mail["body"] for mail in sent] == [
+        f"listed {index}" for index in range(15) if index not in {0, 2, 3}
+    ]
+
+
+async def test_a_preview_listing_never_reads_a_command_email_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mailbox = _Mailbox(whole=False, listed=6, commands=frozenset({1}))
+    _open(monkeypatch, _outlook(mailbox))
+
+    sent = await door._read_sent(USER, 5, None)
+
+    assert isinstance(sent, list) and "m1" not in mailbox.started and len(sent) == 5
+
+
+async def test_a_sent_folder_of_command_emails_is_read_a_bounded_number_of_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    every = frozenset(range(10_000))
+    mailbox = _Mailbox(whole=True, listed=10_000, commands=every)
+    _open(monkeypatch, _outlook(mailbox))
+
+    sent = await door._read_sent(USER, 12, None)
+
+    assert sent == [] and len(mailbox.asked) == WRITING_STYLE_SENT_PAGES_MAX

@@ -71,6 +71,17 @@ class NtfyNotice:
     click: str
     language: str
     privacy: NotificationPrivacy = NotificationPrivacy.NORMAL
+    #: Buttons that open LIA's pages: (label, absolute address).
+    actions: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class NtfyViewAction:
+    """A button that OPENS one of LIA's pages: never an act on LIA's data (Task 12)."""
+
+    label: str
+    #: LIA's own path (``/dashboard/…``), opened on its public origin.
+    path: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +139,7 @@ async def _publish(client: NtfyClient, target: NtfyTarget, notice: NtfyNotice) -
         content=target.content,
         language=notice.language,
         privacy=notice.privacy,
+        actions=notice.actions,
     )
     if target.server_kind is NtfyServerKind.INSTANCE:
         if not settings.ntfy_server_url:
@@ -229,6 +241,7 @@ async def push_to_ntfy(
     body: str,
     click_path: str | None = None,
     privacy: NotificationPrivacy = NotificationPrivacy.NORMAL,
+    actions: Sequence[NtfyViewAction] = (),
 ) -> NtfyBatch:
     """Publish one notification to every active ntfy subscription of an account.
 
@@ -238,6 +251,7 @@ async def push_to_ntfy(
         body: Its words, as the push shows them (plain text).
         click_path: LIA's path the notification opens; the chat when None.
         privacy: Whether the notification is kept in LIA (never leaves with its words).
+        actions: Buttons that each open one of LIA's pages.
 
     Returns:
         How the publications ended; empty when ntfy is unavailable or unsubscribed.
@@ -252,6 +266,7 @@ async def push_to_ntfy(
         title=title,
         body=body,
         click=click_url(click_path),
+        actions=tuple((action.label, click_url(action.path)) for action in actions),
         language=resolve_language(languages.get(user_id)),
         privacy=privacy,
     )
@@ -265,6 +280,7 @@ __all__ = [
     "NtfyBatch",
     "NtfyNotice",
     "NtfyTargetsUnreadable",
+    "NtfyViewAction",
     "click_url",
     "deliver",
     "ntfy_available",

@@ -128,6 +128,66 @@ describe('EmailShareDialog — from the connected mailbox', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('keeps the focus on Send while the mail leaves, and sends it once', async () => {
+    answer({ data: MAILBOX });
+    let settle: ((value: { route: string; recipients: number }) => void) | undefined;
+    post.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = resolve;
+        })
+    );
+    const { onOpenChange } = renderDialog();
+    typeRecipients('bob@example.com');
+    const send = sendButton();
+    send.focus();
+
+    fireEvent.click(send);
+
+    // Sending, never disabled: the button the click landed on keeps the keyboard.
+    expect(send).not.toBeDisabled();
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).toHaveAttribute('aria-busy', 'true');
+    expect(send).toHaveFocus();
+    fireEvent.click(send);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    settle?.({ route: 'mailbox', recipients: 1 });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('keeps every field focusable, read-only and as written, while the mail leaves', async () => {
+    answer({ data: MAILBOX });
+    let settle: ((value: { route: string; recipients: number }) => void) | undefined;
+    post.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = resolve;
+        })
+    );
+    renderDialog();
+    typeRecipients('bob@example.com');
+    const subject = screen.getByLabelText('email_share.subject_label');
+    // A tap on Send leaves the focus in the field it came from (Safari, iPhone).
+    subject.focus();
+
+    fireEvent.click(sendButton());
+
+    const fields = [
+      screen.getByLabelText('email_share.to_label'),
+      subject,
+      screen.getByLabelText('email_share.message_label'),
+    ];
+    for (const field of fields) {
+      expect(field).not.toBeDisabled();
+      expect(field).toHaveAttribute('readonly');
+    }
+    expect(subject).toHaveFocus();
+    expect(screen.getByLabelText('email_share.to_label')).toHaveValue('bob@example.com');
+    settle?.({ route: 'mailbox', recipients: 1 });
+    await waitFor(() => expect(subject).not.toHaveAttribute('readonly'));
+  });
+
   it('names what is not an address and holds the send', () => {
     answer({ data: MAILBOX });
     renderDialog();

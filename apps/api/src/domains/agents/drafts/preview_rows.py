@@ -60,7 +60,7 @@ def block(lbl: dict[str, str], key: str, text: str) -> Block:
     Returns:
         The described block.
     """
-    return Block(lbl[key], text)
+    return Block(lbl[key], text, key=key)
 
 
 def format_day(raw: str, format_dt: FormatDt) -> str:

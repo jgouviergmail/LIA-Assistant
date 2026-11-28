@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { useProactiveDiscussions } from '@/hooks/useProactiveDiscussions';
 import { Button } from '@/components/ui/button';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -87,7 +88,7 @@ function PurgeReview({
       <AlertDialogHeader>
         <AlertDialogTitle>{t('discussions.purge_title')}</AlertDialogTitle>
         <AlertDialogDescription>{t('discussions.purge_hint')}</AlertDialogDescription>
-        {review.pending && <p role="status">{t('common.loading')}</p>}
+        {review.pending && <ListSkeleton rows={2} label={t('common.loading')} />}
         {review.affected_count !== null && (
           <p role="status">{t('discussions.purge_scope', { count: review.affected_count })}</p>
         )}
@@ -99,10 +100,12 @@ function PurgeReview({
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel aria-disabled={controls.saving}>{t('common.cancel')}</AlertDialogCancel>
+        {/* Refusing, never disabled, while the scope is read or the purge runs: the focused
+            confirmation keeps the keyboard, the pressed one says it is on its way. */}
         <Button
           variant="destructive"
-          disabled={blocked}
-          aria-disabled={controls.saving}
+          isLoading={controls.saving}
+          aria-disabled={blocked || undefined}
           onClick={() => void confirm()}
         >
           {t('discussions.confirm_purge')}

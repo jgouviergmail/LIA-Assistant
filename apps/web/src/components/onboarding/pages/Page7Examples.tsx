@@ -4,7 +4,6 @@ import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import { OnboardingPageLayout } from '../OnboardingPageLayout';
 import { Button } from '@/components/ui/button';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import {
   Accordion,
   AccordionContent,
@@ -158,10 +157,12 @@ export function Page7Examples({
                         {onAction ? (
                           <button
                             type="button"
-                            disabled={isLoading}
-                            onClick={() =>
-                              onAction(`/dashboard/chat?draft=${encodeURIComponent(example)}`)
-                            }
+                            // Busy, never disabled: the example just pressed keeps the focus.
+                            aria-disabled={isLoading || undefined}
+                            onClick={() => {
+                              if (isLoading) return;
+                              onAction(`/dashboard/chat?draft=${encodeURIComponent(example)}`);
+                            }}
                             className="text-left italic underline-offset-2 hover:text-foreground hover:underline focus-visible:underline"
                           >
                             &quot;{example}&quot;
@@ -193,15 +194,12 @@ export function Page7Examples({
         </Button>
         <Button
           onClick={onFinish}
-          disabled={isLoading}
+          isLoading={isLoading}
           size="lg"
           className="min-h-[48px] px-8 text-base font-semibold order-1 sm:order-2"
         >
           {isLoading ? (
-            <>
-              <LoadingSpinner size="sm" className="mr-2" />
-              {t('common.loading')}
-            </>
+            t('common.loading')
           ) : (
             <>
               <Rocket className="w-5 h-5 mr-2" />

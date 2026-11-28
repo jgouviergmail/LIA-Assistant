@@ -65,4 +65,33 @@ describe('FormSection', () => {
     );
     expect(container.querySelector('svg')!.getAttribute('class')).toContain('text-primary');
   });
+
+  it('sets a nested group in a panel on the ground, its fields back on the card', () => {
+    // Grounds alternate at every level (owner rule 2026-11-08): a card holds a
+    // panel on the page's ground, whose fields return to the card's.
+    render(
+      <FormSection icon={Clock} title="Quand" surface="nested">
+        <input aria-label="Heure" />
+      </FormSection>
+    );
+    const group = screen.getByRole('group', { name: 'Quand' });
+    const panel = group.parentElement!;
+    expect(panel).toHaveClass('bg-background', 'border');
+    expect(panel.className).toContain('[--lia-field-background:var(--color-card)]');
+    // The legend stays the fieldset's own: the panel wraps it, never borders it.
+    expect(group).not.toHaveClass('border');
+    // The panel's title heads its fields, a step above their labels.
+    expect(group.querySelector('legend')).toHaveClass('text-base', 'font-semibold', 'border-b');
+  });
+
+  it('draws no panel when no surface is asked for', () => {
+    render(
+      <FormSection icon={Clock} title="Quand">
+        <span />
+      </FormSection>
+    );
+    expect(screen.getByRole('group', { name: 'Quand' }).parentElement).not.toHaveClass(
+      'bg-background'
+    );
+  });
 });

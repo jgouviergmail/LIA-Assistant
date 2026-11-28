@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import pytest
 from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 
-from scripts.llm_families import family_llm, named_families, parse_families, price_response
+from scripts.llm_families import (
+    Priced,
+    UsageCapture,
+    cold_cost_eur,
+    family_llm,
+    named_families,
+    parse_families,
+    price_response,
+)
 from src.core.config import settings
 from src.core.llm_config_helper import get_llm_config_for_agent
 
@@ -103,3 +112,74 @@ def test_a_response_is_priced_from_its_own_usage_and_its_own_model(
     assert (priced.cost_usd, priced.cost_eur) == (0.002, 0.0018)
     # The model that ANSWERED is priced, the one asked only when it says nothing.
     assert asked[0][0] == "served-model"
+
+
+@pytest.mark.asyncio
+async def test_a_door_s_calls_are_priced_from_the_usage_each_response_reports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A production door returns the parsed answer, never the message: the usage is read
+    where LangChain hands it, every call of the door summed."""
+    monkeypatch.setattr(
+        "scripts.llm_families.get_cached_cost_usd_eur", lambda *args, **kwargs: (0.002, 0.0018)
+    )
+    capture = UsageCapture()
+    for tokens in (1200, 300):
+        message = AIMessage(
+            content="{}",
+            usage_metadata={
+                "input_tokens": tokens,
+                "output_tokens": 40,
+                "total_tokens": tokens + 40,
+            },
+            response_metadata={"model_name": "served-model"},
+        )
+        await capture.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
+    await capture.on_llm_end(LLMResult(generations=[[Generation(text="no message")]]))
+
+    priced = capture.priced("asked-model")
+
+    assert (priced.tokens_in, priced.tokens_out) == (1500, 80)
+    assert priced.cost_eur == pytest.approx(0.0036)
+    assert UsageCapture().priced("asked-model") == Priced(0, 0, 0.0, 0.0)
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_read_the_cache_is_also_priced_as_if_it_had_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bench's calls follow each other and read the prompt's static part from the cache;
+    one mail arriving alone does not: what was read is priced as input, and written, again."""
+    asked: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    def tariff(*args: object, **kwargs: object) -> tuple[float, float]:
+        asked.append((args, kwargs))
+        return 0.004, 0.0036
+
+    monkeypatch.setattr("scripts.llm_families.get_cached_cost_usd_eur", tariff)
+    capture = UsageCapture()
+    message = AIMessage(
+        content="{}",
+        usage_metadata={
+            "input_tokens": 1100,
+            "output_tokens": 60,
+            "total_tokens": 1160,
+            "input_token_details": {"cache_read": 800},
+        },
+        response_metadata={"model_name": "served-model"},
+    )
+    await capture.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
+
+    assert capture.cached_tokens() == 800
+    assert capture.cold_eur("asked-model") == 0.0036
+    args, kwargs = asked[-1]
+    # The whole prompt at the input price, nothing read, the static part written again.
+    assert args == ("served-model", 1100, 60, 0)
+    assert kwargs == {"cache_write_tokens": 800}
+    assert cold_cost_eur(message, "asked-model") == 0.0036
+
+
+def test_two_captures_can_join_a_set_of_callbacks() -> None:
+    # Measured 2026-11-13: a provider's native structured output keeps its callbacks in a
+    # set; an unhashable handler failed every one of its calls.
+    assert len({UsageCapture(), UsageCapture()}) == 2

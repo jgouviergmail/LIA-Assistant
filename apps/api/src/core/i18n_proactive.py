@@ -141,6 +141,26 @@ class ProactiveMessages:
             "it": "Bacheca",
             "zh-CN": "工单板",
         },
+        # Weather alerts (2026-11-20): the default title; a rule's notification
+        # carries its own name, an authority's its level.
+        "weather_alert": {
+            "fr": "Alerte météo",
+            "en": "Weather alert",
+            "es": "Alerta meteorológica",
+            "de": "Wetterwarnung",
+            "it": "Allerta meteo",
+            "zh-CN": "天气提醒",
+        },
+        # The airing alert of a kept film (Media, lot I): the surface's own title, the one
+        # every airing notification carries (``core/i18n_media_alerts``).
+        "media_airing": {
+            "fr": "À la télé",
+            "en": "On TV",
+            "es": "En la tele",
+            "de": "Im Fernsehen",
+            "it": "In TV",
+            "zh-CN": "电视播出",
+        },
     }
 
     _SOURCES_LABEL: dict[str, str] = {

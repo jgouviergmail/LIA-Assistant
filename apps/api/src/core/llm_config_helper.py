@@ -1,12 +1,10 @@
 """
 LLM Configuration Helper — Resolves effective LLM config for any agent type.
 
-Resolution flow: LLM_DEFAULTS (code constants) → DB override (in-memory cache) → the
+Resolution flow: LLM_DEFAULTS (code constants) → configured deployment defaults
+→ DB override (in-memory cache) → the
 output cap the catalogue vouches for the configured model
 (``infrastructure/llm/output_cap.py``) → Effective config.
-
-The `settings` parameter is kept for backward compatibility but is no longer used
-for LLM config resolution (code constants replace .env settings).
 
 Usage:
     >>> from src.core.llm_config_helper import get_llm_config_for_agent
@@ -19,7 +17,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from src.core.constants import CAPABILITY_PROVENANCE_DECLARED, LLM_RUN_BOUND_MARGIN_SECONDS
+from src.core.constants import (
+    CAPABILITY_PROVENANCE_DECLARED,
+    LLM_RUN_BOUND_MARGIN_SECONDS,
+    WRITING_ASSIST_SLOT,
+)
 from src.core.llm_agent_config import LLMAgentConfig
 from src.core.reasoning_intent import ReasoningIntent
 from src.core.reasoning_profiles import resolve_reasoning_profile
@@ -46,14 +48,14 @@ def get_llm_config_for_agent(settings: Settings, agent_type: str) -> LLMAgentCon
     """
     Get effective LLM config for a specific agent type.
 
-    Resolution: LLM_DEFAULTS (code) → DB override cache (if exists) → the output
+    Resolution: code → configured deployment defaults → DB override cache → the output
     cap the catalogue vouches for the configured model
     (``infrastructure/llm/output_cap.py``) → Effective config. Every reader of
     ``max_tokens`` therefore works with the capped budget the request carries
     (a provider branch may still lower it with a ceiling of its own).
 
     Args:
-        settings: Settings instance (kept for backward compatibility, not used for LLM config)
+        settings: Application settings supplying deployment defaults.
         agent_type: Agent type identifier (e.g., "planner", "response")
 
     Returns:
@@ -62,7 +64,7 @@ def get_llm_config_for_agent(settings: Settings, agent_type: str) -> LLMAgentCon
     Raises:
         ValueError: If agent_type is not recognized
     """
-    effective = _merged_config(agent_type)
+    effective = _merged_config(agent_type, settings=settings)
     canonical_type = _resolve_canonical_type(agent_type)
 
     # Report only, never reject: this model came from a code default or from an
@@ -80,7 +82,7 @@ def get_llm_config_for_agent(settings: Settings, agent_type: str) -> LLMAgentCon
     return capped_config(effective, llm_type=canonical_type)
 
 
-def llm_call_timeout_seconds(agent_type: str) -> float:
+def llm_call_timeout_seconds(agent_type: str, *, snapshot: LLMAgentConfig | None = None) -> float:
     """How long ONE call on a slot may last: what the administrator configured.
 
     The slot's row in ``llm_config_overrides`` wins, its code default stands in
@@ -98,7 +100,7 @@ def llm_call_timeout_seconds(agent_type: str) -> float:
     Raises:
         ValueError: The slot is unknown, or declares no time.
     """
-    timeout = _merged_config(agent_type).timeout_seconds
+    timeout = (snapshot if snapshot is not None else _merged_config(agent_type)).timeout_seconds
     if timeout is None:
         raise ValueError(f"LLM slot '{agent_type}' declares no timeout")
     return timeout
@@ -134,19 +136,19 @@ def run_bound_seconds(
     return max(configured_seconds, calls + margin_seconds)
 
 
-def _merged_config(agent_type: str) -> LLMAgentConfig:
-    """A slot's code default under its database row, and nothing else.
+def llm_defaults_for_slot(agent_type: str, *, settings: Settings | None = None) -> LLMAgentConfig:
+    """Resolve the defaults exposed by the admin API and inherited at runtime.
 
     Args:
         agent_type: The slot.
+        settings: Deployment settings. The application snapshot is used by default.
 
     Returns:
-        The merged configuration.
+        The deployment defaults backed by the code defaults.
 
     Raises:
         ValueError: If agent_type is not recognized
     """
-    from src.domains.llm_config.cache import LLMConfigOverrideCache
     from src.domains.llm_config.constants import LLM_DEFAULTS
 
     canonical_type = _resolve_canonical_type(agent_type)
@@ -156,8 +158,27 @@ def _merged_config(agent_type: str) -> LLMAgentConfig:
         raise ValueError(
             f"Unknown agent_type '{agent_type}'. " f"Expected one of: {list(LLM_DEFAULTS.keys())}"
         )
+    if canonical_type != WRITING_ASSIST_SLOT:
+        return defaults
+    if settings is None:
+        from src.core.config import get_settings
 
-    # Check for DB override in cache (sync read, zero latency)
+        settings = get_settings()
+    return defaults.model_copy(
+        update={
+            "max_tokens": settings.writing_assist_output_tokens,
+            "writing_input_tokens": settings.writing_assist_input_tokens,
+            "writing_framing_tokens": settings.writing_assist_framing_tokens,
+        }
+    )
+
+
+def _merged_config(agent_type: str, *, settings: Settings | None = None) -> LLMAgentConfig:
+    """Resolve a slot's persisted overrides over its deployment defaults."""
+    from src.domains.llm_config.cache import LLMConfigOverrideCache
+
+    canonical_type = _resolve_canonical_type(agent_type)
+    defaults = llm_defaults_for_slot(canonical_type, settings=settings)
     override = LLMConfigOverrideCache.get_override(canonical_type)
     return defaults if not override else merge_config(defaults, override)
 
@@ -391,7 +412,9 @@ class ContextWindowResolution:
     model: str
 
 
-def resolve_context_window_for_slot(agent_type: str) -> ContextWindowResolution:
+def resolve_context_window_for_slot(
+    agent_type: str, *, snapshot: LLMAgentConfig | None = None
+) -> ContextWindowResolution:
     """Resolve a slot's context window AND name the source that answered.
 
     The ONE implementation of ADR-278's resolution:
@@ -410,7 +433,9 @@ def resolve_context_window_for_slot(agent_type: str) -> ContextWindowResolution:
     from src.core.llm_utils import normalize_model_name
     from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
 
-    config = get_llm_config_for_agent(app_settings, agent_type)
+    config = (
+        snapshot if snapshot is not None else get_llm_config_for_agent(app_settings, agent_type)
+    )
     model = config.model
     # `> 0` and not merely truthy: the write path refuses a zero, and honouring
     # one here would make every turn look over budget.

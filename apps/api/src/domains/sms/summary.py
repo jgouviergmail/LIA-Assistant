@@ -19,9 +19,10 @@ from src.core.token_budget import count_external_tokens
 from src.domains.sms.constants import SMS_CARD_EXCERPT_CHARS
 from src.domains.sms.facade import SmsFacade
 from src.domains.sms.models import SmsMessage
+from src.domains.sms.read_authority import require_read
 from src.domains.sms.read_schemas import SmsQuery
-from src.domains.sms.reads import require_read
 from src.domains.sms.relation_reader import source_stamp
+from src.domains.sms.repository import received_only
 from src.infrastructure.database.session import get_db_context
 
 
@@ -102,7 +103,7 @@ async def _summary(db: AsyncSession, owner: UUID, now: datetime, *, timezone: st
                 func.count(),
                 func.count().filter(SmsMessage.received_at >= start, SmsMessage.received_at < now),
                 func.max(SmsMessage.received_at),
-            ).where(SmsMessage.user_id == owner)
+            ).where(SmsMessage.user_id == owner, received_only())
         )
     ).one()
     return SmsSummary(
@@ -140,7 +141,10 @@ async def read_sms_card(owner: UUID) -> SmsCardData:
         stamp = await source_stamp(db, owner)
         revision = actor.extraction_revision or 0
         page = await SmsFacade(db).list(
-            owner, SmsQuery(limit=settings.briefing_max_sms_items), assistant=False
+            owner,
+            SmsQuery(limit=settings.briefing_max_sms_items),
+            assistant=False,
+            direction="received",
         )
         await db.execute(
             select(func.set_config("statement_timeout", str(settings.sms_search_timeout_ms), True))
@@ -215,6 +219,7 @@ async def read_sms_signal(
                     limit=settings.sms_context_max_items,
                 ),
                 assistant=True,
+                direction="received",
                 unmentioned_only=unmentioned_only,
             )
             messages = [
@@ -256,6 +261,7 @@ async def _candidates_current(db: AsyncSession, signal: SmsSignal) -> bool:
             SmsMessage.user_id == signal.owner,
             SmsMessage.id.in_(ids),
             SmsMessage.proactive_mentioned_at.is_(None),
+            received_only(),
         )
     )
     return count == len(ids)

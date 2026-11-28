@@ -197,8 +197,10 @@ apps/web/src/
    pris n'est jamais libéré — la libération n'est même pas demandée quand le
    gardien a vu la reprise, et quand la reprise suit son dernier rafraîchissement
    la comparaison répond 0 —, et le tour qui l'a perdu est arrêté
-   au rafraîchissement suivant — tant que le cache répond, les deux tours coexistent
-   au plus une période de rafraîchissement ; un cache injoignable ne décide rien —
+   au rafraîchissement suivant. Un refus, un délai dépassé ou une erreur Redis
+   arrête le travail protégé : un jeton absent n'est jamais repris par son ancien
+   détenteur, car un successeur peut déjà avoir travaillé puis libéré le verrou.
+   Le rafraîchissement est lui-même borné par sa période
    (`ClaimLost`, compté `claim_lost`, la personne reçoit `error`) ; une autre
    annulation (arrêt du worker) reste une annulation, propagée une fois le verrou
    libéré

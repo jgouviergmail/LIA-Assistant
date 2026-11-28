@@ -1468,7 +1468,7 @@ d'intégration dans `D:\` (décision du propriétaire).
     de tout ce que `tsconfig.json` inclut, tests de `src/` compris. Le CI vérifie sur le dépôt entier : aucune porte
     ne voyait l'oubli. Le balayage des 2 645 fichiers TypeScript du paquet ne trouve que ces trois modules.
   - Correctif : la liste `$webImportedModules` de `prepare-prod.ps1` les copie et refuse net la préparation quand un
-    module listé manque ; la garde unitaire `apps/api/tests/unit/test_prepare_prod_web_imports_guard.py` dérive
+    module listé manque ; la garde unitaire `apps/api/tests/unit/test_prepare_prod_web_imports_guard.py` (supprimée le 2026-11-24 : apps/web voyage tel que git le tient, ADR-033) dérive
     l'exigence des imports relatifs (résolution des extensions comprise) et refuse aussi une entrée que plus rien
     n'importe — rouge sur les trois modules avant le correctif, vert après, les mutations « import oublié » et
     « entrée périmée » détectées ; côté Pester, l'arbre factice porte les trois modules et le paquet doit les

@@ -40,9 +40,7 @@ cd infrastructure/observability/prometheus
 ### Validation
 
 ```bash
-docker run --rm --entrypoint promtool \
-  -v "$(pwd)/infrastructure/observability/prometheus:/cfg" prom/prometheus:v3.0.0 \
-  check rules /cfg/alerts-core.yml
+task test:alerts   # rule syntax + alert unit tests, on the promtool of the image production runs
 ```
 
 ## Core thresholds (`ALERT_CORE_*`)

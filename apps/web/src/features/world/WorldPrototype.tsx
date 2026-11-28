@@ -1,5 +1,10 @@
 'use client';
 import type { WorldSpeech } from './speech';
+import { quarterVenues } from './language-quarter';
+import type { FolkId, QuarterSpeech } from './quarter-folk';
+
+/** Joins the signs' words into one comparable value; no sign holds it. */
+const SIGN_SEPARATOR = '\u0001';
 import type { PrivateSignalPresentation } from './private-signal-projection';
 import type { WorldActingSource } from './useWorldActingSource';
 
@@ -7,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -15,6 +21,7 @@ import {
 import { CircleHelp, TriangleAlert, MousePointer2 } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { useArrivalFocus } from '@/hooks/useArrivalFocus';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,9 +38,10 @@ import {
   isJoystickPreference,
   type JoystickPreference,
 } from './useJoystickPreference';
-import { WorldHud } from './WorldHud';
+import { WorldHud, type WorldMenu } from './WorldHud';
 import type { Quality, WorldActingState } from './types';
 import type { WorldDriver } from './shared-simulation';
+import { useWorldRemarks } from './useWorldRemarks';
 import type { HomeSkin } from './home-projection';
 import type { SceneHost, SceneTarget } from './scene-interactions';
 import { WORLD } from './definition';
@@ -59,23 +67,23 @@ function preferredQuality(): Quality {
 }
 
 function useWorldHudState(
-  controlled: boolean | undefined,
-  onChange: ((expanded: boolean) => void) | undefined
+  controlled: WorldMenu | undefined,
+  onChange: ((menu: WorldMenu) => void) | undefined
 ) {
-  const [localExpanded, setLocalExpanded] = useState(false);
-  const changeExpanded = useCallback(
-    (value: boolean) => {
-      setLocalExpanded(value);
-      onChange?.(value);
+  const [localMenu, setLocalMenu] = useState<WorldMenu>(null);
+  const changeMenu = useCallback(
+    (menu: WorldMenu) => {
+      if (controlled === undefined) setLocalMenu(menu);
+      onChange?.(menu);
     },
-    [onChange]
+    [controlled, onChange]
   );
-  return [controlled ?? localExpanded, changeExpanded] as const;
+  return [controlled === undefined ? localMenu : controlled, changeMenu] as const;
 }
 
 export function WorldPrototype({
-  hudExpanded: controlledHudExpanded,
-  onHudExpandedChange,
+  hudMenu: controlledHudMenu,
+  onHudMenuChange,
   onPhotoOpen,
   onActingState,
   conversationOpen = false,
@@ -98,13 +106,22 @@ export function WorldPrototype({
   exploration,
   onEmote,
   onCosmeticCue,
+  quarterSpeech,
+  onGreeting,
+  onAudience,
 }: {
-  hudExpanded?: boolean;
-  onHudExpandedChange?(expanded: boolean): void;
+  hudMenu?: WorldMenu;
+  onHudMenuChange?(menu: WorldMenu): void;
   onPhotoOpen?(open: boolean): void;
   onEmote?(kind: EmoteKind): boolean;
   onCosmeticCue?(action: CosmeticActionId, current: () => boolean, targetId: string): void;
   onActingState?(state: WorldActingState): void;
+  /** What the quarter says in the language it speaks; absent, it shows the interface's words. */
+  quarterSpeech?: QuarterSpeech | null;
+  /** A character of the quarter greeted the person: who, for its cue. */
+  onGreeting?(id: FolkId): void;
+  /** How loud the street musician is heard where the person stands: 0 out of earshot. */
+  onAudience?(level: number): void;
   conversationOpen?: boolean;
   acting?: WorldActingSource;
   privateSignals?: readonly PrivateSignalPresentation[];
@@ -125,17 +142,22 @@ export function WorldPrototype({
   sceneLabel?: (target: SceneTarget) => string;
 }) {
   const { t } = useTranslation(lng);
+  // Each storefront's sign reads its venue's name: in the quarter's language once its words are
+  // known, in the interface's until then. The table changes when its words do, never because a
+  // translation function was made again: a new table paints the signs again.
+  const signWords = quarterVenues()
+    .map(venue => t(`languageQuarter.venues.${venue}`))
+    .join(SIGN_SEPARATOR);
+  const interfaceQuarter = useMemo<QuarterSpeech>(() => {
+    const words = signWords.split(SIGN_SEPARATOR);
+    const signs = Object.fromEntries(quarterVenues().map((venue, index) => [venue, words[index]]));
+    return { language: null, signs, people: {} };
+  }, [signWords]);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [quality, setQuality] = useState<Quality>(preferredQuality);
-  const [hudExpanded, changeHudExpanded] = useWorldHudState(
-    controlledHudExpanded,
-    onHudExpandedChange
-  );
+  const [hudMenu, changeHudMenu] = useWorldHudState(controlledHudMenu, onHudMenuChange);
   const [joystick, setJoystick] = useJoystickPreference();
   const touch = useMediaQuery('(pointer: coarse), (max-width: 767px)');
-  const compact = useMediaQuery(
-    '(max-width: 767px), (max-height: 520px) and (orientation: landscape)'
-  );
   const [help, setHelp] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const photoVisibility = useCallback(
@@ -148,8 +170,15 @@ export function WorldPrototype({
   const [metrics, setMetrics] = useState(false);
   const inputPaused = [help, photoOpen, editingHome, interactionPaused].some(Boolean);
   const descriptionId = useId();
+  const remarks = useWorldRemarks(connected);
   const { canvasRef, snapshot, failed, retry, command, focusScene } = useWorldRuntime({
     onCosmeticCue,
+    quip: key => {
+      const id = 'world.lia_life.' + key;
+      const text = t(id);
+      return text && text !== id ? text : null;
+    },
+    remarks,
     season: explorationSeason(atmosphere, exploration),
     onActingState,
     conversationOpen,
@@ -160,6 +189,11 @@ export function WorldPrototype({
     driver,
     speech,
     bip: t('world.bip'),
+    quarter: t('world.zones.language-quarter'),
+    quarterSpeech: quarterSpeech ?? interfaceQuarter,
+    onGreeting,
+    onAudience,
+    theatre: t('world.zones.theatre'),
     reducedMotion,
     paused: inputPaused,
     home,
@@ -172,7 +206,7 @@ export function WorldPrototype({
   const localSerial = useRef(0);
   const [localFeedback, setLocalFeedback] = useState<EmoteFeedback | null>(null);
   /** A private gesture: refused like a shared one, and said when it is refused. */
-  function localGesture(kind: EmoteKind): boolean {
+  function localGesture(kind: EmoteKind): void {
     const result: { outcome: EmoteOutcome } = { outcome: 'unavailable' };
     command(runtime => {
       result.outcome = runtime.emote(kind);
@@ -182,13 +216,10 @@ export function WorldPrototype({
         ? null
         : { result: result.outcome, serial: ++localSerial.current }
     );
-    return result.outcome === 'accepted';
   }
   function gesture(kind: EmoteKind): void {
-    const sent =
-      snapshot.zone === 'home' || !connected ? localGesture(kind) : onEmote?.(kind) === true;
-    // A refused gesture keeps the controls where they are, beside its announcement.
-    if (sent && touch) changeHudExpanded(false);
+    if (snapshot.zone === 'home' || !connected) localGesture(kind);
+    else onEmote?.(kind);
   }
   const previouslyEditing = useRef(false);
   useEffect(() => {
@@ -201,13 +232,16 @@ export function WorldPrototype({
     } else if (previouslyEditing.current) command(runtime => runtime.recenter());
     previouslyEditing.current = editingHome;
   }, [editingHome, command]);
-  const directGestures = compact && !hudExpanded;
   const gestures = (
     <WorldEmoteControls
       lng={lng}
       canvasRef={canvasRef}
       disabled={inputPaused}
-      presentation={directGestures ? 'direct' : 'menu'}
+      open={hudMenu === 'gestures'}
+      onOpenChange={open => {
+        if (open) changeHudMenu('gestures');
+        else if (hudMenu === 'gestures') changeHudMenu(null);
+      }}
       onReturnFocus={focusScene}
       onSelect={gesture}
     />
@@ -216,7 +250,7 @@ export function WorldPrototype({
     <section
       className="world-prototype border border-border"
       aria-label={t('world.title')}
-      data-hud-expanded={hudExpanded}
+      data-hud-expanded={hudMenu === 'menu'}
       data-world-status={worldStatus(failed, connected)}
       data-world-editing={editingHome}
       data-world-phase={atmosphere.phase}
@@ -234,10 +268,10 @@ export function WorldPrototype({
         <WorldHud
           conversationOpen={conversationOpen}
           lng={lng}
-          expanded={hudExpanded}
-          onExpand={() => changeHudExpanded(!hudExpanded)}
+          menu={hudMenu}
+          onMenuChange={changeHudMenu}
           joystick={shouldShowJoystick(joystick, touch, inputPaused)}
-          gestures={directGestures ? gestures : undefined}
+          gestures={gestures}
           widgets={
             <WorldInteractionWidgets
               lng={lng}
@@ -245,8 +279,6 @@ export function WorldPrototype({
               disabled={inputPaused}
               command={command}
               onPhotoOpen={photoVisibility}
-              directGestures={directGestures}
-              gestures={gestures}
               exploration={exploration}
               widgets={widgets}
             />
@@ -280,6 +312,58 @@ export function WorldPrototype({
   );
 }
 
+/** Why the scene is not there, and the way to start it again. */
+function SceneFailure({
+  lng,
+  arrived,
+  onRetry,
+}: {
+  lng: Language;
+  /** Back after a Retry that failed again: the Retry takes the keyboard once more. */
+  arrived: boolean;
+  onRetry(): void;
+}) {
+  const { t } = useTranslation(lng);
+  const alert = useRef<HTMLDivElement>(null);
+  useArrivalFocus(alert, arrived);
+  return (
+    <div ref={alert} className="world-fallback bg-background" role="alert">
+      <TriangleAlert className="size-9 text-primary" aria-hidden="true" />
+      <h1 className="text-xl font-semibold">{t('world.unavailable')}</h1>
+      <p className="max-w-md text-center text-muted-foreground">{t('world.unavailable_hint')}</p>
+      <Button onClick={onRetry}>{t('world.retry')}</Button>
+    </div>
+  );
+}
+
+/**
+ * The scene's canvas. The scene can only start again on a canvas, so a Retry leaves as it is
+ * pressed: the canvas drawn in its place takes the keyboard (`useArrivalFocus`), only then.
+ */
+function SceneCanvas({
+  canvasRef,
+  label,
+  descriptionId,
+  arrived,
+}: {
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  label: string;
+  descriptionId: string;
+  /** Drawn in place of a Retry the person pressed. */
+  arrived: boolean;
+}) {
+  useArrivalFocus(canvasRef, arrived);
+  return (
+    <canvas
+      ref={canvasRef}
+      tabIndex={0}
+      className="world-canvas"
+      aria-label={label}
+      aria-describedby={descriptionId}
+    />
+  );
+}
+
 function WorldSceneSurface({
   lng,
   failed,
@@ -294,25 +378,26 @@ function WorldSceneSurface({
   descriptionId: string;
 }) {
   const { t } = useTranslation(lng);
+  // A Retry the person pressed: the scene starts again on a new canvas, which takes the keyboard.
+  const [asked, setAsked] = useState(false);
   return (
     <>
       {!failed && <h1 className="sr-only">{t('world.title')}</h1>}
       {failed ? (
-        <div className="world-fallback bg-background" role="alert">
-          <TriangleAlert className="size-9 text-primary" aria-hidden="true" />
-          <h1 className="text-xl font-semibold">{t('world.unavailable')}</h1>
-          <p className="max-w-md text-center text-muted-foreground">
-            {t('world.unavailable_hint')}
-          </p>
-          <Button onClick={retry}>{t('world.retry')}</Button>
-        </div>
+        <SceneFailure
+          lng={lng}
+          arrived={asked}
+          onRetry={() => {
+            setAsked(true);
+            retry();
+          }}
+        />
       ) : (
-        <canvas
-          ref={canvasRef}
-          tabIndex={0}
-          className="world-canvas"
-          aria-label={t('world.canvas')}
-          aria-describedby={descriptionId}
+        <SceneCanvas
+          canvasRef={canvasRef}
+          label={t('world.canvas')}
+          descriptionId={descriptionId}
+          arrived={asked}
         />
       )}
       <p id={descriptionId} className="sr-only">
@@ -328,8 +413,6 @@ function WorldInteractionWidgets({
   disabled,
   command,
   onPhotoOpen,
-  directGestures,
-  gestures,
   exploration,
   widgets,
 }: {
@@ -338,24 +421,19 @@ function WorldInteractionWidgets({
   disabled: boolean;
   command: ReturnType<typeof useWorldRuntime>['command'];
   onPhotoOpen(open: boolean): void;
-  directGestures: boolean;
-  gestures: ReactNode;
   exploration?: WorldExploration;
   widgets?: ReactNode | ((controls: ReactNode) => ReactNode);
 }) {
   const controls = (
     <>
-      <div className="pointer-events-auto w-fit">
-        <WorldPhotoControls
-          key={ownerId}
-          lng={lng}
-          ownerId={ownerId}
-          disabled={disabled}
-          command={command}
-          onOpen={onPhotoOpen}
-        />
-      </div>
-      {!directGestures && <div className="pointer-events-auto w-fit">{gestures}</div>}
+      <WorldPhotoControls
+        key={ownerId}
+        lng={lng}
+        ownerId={ownerId}
+        disabled={disabled}
+        command={command}
+        onOpen={onPhotoOpen}
+      />
       {exploration && <WorldExplorationControls lng={lng} exploration={exploration} />}
     </>
   );

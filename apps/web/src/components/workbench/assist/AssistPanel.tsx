@@ -10,10 +10,11 @@
  * gives the focus back to the icon it was asked from: its button leaves with it.
  */
 import { X } from '@/lib/icons';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { LLMUsageBadge } from '@/components/ui/llm-usage-badge';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -22,7 +23,7 @@ import type { ReadAloudAnswer } from '@/lib/workbench/assist';
 import type { LLMUsage } from '@/types/llm-usage';
 
 import { AssistStars } from '@/components/selection-assist/AssistStars';
-import type { AssistCall } from '@/hooks/useAssistCall';
+import type { AssistCall, AssistState } from '@/hooks/useAssistCall';
 
 export interface AssistPanelProps<T extends { usage: LLMUsage | null }> {
   lng: Language;
@@ -99,6 +100,22 @@ export function ReadWords({ text, cutNote }: { text: string; cutNote?: string | 
   );
 }
 
+/**
+ * Whether a refusal's Retry is on screen: from the failure to the run that follows it, whoever
+ * started that run. Kept, busy, while the retry it asked for runs — taken away with the failure,
+ * it would throw the keyboard to the page — the answer that replaces it then takes the keyboard
+ * it held (`RetryButton`, owner rule 2026-11-26).
+ *
+ * @param status - The call's state.
+ * @returns The Retry is drawn.
+ */
+export function useRefusalStays(status: AssistState<unknown>['status']): boolean {
+  const [refused, setRefused] = useState(false);
+  const stays = status === 'failed' || (refused && status === 'running');
+  if (stays !== refused) setRefused(stays);
+  return stays;
+}
+
 export function AssistPanel<T extends { usage: LLMUsage | null }>({
   lng,
   title,
@@ -110,6 +127,7 @@ export function AssistPanel<T extends { usage: LLMUsage | null }>({
   const panel = useRef<HTMLElement>(null);
   const { state } = call;
   const shown = state.status !== 'idle';
+  const retrying = useRefusalStays(state.status);
 
   useEffect(() => {
     if (shown) panel.current?.scrollIntoView({ block: 'nearest' });
@@ -120,7 +138,7 @@ export function AssistPanel<T extends { usage: LLMUsage | null }>({
     <section
       ref={panel}
       aria-label={title}
-      className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm"
+      className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm"
     >
       <div className="flex items-center gap-2">
         <AssistStars className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -152,16 +170,20 @@ export function AssistPanel<T extends { usage: LLMUsage | null }>({
           </>
         )}
         {state.status === 'failed' && (
-          <>
-            <p role="alert" className="text-destructive">
-              {state.refusal
-                ? t(state.refusal.key, state.refusal.values ?? {})
-                : t('workbench.assist.failed')}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => void call.retry()}>
-              {t('workbench.states.retry')}
-            </Button>
-          </>
+          <p role="alert" className="text-destructive">
+            {state.refusal
+              ? t(state.refusal.key, state.refusal.values ?? {})
+              : t('workbench.assist.failed')}
+          </p>
+        )}
+        {retrying && (
+          <RetryButton
+            size="sm"
+            busy={state.status === 'running'}
+            onRetry={() => void call.retry()}
+          >
+            {t('workbench.states.retry')}
+          </RetryButton>
         )}
         {state.status === 'done' && (
           <>

@@ -87,7 +87,7 @@ describe('expiryTone', () => {
 
   it('warns once the deadline is close', () => {
     const soon = new Date(now + (EXPIRY_WARNING_HOURS - 1) * 3600 * 1000).toISOString();
-    expect(expiryTone(soon, now)).toContain('amber');
+    expect(expiryTone(soon, now)).toBe('text-warning');
   });
 
   it('is destructive once the deadline has passed', () => {

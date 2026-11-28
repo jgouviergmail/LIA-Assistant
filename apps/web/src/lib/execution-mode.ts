@@ -26,6 +26,16 @@ export type ExecutionEngine = (typeof EXECUTION_ENGINES)[number];
  */
 export type AutoModeResolution = 'decided' | 'always_react' | 'always_pipeline';
 
+/**
+ * `GET` / `PATCH /auth/me/execution-mode-preference`, as the API answers. A wire
+ * shape lives here, beside the vocabulary it is made of, so a fixture or a test can
+ * name it without importing the hook that reads it (and React with it).
+ */
+export interface ExecutionModePreference {
+  execution_mode: ExecutionMode;
+  auto_resolution: AutoModeResolution;
+}
+
 /** Whether a value names one of the three choices. */
 function isExecutionMode(value: unknown): value is ExecutionMode {
   return EXECUTION_MODES.some(mode => mode === value);

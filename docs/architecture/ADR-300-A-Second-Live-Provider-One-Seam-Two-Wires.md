@@ -404,3 +404,56 @@ sees the browser's socket refused (1008) — is named as such
 ## Amendment 2026-11-07 — what LIA writes on an ElevenLabs agent ([ADR-373](ADR-373-The-Personality-Governs-The-Voice.md))
 
 « What the agent sounds like is the portal's » narrows to the voice, the language, the model and the turn-taking. At every session LIA writes, where it drifted: the permission for the frame's prompt and greeting, the vendor's default persona off, the cue palette of an engine that performs tags (described by sound, never as a trigger), an empty greeting, and — ADR-373 § 6 — exactly its own tool set.
+
+## Amendment 2026-11-25 — a provider declares whether its voices carry a language
+
+The Language Quarter's oral sessions inherited the voice the person chose for their everyday sessions, in their own language, and spoke the practised one with its accent. Heard on the dev instance: Spanish with a French accent, on an agent whose published language WAS Spanish — the vendor's own record of the session says so (its English-only engine fell back for `unsupported_language: es`). The same sentence synthesised with the language tag absent, set to `es` and set to `fr` sounded alike; in a voice the vendor declares Spanish it did not.
+
+Three vendors out of four say it in their own words (read the same day). Fish Audio: « Voices bias pronunciation toward their own language », and of the synthesis request's language tag: « It is not passed to the speech model and does not change the voice, accent or audio quality ». ElevenLabs: « The accent used when generating audio comes from the voice that you use ». OpenAI gives each GPT-Live voice a language and a « regional influence ». Gemini documents one list of voices for every language its live models speak, and guides the accent by the system instruction.
+
+**Decided.** Every provider DECLARES `voice_language`: `free` (no voice has a language of its own) or `bound`. A `bound` provider names the voice a session in a practised regional variant speaks with (`LanguageVoices.language_voice`), read from what its vendor declares — never from a list LIA keeps by ear:
+
+| Provider | What the vendor declares | The voice of a practised variant |
+|---|---|---|
+| Gemini (`free`) | nothing per voice | the person's own; the spoken mandate asks for the variant's native pronunciation |
+| GPT-Live | a language and a regional influence per voice (the table vendored on 2026-11-25, each name probed on the real API) | the person's own when it is of the variant; else the vendor's first voice of the variant's region; else of its language |
+| ElevenLabs | for each voice of the person's library: the language it was made in and its accent, the languages it was verified in with a locale and the accent it has there, whether it is the vendor's own | the voice a language preset names on the portal; the person's own when native and of no other region; a native voice of their library; one of the vendor's own verified for the language; any verified one — within a rank, a voice of the practised region first |
+| Fish Audio | the languages and the tags of every voice model; its own author's voices, one language each, tagged by region | the person's own when the vendor declares it for the language and tags it with no other variant; else the vendor's own most used voice of the variant; else of the language |
+
+The person's voice stays wherever its vendor declares it for the practised language: a French speaker practising French hears their own. The VARIANT is what is practised: a voice the vendor declares of another region gives way to one of the practised region where the vendor names one, and stays where it names none; a voice whose region the vendor does not say is not presumed foreign. A locale alone does not say a region — a real library lists a British voice under the American locale with the accent « en-british », and it came first by name until the accent was read too. ONE door (`training/live_voice.spoken_setup`) serves the opening and the delayed offer exchange, so a session's setup digest covers the voice it speaks with. An agent-bound provider writes the voice on the empty agent it rehearses on, with the language, at every start, and reads both back before any credential; a voice that is not the person's speaks at the vendor's neutral pace, not the one the person tuned for their own. A vendor that names no voice of the language, or whose voices cannot be read, refuses nothing: the person's voice stays and the connection says so (`partner_voice_native: false`, a notice on the session). A startup assert refuses a provider that declares nothing. The Theatre is untouched: a rehearsal outside a practised language asks no provider for a voice.
+
+**Not built.** A voice the person picks per practised language: the owner asked for a default (2026-11-25), and the vendors' own declarations answer without a gesture. **Rejected.** The community shelf of a voice library, whose most used voices are clones nobody licensed (ADR-345); a language code on the wire where the vendor says it does not reach the speech model.
+
+**Corrected in the same change.** The vendored GPT-Live voice list dated from 2026-09-19 and held twelve names; the vendor's table now also lists Spanish, German, French, Hindi, Japanese and Korean voices. A Fish Audio agent's `strict_language` is a switch, never a language code: it is copied as it is.
+
+## Amendment 2026-11-25 (b) — the voice of a language session has the gender of the character it plays
+
+Heard hours after the amendment above, on the dev instance: the bookseller of the quarter — a woman, by her persona — spoke German in « Leon », and the barista spoke Italian in « Lorenzo », two voices their vendor tags `male`. The choice read the language and never the character. Before it the person's one voice played everybody; after it, the vendor's most used voice of the variant did.
+
+**Decided.** A session plays a character, and the character's gender is DECLARED where it is known, never guessed from a name or a pronoun:
+
+- a character of the quarter by the catalogue (`KEEPER_VOICES`, `RESIDENT_VOICES` in `language_learning/catalog.py`), complete at boot and held equal by a test to what its persona says in prose;
+- a partner a situation card invents by the card's own writer (`SituationCard.partner_gender`), who alone knows who speaks. It is the partner's alone, like the brief (`PARTNER_ONLY`): the learner's card never carries it. A word outside the vocabulary leaves the card whole, and a card written before the field was asked declares none.
+
+`training/live_voice.partner_gender` reads it, and the one door hands the session's content to the provider. `LanguageVoices.language_voice` now takes the variant AND the gender, and EVERY provider owes it (the startup assert): a provider whose voices are `free` of a language still names a voice, on the gender alone. One scale reads every vendor's word (`live/providers/voice_fit.gender_fit`): it fits, the vendor does not say, or it speaks against.
+
+| Provider | Where the vendor declares a voice's gender |
+|---|---|
+| Gemini | Google's own voice table for these names, already vendored for the spoken answers (`voice/voices_catalog`), one list for both |
+| GPT-Live | « feminine » or « masculine », a column of the vendored table |
+| ElevenLabs | `labels.gender` of each voice of the person's library: `male`, `female` or `neutral` |
+| Fish Audio | a `male` or `female` tag on each of its own voices; the listing takes several tags and returns the voices carrying all of them (measured: every practised variant has both) |
+
+The gender goes before the region: a region is a nuance of the accent, a gender is who speaks. The person's own voice still stays first, and gives way only to what the vendor declares against it — the OTHER gender, where the vendor names a voice of the character's. A voice whose gender the vendor does not say, or says neutral, is not presumed wrong. Where no voice of the language is of the character's gender, the language alone decides, as before.
+
+**Not built.** A voice per character: the default is one voice per language and gender. The age a vendor declares of a voice. A notice on the screen where no voice of the gender exists. **Unchanged.** A Theatre rehearsal keeps the person's own voice, whoever the partner plays. **Out of reach.** A written session's « listen » control speaks through the browser's own speech synthesis, whose voices declare a language and no gender: there is nothing to read, and nothing is guessed from a voice's name.
+
+## Amendment 2026-11-25 (c) — a vendor's bill states the LLM's tokens
+
+Asked to verify the accounting of a language session (owner, 2026-11-25). The platform's side held: every paid run of the audited sessions had one logged call, a summary equal to it, and the screen's figure equal to both; nothing of a personal-key connection had entered `token_usage_logs`, `message_token_summary` or a statistic. The indicative side did not: the screen said « tokens not reported · cost unavailable » of Fish Audio sessions whose record — the one LIA already read for the duration — stated, message by message, the model's tokens by category and what was billed for them; and « tokens not reported » of ElevenLabs conversations whose `charging` stated them per model.
+
+**Decided.** `LiveVendorBill` gains `llm_tokens` and `llm_cost_usd`, read by ONE module for both vendors (`live/providers/vendor_llm_usage.py`): every token the model was billed for — fresh input, cache reads and writes, output; a reasoning share is never added twice, a generation merely initiated never counted — and what the vendor billed for them. A count is exact or it does not exist: a record that says one of its usage entries is incomplete states nothing. The calls a Fish Audio record attributes to no message are counted with the others.
+
+The indicative line of a rehearsal takes its tokens from the bill (an agent-bound session has no meter of its own). Its cost stays the vendor's TOTAL where one is stated; where the vendor prices the LLM's share alone, the line shows that share and says the amount is partial (`PersonalLiveUsage.cost_partial`, the wording the screen already had for an unreported cost). The closing toast of an ordinary session names the same figures. Nothing is recorded in a platform ledger, as before.
+
+**Not built.** The voice's share of a Fish Audio session. The vendor's public grid bills an agent by the minute, speech recognition, its included LLM and the voice together, a premium LLM on top at its token rate (read 2026-11-25); the session record states no such amount, and a flat per-minute row was written and retired once for another vendor (owner rule 2026-09-20: prices from the wrong grid). A bill kept before this amendment is not read again: its line keeps the duration alone.

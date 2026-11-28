@@ -2,9 +2,20 @@
 Shared fixtures for LLM infrastructure tests.
 """
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def embedding_budget_boundary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep provider unit tests offline; native accounting tests exercise real budgets.
+
+    Request-boundary tests replace this spy with explicit refusal sequences.
+    The usage guard itself and non-embedding callers are not patched.
+    """
+    monkeypatch.setattr("src.infrastructure.llm.gemini_embeddings.enforce_usage_limit", AsyncMock())
+
 
 # Deterministic provider keys for tests. Provider API keys are resolved from
 # the DB-backed LLMConfigOverrideCache (Admin UI) since the key migration —

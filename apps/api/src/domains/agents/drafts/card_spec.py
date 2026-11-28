@@ -98,10 +98,16 @@ class Note:
 
 @dataclass(frozen=True)
 class Block:
-    """A labelled TEXT that carries its own paragraphs."""
+    """A labelled TEXT that carries its own paragraphs.
+
+    As a :class:`Row`, ``key`` lets the HTML form pick its icon and ``emoji``
+    is what the Markdown form puts before the label.
+    """
 
     label: str
     text: str
+    key: str | None = None
+    emoji: str | None = None
 
 
 PreviewLine = Row | Note | Block
@@ -109,12 +115,17 @@ PreviewLine = Row | Note | Block
 
 @dataclass(frozen=True)
 class CardSpec:
-    """A draft card, described: what it is headed with and what it lists."""
+    """A draft card, described: what it is headed with and what it lists.
+
+    ``emoji`` heads the Markdown form; ``icon``, a Material Symbols name, the
+    HTML form (``drafts/display.py`` declares both per draft type).
+    """
 
     emoji: str
     title: str
     separator: str
     lines: tuple[PreviewLine, ...]
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -140,6 +151,29 @@ class ResultSpec:
     separator: str
     lines: tuple[PreviewLine, ...]
     items: tuple[ResultItem, ...]
+
+
+def without_title_row(lines: tuple[PreviewLine, ...], title: str) -> tuple[PreviewLine, ...]:
+    """The lines a card lists under its title, less the row that only repeats it.
+
+    A card titled by the thing's own name (« Réunion de lundi ») listed it again
+    as a row (« Objet : Réunion de lundi »): the title says it (owner request
+    2026-11-24). Only the first row whose shown value IS the title goes; a note
+    or a block is never a mere repetition of a one-line title. A surface with no
+    title above the rows (a ticket's comment) keeps them all.
+
+    Args:
+        lines: The card's described lines.
+        title: The title the card is drawn under.
+
+    Returns:
+        The lines, the repeating row removed when there is one.
+    """
+    shown_title = shown_value(title)
+    for index, line in enumerate(lines):
+        if isinstance(line, Row) and shown_value(line.value) == shown_title:
+            return lines[:index] + lines[index + 1 :]
+    return lines
 
 
 def first_block_index(lines: list[PreviewLine]) -> int:
@@ -219,5 +253,6 @@ def to_markdown_lines(
             rendered.append(plain_row(f"{line.emoji} {drawn}" if line.emoji else drawn))
         else:
             text = markdown_data_literal(shown_value(line.text, one_row=False))
-            rendered.append(labelled_block(line.label, text))
+            label = f"{line.emoji} {line.label}" if line.emoji else line.label
+            rendered.append(labelled_block(label, text))
     return rendered

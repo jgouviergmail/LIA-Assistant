@@ -1091,10 +1091,10 @@ ContextTypeRegistry.register(
 
 class GetCurrentLocationTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
     """
-    Get current location tool using reverse geocoding.
+    Get the user's resolved location using reverse geocoding.
 
-    Uses browser geolocation (WiFi-based) and Google Geocoding API
-    to provide the user's current address when they ask "where am I?".
+    Uses the shared browser, fresh last-known, then configured-home cascade
+    and Google Geocoding API, retaining the selected source in its answer.
     """
 
     connector_type = ConnectorType.GOOGLE_PLACES
@@ -1113,25 +1113,17 @@ class GetCurrentLocationTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient])
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute reverse geocoding to get current address."""
-        from src.domains.agents.tools.location_resolution import (
-            get_browser_geolocation,
-            get_user_last_known_location,
-        )
+        from src.domains.agents.tools.location_resolution import resolve_implicit_location
         from src.domains.agents.tools.runtime_helpers import get_user_language_safe
         from src.domains.agents.utils.i18n_location import get_fallback_message
 
         # Get user language for i18n
         language = await get_user_language_safe(self.runtime)
 
-        # "Where am I" must never answer with the home address — but a FRESH
-        # persisted position whose age is stated is honest and useful (owner
-        # arbitration 2026-08-16): browser > last_known, no home fallback.
-        resolved_loc = await get_browser_geolocation(self.runtime)
-        if resolved_loc is None:
-            resolved_loc = await get_user_last_known_location(self.runtime)
+        resolved_loc = await resolve_implicit_location(self.runtime)
 
         if not resolved_loc:
-            # No live nor persisted position - return localized fallback message
+            # No live, fresh stored or configured-home position is available.
             fallback_msg = get_fallback_message(language)
             logger.warning(
                 "get_current_location_no_geolocation",
@@ -1197,9 +1189,11 @@ class GetCurrentLocationTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient])
                 "lon": longitude,
             },
             "location_type": geocode_result.get("location_type"),
-            "source": (
-                "browser_geolocation" if resolved_loc.source == "browser" else "last_known_location"
-            ),
+            "source": {
+                "browser": "browser_geolocation",
+                "last_known": "last_known_location",
+                "home": "home_location",
+            }[resolved_loc.source],
             # Age of a persisted position, so the answer can state it instead
             # of presenting a dated point as the current one.
             "as_of": (resolved_loc.as_of.isoformat() if resolved_loc.as_of else None),
@@ -1265,6 +1259,7 @@ class GetCurrentLocationTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient])
         if data.get("location"):
             loc = data["location"]
             parts.append(f"Coordinates: {loc.get('lat'):.6f}, {loc.get('lon'):.6f}")
+        parts.append(f"Source: {data.get('source', 'unknown')}")
         if data.get("as_of"):
             # Language-free technical marker: the model states the position's
             # age in the user's language instead of claiming it is live.

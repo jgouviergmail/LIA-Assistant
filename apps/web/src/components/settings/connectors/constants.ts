@@ -14,6 +14,7 @@ import {
   ScanFace,
   type LucideIcon,
 } from '@/lib/icons';
+import { TELEPHONY_PROVIDERS, isTelephonyConnectorType } from '@/lib/telephony/providers';
 
 // ============================================================================
 // CONNECTOR TYPES
@@ -38,7 +39,6 @@ export const GOOGLE_CONNECTOR_TYPES = [
  * A backend test refuses any keyless type here.
  */
 export const API_KEY_CONNECTOR_TYPES = [
-  'openweathermap',
   'perplexity',
   'brave_search',
   'simli',
@@ -56,12 +56,16 @@ export const MICROSOFT_CONNECTOR_TYPES = [
 
 export const HUE_CONNECTOR_TYPES = ['philips_hue'] as const;
 
-export const TELEPHONY_CONNECTOR_TYPES = ['elevenlabs_telephony'] as const;
+/**
+ * The telephony connector types, read from the providers this application
+ * connects (`lib/telephony/providers`, ADR-393): one list, so a provider added
+ * there is a telephony connector here.
+ */
+export const TELEPHONY_CONNECTOR_TYPES: readonly string[] = TELEPHONY_PROVIDERS.map(
+  provider => provider.connectorType
+);
 
-/** Whether a stored connector type (any case) is the telephony one. */
-export function isTelephonyConnectorType(connectorType: string): boolean {
-  return (TELEPHONY_CONNECTOR_TYPES as readonly string[]).includes(connectorType.toLowerCase());
-}
+export { isTelephonyConnectorType };
 
 // Gmail types (new + legacy) for checking if Gmail is connected
 export const GMAIL_TYPES = ['google_gmail', 'gmail'] as const;
@@ -172,7 +176,6 @@ export const CONNECTOR_ICONS: Record<string, ConnectorIconConfig> = {
   microsoft_tasks: { emoji: '✅', color: 'blue' },
   microsoft_onedrive: { emoji: '📁', color: 'blue' },
   // API Key Services
-  openweathermap: { icon: Cloud, emoji: '🌤️', color: 'orange' },
   wikipedia: { icon: Book, emoji: '📚', color: 'slate' },
   perplexity: { icon: Search, emoji: '🔍', color: 'indigo' },
   brave_search: { icon: Search, emoji: '🦁', color: 'violet' },
@@ -180,13 +183,16 @@ export const CONNECTOR_ICONS: Record<string, ConnectorIconConfig> = {
   browser: { icon: Globe, emoji: '🌐', color: 'blue' },
   // Smart Home
   philips_hue: { emoji: '💡', color: 'yellow' },
-  // Telephony (agentic outbound calls)
+  // Telephony (agentic outbound calls) — one phone for every provider, the
+  // brand being named by the row's label.
   elevenlabs_telephony: { emoji: '📞', color: 'indigo' },
+  fishaudio_telephony: { emoji: '📞', color: 'indigo' },
   // Live voice sessions (ADR-299/300) — one microphone for every provider,
   // the brand being named by the row's label.
   gemini_live: { emoji: '🎙️', color: 'indigo' },
   gpt_live: { emoji: '🎙️', color: 'indigo' },
   elevenlabs_live: { emoji: '🎙️', color: 'indigo' },
+  fishaudio_live: { emoji: '🎙️', color: 'indigo' },
   simli: { icon: ScanFace, color: 'indigo' },
 };
 
@@ -221,11 +227,6 @@ export interface ApiKeyConnectorConfig {
 }
 
 export const API_KEY_CONNECTORS: readonly ApiKeyConnectorConfig[] = [
-  {
-    type: 'openweathermap',
-    icon: Cloud,
-    color: 'orange',
-  },
   {
     type: 'perplexity',
     icon: Search,
@@ -392,14 +393,5 @@ export const HUE_CONNECTORS_METADATA = [
     type: 'philips_hue',
     labelKey: 'settings.connectors.hue.label',
     descriptionKey: 'settings.connectors.hue.description',
-  },
-] as const;
-
-// Telephony (agentic outbound calls) metadata
-export const TELEPHONY_CONNECTORS_METADATA = [
-  {
-    type: 'elevenlabs_telephony',
-    labelKey: 'settings.connectors.telephony.label',
-    descriptionKey: 'settings.connectors.telephony.description',
   },
 ] as const;

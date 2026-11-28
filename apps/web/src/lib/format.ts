@@ -3,7 +3,7 @@
  * Uses Intl.NumberFormat, Intl.DateTimeFormat, and libphonenumber-js.
  */
 
-import { type Language, fallbackLng, getIntlLocale } from '@/i18n/settings';
+import { type Language, fallbackLng, getIntlLocale, languageOf } from '@/i18n/settings';
 import { parsePhoneNumber, isValidPhoneNumber, CountryCode } from 'libphonenumber-js';
 
 /**
@@ -24,6 +24,21 @@ export function formatNumber(value: number, locale: Language = fallbackLng): str
   }).format(value);
   // Replace narrow no-break space (U+202F) and no-break space (U+00A0) with regular space
   // for consistent display across all environments
+  return formatted.replace(/[\u202F\u00A0]/g, ' ');
+}
+
+/**
+ * Format a share (0 to 1) as a whole percent in the app's language.
+ *
+ * @param share Share to format, 0.856 for 86 %
+ * @param locale Language of the app
+ * @returns Formatted string (e.g., "86 %" for fr, "86%" for en)
+ */
+export function formatPercent(share: number, locale: Language = fallbackLng): string {
+  const formatted = new Intl.NumberFormat(getIntlLocale(locale), {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  }).format(share);
   return formatted.replace(/[\u202F\u00A0]/g, ' ');
 }
 
@@ -56,23 +71,74 @@ export function formatEuro(
   return formatted.replace(/[\u202F\u00A0]/g, ' ');
 }
 
+/** Below this a count is written whole; from it on, compactly. */
+const COMPACT_FROM = 100_000;
+
 /**
- * Format a file size in bytes to a human-readable string.
+ * A count in the reader's language, short once it is large.
  *
- * @param bytes File size in bytes
- * @returns Formatted string (e.g., "1.5 MB", "256 KB", "0 B")
+ * Below a hundred thousand the count is written whole (`formatNumber`); from
+ * there on in the language's own compact words (« 120K », « 1,2 M »,
+ * « 1,2 Mio. », « 15亿 »), one decimal at most. It replaces the hand-written
+ * « 1.2M » that spoke English to every reader.
+ *
+ * @param value The count.
+ * @param lng The reader's language (an app code or a regional tag).
+ * @returns The count as the reader reads it.
+ */
+export function formatCompactNumber(value: number, lng: string): string {
+  const language = languageOf(lng);
+  if (Math.abs(value) < COMPACT_FROM) return formatNumber(value, language);
+  return new Intl.NumberFormat(getIntlLocale(language), {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+const KIBIBYTE = 1024;
+
+/** The units a size climbs through, in the binary steps every stored size was read in. */
+const SIZE_UNITS = [
+  { unit: 'gigabyte', bytes: KIBIBYTE ** 3 },
+  { unit: 'megabyte', bytes: KIBIBYTE ** 2 },
+  { unit: 'kilobyte', bytes: KIBIBYTE },
+] as const;
+
+/**
+ * A size in the reader's language and units — the web app's ONE size door.
+ *
+ * Three formatters used to disagree (« 350 KB », « 350.0 KB », « 350 kB ») and two
+ * of them spoke English to every reader. Units are the language's own (« ko » and
+ * « Mo » in French), one decimal under ten units and whole numbers above (about
+ * three significant digits, never a trailing « ,0 »), bytes written out with the
+ * language's plural (« 1 byte », « 512 octets »). Unlike the module's number and
+ * euro formatters, the spaces stay NO-BREAK: a size is never split across two lines
+ * between its number and its unit.
+ *
+ * @param bytes Size in bytes.
+ * @param lng The reader's language (an app code or a regional tag; anything else
+ *   reads as the default language).
+ * @returns The size as the reader reads it.
  *
  * @example
- * formatFileSize(0) // "0 B"
- * formatFileSize(512) // "512 B"
- * formatFileSize(1536) // "1.5 KB"
- * formatFileSize(2621440) // "2.5 MB"
+ * formatFileSize(412_000, 'fr') // "402 ko"
+ * formatFileSize(1536, 'en') // "1.5 kB"
+ * formatFileSize(512, 'en') // "512 bytes"
  */
-export function formatFileSize(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+export function formatFileSize(bytes: number, lng: string): string {
+  const locale = getIntlLocale(languageOf(lng));
+  const step = SIZE_UNITS.find(candidate => bytes >= candidate.bytes);
+  const formatted = step
+    ? new Intl.NumberFormat(locale, {
+        style: 'unit',
+        unit: step.unit,
+        unitDisplay: 'short',
+        maximumFractionDigits: bytes / step.bytes < 10 ? 1 : 0,
+      }).format(bytes / step.bytes)
+    : new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(
+        bytes
+      );
+  return formatted.replace(/ /g, ' ');
 }
 
 /**

@@ -10,11 +10,15 @@ Phase: evolution — RAG Spaces (User Knowledge Documents)
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
+from src.core.config import settings
+from src.domains.rag_spaces.generations import EmbeddingGeneration
 from src.domains.rag_spaces.retrieval import (
     RAGContext,
     RAGRetrievedChunk,
@@ -231,6 +235,42 @@ class TestRetrieveRagContext:
     def mock_db(self):
         return AsyncMock()
 
+    @pytest.fixture(autouse=True)
+    def owned_sql_sessions(self, mock_db: AsyncMock, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Stub the owned SQL boundary; actual transactions are proved on PostgreSQL."""
+
+        @asynccontextmanager
+        async def scope() -> AsyncIterator[AsyncMock]:
+            yield mock_db
+
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.get_db_context", scope)
+        monkeypatch.setattr("src.domains.rag_spaces.lexical.get_db_context", scope)
+
+        async def revisions(db: object, identities: list[UUID]) -> dict[UUID, int]:
+            return dict.fromkeys(identities, 1)
+
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.read_corpus_revisions", revisions)
+        monkeypatch.setattr("src.domains.rag_spaces.lexical.read_corpus_revisions", revisions)
+
+    @pytest.fixture(autouse=True)
+    def stored_generations(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """Only the repository boundary is replaced; the reader groups actual identities."""
+
+        async def stored(identities: list[UUID]) -> dict[UUID, list[EmbeddingGeneration]]:
+            return {
+                identity: [
+                    EmbeddingGeneration(model=settings.rag_spaces_embedding_model, dimensions=10)
+                ]
+                for identity in identities
+            }
+
+        lookup = AsyncMock(side_effect=stored)
+        repository = AsyncMock(stored_generations=lookup)
+        monkeypatch.setattr(
+            "src.domains.rag_spaces.retrieval.RAGGenerationRepository", lambda db: repository
+        )
+        return lookup
+
     @pytest.fixture
     def mock_settings(self):
         """Patch settings with sensible defaults for retrieval."""
@@ -239,6 +279,7 @@ class TestRetrieveRagContext:
             mock_s.rag_spaces_retrieval_min_score = 0.3
             mock_s.rag_spaces_max_context_tokens = 2000
             mock_s.rag_spaces_bm25_bonus_weight = 0.05
+            mock_s.rag_spaces_embedding_model = settings.rag_spaces_embedding_model
             yield mock_s
 
     def _patch_metrics(self):
@@ -272,7 +313,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="What is AI?",
-                db=mock_db,
             )
 
         assert result is None
@@ -280,7 +320,7 @@ class TestRetrieveRagContext:
     @pytest.mark.asyncio
     @pytest.mark.unit
     async def test_reindex_in_progress_still_serves_pinned_generation(
-        self, user_id, mock_db, mock_settings
+        self, user_id, mock_db, mock_settings, stored_generations
     ) -> None:
         """AC-001: a reindex no longer blocks reads — the pinned generation is served.
 
@@ -289,10 +329,14 @@ class TestRetrieveRagContext:
         the query is embedded with the pinned model AND the chunk search is
         filtered to it, so the stable generation stays fully searchable.
         """
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = uuid4()
         space.name = "Research"
         space.serving_embedding_model = "text-embedding-old"
+        stored_generations.side_effect = None
+        stored_generations.return_value = {
+            space.id: [EmbeddingGeneration(model="text-embedding-old", dimensions=10)]
+        }
 
         mock_space_repo = AsyncMock()
         mock_space_repo.get_active_for_user.return_value = [space]
@@ -303,7 +347,7 @@ class TestRetrieveRagContext:
 
         captured: dict = {}
 
-        async def _fake_embed(query, model=None):
+        async def _fake_embed(query, model=None, dimensions=None):
             captured["embed_model"] = model
             return [0.1] * 10
 
@@ -317,9 +361,12 @@ class TestRetrieveRagContext:
                 "src.domains.rag_spaces.retrieval.RAGChunkRepository",
                 return_value=mock_chunk_repo,
             ),
+            patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
             patch("src.domains.rag_spaces.retrieval.embed_rag_query_cached", _fake_embed),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -328,7 +375,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="What is AI?",
-                db=mock_db,
             )
 
         # NOT blocked (the core AC-001 change) and routed through the pinned generation.
@@ -343,7 +389,7 @@ class TestRetrieveRagContext:
         self, user_id, mock_db, mock_settings
     ) -> None:
         """When semantic search returns nothing, returns RAGContext with empty chunks."""
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = uuid4()
         space.name = "Notes"
 
@@ -370,6 +416,9 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -379,7 +428,7 @@ class TestRetrieveRagContext:
                 return_value=mock_redis,
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -388,7 +437,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="Quantum physics",
-                db=mock_db,
             )
 
         assert result is not None
@@ -403,7 +451,7 @@ class TestRetrieveRagContext:
         chunk_id_1 = uuid4()
         chunk_id_2 = uuid4()
 
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = space_id
         space.name = "Research"
 
@@ -454,6 +502,7 @@ class TestRetrieveRagContext:
         mock_bm25.get_scores.return_value = [0.8, 0.6]
 
         mock_bm25_manager = MagicMock()
+        mock_bm25_manager.get_cached_revision.return_value = None
         mock_bm25_manager.get_or_build_index.return_value = (
             mock_bm25,
             [str(chunk_id_1), str(chunk_id_2)],
@@ -470,6 +519,9 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -479,15 +531,15 @@ class TestRetrieveRagContext:
                 return_value=mock_redis,
             ),
             patch(
-                "src.domains.rag_spaces.retrieval.get_bm25_manager",
+                "src.domains.rag_spaces.lexical.get_bm25_manager",
                 return_value=mock_bm25_manager,
             ),
             patch(
-                "src.domains.rag_spaces.retrieval.tokenize_text",
+                "src.domains.rag_spaces.lexical.tokenize_text",
                 return_value=["ai", "search"],
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -496,7 +548,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="Tell me about AI",
-                db=mock_db,
             )
 
         assert result is not None
@@ -516,9 +567,9 @@ class TestRetrieveRagContext:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_embedding_context_always_cleared(self, user_id, mock_db, mock_settings) -> None:
-        """Embedding context is cleared even if an error occurs during retrieval."""
-        space = MagicMock()
+    async def test_embedding_context_always_restored(self, user_id, mock_db, mock_settings) -> None:
+        """The caller embedding context is restored even if retrieval fails."""
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = uuid4()
         space.name = "Test"
 
@@ -549,7 +600,7 @@ class TestRetrieveRagContext:
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
             patch(
-                "src.domains.rag_spaces.retrieval.clear_embedding_context",
+                "src.domains.rag_spaces.retrieval.restore_embedding_context",
             ) as mock_clear,
             m1,
             m2,
@@ -560,7 +611,6 @@ class TestRetrieveRagContext:
                 await retrieve_rag_context(
                     user_id=user_id,
                     query="test",
-                    db=mock_db,
                 )
 
             mock_clear.assert_called_once()
@@ -574,7 +624,7 @@ class TestRetrieveRagContext:
         space_id = uuid4()
         chunk_id = uuid4()
 
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = space_id
         space.name = "Docs"
 
@@ -610,6 +660,9 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -619,7 +672,7 @@ class TestRetrieveRagContext:
                 return_value=mock_redis,
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -628,7 +681,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="test",
-                db=mock_db,
             )
 
         assert result is not None
@@ -644,7 +696,7 @@ class TestRetrieveRagContext:
         """Chunks with hybrid scores below min_score are excluded."""
         space_id = uuid4()
 
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = space_id
         space.name = "S"
 
@@ -684,6 +736,9 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -693,7 +748,7 @@ class TestRetrieveRagContext:
                 return_value=mock_redis,
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -702,7 +757,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="test",
-                db=mock_db,
             )
 
         assert result is not None
@@ -717,7 +771,7 @@ class TestRetrieveRagContext:
         """If Redis is unreachable, retrieval continues (reindex check skipped)."""
         space_id = uuid4()
 
-        space = MagicMock()
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
         space.id = space_id
         space.name = "Fallback"
 
@@ -749,6 +803,9 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
+                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -758,7 +815,7 @@ class TestRetrieveRagContext:
                 side_effect=ConnectionError("Redis down"),
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.clear_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
             m1,
             m2,
             m3,
@@ -767,7 +824,6 @@ class TestRetrieveRagContext:
             result = await retrieve_rag_context(
                 user_id=user_id,
                 query="test",
-                db=mock_db,
             )
 
         assert result is not None

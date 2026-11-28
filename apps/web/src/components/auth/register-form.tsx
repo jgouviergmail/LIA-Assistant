@@ -79,6 +79,9 @@ export function RegisterForm() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // While a registration is in flight the fields are read-only and the busy button refuses
+    // Enter's implicit submission; a submit that reaches the form all the same is refused here.
+    if (isLoading) return;
     setError('');
 
     if (password !== confirmPassword) {
@@ -141,8 +144,8 @@ export function RegisterForm() {
     <Card>
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         {error && (
-          <div className="p-3 rounded-md bg-red-50 border border-red-200">
-            <p className="text-sm text-red-800">{error}</p>
+          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30">
+            <p className="text-sm text-destructive">{error}</p>
           </div>
         )}
 
@@ -153,7 +156,9 @@ export function RegisterForm() {
           onChange={e => setName(e.target.value)}
           placeholder={t('auth.full_name_placeholder')}
           autoComplete="name"
-          disabled={isLoading}
+          // Read-only, never disabled, while the registration it submitted is in
+          // flight: Enter in a field submits, and that field keeps the focus.
+          readOnly={isLoading}
         />
 
         <Input
@@ -164,7 +169,7 @@ export function RegisterForm() {
           placeholder={t('auth.email_placeholder')}
           required
           autoComplete="email"
-          disabled={isLoading}
+          readOnly={isLoading}
         />
 
         <Input
@@ -175,7 +180,7 @@ export function RegisterForm() {
           placeholder={t('auth.password_placeholder')}
           required
           autoComplete="new-password"
-          disabled={isLoading}
+          readOnly={isLoading}
         />
 
         {/* Password requirements checklist */}
@@ -203,12 +208,12 @@ export function RegisterForm() {
           placeholder={t('auth.password_placeholder')}
           required
           autoComplete="new-password"
-          disabled={isLoading}
+          readOnly={isLoading}
         />
 
         {/* Timezone detection info */}
         {timezone && (
-          <div className="p-2 text-xs text-gray-600 bg-gray-50 rounded">
+          <div className="p-2 text-xs text-muted-foreground bg-muted rounded-lg">
             💡 {t('auth.timezone_detected')}: {formatTimezoneDisplay(timezone)}
           </div>
         )}
@@ -222,8 +227,11 @@ export function RegisterForm() {
             // htmlFor/id association is real but invisible to static analysis.
             aria-labelledby="remember-me-register-label"
             checked={rememberMe}
-            onChange={e => setRememberMe(e.target.checked)}
-            disabled={isLoading}
+            // Busy, never disabled: Enter on a box submits the form and it keeps the focus.
+            aria-disabled={isLoading || undefined}
+            onChange={e => {
+              if (!isLoading) setRememberMe(e.target.checked);
+            }}
           />
           <label
             id="remember-me-register-label"
@@ -243,8 +251,10 @@ export function RegisterForm() {
               // analysis.
               aria-labelledby="terms-accepted-register-label"
               checked={termsAccepted}
-              onChange={e => setTermsAccepted(e.target.checked)}
-              disabled={isLoading}
+              aria-disabled={isLoading || undefined}
+              onChange={e => {
+                if (!isLoading) setTermsAccepted(e.target.checked);
+              }}
               aria-required="true"
               className="mt-1"
             />

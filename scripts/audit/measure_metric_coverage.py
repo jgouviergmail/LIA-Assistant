@@ -186,6 +186,9 @@ DEFAULT_DATASOURCE = "prometheus"
 EXTERNAL_PRODUCERS: dict[str, str] = {
     "container_": "job:cadvisor",
     "node_": "job:node",
+    # The host's lia-tunnel-metrics timer writes them for node-exporter's textfile
+    # collector (infrastructure/logwatch/systemd, ADR-119 amendment 2026-11-20).
+    "lia_tunnel_": "job:node",
     "pg_": "job:postgresql",
     "redis_": "job:redis",
     "probe_": "job:blackbox",

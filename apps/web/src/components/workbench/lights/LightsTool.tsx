@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
+import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   useWorkbenchLights,
@@ -85,6 +86,7 @@ function ReadyLights({ lng }: { lng: Language }) {
   const {
     bridge: read,
     loading,
+    refreshing,
     error,
     refresh,
     setLight,
@@ -131,6 +133,7 @@ function ReadyLights({ lng }: { lng: Language }) {
       <PendingLights
         lng={lng}
         failed={!loading && Boolean(error)}
+        retrying={refreshing}
         onRetry={() => void refresh().catch(() => undefined)}
       />
     );
@@ -167,7 +170,7 @@ function ReadyLights({ lng }: { lng: Language }) {
             href={href}
             linkRef={linkRef}
             onRoomChange={(roomId, change) => act(() => setRoom(roomId, change))}
-            onRecall={(scene, play) => act(() => recallScene(scene.id, play))}
+            onRecall={scene => act(() => recallScene(scene.id))}
           />
           {selection.detailOpen && (
             <RoomDetail
@@ -179,7 +182,7 @@ function ReadyLights({ lng }: { lng: Language }) {
               backHref={href(null)}
               targetedLight={target.lightId}
               onLightChange={(lightId, change) => act(() => setLight(lightId, change))}
-              onRecall={(scene, play) => act(() => recallScene(scene.id, play))}
+              onRecall={scene => act(() => recallScene(scene.id))}
             />
           )}
         </div>
@@ -280,17 +283,20 @@ function AllSwitchButton({
 function PendingLights({
   lng,
   failed,
+  retrying,
   onRetry,
 }: {
   lng: Language;
   failed: boolean;
+  /** The failed read is on its way again: its Retry says so and refuses another. */
+  retrying: boolean;
   onRetry: () => void;
 }) {
   return (
     <>
       <WorkbenchToolHeader lng={lng} tool="lights" />
       {failed ? (
-        <WorkbenchUnavailable lng={lng} kind="error" onRetry={onRetry} />
+        <WorkbenchUnavailable lng={lng} kind="error" retrying={retrying} onRetry={onRetry} />
       ) : (
         <div className="space-y-3">
           {[1, 2, 3].map(index => (
@@ -385,6 +391,13 @@ function LampGroups({
 }) {
   const { t } = useTranslation(lng);
   const { answering, silent } = lampsByAnswer(lights);
+  // A lamp that stops, or starts, answering changes group: the keyboard follows it there.
+  const groups = useRef<HTMLDivElement>(null);
+  useFocusKeeper(groups);
+  // The lamp a card of the chat names takes the keyboard on its arrival only, never again when
+  // a re-read moves it to the other group.
+  const [arrived, setArrived] = useState<string | null>(null);
+  const markArrived = useCallback(() => setArrived(targetedLight ?? null), [targetedLight]);
   const cards = (lamps: readonly WorkbenchLight[]) => (
     // As many columns as hold a card (`auto-fill`, never `auto-fit`, which would stretch a
     // lamp alone across the window).
@@ -395,26 +408,35 @@ function LampGroups({
           lng={lng}
           light={light}
           targeted={targetedLight === light.id}
+          arriving={targetedLight === light.id && arrived !== light.id}
+          onArrived={markArrived}
           onChange={change => onLightChange(light.id, change)}
         />
       ))}
     </div>
   );
-  if (silent.length === 0) return cards(answering);
-  const group = (title: string, lamps: readonly WorkbenchLight[]) => (
-    <section aria-label={title} className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
+  // ONE tree whether a lamp is silent or not, titled only once two groups show: a lamp that
+  // stops answering never remounts the cards of those that still do (owner rule 2026-11-26).
+  const titled = silent.length > 0;
+  const group = (title: string | null, lamps: readonly WorkbenchLight[]) => (
+    <section aria-label={title ?? undefined} className="space-y-2">
+      {title && (
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h3>
+      )}
       {cards(lamps)}
     </section>
   );
   return (
-    <>
+    <div ref={groups} className="space-y-4">
       {answering.length > 0 &&
-        group(t('workbench.lights.answering_group', { count: answering.length }), answering)}
-      {group(t('workbench.lights.silent_group', { count: silent.length }), silent)}
-    </>
+        group(
+          titled ? t('workbench.lights.answering_group', { count: answering.length }) : null,
+          answering
+        )}
+      {titled && group(t('workbench.lights.silent_group', { count: silent.length }), silent)}
+    </div>
   );
 }
 

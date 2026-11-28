@@ -36,6 +36,7 @@ import { inferToneFromContent, REGISTER_EXPRESSIONS, toneAmplitude } from '@/com
 import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
 import type { Language } from '@/i18n/settings';
 import { getApiErrorCode } from '@/lib/api-error';
+import { trainingRefusalCode } from '@/lib/training-refusal';
 import { LIVE_GO_AWAY_MARGIN_MS, LIVE_IDLE_COUNTDOWN_MS } from '@/lib/constants';
 import type { Message } from '@/types/chat';
 import { meterCost, providerSeconds } from '@/lib/live/meter';
@@ -43,6 +44,7 @@ import { useLiveStore } from '@/stores/liveStore';
 
 import { ActivityClock } from './activity-clock';
 import { heardText } from './cue-strip';
+import { observeTrainingUsage } from './training-usage';
 import { DelegationBridge, type ReadAnswer } from './delegation';
 import type { MicCapture, MicCaptureOptions } from './mic-capture';
 import type { PcmPlayerDiagnostics } from './pcm-player';
@@ -56,6 +58,7 @@ import {
 import { LiveStandby, type LiveWakeListener, type LiveWakeListenerOptions } from './standby';
 import { isAppleMobile } from './support';
 import type { LiveTransport } from './transport';
+import type { TrainingLiveDestination } from './training-destination';
 import type {
   LiveConfigResponse,
   LiveCredential,
@@ -67,6 +70,8 @@ import type {
   LiveOutcome,
   LiveSessionMode,
   LiveSessionStart,
+  LiveDestinationStart,
+  LiveFinality,
   LiveStandbyReason,
   LiveToolCallResponse,
   LiveTranscriptRole,
@@ -121,7 +126,7 @@ export interface LiveApi {
 export interface LiveControllerDeps {
   api: LiveApi;
   createTransport: (provider: string, audioTransport?: 'websocket' | 'webrtc') => LiveTransport;
-  createPlayer: () => LivePlayer;
+  createPlayer: (purpose?: 'ordinary' | 'training') => LivePlayer;
   startMic: (options: MicCaptureOptions) => Promise<MicCapture>;
   /** Whether this browser can hold a session — asked before anything is minted. */
   isSupported: () => boolean;
@@ -199,9 +204,14 @@ export class LiveSessionController {
   /** Output activity is independent of delayed captions and tool progress. */
   private outputSpeaking = false;
   private mic: MicCapture | null = null;
+  private pendingCapture: Promise<MicCapture> | null = null;
   private bridge: DelegationBridge | null = null;
   private clock: ActivityClock | null = null;
-  private session: LiveSessionStart | null = null;
+  private session: LiveDestinationStart | null = null;
+  private training: TrainingLiveDestination | null = null;
+  private trainingAction: 'pause' | 'stop' = 'stop';
+  private openingTask: Promise<void> | null = null;
+  private endingTask: Promise<void> | null = null;
   private opening: LiveOpening | null = null;
   private config: LiveConfigResponse | null = null;
   private handle: string | null = null;
@@ -253,11 +263,38 @@ export class LiveSessionController {
 
   /** Open a session: the click that calls this is the user gesture the player needs. */
   async start(mode: LiveSessionMode = 'delegated'): Promise<void> {
+    return this.startDestination(mode, null);
+  }
+
+  /** The same microphone, player, transport and account slot, with no chat bindings. */
+  async startTraining(destination: TrainingLiveDestination): Promise<void> {
+    return this.startDestination('direct', destination);
+  }
+
+  private startDestination(
+    mode: LiveSessionMode,
+    training: TrainingLiveDestination | null
+  ): Promise<void> {
+    const status = this.store.getState().status;
+    if (status !== 'idle' && status !== 'ended') return Promise.resolve();
+    const task = this.openDestination(mode, training);
+    this.openingTask = task;
+    return task.finally(() => {
+      if (this.openingTask === task) this.openingTask = null;
+    });
+  }
+
+  private async openDestination(
+    mode: LiveSessionMode,
+    training: TrainingLiveDestination | null
+  ): Promise<void> {
     const status = this.store.getState().status;
     if (status !== 'idle' && status !== 'ended') return;
-    const chat = this.nextChat;
-    if (!chat) return;
+    const chat = training ? null : this.nextChat;
+    if (!chat && !training) return;
     this.chat = chat;
+    this.training = training;
+    this.trainingAction = 'stop';
     if (!this.deps.isSupported()) {
       // No request leaves: nothing is claimed, minted or counted for a
       // browser that could not open the socket or the microphone anyway.
@@ -269,14 +306,15 @@ export class LiveSessionController {
     this.handle = null;
     this.providerConversationId = null;
     this.attempts = 0;
-    const player = this.deps.createPlayer();
+    const purpose = training ? 'training' : 'ordinary';
+    const player = this.deps.createPlayer(purpose);
     this.player = player;
     const opening: LiveOpening = { submitted: false, closing: null };
     this.opening = opening;
-    let session: LiveSessionStart;
+    let session: LiveDestinationStart;
     try {
-      chat.onStart?.();
-      this.store.getState().begin(null, mode, chat.target);
+      chat?.onStart?.();
+      this.store.getState().begin(null, mode, chat?.target, purpose);
       const minted = await this.mint(opening, mode, chat, player);
       if (!minted) return;
       session = minted;
@@ -284,31 +322,43 @@ export class LiveSessionController {
       this.session = minted;
       if (opening.closing) {
         const { outcome, error, detail } = opening.closing;
-        await this.end(outcome, error, detail);
+        await this.finishSession(outcome, error, detail);
         return;
       }
       this.activate(minted, chat, player);
     } catch (error) {
-      if (opening.closing) {
-        if (this.opening === opening) this.finishOpening(opening.closing);
-        return;
-      }
-      this.opening = null;
-      // Before the mint nothing exists server-side; after it, the record is
-      // claimed and must be closed — with the reason named.
-      if (this.session) await this.end('error', getApiErrorCode(error) ?? String(error));
-      else this.failStart(error);
+      await this.settleOpeningFailure(opening, training, error);
       return;
     }
     await this.establishInitialConnection(session);
   }
 
+  private async settleOpeningFailure(
+    opening: LiveOpening,
+    training: TrainingLiveDestination | null,
+    error: unknown
+  ): Promise<void> {
+    if (training && !this.session && opening.submitted) await training.recover();
+    if (opening.closing) {
+      if (this.opening === opening) this.finishOpening(opening.closing);
+      return;
+    }
+    this.opening = null;
+    // A training door refuses in the command envelope (`detail.error_code`), a
+    // Live one in its own: read only as the opening's door, the code keeps its
+    // words (production 2026-11-20: every refused language start read « could
+    // not start »).
+    const code = training ? trainingRefusalCode(error) : getApiErrorCode(error);
+    if (this.session) await this.finishSession('error', code ?? String(error), null);
+    else this.failStart(error, code);
+  }
+
   private async mint(
     opening: LiveOpening,
     mode: LiveSessionMode,
-    chat: LiveChatBindings,
+    chat: LiveChatBindings | null,
     player: LivePlayer
-  ): Promise<LiveSessionStart | null> {
+  ): Promise<LiveDestinationStart | null> {
     await player.warmup();
     if (opening.closing) return null;
     const config = await this.deps.api.get<LiveConfigResponse>('/live/config');
@@ -316,24 +366,36 @@ export class LiveSessionController {
     this.config = config;
     this.store.getState().setExtensionMinutes(config.extension_minutes);
     opening.submitted = true;
+    if (this.training) return this.training.open(this.deps.api);
     return this.deps.api.post<LiveSessionStart>('/live/sessions', {
       mode,
-      ...chat.target,
+      ...chat?.target,
       audio_transport: isAppleMobile() ? 'webrtc' : 'websocket',
     });
   }
 
-  private activate(session: LiveSessionStart, chat: LiveChatBindings, player: LivePlayer): void {
-    this.store.getState().begin(session.session_id, session.mode, {
-      conversation_id: session.conversation_id,
-      conversation_revision: session.conversation_revision,
-    });
+  private activate(
+    session: LiveDestinationStart,
+    chat: LiveChatBindings | null,
+    player: LivePlayer
+  ): void {
+    this.store.getState().begin(
+      session.session_id,
+      session.mode,
+      session.purpose === 'training'
+        ? undefined
+        : {
+            conversation_id: session.conversation_id,
+            conversation_revision: session.conversation_revision,
+          },
+      session.purpose === 'training' ? 'training' : 'ordinary'
+    );
     this.store.getState().apply('minted');
     this.store.getState().setRates(session.rates, session.session_budget_eur);
     this.store.getState().setVendorBilled(session.capabilities.vendor_billed);
     this.bindPlayer(player);
     // A direct session delegates nothing: no bridge, the chat's doors unused.
-    this.bridge = session.mode === 'direct' ? null : this.buildBridge(session, chat);
+    this.bridge = session.mode === 'direct' || !chat ? null : this.buildBridge(session, chat);
     this.transport = this.deps.createTransport(session.provider, session.audio_transport);
     if (this.transport.audio.ownership === 'managed' && !player.attachRemoteStream) {
       player.dispose();
@@ -342,12 +404,14 @@ export class LiveSessionController {
   }
 
   /** Prepare the provider's audio, then open its first credentialed connection. */
-  private async establishInitialConnection(session: LiveSessionStart): Promise<void> {
+  private async establishInitialConnection(session: LiveDestinationStart): Promise<void> {
     const transport = this.transport;
     if (!transport) return;
     // The face connects while the microphone is asked for; the provider is
     // connected once both are there, so the first reply is the face's.
-    const avatar = this.deps.awaitAvatar?.() ?? Promise.resolve();
+    const avatar = this.training
+      ? Promise.resolve()
+      : (this.deps.awaitAvatar?.() ?? Promise.resolve());
     // The microphone BEFORE the connection: a native transport carries the
     // track in its offer, and a refused microphone must open no socket.
     if (transport.audio.ownership !== 'managed' && !(await this.openMicrophoneAfterPrompt())) {
@@ -357,12 +421,12 @@ export class LiveSessionController {
     if (this.ownsSession(session)) await this.openInitialSocket(session, transport);
   }
 
-  private ownsSession(session: LiveSessionStart): boolean {
+  private ownsSession(session: LiveDestinationStart): boolean {
     return this.session === session && !this.ending;
   }
 
   private async openInitialSocket(
-    session: LiveSessionStart,
+    session: LiveDestinationStart,
     transport: LiveTransport
   ): Promise<void> {
     try {
@@ -389,6 +453,7 @@ export class LiveSessionController {
    * its cap as planned.
    */
   async extend(): Promise<boolean> {
+    if (this.training) return false;
     const session = this.session;
     if (!session || this.ending) return false;
     this.store.getState().offerExtension(false);
@@ -426,11 +491,17 @@ export class LiveSessionController {
   async standby(reason: LiveStandbyReason = 'manual'): Promise<void> {
     const session = this.session;
     if (!session || this.ending) return;
+    if (this.training) {
+      this.trainingAction = 'pause';
+      await this.end(reason === 'hidden' ? 'hidden' : reason === 'idle' ? 'idle_timeout' : 'ended');
+      return;
+    }
     await this.sleeper.enter(session.session_id, reason);
   }
 
   /** Wake a sleeping session on the person's word (its phrase wakes it by itself). */
   async wake(): Promise<void> {
+    if (this.training) return;
     const session = this.session;
     if (!session || this.ending || this.store.getState().status !== 'standby') return;
     // Resume during the button's gesture, before the credential/network await.
@@ -451,20 +522,41 @@ export class LiveSessionController {
    * alone (« provider_closed ») left a session that died in five seconds
    * unexplained (measured 2026-09-19).
    */
-  async end(
+  end(
     outcome: LiveOutcome = 'ended',
     error: string | null = null,
     detail: string | null = null
+  ): Promise<void> {
+    if (this.endingTask) return this.endingTask;
+    const task = this.finishSession(outcome, error, detail);
+    this.endingTask = task;
+    return task.finally(() => {
+      if (this.endingTask === task) this.endingTask = null;
+    });
+  }
+
+  private async finishSession(
+    outcome: LiveOutcome,
+    error: string | null,
+    detail: string | null
   ): Promise<void> {
     if (this.ending) return;
     const session = this.session;
     if (!session) {
       this.cancelOpening({ outcome, error, detail });
+      if (this.training) await this.openingTask;
       return;
     }
     this.ending = true;
     this.store.getState().apply('end');
-    const audioDiagnostics = await this.closeMedia();
+    let audioDiagnostics: PcmPlayerDiagnostics | null;
+    try {
+      audioDiagnostics = await this.closeMedia();
+    } catch (failure) {
+      this.training?.closeUnconfirmed(failure);
+      this.ending = false;
+      return;
+    }
     await this.archiveTurn();
     await this.closeBooks(session, outcome, detail ?? error, audioDiagnostics);
     this.store.getState().finish(outcome, error, detail);
@@ -476,9 +568,21 @@ export class LiveSessionController {
     this.sleeper.dispose();
     this.clock?.stop();
     this.generation += 1;
-    await this.transport?.close().catch(() => undefined);
-    // A microphone that refuses to close must not keep the books open.
-    await this.mic?.stop().catch(() => undefined);
+    this.mic?.mute(true);
+    this.player?.flush();
+    const stopped = await Promise.allSettled([
+      this.mic?.stop(),
+      this.transport?.close(),
+      this.training
+        ? this.pendingCapture?.then(
+            capture => capture.stop(),
+            () => undefined
+          )
+        : undefined,
+    ]);
+    if (this.training && stopped.some(result => result.status === 'rejected')) {
+      throw new Error('training_live_close_unconfirmed');
+    }
     const audioDiagnostics = this.player?.diagnostics?.() ?? null;
     this.player?.dispose();
     this.setSpeaking(false);
@@ -585,8 +689,7 @@ export class LiveSessionController {
     this.store.getState().finish(outcome, error, detail);
   }
 
-  private failStart(error: unknown): void {
-    const code = getApiErrorCode(error);
+  private failStart(error: unknown, code: string | undefined): void {
     const message = error instanceof Error ? error.message : String(error);
     this.store.getState().finish('error', code ?? message);
     this.generation += 1;
@@ -605,7 +708,7 @@ export class LiveSessionController {
     let capture: MicCapture | null = null;
     this.awaitingMicrophone = true;
     try {
-      capture = await this.deps.startMic({
+      this.pendingCapture = this.deps.startMic({
         sampleRate: audio.inputRate,
         chunkSamples: Math.round((audio.inputRate * audio.chunkMs) / 1000),
         pcm: audio.ownership === 'pcm',
@@ -613,6 +716,7 @@ export class LiveSessionController {
           if (capture && this.mic === capture && ownsCapture()) transport.sendAudio(pcm);
         },
       });
+      capture = await this.pendingCapture;
     } catch (error) {
       if (ownsCapture()) {
         const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -623,6 +727,7 @@ export class LiveSessionController {
       }
       return false;
     } finally {
+      this.pendingCapture = null;
       if (this.session === session) this.awaitingMicrophone = false;
     }
     if (!ownsCapture()) {
@@ -635,10 +740,11 @@ export class LiveSessionController {
   }
 
   /** Refresh a credential whose opening window was spent on the permission sheet. */
-  private async firstCredential(session: LiveSessionStart): Promise<LiveCredential> {
+  private async firstCredential(session: LiveDestinationStart): Promise<LiveCredential> {
     if (Date.now() + LIVE_CONNECT_MARGIN_MS < Date.parse(session.connect_deadline_at)) {
       return session;
     }
+    if (this.training) throw new Error('training_live_connection_spent');
     return this.deps.api.post<LiveCredential>(
       `/live/sessions/${session.session_id}/credential`,
       {}
@@ -647,7 +753,14 @@ export class LiveSessionController {
 
   private bindPlayer(player: LivePlayer): void {
     player.onSpeakingChange(speaking => {
+      if (!speaking && this.player === player) this.training?.playbackDrained();
       if (this.player === player && !this.ending) this.setSpeaking(speaking);
+    });
+    player.onAudibleChange?.(audible => {
+      if (audible && this.player === player && !this.ending) {
+        this.training?.audio();
+        this.training?.played();
+      }
     });
   }
 
@@ -671,7 +784,7 @@ export class LiveSessionController {
     this.store.getState().setVoiceState(this.outputSpeaking ? 'speaking' : state);
   }
 
-  private buildBridge(session: LiveSessionStart, chat: LiveChatBindings): DelegationBridge {
+  private buildBridge(session: LiveDestinationStart, chat: LiveChatBindings): DelegationBridge {
     return new DelegationBridge({
       send: (request, spokenText) =>
         chat.sendMessage(request, {
@@ -731,6 +844,7 @@ export class LiveSessionController {
     if (!session) return;
     const generation = ++this.generation;
     const fresh = (): boolean => generation === this.generation && !this.ending;
+    let openingSent = false;
     await transport.connect(
       {
         credential: credential.credential,
@@ -745,10 +859,12 @@ export class LiveSessionController {
           credential.connection === 'offer'
             ? (nonce, sdp) =>
                 this.deps.api
-                  .post<LiveOfferResponse>(`/live/sessions/${session.session_id}/offer`, {
-                    credential: nonce,
-                    sdp,
-                  })
+                  .post<LiveOfferResponse>(
+                    session.purpose === 'training'
+                      ? `/training/live/${session.session_id}/offer`
+                      : `/live/sessions/${session.session_id}/offer`,
+                    { credential: nonce, sdp }
+                  )
                   .then(answer => answer.sdp)
             : undefined,
       },
@@ -761,6 +877,11 @@ export class LiveSessionController {
           this.store.getState().markLive(Date.now());
           this.startClock();
           this.startBudgetClock();
+          this.training?.ready();
+          if (session.purpose === 'training' && session.opening_text && !openingSent) {
+            openingSent = true;
+            transport.sendText(session.opening_text);
+          }
         },
         onUsage: report => {
           if (!fresh()) return;
@@ -769,6 +890,7 @@ export class LiveSessionController {
         },
         onAudio: pcm => {
           if (!fresh()) return;
+          this.training?.audio();
           this.player?.enqueue(pcm, transport.audio.outputRate);
         },
         ...(this.player?.attachRemoteStream
@@ -788,14 +910,15 @@ export class LiveSessionController {
         onTranscript: (role, text) => {
           if (fresh()) this.onTranscript(role, text);
         },
-        onTurnComplete: () => {
-          if (fresh()) this.onTurnComplete();
+        onTurnComplete: finality => {
+          if (fresh()) this.onTurnComplete(finality);
         },
         onGenerationComplete: () => {
           if (fresh()) this.player?.finishProduction?.();
         },
         onInterrupted: () => {
           if (!fresh()) return;
+          this.training?.interrupt();
           this.player?.flush();
           this.setSpeaking(false);
           this.setVoiceState('recording');
@@ -807,7 +930,7 @@ export class LiveSessionController {
         onResumption: handle => {
           // A stale socket's late update would point the next reconnection at
           // an older point of the conversation.
-          if (fresh()) this.handle = handle;
+          if (fresh() && !this.training) this.handle = handle;
         },
         onProviderConversation: conversationId => {
           if (fresh()) this.providerConversationId = conversationId;
@@ -827,12 +950,28 @@ export class LiveSessionController {
     this.store.getState().setTimeLeft(timeLeftMs);
     this.clearTimer('goAway');
     this.timers.goAway = setTimeout(
-      () => void this.reconnect(),
+      () => (this.training ? this.endTrainingByProvider() : void this.reconnect()),
       Math.max(0, timeLeftMs - LIVE_GO_AWAY_MARGIN_MS)
     );
   }
 
+  /**
+   * A connection the PROVIDER closed is not the person's decision to finish:
+   * the rehearsal pauses and stays resumable, where only their Stop ends it.
+   * Measured in production 2026-11-18: an agent that never joined its room
+   * closed the connection after fifteen seconds, and each exercise was FINISHED
+   * before its first word.
+   */
+  private endTrainingByProvider(): void {
+    this.trainingAction = 'pause';
+    void this.end('provider_closed');
+  }
+
   private onClosed(code: number, reason = ''): void {
+    if (this.training) {
+      this.endTrainingByProvider();
+      return;
+    }
     const decision = closeDecision(code, this.handle, this.attempts);
     if (decision === 'reconnect') void this.reconnect();
     else void this.end(decision, null, closeDetail(code, reason));
@@ -840,6 +979,7 @@ export class LiveSessionController {
 
   /** Reopen the connection on the resumption handle, with a credential minted for it or a fresh one. */
   private async reconnect(minted?: LiveCredential): Promise<void> {
+    if (this.training) return;
     const session = this.session;
     if (!session || this.ending) return;
     this.attempts += 1;
@@ -870,6 +1010,11 @@ export class LiveSessionController {
   // -- turns ------------------------------------------------------------------
 
   private onTranscript(role: LiveTranscriptRole, text: string): void {
+    if (this.training) {
+      this.training.transcript(role, text);
+      this.clock?.touch();
+      return;
+    }
     if (!this.turn.startedAt) this.turn.startedAt = Date.now();
     if (role === 'user') {
       this.player?.prepareNativeResponse?.();
@@ -893,8 +1038,14 @@ export class LiveSessionController {
     return role === 'assistant' && this.session?.expression === 'cues' ? heardText : undefined;
   }
 
-  private onTurnComplete(): void {
+  private onTurnComplete(finality: LiveFinality = 'provider_turn_complete'): void {
     this.captionBreak = true;
+    if (this.training) {
+      this.training.turn(finality);
+      this.turn = freshTurn();
+      this.settleVoiceState();
+      return;
+    }
     // A model that reports its idle status speaks several utterances per
     // task: only its IDLE ends the exchange (Extended Thinking, documented).
     if (this.session?.capabilities.reports_idle) return;
@@ -912,7 +1063,7 @@ export class LiveSessionController {
       return;
     }
     this.clock?.release('provider');
-    if (this.session?.capabilities.reports_idle) void this.archiveTurn();
+    if (!this.training && this.session?.capabilities.reports_idle) void this.archiveTurn();
     this.settleVoiceState();
   }
 
@@ -924,6 +1075,10 @@ export class LiveSessionController {
   }
 
   private async onDelegation(delegations: LiveDelegation[]): Promise<void> {
+    if (this.training) {
+      await this.end('error', 'training_live_tool_refused');
+      return;
+    }
     if (this.session?.mode === 'direct') return this.onLookups(delegations);
     const bridge = this.bridge;
     if (!bridge) return;
@@ -968,7 +1123,7 @@ export class LiveSessionController {
 
   /** The tool door's text, the browser-held line on a failure, null once the session is gone. */
   private async runLookup(
-    session: LiveSessionStart,
+    session: LiveDestinationStart,
     name: string,
     args: Record<string, unknown>
   ): Promise<string | null> {
@@ -1001,6 +1156,7 @@ export class LiveSessionController {
     const session = this.session;
     const turn = this.turn;
     this.turn = freshTurn();
+    if (this.training || session?.purpose === 'training') return;
     if (!session || turn.delegated) return;
     const body = turnBody(turn, session.turn_text_max_chars);
     if (!body) return;
@@ -1075,11 +1231,18 @@ export class LiveSessionController {
   // -- end --------------------------------------------------------------------
 
   private async closeBooks(
-    session: LiveSessionStart,
+    session: LiveDestinationStart,
     outcome: LiveOutcome,
     detail: string | null,
     audioDiagnostics: PcmPlayerDiagnostics | null
   ): Promise<void> {
+    if (this.training) {
+      await this.training.close(
+        this.trainingAction,
+        observeTrainingUsage(this.store.getState(), this.providerConversationId)
+      );
+      return;
+    }
     try {
       // The figures of the card are the server's (exact, ADR-185): the
       // client only says how the session ended — and why, in technical words.
@@ -1104,7 +1267,7 @@ export class LiveSessionController {
   }
 
   private summaryRow(
-    session: LiveSessionStart,
+    session: LiveDestinationStart,
     outcome: LiveOutcome,
     summary: LiveEndResponse
   ): Message {
@@ -1161,6 +1324,7 @@ export class LiveSessionController {
     this.bridge = null;
     this.clock = null;
     this.session = null;
+    this.training = null;
     this.handle = null;
     this.awaitingMicrophone = false;
     this.ending = false;
@@ -1208,6 +1372,7 @@ export class LiveSessionController {
     this.store.getState().setExpiry(at, extensions);
     const inMs = Math.max(0, at - Date.now());
     this.timers.expiry = setTimeout(() => void this.end('expired'), inMs);
+    if (this.training) return;
     const promptMs = (this.config?.extension_prompt_seconds ?? 0) * 1000;
     if (promptMs <= 0) return;
     const unlimited = this.session?.session_max_minutes === 0;

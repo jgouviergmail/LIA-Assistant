@@ -20,7 +20,9 @@
  *    is what survives a refactor of the gesture.
  */
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { writingConfig } from '../fixtures/app-config';
 import type { GeneratedAsset } from '../../src/types/generated-assets';
+import type { WritingSnapshot } from '../../src/types/writing';
 
 /** A node the section really renders — a `<form>` would never appear. */
 const CARD = '[data-testid="generated-asset-card"]';
@@ -86,7 +88,9 @@ function galleryRoutes(
             max_limit: 100,
             keep: {
               kept_files: items.filter(item => item.expires_at === null).length,
-              kept_bytes: items.filter(item => item.expires_at === null).reduce((total, item) => total + item.file_size, 0),
+              kept_bytes: items
+                .filter(item => item.expires_at === null)
+                .reduce((total, item) => total + item.file_size, 0),
               max_files: 100,
               max_bytes: 100_000_000,
             },
@@ -113,6 +117,95 @@ function galleryRoutes(
 }
 
 test.describe('the generated files gallery', () => {
+  test('keeps keyboard focus for a retry when a Writing import is refused', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const note = asset({
+      title: 'Notes de réunion',
+      original_filename: 'notes.md',
+      mime_type: 'text/markdown',
+      origin: 'generated_document',
+    });
+    const draft: WritingSnapshot = {
+      document: {
+        id: OTHER_ID,
+        title: note.title ?? note.original_filename,
+        format: 'md',
+        revision: 1,
+        created_at: note.created_at,
+        updated_at: note.created_at,
+        archived: false,
+        has_original: false,
+      },
+      text: 'Notes de réunion',
+    };
+    const refusal = Promise.withResolvers<void>();
+    let requests = 0;
+    await authenticate({ language: 'fr' });
+    await mockApi([
+      ...galleryRoutes([], [], [note]),
+      writingConfig(true),
+      {
+        url: '**/api/v1/writing/from-generated',
+        method: 'POST',
+        handler: async route => {
+          requests += 1;
+          if (requests === 1) {
+            await refusal.promise;
+            await route.fulfill({ status: 422, json: { detail: 'Import refused' } });
+            return;
+          }
+          await route.fulfill({ status: 200, json: draft });
+        },
+      },
+      // The workspace reads the document in its native representation (`?representation=native`).
+      {
+        url: new RegExp(`/api/v1/writing/${draft.document.id}(?:\\?|$)`),
+        method: 'GET',
+        json: draft,
+      },
+      { url: `**/api/v1/writing/${draft.document.id}/assists`, method: 'GET', json: [] },
+      { url: `**/api/v1/writing/${draft.document.id}/proposals`, method: 'GET', json: [] },
+      {
+        url: /\/api\/v1\/writing\/[^/]+\/assists\/usage(?:\?|$)/,
+        method: 'GET',
+        json: {
+          items: [],
+          total: 0,
+          page_size: 25,
+          measured: 0,
+          pending: 0,
+          totals: { tokens: 0, cost_eur: '0' },
+        },
+      },
+    ]);
+
+    await page.goto('/fr/dashboard/settings?section=generated-assets&tab=documents');
+    const open = page.getByRole('button', {
+      name: 'Ouvrir une copie de Notes de réunion dans Rédaction',
+    });
+    try {
+      await open.focus();
+      await page.keyboard.press('Enter');
+      await expect(open).toBeDisabled();
+      await expect(open).toBeFocused();
+      await page.keyboard.press('Enter');
+    } finally {
+      refusal.resolve();
+    }
+
+    // A refusal that names no cause is said as a failed import (`writing.sourceRefusal.importFailed`).
+    await expect(page.getByText(/Le fichier n’a pas pu être importé/)).toBeVisible();
+    await expect(open).toBeEnabled();
+    await expect(open).toBeFocused();
+    expect(requests).toBe(1);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Contenu' })).toHaveValue(draft.text);
+    expect(requests).toBe(2);
+  });
+
   test('mounts ONE gallery, states the exact total and every deadline', async ({
     page,
     authenticate,
@@ -276,7 +369,10 @@ test.describe('the generated files gallery', () => {
 
     await page.getByLabel('Sélectionner Coucher de soleil').check();
     await page.getByRole('button', { name: /Supprimer 1 fichier/ }).click();
-    await page.getByRole('button', { name: /Supprimer/ }).last().click();
+    await page
+      .getByRole('button', { name: /Supprimer/ })
+      .last()
+      .click();
 
     await expect.poll(() => deletes.length, { timeout: 15_000 }).toBe(1);
     expect(deletes[0]).toMatchObject({ ids: [IMAGE_ID] });

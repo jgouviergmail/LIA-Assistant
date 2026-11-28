@@ -116,7 +116,7 @@ export function MonthCompact({
                     })}`}
                     onClick={() => onPick(item)}
                     className={cn(
-                      'flex h-12 w-full flex-col items-center justify-start gap-0.5 rounded-md pt-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/10',
+                      'flex h-12 w-full flex-col items-center justify-start gap-0.5 rounded-lg pt-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/10',
                       item.slice(0, 7) !== month && 'text-muted-foreground'
                     )}
                   >

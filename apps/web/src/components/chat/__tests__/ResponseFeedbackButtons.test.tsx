@@ -95,14 +95,14 @@ describe('ResponseFeedbackButtons', () => {
       expect(up).toHaveFocus();
       expect(up).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring');
       await keyboard.keyboard('{Enter}');
-      await waitFor(() => expect(up).not.toBeDisabled());
+      await waitFor(() => expect(up).not.toHaveAttribute('aria-disabled'));
       expect(up).toHaveAttribute('aria-pressed', 'true');
       expect(up).toHaveClass('border-primary', 'bg-primary/10', 'dark:bg-primary/15');
 
       await keyboard.tab();
       expect(down).toHaveFocus();
       await keyboard.keyboard(' ');
-      await waitFor(() => expect(down).not.toBeDisabled());
+      await waitFor(() => expect(down).not.toHaveAttribute('aria-disabled'));
       expect(up).toHaveAttribute('aria-pressed', 'false');
       expect(up).not.toHaveClass('border-primary', 'bg-primary/10');
       expect(down).toHaveAttribute('aria-pressed', 'true');
@@ -112,6 +112,39 @@ describe('ResponseFeedbackButtons', () => {
       });
     }
   );
+
+  it('keeps the focus on a thumb while its verdict is saved, and refuses another', async () => {
+    let settle: (() => void) | undefined;
+    mutate.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = () => resolve({ message: 'ok' });
+        })
+    );
+    const keyboard = userEvent.setup();
+    render(<ResponseFeedbackButtons messageDbId="msg-1" />);
+    const up = screen.getByRole('button', { name: 'chat.feedback.up' });
+    const down = screen.getByRole('button', { name: 'chat.feedback.down' });
+
+    await keyboard.tab();
+    await keyboard.keyboard('{Enter}');
+
+    // Saving, never disabled: the thumb the click landed on keeps the keyboard.
+    expect(up).toHaveFocus();
+    expect(up).not.toBeDisabled();
+    expect(up).toHaveAttribute('aria-disabled', 'true');
+    expect(up).toHaveAttribute('aria-busy', 'true');
+    // Only the thumb whose verdict is on its way says so; the other refuses, focusable.
+    expect(down).toHaveAttribute('aria-disabled', 'true');
+    expect(down).not.toHaveAttribute('aria-busy');
+    fireEvent.click(down);
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(down).toHaveAttribute('aria-pressed', 'false');
+
+    settle?.();
+    await waitFor(() => expect(up).not.toHaveAttribute('aria-disabled'));
+    expect(up).not.toHaveAttribute('aria-busy');
+  });
 
   it('submits a thumbs_up verdict to the message endpoint', async () => {
     render(<ResponseFeedbackButtons messageDbId="msg-1" />);
@@ -178,8 +211,45 @@ describe('ResponseFeedbackButtons', () => {
     // The correction line wraps under the row (flex-wrap parent + w-full).
     expect(input.parentElement?.className).toMatch(/w-full/);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'chat.feedback.down' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'chat.feedback.down' })).not.toHaveAttribute(
+        'aria-disabled'
+      )
     );
+  });
+
+  it('keeps a comment typed while the verdict saves, and sends it once it is free', async () => {
+    let settle: (() => void) | undefined;
+    mutate.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          settle = () => resolve({ message: 'ok' });
+        })
+    );
+    const user = userEvent.setup();
+    render(<ResponseFeedbackButtons messageDbId="msg-1" />);
+    await user.click(screen.getByRole('button', { name: 'chat.feedback.down' }));
+    const input = screen.getByRole('textbox', { name: 'chat.feedback.comment_placeholder' });
+    await user.type(input, 'wrong date{Enter}');
+
+    // The verdict still saves: the row stays, with what was typed.
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue('wrong date');
+    settle?.();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'chat.feedback.down' })).not.toHaveAttribute(
+        'aria-disabled'
+      )
+    );
+    await user.type(input, '{Enter}');
+
+    await waitFor(() =>
+      expect(mutate).toHaveBeenLastCalledWith('/conversations/me/messages/msg-1/feedback', {
+        verdict: 'thumbs_down',
+        comment: 'wrong date',
+      })
+    );
+    // The row closed with the comment: its 👎 takes the keyboard back.
+    expect(screen.getByRole('button', { name: 'chat.feedback.down' })).toHaveFocus();
   });
 
   it('closes the correction input on Escape without sending', async () => {
@@ -191,7 +261,9 @@ describe('ResponseFeedbackButtons', () => {
 
     expect(screen.queryByRole('textbox')).toBeNull();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'chat.feedback.down' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'chat.feedback.down' })).not.toHaveAttribute(
+        'aria-disabled'
+      )
     );
     expect(mutate).toHaveBeenCalledTimes(1); // only the verdict, no comment
     // Cancelling the optional comment never withdraws the recorded verdict.
@@ -199,5 +271,7 @@ describe('ResponseFeedbackButtons', () => {
       'border-primary',
       'bg-primary/10'
     );
+    // The row it closed held the keyboard: its 👎 takes it back.
+    expect(screen.getByRole('button', { name: 'chat.feedback.down' })).toHaveFocus();
   });
 });

@@ -1,5 +1,8 @@
+import apiClient from '@/lib/api-client';
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
+import { act } from '@testing-library/react';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { SceneTarget } from '../scene-interactions';
 import { WorldPrototype } from '../WorldPrototype';
@@ -37,22 +40,29 @@ afterEach(cleanup);
 
 it.each(['pond', 'lamp', 'display'] as const)(
   'keeps the %s clickable without announcing an action in the HUD or object tooltip',
-  kind => {
+  async kind => {
     const prop = WORLD.props.find(item => item.kind === kind);
     if (!prop) throw new Error('Missing authored decor');
     state.target = { kind: 'object', id: prop.id };
     const label = vi.fn(() => 'ACTION');
-    render(<WorldPrototype lng="en" ownerId="owner" sceneLabel={label} />);
+    await act(async () => render(<WorldPrototype lng="en" ownerId="owner" sceneLabel={label} />));
     expect(screen.getByTestId('nearby')).toHaveTextContent('PLACE');
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     expect(label).not.toHaveBeenCalled();
   }
 );
-it('retains the functional object label in both the HUD and its tooltip', () => {
+it('retains the functional object label in both the HUD and its tooltip', async () => {
   const prop = WORLD.props.find(item => item.key === 'health');
   if (!prop) throw new Error('Missing Health feature');
   state.target = { kind: 'object', id: prop.id };
-  render(<WorldPrototype lng="en" ownerId="owner" sceneLabel={() => 'HEALTH'} />);
+  await act(async () =>
+    render(<WorldPrototype lng="en" ownerId="owner" sceneLabel={() => 'HEALTH'} />)
+  );
   expect(screen.getByTestId('nearby')).toHaveTextContent('HEALTH');
   expect(screen.getByRole('tooltip')).toHaveTextContent('HEALTH');
 });
+
+beforeEach(() => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue(appConfigFixture());
+});
+afterEach(() => vi.restoreAllMocks());

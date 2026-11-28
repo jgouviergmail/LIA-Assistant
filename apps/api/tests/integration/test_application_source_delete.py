@@ -17,6 +17,7 @@ from src.domains.agents.application.source_delete_schemas import SourceDeleteInp
 from src.domains.rag_spaces.models import RAGDocument, RAGDriveSource, RAGMailSource, RAGSpace
 from src.domains.rag_spaces.storage_paths import stored_file_path
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from tests.helpers.committed_account_session import async_session as async_session
 
 pytestmark = pytest.mark.integration
 
@@ -109,11 +110,11 @@ async def test_source_deletion_keeps_bytes_until_ack_and_preserves_unrelated_con
         await async_session.commit()
     elif scenario == "cleanup_pending":
 
-        async def refuse_cleanup(*args):
+        async def refuse_cleanup(*, only_ids):
             return False
 
         monkeypatch.setattr(
-            "src.domains.agents.application.document_delete.cleanup_deleted_document_file",
+            "src.domains.agents.application.document_delete.cleanup_retired_files",
             refuse_cleanup,
         )
     original = async_session.commit

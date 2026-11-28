@@ -272,6 +272,18 @@ class BookmarkRepository(BaseRepository[MessageBookmark]):
         result = await self.db.execute(statement)
         return bool(getattr(result, "rowcount", 0))
 
+    async def get_by_projection(self, document_id: UUID) -> MessageBookmark | None:
+        """The bookmark whose knowledge-space projection is ``document_id``, if any.
+
+        Args:
+            document_id: The projected document.
+
+        Returns:
+            The bookmark, or None when no bookmark points at the document.
+        """
+        statement = select(MessageBookmark).where(MessageBookmark.rag_document_id == document_id)
+        return (await self.db.scalars(statement)).first()
+
     async def set_index_state(
         self,
         bookmark_id: UUID,

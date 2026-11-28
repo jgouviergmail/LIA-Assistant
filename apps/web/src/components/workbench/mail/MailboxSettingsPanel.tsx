@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useAdoptedValue } from '@/hooks/useAdoptedValue';
 import { useWorkbenchMailSettings, type MailVacationBody } from '@/hooks/useWorkbenchMailSettings';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -40,8 +41,17 @@ export interface MailboxSettingsPanelProps {
   onOpenChange: (open: boolean) => void;
   tool: WorkbenchToolAvailability;
   labels: readonly MailFolder[];
-  /** What the mailbox signs with. */
-  signature: string;
+  /**
+   * What the mailbox signs with; null until it was read, or when it could not be: a form
+   * offered before would let a Save replace a signature the person never saw.
+   */
+  signature: string | null;
+  /** The signature's first read is on its way. */
+  signatureReading: boolean;
+  /** Reads the signature again, after a read that failed. */
+  onRereadSignature: () => void;
+  /** That re-read is on its way: its Retry says so and refuses another press. */
+  signatureRereading?: boolean;
   onSaveSignature: (text: string) => Promise<void>;
   /** Says a refusal; rethrows nothing (the panel keeps what was typed). */
   onRefused: (error: unknown) => void;
@@ -54,6 +64,9 @@ export function MailboxSettingsPanel({
   onOpenChange,
   tool,
   signature,
+  signatureReading,
+  onRereadSignature,
+  signatureRereading = false,
   onSaveSignature,
   labels,
   onRefused,
@@ -140,20 +153,32 @@ export function MailboxSettingsPanel({
             </TabsContent>
           )}
           <TabsContent value="signature" className="pt-3">
-            <SignatureForm
-              key={signature}
-              lng={lng}
-              signature={signature}
-              maxLength={tool.bounds.signature_max_chars}
-              onSave={async text => {
-                try {
-                  await onSaveSignature(text);
-                  onSaved('workbench.mail.settings.signature_saved');
-                } catch (error: unknown) {
-                  onRefused(error);
-                }
-              }}
-            />
+            {signature !== null ? (
+              <SignatureForm
+                lng={lng}
+                signature={signature}
+                maxLength={tool.bounds.signature_max_chars}
+                onSave={async text => {
+                  try {
+                    await onSaveSignature(text);
+                    onSaved('workbench.mail.settings.signature_saved');
+                  } catch (error: unknown) {
+                    onRefused(error);
+                  }
+                }}
+              />
+            ) : signatureReading ? (
+              <Skeleton className="h-48 w-full" />
+            ) : (
+              <EmptyState
+                description={t('workbench.mail.settings.failed')}
+                action={{
+                  label: t('workbench.states.retry'),
+                  onClick: onRereadSignature,
+                  busy: signatureRereading,
+                }}
+              />
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>
@@ -180,13 +205,20 @@ function SignatureForm({
   onSave: (text: string) => Promise<void>;
 }) {
   const { t } = useTranslation(lng);
-  const [text, setText] = useState(signature);
+  // The mailbox's signature is adopted when it changes — read late, re-read after our own
+  // save, changed elsewhere — unless the person is writing another one: a re-read never takes
+  // typed words away, nor the form and the focus on its button (owner rule 2026-11-26).
+  const [text, setText] = useAdoptedValue(signature);
   const [saving, setSaving] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    // Kept as the API keeps it (its edges trimmed): the form holds what is stored, and so
+    // adopts a change made elsewhere afterwards.
+    const kept = text.trim();
+    setText(kept);
     setSaving(true);
-    await onSave(text);
+    await onSave(kept);
     setSaving(false);
   };
   return (

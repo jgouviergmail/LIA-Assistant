@@ -170,3 +170,30 @@ writer can land between read and write is the one the route always had. Both rou
 authenticate on the request's session, as `_authenticate` does: the creation's test, whose
 authentication read nothing, could not see the defect
 (`test_no_transaction_is_held_while_the_vectors_are_computed` in each, four mutants killed).
+
+## Amendment 2026-11-20 — a database read inside an MCP transport's task ends before the cancellation
+
+The rule above keeps a session from spanning a network call. The reverse happens too: the MCP
+SDK sends each request from a task of its transport's AnyIO task group, and `MCPOAuth2Auth`
+reads the stored credentials (and writes a rotation, or « auth required ») from inside that
+task, through `get_db_context()`. The SDK cancels the group when the session ends or fails,
+and AnyIO re-delivers that cancellation at EVERY await of the cancelled task — so a query cut
+there could not even terminate its connection. Measured on production on 2026-11-19 (18:00
+UTC): SQLAlchemy logged « Exception terminating connection » with `CancelledError: Cancelled
+via cancel scope … by <Task … StreamableHTTPTransport.post_writer … _handle_message>`, and the
+garbage collector reclaimed a connection nobody had checked in two seconds later (the same on
+2026-11-15, during a chat turn's MCP refreshes). Replayed on the dev database with the real
+flow, a real `httpx2` client and a production-shaped pool, 20 cancellations out of 20 ended in
+that pool error. `pool_pre_ping` was already on and every session already entered through
+`async with`: neither reaches a cancellation re-delivered inside the query.
+
+Each database door of the flow now runs inside `anyio.CancelScope(shield=True)`
+(`_outside_transport_cancellation` in `infrastructure/mcp/auth.py`): the unit of work ends
+and the cancellation is delivered at the flow's next await. What bounds the wait is the
+database's alone — the pool's checkout timeout, asyncpg's connect timeout, the server's lock
+and idle-transaction bounds above (`lock_timeout` untouched); there is no statement timeout,
+and an enclosing deadline waits for the unit to end. A native asyncio cancellation still cuts
+through the shield: delivered once, it lets SQLAlchemy's own shielded termination close the
+connection cleanly — only AnyIO's re-delivery defeated it. 0 errors out of 20 on the same
+replay; `tests/integration/infrastructure/test_mcp_auth_transport_cancellation_pg.py` proves
+it on PostgreSQL with that pool, and fails on the production message without the shield.

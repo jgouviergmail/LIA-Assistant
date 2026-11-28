@@ -9,6 +9,8 @@ origin: a ticket run (out-of-turn origin set) renders no markup.
 
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -19,11 +21,20 @@ from src.domains.agents.api.run_origin import (
     out_of_turn_origin_ctx,
     plain_surface_ctx,
 )
+from src.domains.agents.display.icons import Icons
 from src.domains.agents.display.plain_text import markdown_to_plain_text
-from src.domains.agents.drafts.card_html import CardSurface, card_surface, to_html_card
-from src.domains.agents.drafts.card_spec import Block, CardSpec, Note, Row
+from src.domains.agents.drafts.card_html import (
+    _MARK_ICONS,
+    _ROW_ICONS,
+    CardSurface,
+    card_surface,
+    to_html_card,
+)
+from src.domains.agents.drafts.card_spec import Block, CardSpec, Note, Row, to_markdown_lines
+from src.domains.agents.drafts.display import DRAFT_DISPLAY_REGISTRY
 from src.domains.agents.drafts.models import Draft, DraftType
 from src.domains.agents.drafts.preview_renderer import render_confirmation_card
+from tests._repo_paths import repo_root_or_skip
 
 pytestmark = pytest.mark.unit
 
@@ -42,18 +53,35 @@ def _spec() -> CardSpec:
         lines=(
             Row("Destinataire", "paul@example.org", key="to"),
             Note("a | b"),
-            Block("Message", "Bonjour Paul,\n\nOn se voit lundi ?"),
+            Block("Message", "Bonjour Paul,\n\nOn se voit lundi ?", key="body", emoji="💬"),
         ),
+        icon="mail",
     )
 
 
 class TestTheHtmlForm:
-    def test_it_is_a_card_headed_by_the_emoji_and_the_title(self) -> None:
+    def test_it_is_a_card_headed_by_the_icon_and_the_title(self) -> None:
+        # The emoji heads the Markdown form; the chat draws an icon, which
+        # follows the person's icon style (owner request 2026-11-24).
         html = to_html_card(_spec())
         assert html.startswith('<div class="lia-card lia-draft">')
         assert 'class="lia-card-top__title"' in html
         assert "Réunion &lt;lundi&gt; &amp; co" in html
-        assert "📧" in html
+        assert '<span class="material-symbols-outlined">mail</span>' in html
+        assert "📧" not in html and "💬" not in html
+
+    def test_a_card_described_without_an_icon_still_wears_one(self) -> None:
+        html = to_html_card(replace(_spec(), icon=""))
+        assert (
+            '<div class="lia-illus lia-illus--indigo">'
+            '<span class="material-symbols-outlined">info</span></div>'
+        ) in html
+
+    def test_a_block_wears_its_field_icon_and_the_markdown_keeps_its_emoji(self) -> None:
+        html = to_html_card(_spec())
+        assert '<span class="material-symbols-outlined">description</span>' in html
+        block = Block("Message", "x", key="body", emoji="💬")
+        assert "**💬 Message**" in to_markdown_lines([block], " : ")[0]
 
     def test_a_row_is_an_iconed_detail_row(self) -> None:
         html = to_html_card(_spec())
@@ -69,10 +97,7 @@ class TestTheHtmlForm:
     def test_a_block_is_a_section_over_a_description_block(self) -> None:
         html = to_html_card(_spec())
         assert 'class="lia-sec__label"' in html and "Message" in html
-        assert (
-            '<div class="lia-desc-block lia-desc-block--no-border">'
-            "Bonjour Paul,<br><br>On se voit lundi ?</div>"
-        ) in html
+        assert '<div class="lia-desc-block">Bonjour Paul,<br><br>On se voit lundi ?</div>' in html
 
     def test_every_value_is_escaped(self) -> None:
         spec = CardSpec("📧", "t", " : ", (Row("À", "<b>x</b>", key="to"),))
@@ -121,10 +146,13 @@ class TestTheHtmlForm:
         """The Markdown link travelled as text and the card showed its brackets."""
         spec = CardSpec("✅", "t", " : ", (Note("Lien", href="https://e.example/a", emoji="🔗"),))
 
+        # The link wears the link icon; the emoji is the Markdown form's.
         assert (
-            '<span>🔗 <a href="https://e.example/a" target="_blank" rel="noopener">Lien</a></span>'
+            '<span class="material-symbols-outlined">link</span>'
+            '<span><a href="https://e.example/a" target="_blank" rel="noopener">Lien</a></span>'
             in to_html_card(spec)
         )
+        assert "🔗" not in to_html_card(spec)
 
     def test_an_unsafe_address_draws_no_link(self) -> None:
         spec = CardSpec("✅", "t", " : ", (Note("x", href="javascript:alert(1)"),))
@@ -218,3 +246,30 @@ class TestTheSurface:
     def test_the_default_is_the_markdown(self) -> None:
         card = render_confirmation_card(Draft(type=DraftType.EMAIL, content=EMAIL), "fr")
         assert card.startswith("📧 **")
+
+
+class TestTheIconsFollowThePersonsStyle:
+    """Every icon the HTML form draws is one the chat redraws in the person's icon style.
+
+    The chat's facade (``material-symbol-icons.ts``) gives a known Material
+    Symbols name the artwork of the style the person chose; an unknown name
+    keeps the font's glyph, beside cards drawn in that style.
+    """
+
+    def test_every_icon_the_form_can_draw_is_known_to_the_chat(self) -> None:
+        source = (
+            repo_root_or_skip() / "apps/web/src/components/chat/material-symbol-icons.ts"
+        ).read_text(encoding="utf-8")
+        known = set(re.findall(r"^\s*'?([a-z_0-9]+)'?:", source, re.MULTILINE))
+        assert len(known) > 100
+        drawn = (
+            {config.icon for config in DRAFT_DISPLAY_REGISTRY.values()}
+            | set(_MARK_ICONS.values())
+            | set(_ROW_ICONS.values())
+            | {Icons.LINK, Icons.DESCRIPTION, Icons.INFO}
+        )
+        assert drawn - known == set()
+
+    def test_every_draft_type_declares_its_own_icon(self) -> None:
+        assert set(DRAFT_DISPLAY_REGISTRY) == set(DraftType)
+        assert all(config.icon.strip() for config in DRAFT_DISPLAY_REGISTRY.values())

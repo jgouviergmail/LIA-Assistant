@@ -155,7 +155,7 @@ function DomainEvidence({
   return (
     <section
       aria-label={title}
-      className="min-w-0 rounded-lg border border-border bg-card px-3 py-3 sm:px-4"
+      className="min-w-0 rounded-surface border border-border bg-card px-3 py-3 sm:px-4"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h4 className="flex min-w-0 items-center gap-2 text-sm font-semibold">

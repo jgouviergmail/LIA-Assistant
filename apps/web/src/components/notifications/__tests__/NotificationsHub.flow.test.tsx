@@ -89,8 +89,75 @@ it('withdraws private rows and resets the filter/folds when the account changes'
   await user.type(screen.getByRole('searchbox'), 'first account');
   await screen.findByText('first account');
   useAuth.mockReturnValue({ user: { id: 'second' } });
-  rerender(<NotificationsHub lng="en" />);
+  await act(async () => rerender(<NotificationsHub lng="en" />));
   expect(screen.queryByText('first account')).toBeNull();
   expect(screen.getByRole('searchbox')).toHaveValue('');
   expect(title('reminders').closest('details')).not.toHaveAttribute('open');
+});
+
+it('shows official warnings and weather firings in the proactive selection with heartbeat off', async () => {
+  useAppConfig.mockReturnValue({ config: { features: { weather_alerts_enabled: true } } });
+  get.mockImplementation(async (path: string) => {
+    if (path === '/notifications/hub-counts') return { weather_alerts: 1 };
+    if (path === '/briefing/weather/official-alerts') {
+      return {
+        status: 'ok',
+        data: {
+          today_iso: '2026-11-01',
+          source: 'home',
+          official_alerts: {
+            state: 'used',
+            truncated: false,
+            alerts: [
+              {
+                title: 'Vigilance vent violent',
+                source_name: 'Météo-France',
+                severity: 'SEVERE',
+                starts_at: cut,
+                starts_date_iso: '2026-11-01',
+                starts_local: '13:00',
+              },
+            ],
+          },
+        },
+      };
+    }
+    if (path.startsWith('/weather-alerts/history')) {
+      return {
+        items: [
+          {
+            id: 'frost',
+            title: 'Gel au domicile',
+            kind: 'rule',
+            place: 'home',
+            metric: 'temperature',
+            operator: 'lte',
+            threshold: 1,
+            observed: 0,
+            unit: '°C',
+            status: 'failed',
+            event_at: cut,
+            claimed_at: cut,
+          },
+        ],
+        total: 1,
+        as_of: cut,
+      };
+    }
+    throw new Error(`Unexpected read ${path}`);
+  });
+
+  const user = userEvent.setup();
+  render(<NotificationsHub lng="en" />);
+  await waitFor(() => expect(get).toHaveBeenCalledOnce());
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'notifications_hub.filter.category' }),
+    'proactive'
+  );
+  await user.click(title('official_weather'));
+  expect(await screen.findByText('Vigilance vent violent')).toBeVisible();
+  await user.click(title('weather_alerts'));
+  expect(await screen.findByText('Gel au domicile')).toBeVisible();
+  expect(screen.getByText('settings.weather_alerts.history.status.failed')).toBeVisible();
+  expect(get.mock.calls.map(([path]) => path)).not.toContain('/heartbeat/history');
 });

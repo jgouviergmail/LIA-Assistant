@@ -59,6 +59,15 @@ export const WORKBOARD_ERROR_KEYS: Record<string, string> = {
   // by its literal keys. `TOO_MANY_CATEGORIES` above is the same code.
   workboard_too_many_categories: 'workboard.errors.too_many_categories',
   workboard_category_unknown: 'workboard.errors.category_unknown',
+  // « Comes after » (lot 29a): an order between two tickets of one board. A
+  // ticket of another board, deleted or invented is one answer — « not on
+  // your board » — so an id cannot be probed.
+  workboard_link_unknown: 'workboard.errors.link_unknown',
+  workboard_link_cycle: 'workboard.errors.link_cycle',
+  workboard_too_many_predecessors: 'workboard.errors.too_many_predecessors',
+  // « Terminé quand… » (lot 29b): the contract's two published bounds.
+  workboard_done_when_too_long: 'workboard.errors.done_when_too_long',
+  workboard_too_many_criteria: 'workboard.errors.too_many_criteria',
 };
 
 /**

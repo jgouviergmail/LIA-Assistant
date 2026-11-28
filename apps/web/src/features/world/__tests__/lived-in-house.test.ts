@@ -23,6 +23,8 @@ it('authors every requested room as one connected furnished house with a separat
     'garden',
     'terrace',
     'home',
+    'theatre',
+    'language-quarter',
   ];
   expect(WORLD.zones.map(z => z.id).sort()).toEqual(requested.sort());
   const nav = compileNavigation(WORLD);

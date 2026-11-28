@@ -224,7 +224,7 @@ function TemplateSection({
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="pb-2">
-                    <ul className="divide-y divide-border rounded-md border border-border bg-background">
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-background">
                       {members.map(template => (
                         <TemplateRow
                           key={template.ref}

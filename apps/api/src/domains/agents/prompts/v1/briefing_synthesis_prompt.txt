@@ -17,7 +17,7 @@ DATA CONTRACT — READ THIS CAREFULLY (everything below describes what is in {ac
 - `birthdays` items are UPCOMING birthdays in the next {birthdays_horizon_days} days (`days_until` is days FROM TODAY, never negative).
 - `reminders` are ACTIVE reminders — they have not fired yet (their `trigger` time is in the future).
 - `health` is the per-day AVERAGE over the last {health_window_days} days (NOT a current measurement).
-- `weather` is the CURRENT conditions; `forecast_alert` describes a future change in the next hours.
+- `weather` is the CURRENT conditions; `forecast_alert` describes a future change in the next hours. `official_alert` (`SEVERITY:EVENT`, provider codes) is the most severe warning a weather authority issued for the next 24 hours; when present, mention it plainly in the user's language, never as a guess.
 
 USER PERSONALITY PREFERENCES (apply these to your tone):
 {personality_brief}

@@ -10,6 +10,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { formatFileSize } from '@/lib/format';
 import {
   EMPTY_MAIL_SEARCH,
   actReport,
@@ -33,9 +34,12 @@ import {
   readMailDensity,
   readMailGrouping,
   receivedLabel,
+  receivedWhen,
   selectedMembers,
+  shownIdsOf,
   subscribeMailDensity,
   subscribeMailGrouping,
+  ticksAfter,
   writeMailDensity,
   writeMailGrouping,
 } from '../mail';
@@ -324,6 +328,58 @@ describe('receivedLabel', () => {
   });
 });
 
+describe('receivedWhen', () => {
+  // 10:00 in Paris (UTC+1 since 25 October).
+  const now = new Date('2026-10-31T09:00:00Z');
+  const zone = 'Europe/Paris';
+
+  it('tells today by its time alone, in the account’s zone', () => {
+    expect(receivedWhen('2026-10-31T07:42:00Z', now, zone, 'fr')).toEqual({
+      time: '08:42',
+      day: null,
+    });
+    expect(
+      receivedWhen('2026-10-30T23:30:00Z', now, zone, 'fr'),
+      'already today in Paris, still yesterday in UTC'
+    ).toEqual({ time: '00:30', day: null });
+  });
+
+  it('puts the time before the day the list tells, every day before today', () => {
+    expect(receivedWhen('2026-10-30T12:00:00Z', now, zone, 'fr')).toEqual({
+      time: '13:00',
+      day: 'hier',
+    });
+    expect(receivedWhen('2026-10-27T12:00:00Z', now, zone, 'fr')).toEqual({
+      time: '13:00',
+      day: 'mar.',
+    });
+    expect(
+      receivedWhen('2026-03-05T12:00:00Z', now, zone, 'fr'),
+      'in March Paris is still on winter time: UTC+1'
+    ).toEqual({ time: '13:00', day: '5 mars' });
+    expect(
+      receivedWhen('2026-07-05T12:00:00Z', now, zone, 'fr'),
+      'in July Paris is on summer time: UTC+2'
+    ).toEqual({ time: '14:00', day: '5 juil.' });
+    expect(receivedWhen('2025-12-24T12:00:00Z', now, zone, 'fr')).toEqual({
+      time: '13:00',
+      day: '24/12/2025',
+    });
+  });
+
+  it('tells each part in the reader’s language', () => {
+    expect(receivedWhen('2026-10-30T12:00:00Z', now, zone, 'en')).toEqual({
+      time: '01:00 PM',
+      day: 'yesterday',
+    });
+  });
+
+  it('draws nothing for a message without a date', () => {
+    expect(receivedWhen(null, now, zone, 'fr')).toBeNull();
+    expect(receivedWhen('not a date', now, zone, 'fr')).toBeNull();
+  });
+});
+
 describe('actReport', () => {
   it('tells an act as it went', () => {
     expect(actReport({ done: ['a', 'b'], failed: [] })).toEqual({
@@ -366,12 +422,15 @@ describe('initials', () => {
 });
 
 describe('fileSize', () => {
-  it('speaks the reader’s language and unit', () => {
+  it('speaks the reader’s language and unit, through the app’s one size door', () => {
     // French typography: a narrow no-break space between a figure and its unit.
     expect(fileSize(182 * 1024, 'fr')).toBe('182 ko');
-    expect(fileSize(182 * 1024, 'en')).toBe('182 kB');
-    expect(fileSize(3.5 * 1024 * 1024, 'en')).toBe('3.5 MB');
-    expect(fileSize(512, 'en')).toBe('512 byte');
+    // Every language: a no-break space, so a size never parts across two lines.
+    expect(fileSize(182 * 1024, 'en')).toBe('182 kB');
+    expect(fileSize(3.5 * 1024 * 1024, 'en')).toBe('3.5 MB');
+    // Bytes are written out with the plural (« 512 byte » read as broken English).
+    expect(fileSize(512, 'en')).toBe('512 bytes');
+    expect(fileSize(182 * 1024, 'de')).toBe(formatFileSize(182 * 1024, 'de'));
   });
 });
 
@@ -461,17 +520,45 @@ describe('mailLines', () => {
 
     expect(mailLines([lone], true)[0].message).toEqual(lone);
   });
+
+  it('names a line by its message, or by its conversation once grouped', () => {
+    expect(mailLines(rows, false).map(line => line.key)).toEqual(['m3', 'm2', 'm1']);
+    expect(mailLines(rows, true).map(line => line.key)).toEqual(['thread:t1', 'thread:t2']);
+  });
+
+  it('keeps a conversation’s name when a reply arrives (a refresh keeps its row and tick)', () => {
+    const replied = mailLines([summary('m4', 't1'), ...rows], true)[0];
+
+    expect(replied.message.id).toBe('m4');
+    expect(replied.key).toBe(mailLines(rows, true)[0].key);
+  });
 });
 
 describe('what a line stands for', () => {
   const lines = mailLines([summary('m3', 't1'), summary('m2', 't2'), summary('m1', 't1')], true);
 
   it('a selection covers every message of the lines ticked', () => {
-    expect(selectedMembers(lines, new Set(['m3'])).map(member => member.id)).toEqual(['m3', 'm1']);
+    expect(selectedMembers(lines, new Set(['thread:t1'])).map(member => member.id)).toEqual([
+      'm3',
+      'm1',
+    ]);
   });
 
-  it('a line is named by what it shows, never by a message under it', () => {
-    expect(selectedMembers(lines, new Set(['m1']))).toEqual([]);
+  it('a line is named by its conversation, never by a message under it', () => {
+    expect(selectedMembers(lines, new Set(['m3', 'm1']))).toEqual([]);
+  });
+
+  it('a tick stays while what it names stays, whichever way the list is grouped', () => {
+    const staying = [summary('m2', 't2'), summary('m1', 't1')];
+    // m3 left: its conversation t1 still holds m1, t2 is untouched, m3 itself is gone.
+    expect(ticksAfter(new Set(['thread:t1', 'thread:t2', 'm3']), staying)).toEqual(
+      new Set(['thread:t1', 'thread:t2'])
+    );
+    expect(ticksAfter(new Set(['thread:t1']), [summary('m2', 't2')])).toEqual(new Set());
+  });
+
+  it('a drag starts on a row by its message: a ticked line is named by the message it shows', () => {
+    expect(shownIdsOf(lines, new Set(['thread:t1']))).toEqual(new Set(['m3']));
   });
 
   it('a drag carries the messages of the line it starts on', () => {

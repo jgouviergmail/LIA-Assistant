@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from src.domains.connectors.clients import microsoft_outlook_client
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.normalizers.email_message import EmailMessage
 from src.domains.connectors.clients.normalizers.email_normalizer import normalize_imap_message
@@ -154,6 +155,22 @@ class TestTheThreeNormalisersSpeakOneVocabulary:
 
         assert out["reply_to"] == "help@example.com"
         assert EmailMessage.model_validate(out).reply_to == "help@example.com"
+
+    def test_every_provider_names_the_message_id_header_at_the_client_boundary(self) -> None:
+        # The way back to a mail that moved (a Graph id changes, an IMAP UID names one folder)
+        # is its Message-ID: every provider hands it over, as IMAP did alone until 2026-11-25.
+        gmail = _gmail_full_html_only()
+        gmail["payload"]["headers"].append({"name": "Message-ID", "value": "<m-1@example.com>"})
+        GoogleGmailClient._normalize_message_fields(gmail, "full")
+        graph = normalize_graph_message({**_graph_message(), "internetMessageId": "<m-2@ex.com>"})
+        imap = _imap_message()
+        imap.headers = {"message-id": ("<m-3@example.com>",)}
+
+        assert EmailMessage.model_validate(gmail).rfc_message_id == "<m-1@example.com>"
+        assert EmailMessage.model_validate(graph).rfc_message_id == "<m-2@ex.com>"
+        assert normalize_imap_message(imap, "INBOX")["rfc_message_id"] == "<m-3@example.com>"
+        # Graph is asked for it on every read of a message.
+        assert "internetMessageId" in microsoft_outlook_client._MESSAGE_FIELDS.split(",")
 
     def test_gmail_html_only_message(self) -> None:
         message = _gmail_full_html_only()

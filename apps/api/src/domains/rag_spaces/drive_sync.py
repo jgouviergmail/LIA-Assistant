@@ -11,10 +11,8 @@ Created: 2026-03-17
 
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, NoReturn
 from uuid import UUID
 
@@ -33,15 +31,13 @@ from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.service import ConnectorService
 from src.domains.connectors.session_scope import DetachedConnectorService
 from src.domains.rag_spaces.consultations import SECTION_DRIVE, space_read
+from src.domains.rag_spaces.document_access import originals_present
 from src.domains.rag_spaces.drive_ingest import (
+    DocumentProcessingArgs,
     ingest_drive_file,
     is_supported_drive_file,
-    is_unchanged,
     process_queued,
     remove_drive_document,
-)
-from src.domains.rag_spaces.drive_ingest import (
-    safe_storage_path as _safe_storage_path,
 )
 from src.domains.rag_spaces.drive_provider import (
     DRIVE_SOURCE_PAUSED_CODE,
@@ -50,8 +46,13 @@ from src.domains.rag_spaces.drive_provider import (
     drive_client_of,
     is_paused,
 )
-from src.domains.rag_spaces.drive_sync_outcome import DrivePreflight, sync_result_values
+from src.domains.rag_spaces.drive_sync_outcome import (
+    DrivePreflight,
+    count_preflight,
+    sync_result_values,
+)
 from src.domains.rag_spaces.drive_walk import DriveWalkError, ancestor_ids, walk_drive_tree
+from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.jobs_repository import (
     DRIVE_SOURCE_TABLE,
     RAGJobsRepository,
@@ -83,6 +84,7 @@ from src.domains.rag_spaces.source_worker_lease import (
     require_source_worker,
 )
 from src.domains.rag_spaces.source_worker_runtime import source_worker_external
+from src.domains.rag_spaces.synced_document_deletion import stage_synced_document_deletion
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_rag_spaces import (
@@ -95,15 +97,6 @@ from src.infrastructure.observability.metrics_rag_spaces import (
 )
 
 logger = get_logger(__name__)
-
-# Per-process worker identity for the durable sync lease (audit F001).
-_DRIVE_WORKER_ID = f"rag-sync-{os.getpid()}"
-
-
-# ============================================================================
-# Path Safety
-# ============================================================================
-
 
 # ============================================================================
 # Exception Helpers
@@ -367,25 +360,19 @@ class RAGDriveSyncService:
         """
         if not commit and delete_documents:
             raise ValueError("Deferred source unlink must retain documents")
-        await self._verify_space_ownership(space_id, user_id)
-        source = await self._get_source_or_404(source_id, space_id)
-
+        if await self.space_repo.get_by_id_for_owner_update(space_id, user_id) is None:
+            raise_space_not_found(space_id)
+        source = await self.source_repo.get_by_id_and_space(source_id, space_id, for_update=True)
+        if source is None:
+            _raise_drive_source_not_found(source_id, space_id)
+        retirements: list[UUID] = []
         if delete_documents:
-            docs = await self.doc_repo.get_drive_documents_for_source(source_id)
-            for doc in docs:
-                # Delete chunks
-                await self.chunk_repo.delete_by_document(doc.id)
-                # Delete physical file
-                file_path = _safe_storage_path(
-                    Path(settings.rag_spaces_storage_path),
-                    str(user_id),
-                    str(space_id),
-                    doc.filename,
+            for doc in await self.doc_repo.get_drive_documents_for_source(source_id):
+                retirements.append(
+                    await stage_synced_document_deletion(
+                        self.db, doc, user_id, space_id, allow_active=True
+                    )
                 )
-                if file_path.exists():
-                    file_path.unlink()
-                # Delete document record
-                await self.doc_repo.delete(doc)
         else:
             # Unlink documents from source without deleting them
             await self.db.execute(
@@ -403,6 +390,8 @@ class RAGDriveSyncService:
         await self.db.commit()
 
         rag_drive_sources_total_count.dec()
+        if retirements:
+            await cleanup_retired_files(only_ids=retirements)
 
         logger.info(
             "rag_drive_source_unlinked",
@@ -461,7 +450,7 @@ class RAGDriveSyncService:
         return await self._get_source_or_404(source_id, space_id)
 
     async def try_acquire_sync_lock(
-        self, source_id: UUID, *, commit: bool = True, worker_id: str | None = None
+        self, source_id: UUID, *, worker_id: str, commit: bool = True
     ) -> bool:
         """Atomically acquire a sync lock on a Drive source.
 
@@ -473,11 +462,7 @@ class RAGDriveSyncService:
         Returns:
             True if the lock was acquired, False otherwise.
         """
-        if not commit and worker_id is None:
-            raise ValueError("Deferred source claims require a unique caller worker identity")
-        owner = worker_id if worker_id is not None else _DRIVE_WORKER_ID
-        validate_source_worker_id(owner)
-        clock = "clock_timestamp()" if worker_id is not None else "now()"
+        validate_source_worker_id(worker_id)
         result = await self.db.execute(
             text(
                 "UPDATE rag_drive_sources "
@@ -488,15 +473,15 @@ class RAGDriveSyncService:
                 # reclaim_or_fail_source instead), so each acquisition is a FRESH
                 # run — attempts is set to 1, not incremented, so manual re-syncs
                 # never consume the crash-recovery retry budget.
-                f"lease_expires_at = {clock} + (:ttl * interval '1 second'), "
-                f"heartbeat_at = {clock}, attempts = 1, worker_id = :wid "
+                "lease_expires_at = clock_timestamp() + (:ttl * interval '1 second'), "
+                "heartbeat_at = clock_timestamp(), attempts = 1, worker_id = :wid "
                 "WHERE id = :id AND sync_status != :syncing"
             ),
             {
                 "syncing": RAGDriveSyncStatus.SYNCING,
                 "id": str(source_id),
                 "ttl": settings.rag_job_lease_ttl_seconds,
-                "wid": owner,
+                "wid": worker_id,
             },
         )
         if commit:
@@ -553,39 +538,18 @@ class RAGDriveSyncService:
             0,
             settings.rag_spaces_max_docs_per_space - await self.doc_repo.count_for_space(space_id),
         )
-        unsupported = unchanged = modified = new = 0
         existing_by_id = await self.doc_repo.get_by_drive_file_ids(
             space_id, [str(file["id"]) for file in tree.files if is_supported_drive_file(file)]
         )
-        for drive_file in tree.files:
-            if not is_supported_drive_file(drive_file):
-                unsupported += 1
-                continue
-            existing = existing_by_id.get(str(drive_file["id"]))
-            if existing is None:
-                new += 1
-            elif is_unchanged(existing, drive_file):
-                unchanged += 1
-            else:
-                modified += 1
-        new_within_capacity = min(new, capacity)
-        to_index = modified + new_within_capacity
-        threshold = settings.rag_drive_sync_confirm_threshold
-        return DrivePreflight(
-            total_files=len(tree.files),
-            unsupported=unsupported,
-            unchanged=unchanged,
-            modified=modified,
-            new=new,
-            over_capacity=new - new_within_capacity,
-            to_index=to_index,
-            folders=len(tree.folder_ids),
-            unreadable_folders=tree.unreadable_folders,
-            truncated=tree.truncated,
-            threshold=threshold,
+        return count_preflight(
+            tree,
+            existing_by_id,
+            # One worker thread for the whole tree (ADR-395).
+            await originals_present(existing_by_id.values()),
+            capacity=capacity,
+            threshold=settings.rag_drive_sync_confirm_threshold,
             max_files=RAG_DRIVE_MAX_FILES_PER_SYNC,
             max_folders=RAG_DRIVE_MAX_FOLDERS_PER_WALK,
-            requires_confirmation=to_index > threshold,
         )
 
     async def browse_drive_contents(
@@ -595,7 +559,7 @@ class RAGDriveSyncService:
         page_token: str | None = None,
         *,
         max_results: int = 100,
-    ) -> dict:
+    ) -> dict[str, object]:
         """Browse contents of a folder of the account's drive for the folder picker.
 
         Returns both folders (navigable) and files (preview only) so the user
@@ -614,7 +578,7 @@ class RAGDriveSyncService:
         try:
             await self.db.commit()  # Credential reads end before the provider wait.
             async with space_read(user_id=user_id, section=SECTION_DRIVE):
-                listed: dict = await client.list_files(
+                listed: dict[str, object] = await client.list_files(
                     folder_id=folder_id,
                     content_type=None,
                     page_token=page_token,
@@ -713,14 +677,9 @@ async def sync_folder_background(
                     user_id, ConnectorType(provider)
                 )
             if not credentials:
-                await source_repo.update(
-                    source,
-                    {
-                        "sync_status": RAGDriveSyncStatus.ERROR,
-                        "error_message": "The folder's drive connector is not active",
-                    },
+                await record_source_failure(
+                    db, source, RuntimeError("The folder's drive connector is not active")
                 )
-                await db.commit()
                 rag_drive_sync_runs_total.labels(status="error").inc()
                 return
 
@@ -746,14 +705,7 @@ async def sync_folder_background(
                             )
                         )
                 except DriveWalkError as e:
-                    await source_repo.update(
-                        source,
-                        {
-                            "sync_status": RAGDriveSyncStatus.ERROR,
-                            "error_message": str(e),
-                        },
-                    )
-                    await db.commit()
+                    await record_source_failure(db, source, e)
                     rag_drive_sync_runs_total.labels(status="error").inc()
                     return
 
@@ -772,7 +724,7 @@ async def sync_folder_background(
                 # oracle (F053); the loop only tracks skips and download failures.
                 skipped = 0
                 failed = 0
-                docs_to_process: list[dict] = []
+                docs_to_process: list[DocumentProcessingArgs] = []
                 seen_file_ids: set[str] = set()
                 jobs = RAGJobsRepository(db)
 
@@ -842,7 +794,9 @@ async def sync_folder_background(
                 # here — download failures were already counted result="failed"
                 # in the per-file loop and never reach this point.
                 # Update source status — now truthful: all documents processed.
-                values = await sync_result_values(db, source, tree, len(supported_files), synced)
+                values = await sync_result_values(
+                    db, source, tree, len(supported_files), synced, failed=failed + embed_failed
+                )
                 await source_repo.update(source, values)
                 await db.commit()
 

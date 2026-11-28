@@ -83,7 +83,7 @@ export default async function WhyPage({ params }: WhyPageProps) {
         <LandingHeader lng={lng} />
 
         {/* pt-24 offsets the fixed header height (h-16 = 64 px) */}
-        <main className="px-4 sm:px-6 lg:px-8 pt-24 pb-12">
+        <main className="gutter-page pt-24 pb-12">
           {/* Hero */}
           <div className="max-w-3xl mx-auto mb-12 text-center">
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">

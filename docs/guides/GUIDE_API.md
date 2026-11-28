@@ -1358,6 +1358,7 @@ Cookie: session_id=xxx
       "has_credentials": false,
       "has_oauth_credentials": true,
       "oauth_scopes": "repo project read:org",
+      "oauth_redirections": [],
       "tool_count": 5,
       "tools": [
         {
@@ -1642,7 +1643,7 @@ Cookie: session_id=xxx
 **Errors :**
 - `400 Bad Request` : `auth_type` du serveur n'est pas `oauth2`
 - `404 Not Found` : Serveur non trouve
-- `502 Bad Gateway` : Serveur MCP injoignable ou mal configure
+- Un refus codé, `{"detail": {"code": "mcp_oauth_<raison>"}}`, que la page traduit : `424` quand le serveur n'offre pas ce que le flux demande (aucun service d'autorisation, métadonnées illisibles, PKCE S256 absent, adresse d'autorisation inutilisable), `422` quand un client OAuth est à fournir, `409` quand le service d'autorisation a changé, `503` quand l'instance n'a pas d'adresse de retour OAuth, `500` (`mcp_oauth_failed`) pour un échec que le flux n'a pas nommé. Jamais `502` ni `504`, qu'un proxy sur le chemin remplace. Table complète : [MCP_INTEGRATION.md](../technical/MCP_INTEGRATION.md#why-an-authorization-could-not-start)
 
 **cURL :**
 

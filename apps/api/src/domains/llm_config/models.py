@@ -59,8 +59,7 @@ class LLMConfigOverride(BaseModel):
     """
     Per-LLM-type configuration override.
 
-    All fields are nullable: None means "use code default" (LLM_DEFAULTS).
-    Resolution: LLM_DEFAULTS (code) -> DB override (if exists) -> Effective config.
+    All overrides are nullable. None inherits the deployment default.
 
     Attributes:
         llm_type: LLM type identifier (e.g., "planner", "response")
@@ -71,6 +70,8 @@ class LLMConfigOverride(BaseModel):
         frequency_penalty: Frequency penalty override (-2.0 to 2.0)
         presence_penalty: Presence penalty override (-2.0 to 2.0)
         max_tokens: Max tokens override
+        writing_input_tokens: Writing input token ceiling override
+        writing_framing_tokens: Writing framing margin override
         timeout_seconds: Timeout override in seconds
         context_window: Context window this slot works with (tokens). NULL
             = the model's own. For Ollama it is also what is REQUESTED
@@ -129,6 +130,8 @@ class LLMConfigOverride(BaseModel):
         Integer,
         nullable=True,
     )
+    writing_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    writing_framing_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     timeout_seconds: Mapped[int | None] = mapped_column(
         Integer,

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const [repo, output, baseUrl = 'http://127.0.0.1:3137'] = process.argv.slice(2);
@@ -11,7 +11,14 @@ if (!repo || !output || !['127.0.0.1', 'localhost'].includes(new URL(baseUrl).ho
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(packageRoot, 'package.json'));
 const ts = require('typescript');
-const compiled = path.join(packageRoot, 'world-compiled');
+// The compiled web tree mirrors the repository's layout beside a link to the real API
+// tree: a fixture that reads a server file by its relative path (the Language Quarter's
+// cast) reads the real one.
+const mirror = path.join(packageRoot, 'world-compiled');
+const compiled = path.join(mirror, 'apps', 'web');
+fs.rmSync(mirror, { recursive: true, force: true });
+fs.mkdirSync(path.join(mirror, 'apps'), { recursive: true });
+fs.symlinkSync(path.join(repo, 'apps', 'api'), path.join(mirror, 'apps', 'api'), 'dir');
 const options = {
   outDir: compiled,
   rootDir: path.join(repo, 'apps/web'),
@@ -43,6 +50,14 @@ if (diagnostics.length)
     })
   );
 program.emit();
+// TypeScript never rewrites an import path: the compiled fixtures keep their `@/` imports
+// (the Language Quarter's data reaches `@/i18n/settings`). Resolve the alias as the
+// application's bundler does, onto the compiled sources.
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  const aliased = request.startsWith('@/') ? path.join(compiled, 'src', request.slice(2)) : request;
+  return resolveFilename.call(this, aliased, ...rest);
+};
 const { captureWorld } = require(path.join(compiled, 'e2e/capture/world-screenshot.js'));
 const { chromium } = require('@playwright/test');
 const browserDir = fs.readdirSync('/ms-playwright').find(n => /^chromium-\d+$/.test(n));
@@ -79,5 +94,10 @@ try {
   console.error((await page.locator('body').innerText()).slice(0, 5000));
   throw error;
 } finally {
-  await browser.close();
+  // Closing the page first ends what it owns (the mocked World socket's pulse).
+  try {
+    await page.close();
+  } finally {
+    await browser.close();
+  }
 }

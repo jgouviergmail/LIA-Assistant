@@ -146,15 +146,14 @@ export function EmailShareDialog({
           source={source}
           fields={{ recipients, subject, message }}
           onFields={{ setRecipients, setSubject: setTypedSubject, setMessage }}
-          disabled={sending}
+          readOnly={sending}
         />
 
         <DialogFooter className="gap-2 sm:gap-0">
           <Button variant="outline" onClick={() => close(false)} disabled={sending}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void send()} disabled={!check?.ready || sending}>
-            {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+          <Button onClick={() => void send()} disabled={!check?.ready} isLoading={sending}>
             {t('email_share.send')}
           </Button>
         </DialogFooter>
@@ -175,7 +174,11 @@ interface ShareBodyProps {
     setSubject: (value: string) => void;
     setMessage: (value: string) => void;
   };
-  disabled: boolean;
+  /**
+   * The mail is leaving: the fields keep what was written, focusable — never disabled, which
+   * would throw a field still holding the focus (a tap on Safari leaves it there) to the page.
+   */
+  readOnly: boolean;
 }
 
 /** The form, or what stands in its place — never a silent empty dialog. */
@@ -187,7 +190,7 @@ function ShareBody({
   source,
   fields,
   onFields,
-  disabled,
+  readOnly,
 }: ShareBodyProps) {
   const { t } = useTranslation();
   const counterId = useId();
@@ -214,19 +217,21 @@ function ShareBody({
     );
   }
   return (
-    <fieldset className="space-y-3" disabled={disabled}>
+    <fieldset className="space-y-3">
       <AttachmentLine source={source} options={options} tooLarge={check.tooLarge} />
       <RecipientsField
         options={options}
         check={check}
         value={fields.recipients}
         onChange={onFields.setRecipients}
+        readOnly={readOnly}
       />
       <Input
         label={t('email_share.subject_label')}
         value={fields.subject}
         maxLength={options.subject_max_chars}
         onChange={event => onFields.setSubject(event.target.value)}
+        readOnly={readOnly}
       />
       <div className="space-y-1">
         <Textarea
@@ -237,6 +242,7 @@ function ShareBody({
           onChange={event => onFields.setMessage(event.target.value)}
           aria-describedby={counterId}
           rows={4}
+          readOnly={readOnly}
         />
         <p id={counterId} className="text-right text-xs text-foreground/80">
           {t('email_share.characters', {
@@ -259,7 +265,7 @@ function AttachmentLine({
   options: EmailShareOptions;
   tooLarge: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const size = sourceSize(source);
   const ceiling = options.max_file_bytes;
   return (
@@ -272,7 +278,7 @@ function AttachmentLine({
           ? sourceName(source)
           : t('email_share.attachment_size', {
               name: sourceName(source),
-              size: formatFileSize(size),
+              size: formatFileSize(size, i18n.language),
             })}
       </p>
       {ceiling !== null && (
@@ -281,7 +287,7 @@ function AttachmentLine({
           role={tooLarge ? 'alert' : undefined}
         >
           {t(tooLarge ? 'email_share.too_large' : 'email_share.max_size', {
-            size: formatFileSize(ceiling),
+            size: formatFileSize(ceiling, i18n.language),
           })}
         </p>
       )}
@@ -298,11 +304,13 @@ function RecipientsField({
   check,
   value,
   onChange,
+  readOnly,
 }: {
   options: EmailShareOptions;
   check: ShareCheck;
   value: string;
   onChange: (value: string) => void;
+  readOnly: boolean;
 }) {
   const { t } = useTranslation();
   // The recipient being typed in the suggesting field: a name searched for is
@@ -339,6 +347,7 @@ function RecipientsField({
         error={fieldError}
         minChars={options.recipient_query_min_chars}
         onTypingChange={setTyping}
+        readOnly={readOnly}
       />
     );
   }
@@ -351,6 +360,7 @@ function RecipientsField({
       autoComplete="email"
       onChange={event => onChange(event.target.value)}
       error={fieldError}
+      readOnly={readOnly}
     />
   );
 }

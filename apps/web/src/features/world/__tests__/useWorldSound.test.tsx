@@ -12,6 +12,7 @@ const events = vi.hoisted(() => ({
   destroyed: 0,
   levels: [] as number[],
   current: true,
+  activate: async (): Promise<boolean> => true,
   isCurrent: () => events.current,
 }));
 vi.mock('@/hooks/useApplicationAccountLifetime', () => ({
@@ -19,7 +20,7 @@ vi.mock('@/hooks/useApplicationAccountLifetime', () => ({
 }));
 vi.mock('../audio/browser-audio', () => ({
   BrowserWorldAudio: class {
-    activate = async () => true;
+    activate = () => events.activate();
     setVolume(level: number) {
       events.levels.push(level);
     }
@@ -80,7 +81,39 @@ beforeEach(() => {
   events.voices = [];
   events.destroyed = 0;
   events.current = true;
+  events.activate = async () => true;
   useEyesSignalsStore.getState().setAudioPlaying(false);
+});
+it('ignores an old activation refusal after the person muted and enabled sound again', async () => {
+  const old = Promise.withResolvers<boolean>();
+  events.activate = vi
+    .fn<() => Promise<boolean>>()
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue(true);
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'enable' }));
+  fireEvent.click(screen.getByRole('button', { name: 'mute' }));
+  fireEvent.click(screen.getByRole('button', { name: 'enable' }));
+  await waitFor(() => expect(events.voices.at(-1)?.stopped).toBe(false));
+  await act(async () => old.resolve(false));
+  expect(screen.getByRole('button', { name: 'mute' })).toBeInTheDocument();
+  expect(localStorage.getItem('lia-world-sound:owner')).toBe('on');
+  expect(events.voices.at(-1)?.stopped).toBe(false);
+});
+it('keeps the sound preference when speech interrupts an activation still awaiting the browser', async () => {
+  const old = Promise.withResolvers<boolean>();
+  events.activate = vi
+    .fn<() => Promise<boolean>>()
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue(true);
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'enable' }));
+  act(() => useEyesSignalsStore.getState().setAudioPlaying(true));
+  await act(async () => old.resolve(false));
+  expect(localStorage.getItem('lia-world-sound:owner')).toBe('on');
+  expect(events.loads).toEqual([]);
+  act(() => useEyesSignalsStore.getState().setAudioPlaying(false));
+  await waitFor(() => expect(events.voices.at(-1)?.stopped).toBe(false));
 });
 it('waits for a gesture, follows the room, and yields to native speech before resuming', async () => {
   const view = render(<Harness />);

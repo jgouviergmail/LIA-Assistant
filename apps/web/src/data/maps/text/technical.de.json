@@ -244,6 +244,12 @@
       "stack": ["Google", "Microsoft 365", "Apple iCloud", "Brave", "Perplexity", "Wikipedia"],
       "src": "aabad59a9764"
     },
+    "t.media": {
+      "name": "Medien: TV-Programm und Kino",
+      "role": "Das TV-Programm jedes Landes stammt aus einer deklarierten, geprüften XMLTV-Quelle: Ihre Uhrzeiten werden an Nachrichtensendungen mit fester Sendezeit überprüft. Es wird nach Generationen gespeichert: Eine Aktualisierung baut das neue Raster getrennt auf und schaltet es auf einmal frei, bis dahin dient das vorherige. Das Kino kommt von TMDB, einem Connector ohne persönlichen Schlüssel, der den Schlüssel der Instanz nutzt; seine regionalen Listen werden vollständig gelesen und für die ganze Instanz zwischengespeichert, und eine Filmseite behält nur, was sie zeigt. Ein Film des Programms wird durch eine exakte Entscheidung (Titel, Jahr, Länge des Sendeplatzes) mit einem TMDB-Film verknüpft oder mit gar keinem. Bilder laufen über ein Relais, das nur holt, was der Server selbst benannt hat.",
+      "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
+      "src": "26972c0f2602"
+    },
     "t.mcp": {
       "name": "MCP-Client",
       "role": "Ein Client-Pool pro Person, Standardschemata und dieselben Schutzregeln wie für native Werkzeuge; Quelle und Methode begleiten jede Ausgabeform. Der Katalog eines persönlichen Servers ist ein Schnappschuss, der während seiner Neuprüfung ausgeliefert und beim Aufruf verifiziert wird; serverseitige Wartefristen werden über Redis geteilt.",
@@ -288,15 +294,16 @@
         "AudioWorklet",
         "Gemini Live",
         "GPT-Live",
-        "ElevenLabs Agents"
+        "ElevenLabs Agents",
+        "Fish Audio Agents"
       ],
-      "src": "b145ce9d3202"
+      "src": "e7ff6a0b6c39"
     },
     "t.phone": {
       "name": "Telefonie",
       "role": "Die Person oder einen Dritten anrufen, der Stimme Werkzeuge nur zum Lesen leihen und das Gespräch über einen einzigen Abschluss an den Chat weitergeben.",
-      "stack": ["ElevenLabs-Sprachagent", "Webhooks", "Verifizierte Nummer"],
-      "src": "0fd8eabc3515"
+      "stack": ["Sprachagent von ElevenLabs oder Fish Audio", "Webhooks", "Verifizierte Nummer"],
+      "src": "5c80d949266a"
     },
     "t.push": {
       "name": "Push-Benachrichtigungen",
@@ -466,6 +473,30 @@
       "role": "Der Browser zeichnet eine begrenzte Canvas-Szene; Redis entscheidet über Zugang, Warteschlange, Bewegung, Gesten und Arcade-Partien, bei seinem Ausfall ruhen die Befehle. Native Ansichten behalten Berechtigungen und Freigaben. Flüchtige Texte bleiben in Redis; PostgreSQL sichert abrechenbare Versuche ab, ohne ihren Inhalt zu speichern. Ein Foto ist eine zugelassene Projektion, nie ein Bildschirmfoto.",
       "stack": ["Canvas 2D", "WebSocket", "Redis CAS", "PostgreSQL", "LIA"],
       "src": "b2d40a86066c"
+    },
+    "t.focus": {
+      "name": "Private Zeit und verantwortete Ausführung",
+      "role": "Private Befehle und bestätigte Einladungen unter SQL-Sperren; ein Modellaufruf unter Verantwortung seiner Anfrage, dauerhafte Verbrauchswiederholung ohne Generierung, ablaufende Inhalte und getrennt gespeicherte Kopien.",
+      "stack": ["FastAPI", "PostgreSQL", "Native LLM", "React"],
+      "src": "8bef951b6f10"
+    },
+    "t.writing": {
+      "name": "Dokumentversionen und Prüfung",
+      "role": "Verschlüsselte Versionen, bestätigte Änderungen und dauerhafte Belege für Anfragen und Exporte.",
+      "stack": ["FastAPI", "PostgreSQL", "React", "OOXML"],
+      "src": "c81d4a7ea993"
+    },
+    "t.languages": {
+      "name": "Sprachenlernen",
+      "role": "Profile je Sprache, ein Situationskatalog, ein verschlüsseltes Notizbuch und verteilte Wiederholungen; Fortschritte stammen aus aufgezeichneten Sitzungen und Wiederholungen. Gespräche nutzen die Übungsdomäne.",
+      "stack": ["FastAPI", "PostgreSQL", "FSRS", "React"],
+      "src": "c38c9cb4d7d1"
+    },
+    "t.training": {
+      "name": "Private Gesprächsübungen",
+      "role": "Ein schriftlicher Gesprächspartner und ein eigener Coach, freigegebene Dokumente und Recherchen, SQL-Ausführungsrechte pro Übung, native Kosten und getrennt aufbewahrte Auswahlen. Live muss noch qualifiziert werden.",
+      "stack": ["FastAPI", "PostgreSQL", "React"],
+      "src": "9109d3542798"
     }
   },
   "flows": {

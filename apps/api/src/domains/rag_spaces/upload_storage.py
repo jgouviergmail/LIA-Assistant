@@ -5,10 +5,10 @@ The writer finishes before cleaning a failed, newly minted upload file.
 
 import asyncio
 import uuid
-from contextlib import suppress
 from pathlib import Path
 
-from src.infrastructure.async_utils import finish_owned_task, write_through_cancellation
+from src.domains.rag_spaces.document_access import owned_space_path
+from src.infrastructure.async_utils import finish_owned_task
 
 
 async def prepare_space_directory(root: str, user_id: uuid.UUID, space_id: uuid.UUID) -> Path:
@@ -28,32 +28,23 @@ async def prepare_space_directory(root: str, user_id: uuid.UUID, space_id: uuid.
 
 
 def _space_directory(root: str, user_id: uuid.UUID, space_id: uuid.UUID) -> Path:
-    storage_root = Path(root).resolve()
-    storage_dir = (storage_root / str(user_id) / str(space_id)).resolve()
-    if not storage_dir.is_relative_to(storage_root):
+    storage_dir = owned_space_path(Path(root), user_id, space_id)
+    if storage_dir is None:
         raise RuntimeError(
-            "RAG storage path integrity violation: resolved directory escapes the storage root"
+            "RAG storage path integrity violation: directory does not belong to its exact scope"
         )
     storage_dir.mkdir(parents=True, exist_ok=True)
     return storage_dir
 
 
 async def write_uploaded_file(path: Path, content: bytes) -> None:
-    worker = asyncio.create_task(asyncio.to_thread(path.write_bytes, content))
-    try:
-        written = await asyncio.shield(worker)
-        if written != len(content):
-            raise OSError("Incomplete local upload write")
-    except BaseException:
+    """Join an exclusive write; the durable intent's owner reconciles every failure."""
+    written = await finish_owned_task(asyncio.create_task(asyncio.to_thread(_write, path, content)))
+    if written != len(content):
+        raise OSError("Incomplete local upload write")
 
-        async def cleanup() -> None:
-            # Cancelling a coroutine cannot stop its already-running thread.
-            # Joining this SAME worker prevents a late write recreating the orphan.
-            with suppress(Exception):
-                await worker
-            await asyncio.to_thread(path.unlink, missing_ok=True)
 
-        await write_through_cancellation(
-            cleanup, attempts=3, label="rag_upload_failed_file_cleanup"
-        )
-        raise
+def _write(path: Path, content: bytes) -> int:
+    """A filename collision cannot overwrite another operation's file."""
+    with path.open("xb") as output:
+        return output.write(content)

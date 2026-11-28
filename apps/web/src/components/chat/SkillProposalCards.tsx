@@ -77,6 +77,7 @@ function FileList({
   read?: SkillProposal;
   t: TFunction;
 }) {
+  const { i18n } = useTranslation();
   const [open, setOpen] = useState<string | null>(null);
   const baseId = useId();
   const contents = new Map((read?.files ?? []).map(file => [file.path, file.content]));
@@ -88,7 +89,7 @@ function FileList({
       badge={card.files.length}
       description={t(`${PREFIX}.files_summary`, {
         count: card.files.length,
-        size: formatFileSize(total),
+        size: formatFileSize(total, i18n.language),
       })}
     >
       <ul className="space-y-1 text-xs">
@@ -116,13 +117,13 @@ function FileList({
                   <span className="min-w-0 break-all font-mono">{file.path}</span>
                 )}
                 <span className="shrink-0 tabular-nums text-muted-foreground">
-                  {formatFileSize(file.size)}
+                  {formatFileSize(file.size, i18n.language)}
                 </span>
               </div>
               {expanded && (
                 <pre
                   id={panelId}
-                  className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-2 font-mono text-[11px]"
+                  className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-2 font-mono text-[11px]"
                 >
                   {content}
                 </pre>
@@ -216,7 +217,7 @@ function PendingFoot({
   const waiting = busy || !ready;
   return (
     <div className="space-y-2">
-      <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs">
+      <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
         <p>{t(`${PREFIX}.notice`)}</p>
       </div>

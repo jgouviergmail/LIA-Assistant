@@ -56,7 +56,10 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import UUID
 
+from src.core.context import current_tracker
+from src.domains.usage_limits.instance_spend import record_instance_llm_spend
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.proactive.tracking import settle_known_billing
 
 logger = get_logger(__name__)
 
@@ -82,7 +85,7 @@ class EmbeddingTrackingContext:
 
 
 # Global ContextVar for embedding tracking
-# None means no tracking context is set (embeddings won't persist to DB)
+# None means no account attribution; the instance still owns the spend.
 _embedding_context: ContextVar[EmbeddingTrackingContext | None] = ContextVar(
     "embedding_tracking_context",
     default=None,
@@ -132,7 +135,7 @@ def get_embedding_context() -> EmbeddingTrackingContext | None:
     Get current embedding tracking context.
 
     Returns None if no context is set.
-    Used by GeminiRetrievalEmbeddings to check if DB persistence is needed.
+    Used by GeminiRetrievalEmbeddings to resolve the account, if any.
 
     Returns:
         Current EmbeddingTrackingContext or None
@@ -156,22 +159,33 @@ def restore_embedding_context(previous: EmbeddingTrackingContext | None) -> None
     _embedding_context.set(previous)
 
 
+def embedding_owner() -> str | UUID | None:
+    """Resolve the same attribution for admission and billing, tracker first."""
+    tracker = current_tracker.get()
+    if tracker is not None:
+        return tracker.user_id
+    context = get_embedding_context()
+    return context.user_id if context is not None else None
+
+
 async def persist_embedding_tokens(
     model_name: str,
     token_count: int,
     cost_usd: float,
     operation: str,
     duration_ms: float = 0.0,
+    started_at: float | None = None,
 ) -> None:
     """
     Record embedding tokens for tracking and billing.
 
-    Two strategies (in priority order):
+    Three strategies (in priority order):
     1. If a conversation TrackingContext is active (via current_tracker ContextVar),
        record directly into it. This makes embedding calls visible in the debug panel
        and ensures they are persisted with the conversation's run_id.
     2. Fallback: if no conversation tracker exists (background operations like RAG
        indexing), create a standalone TrackingContext for separate DB persistence.
+    3. Without an account, record the cost in the instance ledger alone.
 
     Called by GeminiRetrievalEmbeddings after successful embedding.
     Prometheus metrics are emitted independently by GeminiRetrievalEmbeddings.
@@ -185,6 +199,7 @@ async def persist_embedding_tokens(
             cache (``_embedding_cost_usd``) — do not substitute another source.
         operation: Operation type (embed_query, embed_documents)
         duration_ms: Embedding API call duration in milliseconds
+        started_at: Provider call's Unix start instant, for its UTC billing day.
     """
     # Skip zero-token operations
     if token_count == 0:
@@ -194,21 +209,28 @@ async def persist_embedding_tokens(
     # Strategy 1: Record into conversation's main TrackingContext
     # Makes embedding calls visible in debug panel (LLM Calls, Pipeline, etc.)
     # =========================================================================
-    from src.core.context import current_tracker
-
     conv_tracker = current_tracker.get()
     if conv_tracker is not None:
         try:
-            await conv_tracker.record_node_tokens(
-                node_name=f"embedding_{operation}",
-                model_name=model_name,
-                prompt_tokens=token_count,
-                completion_tokens=0,
-                cached_tokens=0,
-                cache_write_tokens=0,
-                duration_ms=duration_ms,
-                call_type="embedding",
-            )
+            try:
+                await settle_known_billing(
+                    conv_tracker.record_node_tokens(
+                        node_name=f"embedding_{operation}",
+                        model_name=model_name,
+                        prompt_tokens=token_count,
+                        completion_tokens=0,
+                        cached_tokens=0,
+                        cache_write_tokens=0,
+                        duration_ms=duration_ms,
+                        call_type="embedding",
+                        started_at=started_at,
+                    )
+                )
+            finally:
+                # The cache's shielded task may finish after the initiating turn.
+                # The tracker supports serialized incremental commits; filing here
+                # leaves no late bill waiting for a scope that has already closed.
+                await conv_tracker.commit()
             logger.info(
                 "embedding_tokens_recorded_in_conversation_tracker",
                 model_name=model_name,
@@ -225,9 +247,9 @@ async def persist_embedding_tokens(
                 model_name=model_name,
                 token_count=token_count,
                 operation=operation,
-                error=str(e),
-                exc_info=True,
+                error_type=type(e).__name__,
             )
+            logger.debug("embedding_tracker_failure_details", exc_info=e)
         # Always return after Strategy 1 attempt (success or failure).
         # Do NOT fall through to Strategy 2: creating a new TrackingContext
         # would overwrite current_tracker ContextVar (the bug we're fixing).
@@ -239,30 +261,19 @@ async def persist_embedding_tokens(
     # =========================================================================
     context = get_embedding_context()
 
-    if not context:
-        # No context set - skip DB persistence (Prometheus still tracked)
-        logger.debug(
-            "embedding_tokens_no_context",
-            model_name=model_name,
-            token_count=token_count,
-            operation=operation,
-        )
-        return
-
-    # System-level embeddings (system RAG indexing at boot, admin operations)
-    # carry a non-UUID pseudo user id — per-user cost persistence does not
-    # apply. Skip quietly instead of raising ValueError('badly formed
-    # hexadecimal UUID string') with a full traceback on every worker boot
-    # (Prometheus metrics still capture the volume).
+    # No account is an instance expense, never an exemption from accounting.
     try:
-        UUID(context.user_id)
+        owner = UUID(context.user_id) if context is not None else None
     except ValueError, TypeError, AttributeError:
-        logger.debug(
-            "embedding_tokens_system_user_skipped",
-            user_id=str(context.user_id),
+        owner = None
+    if owner is None or context is None:
+        await record_instance_llm_spend(
+            surface="embedding",
             model_name=model_name,
-            token_count=token_count,
-            operation=operation,
+            tokens_in=token_count,
+            tokens_out=0,
+            tokens_cache_write=0,
+            started_at=started_at,
         )
         return
 
@@ -295,22 +306,25 @@ async def persist_embedding_tokens(
         # Create TrackingContext for persistence
         async with TrackingContext(
             run_id=run_id,
-            user_id=UUID(context.user_id),
+            user_id=owner,
             session_id=context.session_id,
             conversation_id=conv_uuid,
-            auto_commit=False,
+            auto_commit=True,
         ) as tracker:
             # Record as embedding node (input tokens only, no output)
-            await tracker.record_node_tokens(
-                node_name=f"embedding_{operation}",
-                model_name=model_name,
-                prompt_tokens=token_count,  # Embeddings use "input" tokens
-                completion_tokens=0,  # No output tokens for embeddings
-                cached_tokens=0,  # No caching for embeddings
-                cache_write_tokens=0,
+            await settle_known_billing(
+                tracker.record_node_tokens(
+                    node_name=f"embedding_{operation}",
+                    model_name=model_name,
+                    prompt_tokens=token_count,  # Embeddings use "input" tokens
+                    completion_tokens=0,  # No output tokens for embeddings
+                    cached_tokens=0,  # No caching for embeddings
+                    cache_write_tokens=0,
+                    call_type="embedding",
+                    duration_ms=duration_ms,
+                    started_at=started_at,
+                )
             )
-
-            await tracker.commit()
 
         logger.info(
             "embedding_tokens_persisted",
@@ -331,6 +345,6 @@ async def persist_embedding_tokens(
             user_id=context.user_id if context else "unknown",
             model_name=model_name,
             token_count=token_count,
-            error=str(e),
-            exc_info=True,
+            error_type=type(e).__name__,
         )
+        logger.debug("embedding_persistence_failure_details", exc_info=e)

@@ -29,9 +29,11 @@
  * of them disabled — the same read as a voted assistant answer. Disabled and
  * not merely unchanged: a proactive verdict is final server-side (a "block"
  * really blocks the subject), so an enabled chip would promise a reversibility
- * the product does not offer. The state survives reloads and devices because
- * the backend persists it as `feedback_value`
- * (`mark_proactive_feedback_submitted`).
+ * the product does not offer. A verdict given in this bubble disables them with
+ * `aria-disabled`, which keeps the keyboard focus on the chip the click landed
+ * on; a verdict read back from the record uses `disabled`, out of the tab order.
+ * The state survives reloads and devices because the backend persists it as
+ * `feedback_value` (`mark_proactive_feedback_submitted`).
  */
 
 import { useCallback, useState } from 'react';
@@ -98,24 +100,24 @@ const VERDICT_UI = {
     labelKey: 'like',
     toastKey: 'liked',
     toastKind: 'success',
-    className: 'hover:bg-green-100 hover:text-green-600 dark:hover:bg-green-900/30',
-    activeClassName: 'text-green-600 dark:text-green-400',
+    className: 'hover:bg-success/10 hover:text-success',
+    activeClassName: 'text-success',
   },
   thumbs_down: {
     Icon: ThumbsDown,
     labelKey: 'dislike',
     toastKey: 'disliked',
     toastKind: 'info',
-    className: 'hover:bg-orange-100 hover:text-orange-600 dark:hover:bg-orange-900/30',
-    activeClassName: 'text-orange-600 dark:text-orange-400',
+    className: 'hover:bg-warning/10 hover:text-warning',
+    activeClassName: 'text-warning',
   },
   block: {
     Icon: Ban,
     labelKey: 'block',
     toastKey: 'blocked',
     toastKind: 'info',
-    className: 'hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/30',
-    activeClassName: 'text-red-600 dark:text-red-400',
+    className: 'hover:bg-destructive/10 hover:text-destructive',
+    activeClassName: 'text-destructive',
   },
 } as const;
 
@@ -184,7 +186,11 @@ export function ProactiveFeedbackButtons({
           <ActionChipButton
             key={verdict}
             onClick={() => handleFeedback(verdict)}
-            disabled={isSubmitting || decided}
+            // A verdict given here locks the chips with `aria-disabled` (the handler
+            // refuses): a `disabled` chip under the click's focus would drop it to
+            // <body>. A verdict read back from the record leaves the tab order.
+            disabled={decided && !isSubmitting}
+            aria-disabled={decided || isSubmitting || undefined}
             label={label}
             aria-pressed={decided ? chosen : undefined}
             className={`${chosen ? activeClassName : 'text-muted-foreground'} ${

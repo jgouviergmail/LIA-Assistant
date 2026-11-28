@@ -10,8 +10,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.rag_spaces import reapers
+from tests.helpers.source_worker_sql import source_worker_sql_stub as source_worker_sql_stub
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _source_sql(source_worker_sql_stub: None) -> None:
+    """Source orchestration uses SQL doubles; the real lease has integration coverage."""
 
 
 @contextlib.asynccontextmanager

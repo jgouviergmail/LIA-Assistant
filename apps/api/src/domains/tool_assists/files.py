@@ -93,9 +93,12 @@ async def _summary(run: AssistRun, content: EmailAttachmentContent) -> FileSumma
         run.slot = VISION_SLOT
     if reading.outcome != "ok":
         refuse(_REFUSALS[reading.outcome])
+    pages_left = reading.pages_read < reading.pages_total
     if reading.route is Route.VISION:
-        return FileSummary(text=reading.text, cut=reading.pages_read < reading.pages_total)
-    return await _summary_of_words(run, reading.text, content.filename)
+        return FileSummary(text=reading.text, cut=pages_left)
+    # A scan's words came by OCR, the first pages of it: the summary says when it read a part.
+    summary = await _summary_of_words(run, reading.text, content.filename)
+    return FileSummary(text=summary.text, cut=summary.cut or pages_left)
 
 
 async def summarize_file(run: AssistRun, file_id: str) -> FileSummary:

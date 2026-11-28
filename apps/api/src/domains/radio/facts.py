@@ -53,6 +53,8 @@ class FactKind(StrEnum):
     ACTION = "action"
     #: What the listener's newsroom holds for them — the station's own word, never news.
     NEWSROOM = "newsroom"
+    #: What the listener practised this week in Focus or Theatre: counts, time, titles.
+    PRACTICE = "practice"
 
 
 class Sensitivity(StrEnum):

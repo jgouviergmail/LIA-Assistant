@@ -84,6 +84,13 @@ SOURCE_REGISTRY: Mapping[SourceKey, SourceDefinition] = MappingProxyType(
         SourceKey.SMS: SourceDefinition(
             "sms", operations=("recent", "search", "detail", "history")
         ),
+        # The week of a private workspace, used as one whole (owner rule 2026-11-18).
+        SourceKey.FOCUS: SourceDefinition(
+            "focus", operations=("recent",), indivisible=True, current_object=True
+        ),
+        SourceKey.THEATRE: SourceDefinition(
+            "theatre", operations=("recent",), indivisible=True, current_object=True
+        ),
     }
 )
 

@@ -97,5 +97,13 @@ async def test_native_file_source_refuses_other_ownership_missing_file_and_path_
     )
     async_session.add(document)
     await async_session.commit()
-    with pytest.raises(BaseAPIException):
+    with pytest.raises(BaseAPIException) as refused:
         await read_owned_document_snapshot(async_session, owner, space.id, document.id)
+    # A sound row whose original is gone is said by its code (ADR-395); a
+    # foreign row or an escaping path stays « not found », never described.
+    expected = (
+        {"code": "document_file_missing"}
+        if invalid_source == "missing_file"
+        else "Document not found"
+    )
+    assert refused.value.detail == expected

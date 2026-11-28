@@ -237,6 +237,40 @@ def test_personal_radio_follows_the_wizard_answer_and_defaults_to_disabled() -> 
     assert env["RADIO_ENABLED"] == "true"
 
 
+def test_writing_growth_and_media_follow_their_answers_and_default_to_disabled() -> None:
+    off = derive_environment(_public(Exposure.LAN), generate_secrets())
+    switches = (
+        "WRITING_ENABLED",
+        "WRITING_DOCX_ENABLED",
+        "FOCUS_ENABLED",
+        "FOCUS_COACHING_ENABLED",
+        "THEATRE_ENABLED",
+        "LANGUAGE_QUARTER_ENABLED",
+        "MEDIA_ENABLED",
+        "MEDIA_AI_ENABLED",
+    )
+    assert {key: off[key] for key in switches} == dict.fromkeys(switches, "false")
+    writing = derive_environment(replace(_public(Exposure.LAN), writing=True), generate_secrets())
+    assert writing["WRITING_ENABLED"] == writing["WRITING_DOCX_ENABLED"] == "true"
+    assert writing["FOCUS_ENABLED"] == writing["MEDIA_ENABLED"] == "false"
+    growth = derive_environment(
+        replace(_public(Exposure.LAN), personal_growth=True), generate_secrets()
+    )
+    assert {
+        growth[key]
+        for key in (
+            "FOCUS_ENABLED",
+            "FOCUS_COACHING_ENABLED",
+            "THEATRE_ENABLED",
+            "LANGUAGE_QUARTER_ENABLED",
+        )
+    } == {"true"}
+    media = derive_environment(replace(_public(Exposure.LAN), media=True), generate_secrets())
+    assert media["MEDIA_ENABLED"] == media["MEDIA_AI_ENABLED"] == "true"
+    # The cinema's key is a private answer, never derived from a public one.
+    assert "TMDB_API_KEY" not in media
+
+
 def test_speaking_avatar_is_an_opt_in_without_an_instance_credential() -> None:
     env = derive_environment(_public(), generate_secrets())
     assert env["AVATAR_ENABLED"] == "false"
@@ -277,6 +311,9 @@ def _answer_variants() -> list[PublicAnswers]:
         replace(lan, personal_radio=True),
         replace(lan, speaking_avatar=True),
         replace(lan, world=True),
+        replace(lan, writing=True),
+        replace(lan, personal_growth=True),
+        replace(lan, media=True),
         replace(lan, web_search=True),
         replace(lan, ntfy_server=True),
         replace(lan, ntfy_server=True, ntfy_ios_relay=True),

@@ -10,7 +10,7 @@ import {
   type MCPDriver,
   type UserMCPDefaults,
 } from '@/lib/mcp-behavior';
-import { MCPChoiceCards, type MCPChoice } from './MCPChoiceCards';
+import { ChoiceCards, type Choice } from '@/components/ui/choice-cards';
 import { currentlyLabel } from './MCPConfirmationStrategy';
 
 const CONFIRMATION = 'settings.mcp.confirmation';
@@ -53,7 +53,7 @@ export function MCPServerBehaviorFields({
   t,
 }: Props) {
   if (!defaults) return null;
-  const confirmationChoices: MCPChoice<MCPConfirmationChoice>[] = [
+  const confirmationChoices: Choice<MCPConfirmationChoice>[] = [
     {
       value: 'always',
       label: t(`${CONFIRMATION}.server_options.always.label`),
@@ -75,7 +75,7 @@ export function MCPServerBehaviorFields({
       icon: Layers,
     },
   ];
-  const driverChoices: MCPChoice<MCPDriver>[] = MCP_DRIVERS.map(value => {
+  const driverChoices: Choice<MCPDriver>[] = MCP_DRIVERS.map(value => {
     const availability = driverAvailability(value, defaults, isMcpApp);
     return {
       value,
@@ -87,14 +87,16 @@ export function MCPServerBehaviorFields({
   });
   return (
     <div className="space-y-5">
-      <MCPChoiceCards
+      <ChoiceCards
         legend={t(`${CONFIRMATION}.server_legend`)}
+        legendIcon={ShieldCheck}
         value={confirmation}
         choices={confirmationChoices}
         onChange={onConfirmation}
       />
-      <MCPChoiceCards
+      <ChoiceCards
         legend={t(`${DRIVER}.legend`)}
+        legendIcon={Workflow}
         hint={t(`${DRIVER}.hint`)}
         value={driver}
         choices={driverChoices}

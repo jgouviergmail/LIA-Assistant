@@ -10,10 +10,8 @@ const state = vi.hoisted(() => ({
   options: {} as UseNotificationsOptions,
   user: undefined as ReturnType<typeof makeUser> | undefined,
   run: vi.fn(),
+  radio: { onAir: false, busy: false },
   readers: [] as UseNotificationsOptions[],
-}));
-vi.mock('@/components/theme-toggle', () => ({
-  ThemeToggle: () => <button aria-label="Native theme control" />,
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock('@/hooks/useNotifications', () => ({
@@ -30,8 +28,7 @@ vi.mock('@/hooks/useSettingsAvailability', () => ({
   useSettingsAvailability: () => ({ radioEnabled: true }),
 }));
 vi.mock('@/components/radio/RadioControl', () => ({
-  useRadioCommand: (enabled: boolean) =>
-    enabled ? { onAir: false, busy: false, run: state.run } : null,
+  useRadioCommand: (enabled: boolean) => (enabled ? { ...state.radio, run: state.run } : null),
 }));
 vi.mock('next/dynamic', () => ({ default: () => () => <p>Native private message</p> }));
 // The shared « later » row is the chat's (its own tests): here, only that the
@@ -56,6 +53,7 @@ const props = {
 beforeEach(() => {
   vi.clearAllMocks();
   state.readers = [];
+  state.radio = { onAir: false, busy: false };
   state.user = makeUser({ id: owner, is_active: true });
 });
 const sms = {
@@ -64,22 +62,7 @@ const sms = {
   message_id: '51bb9a96-5f4f-431e-9887-a5922ac6fa8a',
   occurrence_id: 'ed84f7c8-1a66-4eb7-a606-c5e3ce3253ba',
 };
-it('keeps the toolbar opener available while interacting with its native photo panel', () => {
-  render(
-    <>
-      <WorldDeviceControls {...props} />
-      <div data-world-native-panel>
-        <button>Photo format</button>
-      </div>
-    </>
-  );
-  const tools = screen.getByRole('button', { name: 'world.device.tools' });
-  fireEvent.click(tools);
-  expect(tools).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'Photo format' }));
-  expect(tools).toHaveAttribute('aria-expanded', 'true');
-});
-it('expanding the widget toolbar keeps sibling actions usable while a private phone panel pauses them', () => {
+it('a private phone panel pauses sibling actions', () => {
   function Host() {
     const [privateOpen, setPrivateOpen] = useState(false);
     return (
@@ -92,7 +75,6 @@ it('expanding the widget toolbar keeps sibling actions usable while a private ph
   }
   render(<Host />);
   const sibling = screen.getByRole('button', { name: 'Photo sibling' });
-  fireEvent.click(screen.getByRole('button', { name: 'world.device.tools' }));
   expect(sibling).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Phone 0 0' }));
   expect(sibling).toBeDisabled();
@@ -151,6 +133,20 @@ it('drafts a call only after a deliberate tap and reuses the one native radio co
   expect(props.onActivity).toHaveBeenCalledExactlyOnceWith({ kind: 'compose', id: 'call' });
   fireEvent.click(screen.getByRole('button', { name: 'radio.header.start' }));
   expect(state.run).toHaveBeenCalledTimes(1);
+});
+it('keeps the radio focused while the station signs off, and refuses a second press', () => {
+  state.radio = { onAir: true, busy: false };
+  const view = render(<WorldDeviceControls {...props} />);
+  const radio = screen.getByRole('button', { name: 'radio.header.stop' });
+  radio.focus();
+  state.radio = { onAir: true, busy: true };
+  view.rerender(<WorldDeviceControls {...props} />);
+  // Busy, never disabled: a control disabled under the focus drops it to <body>.
+  expect(radio).toHaveAttribute('aria-disabled', 'true');
+  expect(radio).not.toBeDisabled();
+  expect(radio).toHaveFocus();
+  fireEvent.click(radio);
+  expect(state.run).not.toHaveBeenCalled();
 });
 it('shows two distinct arrival indicators, lets the user choose and renders reminder text safely', () => {
   render(<WorldDeviceControls {...props} />);

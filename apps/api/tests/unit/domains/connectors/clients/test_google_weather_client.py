@@ -1,25 +1,36 @@
-"""GoogleWeatherClient — OWM-shaped normalization contract (lot E, 2026-08).
+"""GoogleWeatherClient — the normalization contract into LIA's weather shape.
 
-LIA's internal weather shape is the OpenWeatherMap JSON (19 call sites).
+LIA's internal weather shape is historically the OpenWeatherMap JSON (19 call sites).
 This client normalizes the Google Weather API at its boundary so every
-consumer (tools, briefing, heartbeat, proactive) works unchanged whichever
-provider the user activates. The field mapping and unit conversions ARE the
-contract — pinned here.
+consumer (tools, briefing, heartbeat, proactive) reads one vocabulary. The
+field mapping and unit conversions ARE the contract — pinned here.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
-from src.core.constants import GOOGLE_WEATHER_MAX_FORECAST_HOURS
-from src.domains.connectors.clients.google_weather_client import (
-    _ICON_BY_CONDITION_TYPE,
-    GoogleWeatherClient,
+from src.core.config import settings
+from src.core.constants import (
+    GOOGLE_WEATHER_MAX_FORECAST_DAYS,
+    GOOGLE_WEATHER_MAX_FORECAST_HOURS,
+    GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE,
+    WEATHER_ALERTS_NOT_COVERED_TTL_SECONDS,
 )
+from src.core.exceptions import ConnectorAPIError
+from src.domains.connectors.clients import google_weather_client
+from src.domains.connectors.clients.google_weather_alerts import (
+    PublicAlertSeverity,
+    not_covered,
+)
+from src.domains.connectors.clients.google_weather_client import GoogleWeatherClient
+from src.domains.connectors.clients.google_weather_projection import ICON_BY_CONDITION_TYPE
 
 pytestmark = pytest.mark.unit
 
@@ -43,10 +54,46 @@ _CURRENT_PAYLOAD: dict[str, Any] = {
     "cloudCover": 92,
     "isDaytime": True,
     "currentConditionsHistory": {
+        "temperatureChange": {"degrees": -3.2, "unit": "CELSIUS"},
         "maxTemperature": {"degrees": 26.0},
         "minTemperature": {"degrees": 15.0},
     },
+    "thunderstormProbability": 5,
+    "timeZone": {"id": "Europe/Paris"},
 }
+
+
+_TRACKER = "src.domains.connectors.clients.google_weather_client.track_google_api_call"
+
+
+class _MemoryCache:
+    """The weather cache in memory: JSON round trip and shape check as in Redis."""
+
+    def __init__(self) -> None:
+        self.entries: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
+
+    async def read(self, key: str, shape: TypeAdapter[Any]) -> Any:
+        cached = self.entries.get(key)
+        if cached is None:
+            return None
+        try:
+            return shape.validate_json(cached)
+        except ValidationError:
+            return None
+
+    async def write(self, key: str, value: object, ttl_seconds: int) -> None:
+        self.entries[key] = json.dumps(value)
+        self.ttls[key] = ttl_seconds
+
+
+@pytest.fixture(autouse=True)
+def memory_cache(monkeypatch: pytest.MonkeyPatch) -> _MemoryCache:
+    """Hermetic: a unit test never reads the developer's Redis."""
+    cache = _MemoryCache()
+    monkeypatch.setattr(google_weather_client, "read_point", cache.read)
+    monkeypatch.setattr(google_weather_client, "write_point", cache.write)
+    return cache
 
 
 @pytest.fixture
@@ -73,6 +120,9 @@ class TestCurrentWeatherMapping:
         assert weather["main"]["pressure"] == 1015.2
         assert weather["main"]["temp_min"] == 15.0
         assert weather["main"]["temp_max"] == 26.0
+        assert weather["main"]["temp_change_24h"] == -3.2
+        assert weather["timezone"] == "Europe/Paris"
+        assert weather["thunder_pop"] == 0.05
         assert weather["weather"][0]["description"] == "Nuageux"
         assert weather["weather"][0]["main"] == "Clouds"
         # 18 km/h -> 5.0 m/s (OWM metric wind unit)
@@ -181,7 +231,7 @@ class TestIconMapping:
 
         assert weather["weather"][0]["main"] == expected_main
         if google_type not in {"TYPE_UNSPECIFIED", "SOME_FUTURE_TYPE"}:
-            assert google_type in _ICON_BY_CONDITION_TYPE
+            assert google_type in ICON_BY_CONDITION_TYPE
 
     @pytest.mark.parametrize(
         ("condition_type", "is_daytime", "expected"),
@@ -233,18 +283,25 @@ class TestForecastMapping:
     async def test_forecast_uses_the_same_canonical_rain_code(
         self, client: GoogleWeatherClient, request_spy: AsyncMock
     ) -> None:
-        rainy_hour = _hour("2026-08-27T12:00:00Z", 18.7)
+        rainy_hour = _hour("2026-08-27T13:00:00Z", 18.7)
         rainy_hour["weatherCondition"] = {
             "description": {"text": "pluie"},
             "type": "RAIN",
         }
-        request_spy.return_value = {"forecastHours": [rainy_hour]}
+        request_spy.return_value = {
+            "forecastHours": [
+                _hour("2026-08-27T12:00:00Z", 19.0),
+                rainy_hour,
+                _hour("2026-08-27T14:00:00Z", 19.5),
+            ]
+        }
 
         forecast = await client.get_forecast(lat=1.0, lon=2.0, cnt=1)
 
+        # The shower falls between two would-be samples: the block keeps it.
         assert forecast["list"][0]["weather"][0]["main"] == "Rain"
 
-    async def test_hourly_sampled_to_owm_three_hour_entries(
+    async def test_hourly_grouped_into_owm_three_hour_entries(
         self, client: GoogleWeatherClient, request_spy: AsyncMock
     ) -> None:
         request_spy.return_value = {
@@ -256,7 +313,7 @@ class TestForecastMapping:
         forecast = await client.get_forecast(lat=48.85, lon=2.35, cnt=2)
 
         entries = forecast["list"]
-        assert len(entries) == 2  # 6 hourly entries sampled every 3 hours
+        assert len(entries) == 2  # 6 hourly entries in two 3-hour blocks
         assert entries[0]["main"]["temp"] == 20.0
         assert entries[1]["main"]["temp"] == 23.0
         assert entries[0]["pop"] == 0.2  # OWM pop is 0..1
@@ -343,78 +400,19 @@ class TestHourlyForecast:
         assert request_spy.await_args.kwargs["params"]["hours"] == GOOGLE_WEATHER_MAX_FORECAST_HOURS
 
 
-class TestDailyForecast:
-    async def test_hourly_api_day_and_night_labels_produce_a_daytime_daily_summary(
-        self, client: GoogleWeatherClient, request_spy: AsyncMock
-    ) -> None:
-        hours = []
-        for hour in range(24):
-            daytime = 8 <= hour < 17
-            reading = _hour(f"2026-10-05T{hour:02d}:00:00Z", 24 if daytime else 10)
-            reading["isDaytime"] = daytime
-            reading["weatherCondition"]["description"]["text"] = (
-                "Ensoleillé" if daytime else "Dégagé"
-            )
-            hours.append(reading)
-        request_spy.return_value = {"forecastHours": hours}
-        with patch("src.domains.connectors.clients.google_weather_client.track_google_api_call"):
-            result = await client.get_daily_forecast(
-                lat=1.0, lon=2.0, days=1, user_timezone="Europe/Paris", lang="fr"
-            )
-        day = result["daily"][0]
-        assert (day["condition"], day["icon"], day["weather_main"]) == (
-            "Ensoleillé",
-            "01d",
-            "Clear",
-        )
-        assert (day["temp_min"], day["temp_max"]) == (10, 24)
-        # Daily requests still use the established hourly provider path.
-        request_spy.assert_awaited_once()
-        assert request_spy.await_args.args == ("/v1/forecast/hours:lookup",)
-
-    async def test_delegates_to_the_shared_aggregation(self, client: GoogleWeatherClient) -> None:
-        client.get_forecast = AsyncMock(  # type: ignore[method-assign]
-            return_value={
-                "list": [
-                    {
-                        "dt": 1_787_000_000,
-                        "main": {"temp": 20.0, "humidity": 50},
-                        "weather": [{"description": "clair"}],
-                        "wind": {"speed": 2.0},
-                    }
-                ],
-                "city": {"name": "Paris"},
-            }
-        )
-
-        result = await client.get_daily_forecast(
-            lat=1.0, lon=2.0, days=1, user_timezone="Europe/Paris"
-        )
-
-        assert result["city"] == {"name": "Paris"}
-        assert result["daily"][0]["temp_min"] == 20.0
-        assert result["daily"][0]["condition"] == "clair"
-
-
-class TestGeocodeDelegation:
-    async def test_geocode_delegates_to_google_geocoding(self, client: GoogleWeatherClient) -> None:
-        with patch(
-            "src.domains.connectors.clients.google_weather_client.forward_geocode",
-            new=AsyncMock(return_value=(48.85, 2.35, "Paris", "FR")),
-        ):
-            results = await client.geocode("Paris")
-        assert results == [{"lat": 48.85, "lon": 2.35, "name": "Paris", "country": "FR"}]
-
-    async def test_geocode_no_result_is_empty_list(self, client: GoogleWeatherClient) -> None:
-        with patch(
-            "src.domains.connectors.clients.google_weather_client.forward_geocode",
-            new=AsyncMock(return_value=None),
-        ):
-            assert await client.geocode("Nowhere-Ville-Inconnue") == []
-
-
-def _day(year: int, month: int, day: int, low: float, high: float, by_day: str, by_night: str):
+def _day(
+    year: int,
+    month: int,
+    day: int,
+    low: float,
+    high: float,
+    by_day: str,
+    by_night: str,
+    *,
+    ends: str = "2099-01-01T06:00:00Z",
+) -> dict[str, Any]:
     return {
+        "interval": {"endTime": ends},
         "displayDate": {"year": year, "month": month, "day": day},
         "minTemperature": {"degrees": low, "unit": "CELSIUS"},
         "maxTemperature": {"degrees": high, "unit": "CELSIUS"},
@@ -426,7 +424,7 @@ def _day(year: int, month: int, day: int, low: float, high: float, by_day: str, 
 class TestDailySummaries:
     """The card's daily strip in ONE billed request (spec 2026-10-21 W1b)."""
 
-    async def test_one_request_returns_the_providers_own_days(
+    async def test_one_request_reads_the_providers_ten_days(
         self, client: GoogleWeatherClient, request_spy: AsyncMock
     ) -> None:
         request_spy.return_value = {
@@ -435,15 +433,16 @@ class TestDailySummaries:
                 _day(2026, 10, 30, 3.0, 9.0, "CLEAR", "CLEAR"),
             ]
         }
-        with patch(
-            "src.domains.connectors.clients.google_weather_client.track_google_api_call"
-        ) as tracker:
+        with patch(_TRACKER) as tracker:
             days = await client.get_daily_summaries(48.85, 2.35, lang="fr", days=2)
 
         assert request_spy.await_count == 1
-        endpoint, params = request_spy.await_args.args[0], request_spy.await_args.kwargs["params"]
+        request = request_spy.await_args
+        assert request is not None
+        endpoint, params = request.args[0], request.kwargs["params"]
         assert endpoint == "/v1/forecast/days:lookup"
-        assert params["days"] == 2 and params["pageSize"] == 2
+        assert params["days"] == GOOGLE_WEATHER_MAX_FORECAST_DAYS
+        assert params["pageSize"] == GOOGLE_WEATHER_MAX_FORECAST_DAYS
         assert params["unitsSystem"] == "METRIC" and params["languageCode"] == "fr"
         tracker.assert_called_once_with("weather", "/v1/forecast/days:lookup", cached=False)
         assert days == [
@@ -452,12 +451,16 @@ class TestDailySummaries:
                 "temp_min": 4.5,
                 "temp_max": 12.25,
                 "conditions": ["Clouds", "Rain"],
+                "day": {"main": "Clouds", "icon": "04d"},
+                "night": {"main": "Rain", "icon": "10n"},
             },
             {
                 "date": "2026-10-30",
                 "temp_min": 3.0,
                 "temp_max": 9.0,
                 "conditions": ["Clear", "Clear"],
+                "day": {"main": "Clear", "icon": "01d"},
+                "night": {"main": "Clear", "icon": "01n"},
             },
         ]
 
@@ -470,22 +473,22 @@ class TestDailySummaries:
         del undated["displayDate"]
         request_spy.return_value = {"forecastDays": [unreadable, undated]}
 
-        with patch("src.domains.connectors.clients.google_weather_client.track_google_api_call"):
+        with patch(_TRACKER):
             assert await client.get_daily_summaries(1.0, 2.0, lang="en", days=5) == []
 
-    async def test_the_request_is_bounded_by_the_providers_ten_days(
+    async def test_a_reader_of_fewer_days_takes_the_first_ones(
         self, client: GoogleWeatherClient, request_spy: AsyncMock
     ) -> None:
-        request_spy.return_value = {"forecastDays": []}
-        with patch("src.domains.connectors.clients.google_weather_client.track_google_api_call"):
-            await client.get_daily_summaries(1.0, 2.0, lang="en", days=40)
+        request_spy.return_value = {
+            "forecastDays": [_day(2026, 11, n, 1.0, 2.0, "CLEAR", "CLEAR") for n in range(1, 11)]
+        }
+        with patch(_TRACKER):
+            short = await client.get_daily_summaries(1.0, 2.0, lang="en", days=3)
+            capped = await client.get_daily_summaries(1.0, 2.0, lang="en", days=40)
 
-        assert request_spy.await_args.kwargs["params"]["days"] == 10
-
-    def test_the_client_declares_it_serves_daily_summaries(
-        self, client: GoogleWeatherClient
-    ) -> None:
-        assert client.native_daily_summaries is True
+        assert [day["date"] for day in short] == ["2026-11-01", "2026-11-02", "2026-11-03"]
+        assert len(capped) == GOOGLE_WEATHER_MAX_FORECAST_DAYS
+        assert request_spy.await_count == 1
 
     async def test_an_impossible_date_is_left_out(
         self, client: GoogleWeatherClient, request_spy: AsyncMock
@@ -496,7 +499,169 @@ class TestDailySummaries:
                 _day(2026, 3, 1, 3.0, 4.0, "CLEAR", "RAIN"),
             ]
         }
-        with patch("src.domains.connectors.clients.google_weather_client.track_google_api_call"):
+        with patch(_TRACKER):
             days = await client.get_daily_summaries(1.0, 2.0, lang="en", days=2)
 
         assert [day["date"] for day in days] == ["2026-03-01"]
+
+
+class TestDailySummariesCache:
+    """The provider's days are public: one billed request per point, language and TTL."""
+
+    async def test_another_account_at_the_point_reads_the_cache(
+        self, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        request_spy.return_value = {"forecastDays": [_day(2026, 11, 20, 1.0, 9.0, "RAIN", "RAIN")]}
+        first = GoogleWeatherClient(uuid4())
+        first._make_request = request_spy  # type: ignore[method-assign]
+        second = GoogleWeatherClient(uuid4())
+        second._make_request = request_spy  # type: ignore[method-assign]
+
+        with patch(_TRACKER) as tracker:
+            fresh = await first.get_daily_summaries(48.8566, 2.3522, lang="fr", days=5)
+            cached = await second.get_daily_summaries(48.8566, 2.3522, lang="fr", days=5)
+
+        assert cached == fresh
+        assert request_spy.await_count == 1
+        assert [call.kwargs for call in tracker.call_args_list] == [
+            {"cached": False},
+            {"cached": True},
+        ]
+        key = "weather:days:48.857:2.352:fr"
+        assert memory_cache.ttls == {key: settings.weather_cache_forecast_ttl_seconds}
+
+    async def test_each_language_is_its_own_answer(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock
+    ) -> None:
+        request_spy.return_value = {"forecastDays": [_day(2026, 11, 20, 1.0, 9.0, "RAIN", "RAIN")]}
+        with patch(_TRACKER):
+            await client.get_daily_summaries(1.0, 2.0, lang="fr", days=1)
+            await client.get_daily_summaries(1.0, 2.0, lang="en", days=1)
+
+        assert request_spy.await_count == 2
+
+    async def test_a_day_whose_provider_interval_ended_is_dropped(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock
+    ) -> None:
+        """A cached answer outlives its first day: the reader no longer sees it."""
+        request_spy.return_value = {
+            "forecastDays": [
+                _day(2001, 1, 1, 1.0, 9.0, "RAIN", "RAIN", ends="2001-01-02T06:00:00Z"),
+                _day(2099, 1, 2, 2.0, 8.0, "CLEAR", "CLEAR"),
+            ]
+        }
+        with patch(_TRACKER):
+            fresh = await client.get_daily_summaries(1.0, 2.0, lang="fr", days=5)
+            cached = await client.get_daily_summaries(1.0, 2.0, lang="fr", days=5)
+
+        assert [day["date"] for day in fresh] == ["2099-01-02"]
+        assert cached == fresh
+
+    async def test_an_unreadable_cached_value_is_a_miss(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        memory_cache.entries["weather:days:1.000:2.000:fr"] = '{"days": "stale shape"}'
+        request_spy.return_value = {"forecastDays": [_day(2026, 11, 20, 1.0, 9.0, "RAIN", "RAIN")]}
+
+        with patch(_TRACKER):
+            days = await client.get_daily_summaries(1.0, 2.0, lang="fr", days=5)
+
+        assert [day["date"] for day in days] == ["2026-11-20"]
+        assert request_spy.await_count == 1
+
+
+_ALERT: dict[str, Any] = {
+    "alertId": "2.49.0.0.250.0.FR.20261120060046.958021",
+    "alertTitle": {"text": "Vigilance modérée vent", "languageCode": "fr"},
+    "eventType": "WIND",
+    "areaName": "Paris",
+    "dataSource": {"publisher": "METEO_ALARM_FR", "name": "Météo-France"},
+    "polygon": "{}",
+    "severity": "MODERATE",
+    "startTime": "2026-11-20T05:00:00Z",
+    "expirationTime": "2099-11-20T23:00:00Z",
+}
+
+
+def _refusal(status_code: int) -> ConnectorAPIError:
+    return ConnectorAPIError(
+        connector_type="google_weather", status_code=status_code, detail="refused"
+    )
+
+
+class TestPublicAlerts:
+    async def test_the_alerts_are_read_and_cached_for_every_account(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        request_spy.return_value = {"weatherAlerts": [_ALERT], "regionCode": "FR"}
+        other = GoogleWeatherClient(uuid4())
+        other._make_request = request_spy  # type: ignore[method-assign]
+
+        with patch(_TRACKER) as tracker:
+            answer = await client.get_public_alerts(48.8566, 2.3522, lang="fr")
+            again = await other.get_public_alerts(48.8566, 2.3522, lang="fr")
+
+        request = request_spy.await_args
+        assert request is not None
+        endpoint, params = request.args[0], request.kwargs["params"]
+        assert endpoint == "/v1/publicAlerts:lookup"
+        assert params == {
+            "location.latitude": 48.8566,
+            "location.longitude": 2.3522,
+            "languageCode": "fr",
+            "pageSize": GOOGLE_WEATHER_PUBLIC_ALERTS_PAGE_SIZE,
+        }
+        assert answer["covered"] is True and answer["region"] == "FR"
+        assert [alert["title"] for alert in answer["alerts"]] == ["Vigilance modérée vent"]
+        assert answer["alerts"][0]["severity"] is PublicAlertSeverity.MODERATE
+        assert again == answer
+        assert again["alerts"][0]["severity"] is PublicAlertSeverity.MODERATE
+        assert request_spy.await_count == 1
+        assert [call.kwargs for call in tracker.call_args_list] == [
+            {"cached": False},
+            {"cached": True},
+        ]
+        assert memory_cache.ttls == {
+            "weather:alerts:48.857:2.352:fr": settings.weather_cache_alerts_ttl_seconds
+        }
+
+    async def test_a_point_the_provider_does_not_cover_is_stated_unbilled(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        request_spy.side_effect = _refusal(404)
+
+        with patch(_TRACKER) as tracker:
+            answer = await client.get_public_alerts(0.0, -140.0, lang="fr")
+            again = await client.get_public_alerts(0.0, -140.0, lang="fr")
+
+        assert answer == again == not_covered()
+        assert request_spy.await_count == 1
+        tracker.assert_not_called()
+        assert memory_cache.ttls == {
+            "weather:alerts:0.000:-140.000:fr": WEATHER_ALERTS_NOT_COVERED_TTL_SECONDS
+        }
+
+    async def test_any_other_refusal_is_raised_and_nothing_cached(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        request_spy.side_effect = _refusal(503)
+
+        with patch(_TRACKER), pytest.raises(ConnectorAPIError):
+            await client.get_public_alerts(1.0, 2.0, lang="fr")
+
+        assert memory_cache.entries == {}
+
+    async def test_a_cached_alert_that_ended_is_no_longer_listed(
+        self, client: GoogleWeatherClient, request_spy: AsyncMock, memory_cache: _MemoryCache
+    ) -> None:
+        ended = {**_ALERT, "alertId": "ended", "expirationTime": "2001-01-01T00:00:00Z"}
+        request_spy.return_value = {"weatherAlerts": [ended, _ALERT]}
+
+        with patch(_TRACKER):
+            answer = await client.get_public_alerts(1.0, 2.0, lang="fr")
+            cached = await client.get_public_alerts(1.0, 2.0, lang="fr")
+
+        assert [alert["id"] for alert in answer["alerts"]] == [_ALERT["alertId"]]
+        assert cached == answer
+        stored = json.loads(memory_cache.entries["weather:alerts:1.000:2.000:fr"])
+        assert len(stored["alerts"]) == 2

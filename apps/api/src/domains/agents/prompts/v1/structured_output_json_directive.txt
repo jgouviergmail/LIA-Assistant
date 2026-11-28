@@ -1,0 +1,1 @@
+Return your complete result as JSON matching the provided response schema. Task instructions referring to a structured tool describe this JSON result; no tool call is needed. Even when nothing is found, return an explicit result with the appropriate empty fields. Do not omit the response.

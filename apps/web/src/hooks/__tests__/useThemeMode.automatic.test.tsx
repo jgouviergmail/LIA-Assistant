@@ -44,20 +44,26 @@ afterEach(() => vi.useRealTimers());
 describe('one automatic display owner', () => {
   it('keeps a failed local choice through a late profile read and clears its error for a new account', async () => {
     state.mutate.mockRejectedValueOnce(new Error('offline'));
-    const { result, rerender } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
-    await act(async () => { await result.current.apply({ mode: 'dark', oled: true }); });
+    const { result, rerender } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
+    await act(async () => {
+      await result.current.apply({ mode: 'dark', oled: true });
+    });
     state.user = { ...state.user, theme: 'light' };
-    rerender();
+    await act(async () => rerender());
     expect(document.documentElement).toHaveAttribute('data-oled');
     expect(result.current.saveError).toBe(true);
     state.user = { ...state.user, id: 'new-owner' };
-    rerender();
+    await act(async () => rerender());
     expect(document.documentElement).not.toHaveAttribute('data-oled');
     expect(result.current.saveError).toBe(false);
   });
   it('adopts an OLED choice made in another tab even when no schedule is stored', async () => {
     state.user = { ...state.user, theme: 'dark' };
-    const { result } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+    const { result } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
     expect(result.current.oled).toBe(false);
     await act(async () => {
       localStorage.setItem(OLED_STORAGE_KEY, '1');
@@ -68,7 +74,9 @@ describe('one automatic display owner', () => {
   });
   it('keeps an unsaved schedule in the next explicit preference write', async () => {
     state.mutate.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
-    const { result } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+    const { result } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
     await act(async () => {
       await result.current.setSchedule({ lightStartMinute: 480, darkStartMinute: 1260 });
     });
@@ -88,10 +96,12 @@ describe('one automatic display owner', () => {
     expect(result.current.saveError).toBe(false);
   });
   it('refuses a retained callback from a previous account', async () => {
-    const { result, rerender } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+    const { result, rerender } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
     const previousApply = result.current.apply;
     state.user = { ...state.user, id: 'new-owner', theme: 'light' };
-    rerender();
+    await act(async () => rerender());
     state.setTheme.mockClear();
     await act(async () => {
       await previousApply({ mode: 'dark', oled: true });
@@ -102,7 +112,9 @@ describe('one automatic display owner', () => {
   });
 
   it('refuses a retained callback after the provider unmounts', async () => {
-    const { result, unmount } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+    const { result, unmount } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
     const apply = result.current.apply;
     unmount();
     state.setTheme.mockClear();
@@ -110,13 +122,15 @@ describe('one automatic display owner', () => {
     expect(state.mutate).not.toHaveBeenCalled();
     expect(state.setTheme).not.toHaveBeenCalled();
   });
-  it('shares a clock and crosses the boundary without a profile write', () => {
-    const { result, unmount } = renderHook(() => [useThemeMode(), useThemeMode()], {
-      wrapper: ThemeModeProvider,
-    });
+  it('shares a clock and crosses the boundary without a profile write', async () => {
+    const { result, unmount } = await act(async () =>
+      renderHook(() => [useThemeMode(), useThemeMode()], {
+        wrapper: ThemeModeProvider,
+      })
+    );
     expect(result.current.every(value => value.mode === 'auto')).toBe(true);
     const timers = vi.getTimerCount();
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(THEME_CLOCK_INTERVAL_MS);
     });
     expect(state.setTheme).toHaveBeenLastCalledWith('dark');
@@ -126,14 +140,14 @@ describe('one automatic display owner', () => {
     expect(vi.getTimerCount()).toBeLessThan(timers);
   });
 
-  it('resolves immediately after sleep and after a backwards clock correction', () => {
-    renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
-    act(() => {
+  it('resolves immediately after sleep and after a backwards clock correction', async () => {
+    await act(async () => renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider }));
+    await act(async () => {
       vi.setSystemTime(new Date('2026-11-09T01:00:00Z'));
       window.dispatchEvent(new Event('pageshow'));
     });
     expect(state.setTheme).toHaveBeenLastCalledWith('dark');
-    act(() => {
+    await act(async () => {
       vi.setSystemTime(new Date('2026-11-08T12:00:00Z'));
       window.dispatchEvent(new Event('focus'));
     });
@@ -141,7 +155,9 @@ describe('one automatic display owner', () => {
   });
 
   it('leaves automatic mode when the person chooses a manual mode', async () => {
-    const { result } = renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+    const { result } = await act(async () =>
+      renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider })
+    );
     await act(async () => {
       await result.current.apply({ mode: 'dark', oled: true });
     });
@@ -152,14 +168,14 @@ describe('one automatic display owner', () => {
     );
     expect(localStorage.getItem(THEME_SCHEDULE_STORAGE_KEY)).toBeNull();
     state.setTheme.mockClear();
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(THEME_CLOCK_INTERVAL_MS);
     });
     expect(state.setTheme).not.toHaveBeenCalled();
   });
 
-  it('ignores another account schedule in cross-tab storage events', () => {
-    renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider });
+  it('ignores another account schedule in cross-tab storage events', async () => {
+    await act(async () => renderHook(() => useThemeMode(), { wrapper: ThemeModeProvider }));
     localStorage.setItem(
       THEME_SCHEDULE_STORAGE_KEY,
       JSON.stringify({
@@ -170,7 +186,7 @@ describe('one automatic display owner', () => {
       })
     );
     state.setTheme.mockClear();
-    act(() =>
+    await act(async () =>
       window.dispatchEvent(new StorageEvent('storage', { key: THEME_SCHEDULE_STORAGE_KEY }))
     );
     expect(state.setTheme).not.toHaveBeenCalled();

@@ -170,6 +170,7 @@ function shown(id: string, isRead: boolean): WorkbenchItemState<MailMessage> {
       attachments: [],
     },
     loading: false,
+    refreshing: false,
     error: null,
     refresh: vi.fn(),
     setItem: vi.fn(),
@@ -192,6 +193,7 @@ describe('useFirstLook', () => {
     openId: null,
     folderHref: () => '',
     messageHref: () => '',
+    inboxMessageHref: () => '',
     openMessage: vi.fn(),
     replaceMessage: vi.fn(),
     closeMessage: vi.fn(),
@@ -199,76 +201,111 @@ describe('useFirstLook', () => {
     ...change,
   });
   const inbox = asked();
+  /** What is listed: the folder the address names, unless a search narrows it. */
+  const listed = (address: MailAddress, search = '') => `${address.folder}|${search}`;
   const look = (
     initial: { address?: MailAddress; rows?: readonly MailSummary[]; wide?: boolean } = {}
   ) =>
-    renderHook(({ address, rows, wide }) => useFirstLook(address, rows, wide), {
+    renderHook(({ address, rows, wide, listing }) => useFirstLook(address, rows, wide, listing), {
       initialProps: {
         address: initial.address ?? inbox,
         rows: initial.rows ?? [summary('m1'), summary('m2')],
         wide: initial.wide ?? true,
+        listing: listed(initial.address ?? inbox),
       },
     });
+
+  /** The props of a rerender: the inbox listed, wide, unless said otherwise. */
+  const at = (
+    rows: readonly MailSummary[],
+    change: { address?: MailAddress; wide?: boolean; search?: string } = {}
+  ) => {
+    const address = change.address ?? inbox;
+    return { address, rows, wide: change.wide ?? true, listing: listed(address, change.search) };
+  };
 
   it('shows the first row once the listing lands', () => {
     const { result, rerender } = look({ rows: NOTHING });
     expect(result.current.openId).toBeNull();
 
-    rerender({ address: inbox, rows: [summary('m1'), summary('m2')], wide: true });
+    rerender(at([summary('m1'), summary('m2')]));
 
     expect(result.current.openId).toBe('m1');
   });
 
-  it('keeps what it shows when a message arrives', () => {
+  it('keeps what it shows when a message arrives above it, or a sort moves it', () => {
     const { result, rerender } = look();
 
-    rerender({ address: inbox, rows: [summary('new'), summary('m1')], wide: true });
+    rerender(at([summary('new'), summary('m1')]));
+    expect(result.current.openId).toBe('m1');
+    rerender(at([summary('m2'), summary('new'), summary('m1')]));
 
     expect(result.current.openId).toBe('m1');
   });
 
-  it('lets go of it for good when it is closed', () => {
+  it('shows the first again once the message the person opened closes', () => {
     const { result, rerender } = look();
 
-    act(() => result.current.closeMessage());
-    rerender({ address: inbox, rows: [summary('new'), summary('m1')], wide: true });
+    rerender(at([summary('m1')], { address: asked({ openId: 'm2' }) }));
+    expect(result.current.openId).toBe('m2');
+    rerender(at([summary('m1')]));
 
-    expect(result.current.openId).toBeNull();
+    expect(result.current.openId).toBe('m1');
     expect(inbox.closeMessage).not.toHaveBeenCalled();
   });
 
-  it('gives way to what the person opens, and stays gone when that closes', () => {
+  it('takes the new first once the one shown leaves the list', () => {
     const { result, rerender } = look();
 
-    rerender({ address: asked({ openId: 'm2' }), rows: [summary('m1')], wide: true });
+    rerender(at([summary('m2'), summary('m3')]));
+
     expect(result.current.openId).toBe('m2');
-    rerender({ address: inbox, rows: [summary('m1')], wide: true });
-
-    expect(result.current.openId).toBeNull();
   });
 
-  it('stays gone once the person left the inbox and came back', () => {
+  it('shows the first of every folder and of a search, never an empty reader', () => {
     const { result, rerender } = look();
 
-    rerender({ address: asked({ folder: 'system:sent' }), rows: [summary('s1')], wide: true });
-    expect(result.current.openId).toBeNull();
-    rerender({ address: inbox, rows: [summary('m1')], wide: true });
+    rerender(at([summary('s1')], { address: asked({ folder: 'system:sent' }) }));
+    expect(result.current.openId).toBe('s1');
+    rerender(at([summary('hit')], { search: 'budget' }));
 
-    expect(result.current.openId).toBeNull();
+    expect(result.current.openId).toBe('hit');
   });
 
-  it('shows nothing on a visit that started on a message or in another folder', () => {
+  it('starts another listing on its own first, even one that holds the message shown', () => {
+    const starred = asked({ folder: 'system:starred' });
+    const { result, rerender } = look();
+
+    // A new listing is read from nothing: no frame answers it with the last one's rows.
+    rerender(at(NOTHING, { address: starred }));
+    rerender(at([summary('s1'), summary('m1')], { address: starred }));
+    expect(result.current.openId).toBe('s1');
+    rerender(at([summary('m1'), summary('m2')], { search: 'agenda' }));
+
+    expect(result.current.openId).toBe('m1');
+  });
+
+  it('shows nothing while nothing is listed, and the first once something is', () => {
+    const label = asked({ folder: 'Label_7' });
+    const { result, rerender } = look({ address: label, rows: NOTHING });
+    expect(result.current.openId).toBeNull();
+
+    rerender(at([summary('l1')], { address: label }));
+
+    expect(result.current.openId).toBe('l1');
+  });
+
+  it('gives way to the message the address names', () => {
     expect(look({ address: asked({ openId: 'm2' }) }).result.current.openId).toBe('m2');
-    expect(look({ address: asked({ folder: 'system:sent' }) }).result.current.openId).toBeNull();
   });
 
   it('shows nothing where the reader takes the list’s place, and hands the address back', () => {
     const { result, rerender } = look({ wide: false });
     expect(result.current.openId).toBeNull();
 
-    rerender({ address: inbox, rows: [summary('m1')], wide: true });
+    rerender(at([summary('m1')]));
     expect(result.current.openId).toBe('m1');
-    rerender({ address: inbox, rows: [summary('m1')], wide: false });
+    rerender(at([summary('m1')], { wide: false }));
 
     expect(result.current.openId).toBeNull();
   });

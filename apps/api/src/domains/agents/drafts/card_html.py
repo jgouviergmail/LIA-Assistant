@@ -138,37 +138,47 @@ _ROW_ICONS: dict[str, str] = {
 }
 
 
+def _symbol(name: str) -> str:
+    """A Material Symbols marker, which the chat draws in the person's icon style."""
+    return f'<span class="material-symbols-outlined">{escape_html(name)}</span>'
+
+
 def _row_html(row: Row, separator: str) -> str:
     icon_name = _ROW_ICONS.get(row.key or "")
-    icon = (
-        f'<span class="material-symbols-outlined">{escape_html(icon_name)}</span>'
-        if icon_name
-        else ""
-    )
+    icon = _symbol(icon_name) if icon_name else ""
     text = f"<strong>{escape_html(row.label)}</strong>{escape_html(separator)}{escape_html(shown_value(row.value))}"
     return f'<div class="lia-d-row">{icon}<span>{text}</span></div>'
 
 
 def _note_html(note: Note) -> str:
+    """A note as a detail row: a link wears the link icon; its emoji is the Markdown's."""
     text = escape_html(shown_value(note.text))
     href = safe_url(note.href) if note.href else ""
+    icon = ""
     if href:
         text = f'<a href="{href}" target="_blank" rel="noopener">{text}</a>'
-    if note.emoji:
-        text = f"{escape_html(note.emoji)} {text}"
-    return f'<div class="lia-d-row"><span>{text}</span></div>'
+        icon = _symbol(Icons.LINK)
+    return f'<div class="lia-d-row">{icon}<span>{text}</span></div>'
 
 
 def _block_html(block: Block) -> str:
     shown = shown_value(block.text, one_row=False)
     text = "<br>".join(escape_html(line) for line in shown.split("\n"))
-    return render_section_header(block.label, Icons.DESCRIPTION, "indigo") + render_desc_block(
-        text, with_border=False
-    )
+    icon_name = _ROW_ICONS.get(block.key or "", Icons.DESCRIPTION)
+    return render_section_header(block.label, icon_name, "indigo") + render_desc_block(text)
 
 
 #: The illustration colour of a result, by its outcome mark.
 _MARK_COLORS: dict[str, str] = {"✅": "green", "⚠️": "amber", "🚫": "gray", "❌": "red"}
+
+#: The icon an outcome wears on the HTML card, by its mark: the mark itself is
+#: an emoji, which no icon style draws (owner request 2026-11-24).
+_MARK_ICONS: dict[str, str] = {
+    "✅": Icons.SUCCESS,
+    "⚠️": Icons.WARNING,
+    "🚫": Icons.BLOCK,
+    "❌": Icons.ERROR,
+}
 
 
 #: LIA's own emphasis in a result's headline (``phone_call``); a value's marks
@@ -196,10 +206,10 @@ def _headline_html(headline: str) -> str:
     )
 
 
-def _card_top(emoji: str, title_html: str, color: str) -> str:
+def _card_top(icon_name: str, title_html: str, color: str) -> str:
     return (
         '<div class="lia-card-top">'
-        f'<div class="lia-illus lia-illus--{color}"><span style="font-size:var(--lia-text-lg)">{escape_html(emoji)}</span></div>'
+        f'<div class="lia-illus lia-illus--{color}">{_symbol(icon_name)}</div>'
         '<div class="lia-card-top__info">'
         f'<div class="lia-card-top__title">{title_html}</div>'
         "</div></div>"
@@ -219,16 +229,20 @@ def _lines_html(lines: tuple[Row | Note | Block, ...], separator: str) -> list[s
 
 
 def _item_html(item: ResultItem, separator: str, first: bool) -> str:
-    first_class = " lia-sec--first" if first else ""
-    title = f"{item.mark} {shown_value(item.label)}".strip()
+    title = shown_value(item.label)
     if item.secondary:
         title += f" — {shown_value(item.secondary)}"
     parts = [
-        f'<div class="lia-sec{first_class}"><span class="lia-sec__label">{escape_html(title)}</span></div>'
+        render_section_header(
+            title,
+            _MARK_ICONS.get(item.mark, Icons.INFO),
+            _MARK_COLORS.get(item.mark, "indigo"),
+            first=first,
+        )
     ]
     parts.extend(_row_html(row, separator) for row in item.fields)
     if item.excerpt:
-        parts.append(render_desc_block(escape_html(shown_value(item.excerpt)), with_border=False))
+        parts.append(render_desc_block(escape_html(shown_value(item.excerpt))))
     return "".join(parts)
 
 
@@ -242,11 +256,13 @@ def to_html_result(spec: ResultSpec) -> str:
         One line of HTML: the outcome on top, then the single result's rows
         and blocks, or one section per batch item with its key fields.
     """
-    color = _MARK_COLORS.get(spec.mark, "indigo")
-    # The illustration wears the family's emoji and the title its mark; with
-    # no family (an unknown type), the mark moves to the illustration.
-    title = f"{spec.mark} {spec.headline}".strip() if spec.emoji else spec.headline
-    top = _card_top(spec.emoji or spec.mark, _headline_html(title), color)
+    # The outcome is the result's news: its icon, in its colour, heads the card
+    # and the headline says it in words (the emojis are the Markdown form's).
+    top = _card_top(
+        _MARK_ICONS.get(spec.mark, Icons.INFO),
+        _headline_html(spec.headline),
+        _MARK_COLORS.get(spec.mark, "indigo"),
+    )
     parts = _lines_html(spec.lines, spec.separator)
     parts.extend(
         _item_html(item, spec.separator, first=index == 0) for index, item in enumerate(spec.items)
@@ -264,10 +280,11 @@ def to_html_card(spec: CardSpec) -> str:
         spec: The card's description.
 
     Returns:
-        One line of HTML: the emoji and the title on top, the rows and notes as
-        detail rows, each block as a section over a description block.
+        One line of HTML: the draft type's icon and the title on top, the rows
+        and notes as detail rows, each block as a section over a description
+        block.
     """
-    top = _card_top(spec.emoji, escape_html(shown_value(spec.title)), "indigo")
+    top = _card_top(spec.icon or Icons.INFO, escape_html(shown_value(spec.title)), "indigo")
     parts = _lines_html(spec.lines, spec.separator)
     return compact_html(
         f'<div class="lia-card lia-draft">{top}'

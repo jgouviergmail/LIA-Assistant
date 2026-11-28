@@ -1,7 +1,7 @@
 """Telephony agent tools — ``place_phone_call`` (spec P3.3/P3.4).
 
 ``place_phone_call`` is a draft-producing tool: it verifies the user's
-per-user ``ELEVENLABS_TELEPHONY`` connector is active, resolves the callee to an
+per-user telephony connector is active, resolves the callee to an
 E.164 number (a raw number is used as-is; a name is resolved against the active
 contacts provider), and returns a ``PHONE_CALL`` draft that requires HITL
 confirmation. The call is only dialed after the user confirms, via
@@ -13,7 +13,6 @@ The caller-facing failure/clarification strings live in ``core.i18n_telephony``
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -29,6 +28,25 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.drafts import PhoneCallDraftInput
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
+
+# The contacts search and the reading of a person are shared with the SMS tools (§ 5.8); the
+# call keeps its own rule — a person's FIRST number — under the names its tests patch.
+from src.domains.agents.tools.contact_lines import (
+    person_all_phones as _person_all_phones,
+)
+from src.domains.agents.tools.contact_lines import (
+    person_display_name as _person_display_name,
+)
+from src.domains.agents.tools.contact_lines import (
+    person_first_phone as _person_first_phone,
+)
+from src.domains.agents.tools.contact_lines import persons_of as _persons_of
+from src.domains.agents.tools.contact_lines import (
+    search_contacts_raw as _search_contacts_raw,
+)
+from src.domains.agents.tools.contact_lines import (
+    strip_trailing_annotations as _strip_trailing_annotations,
+)
 from src.domains.agents.tools.decorators import connector_tool, with_user_preferences
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import parse_user_id, validate_runtime_config
@@ -71,40 +89,12 @@ _STATUS_TO_PHRASE: dict[str, str] = {
     # made exactly the call's (owner decision 2026-11-11): refused rather than
     # dialled wrong. Transient — the next attempt re-syncs.
     "agent_sync_failed": "agent_sync_failed",
+    # The agent of a vendor that runs a PUBLISHED version waits for the person
+    # (ADR-393): never published, or carrying edits LIA will not publish for
+    # them. No retry: the sentence says what to do on the vendor's portal.
+    "agent_unpublished": "agent_unpublished",
+    "agent_draft_pending": "agent_draft_pending",
 }
-
-
-def _strip_trailing_annotations(contact: str) -> str:
-    """Drop trailing parenthetical annotations an LLM may append to a name.
-
-    ``"Léa Lemoine (my wife)"`` -> ``"Léa Lemoine"``. Only TRAILING groups are
-    stripped, and only as a retry fallback — contacts legitimately named with a
-    parenthetical (e.g. ``"Jean Dupont (plombier)"``) still match exact-first.
-    """
-    return re.sub(r"(?:\s*\([^)]*\))+\s*$", "", contact).strip()
-
-
-def _person_display_name(person: dict) -> str:
-    """First display name of a Google People person, or '?' when absent."""
-    names = person.get("names") or []
-    return names[0].get("displayName", "?") if names else "?"
-
-
-def _person_first_phone(person: dict) -> str:
-    """First dialable phone of a Google People person, or '' when absent.
-
-    Prefers ``canonicalForm`` (E.164, e.g. ``+33682511639``) over ``value``
-    (display formatting, e.g. ``"06 82 51 16 39"``); the value fallback is
-    normalized so the dial never receives spaces/dots.
-    """
-    phones = person.get("phoneNumbers") or []
-    if not phones:
-        return ""
-    canonical = phones[0].get("canonicalForm", "")
-    if canonical:
-        return canonical
-    value = phones[0].get("value", "")
-    return normalize_phone(value) if value else ""
 
 
 @dataclass(frozen=True)
@@ -115,38 +105,6 @@ class _CalleeResolution:
     name: str = ""
     phone: str = ""
     candidates: list[tuple[str, str]] = field(default_factory=list)
-
-
-async def _search_contacts_raw(
-    user_id: UUID, query: str, max_results: int = 5, fields: list[str] | None = None
-) -> dict[str, Any]:
-    """One search against the active contacts provider, payload untouched.
-
-    The single place this module opens a contacts client, so the by-name and
-    by-number lookups cannot drift on connector resolution or credentials.
-
-    Args:
-        user_id: Owner of the address book.
-        query: What the provider is asked for (a name, or a number).
-        max_results: Provider-side cap.
-        fields: Field projection; defaults to names + phone numbers, which is
-            all either caller needs — no other contact detail is requested.
-
-    Returns:
-        The provider payload, or an empty result when no contacts connector is
-        usable (no connector, no credentials, no client class).
-    """
-    from src.domains.connectors.active_client import ActiveClient, open_active_client
-
-    # The shared door (ADR-304): no session held while the provider answers,
-    # and the client closed on every path — it never was here.
-    async with open_active_client("contacts", user_id) as opened:
-        if not isinstance(opened, ActiveClient):
-            return {"results": []}
-        result: dict[str, Any] = await opened.client.search_contacts(
-            query, max_results=max_results, fields=fields or ["names", "phoneNumbers"]
-        )
-        return result
 
 
 async def _search_contacts_with_phones(
@@ -170,32 +128,13 @@ def _extract_candidates(result: dict) -> tuple[list[tuple[str, str]], str | None
     Microsoft/Apple by parity — see their ``search_contacts``); an unwrapped
     person is tolerated defensively.
     """
-    persons = [
-        (r.get("person") or r) for r in (result.get("results", []) or []) if isinstance(r, dict)
-    ]
+    persons = _persons_of(result)
     if not persons:
         return [], None
     candidates = [
         (_person_display_name(p), _person_first_phone(p)) for p in persons if _person_first_phone(p)
     ]
     return candidates, _person_display_name(persons[0])
-
-
-def _person_all_phones(person: dict) -> list[str]:
-    """EVERY dialable number of a person, normalized — not just the first.
-
-    ``_person_first_phone`` reads ``phones[0]``, which is the right answer when
-    CALLING a name. Verifying a reverse lookup against it would reject a
-    contact whose matching number happens to sit second: a false negative that
-    leaves the relationship split under a raw number.
-    """
-    numbers: list[str] = []
-    for entry in person.get("phoneNumbers") or []:
-        canonical = entry.get("canonicalForm") or ""
-        value = canonical or normalize_phone(entry.get("value", "") or "")
-        if value:
-            numbers.append(value)
-    return numbers
 
 
 async def _lookup_name_for_number(user_id: UUID, number: str) -> str | None:
@@ -216,11 +155,7 @@ async def _lookup_name_for_number(user_id: UUID, number: str) -> str | None:
     try:
         for variant in number_search_variants(number):
             payload = await _search_contacts_raw(user_id, variant)
-            persons = [
-                (r.get("person") or r)
-                for r in (payload.get("results") or [])
-                if isinstance(r, dict)
-            ]
+            persons = _persons_of(payload)
             named = [
                 person
                 for person in persons
@@ -273,7 +208,7 @@ async def _resolve_callee(user_id: UUID, contact: str) -> _CalleeResolution:
 
 
 async def _telephony_connector_active(user_id: UUID) -> bool:
-    """Whether the user's ELEVENLABS_TELEPHONY connector is active (the guard)."""
+    """Whether the user has an active telephony connector, whichever the vendor (the guard)."""
     from src.domains.telephony.connector import TelephonyConnectorService
     from src.infrastructure.database.session import get_db_context
 

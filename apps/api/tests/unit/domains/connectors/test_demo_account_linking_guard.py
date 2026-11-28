@@ -142,7 +142,6 @@ READ_ONLY_ROUTES: dict[str, str] = {
     "/connectors/api-key/{connector_id}/info": "metadata of an existing API-key connector",
     # Content proxies, each scoped to a connector that must already exist.
     "/connectors/gmail/attachment/{message_id}/{attachment_id}": "attachment of one's own mail",
-    "/connectors/google-drive/thumbnail/{file_id}": "thumbnail of one's own file",
     "/connectors/google-places/photo/{photo_name:path}": "photo of a place already returned",
     "/connectors/google-location/static-map": "map image for a location already resolved",
     "/connectors/google-routes/static-map": "map image for a route already computed",

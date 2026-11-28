@@ -23,8 +23,10 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from src.core.exceptions import ConnectorAPIError
 from src.domains.connectors.clients.apple_email_client import AppleEmailClient
 from src.domains.connectors.clients.apple_imap import ImapMessageNotFoundError
+from src.domains.connectors.clients.gmail_html_mixin import shown_body
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.microsoft_outlook_client import MicrosoftOutlookClient
 from src.domains.connectors.schemas import AppleCredentials, ConnectorCredentials
@@ -77,6 +79,13 @@ def _part(mime: str, data: bytes, *, charset: str = "utf-8", filename: str = "")
     }
 
 
+def _transcoded(mime: str, text: str, *, charset: str) -> dict[str, Any]:
+    """A text part as Gmail serves it: UTF-8 bytes, the size of the charset it names."""
+    part = _part(mime, text.encode(), charset=charset)
+    part["body"]["size"] = len(text.encode(charset))
+    return part
+
+
 def _multipart(mime: str, *parts: dict[str, Any]) -> dict[str, Any]:
     return {"mimeType": mime, "filename": "", "headers": [], "body": {"size": 0}, "parts": parts}
 
@@ -108,6 +117,37 @@ class TestGmail:
         )
 
         assert await self._html(client, payload) == HTML
+
+    async def test_a_part_gmail_transcoded_to_utf8_is_read_as_it_is_served(
+        self, client: GoogleGmailClient
+    ) -> None:
+        """Measured in production, 2026-11-25: a part naming ``iso-8859-1`` is served
+        as UTF-8, and its ``size`` still counts the bytes of the charset it names."""
+        payload = _multipart(
+            "multipart/alternative",
+            _transcoded("text/plain", "Le budget est prêt.", charset="iso-8859-1"),
+            _transcoded("text/html", HTML, charset="iso-8859-1"),
+        )
+
+        assert await self._html(client, payload) == HTML
+
+    def test_the_words_shown_of_a_transcoded_part_keep_their_accents(self) -> None:
+        payload = _multipart(
+            "multipart/alternative",
+            _transcoded("text/plain", "Le budget est prêt.", charset="iso-8859-1"),
+            _transcoded("text/html", HTML, charset="iso-8859-1"),
+        )
+
+        assert shown_body(payload) == "Le budget est prêt."
+
+    async def test_an_html_part_that_is_not_base64_is_refused_not_read_as_empty(
+        self, client: GoogleGmailClient
+    ) -> None:
+        part = _part("text/html", HTML.encode())
+        part["body"]["data"] = "not base64 !"
+
+        with pytest.raises(ConnectorAPIError):
+            await self._html(client, part)
 
     async def test_a_message_that_is_only_html(self, client: GoogleGmailClient) -> None:
         assert await self._html(client, _part("text/html", HTML.encode())) == HTML

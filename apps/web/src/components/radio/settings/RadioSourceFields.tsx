@@ -14,6 +14,7 @@ import {
   Cake,
   CheckCheck,
   CloudSun,
+  Drama,
   HeartPulse,
   ListTodo,
   Mail,
@@ -23,6 +24,7 @@ import {
   MessagesSquare,
   Radio,
   Ticket,
+  Timer,
   UserRound,
   Users,
   type LucideIcon,
@@ -55,6 +57,9 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
   spaces: BookOpen,
   bookmarks: Bookmark,
   conversation: MessagesSquare,
+  // The marks the two workspaces wear in the navigation.
+  focus: Timer,
+  theatre: Drama,
 };
 
 export function RadioSourceFields({ lng, options, preferences, onChange }: RadioFieldsProps) {

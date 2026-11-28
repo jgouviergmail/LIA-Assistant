@@ -24,7 +24,9 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from functools import partial
 from typing import Any, TypeVar
+from uuid import UUID
 
 from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -35,8 +37,10 @@ from src.core.constants import (
     EMBEDDING_PROVIDER_DELAY_JITTER_SECONDS,
     EMBEDDING_PROVIDER_DELAY_MARGIN_SECONDS,
 )
-from src.core.exceptions import MaxRetriesExceededError
+from src.core.exceptions import MaxRetriesExceededError, UsageLimitExceededError
 from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur
+from src.infrastructure.llm.embedding_batches import embedding_document_batches
+from src.infrastructure.llm.embedding_context import embedding_owner
 from src.infrastructure.llm.embedding_errors import (
     embedding_retry_reason,
     is_transient_embedding_error,
@@ -45,6 +49,8 @@ from src.infrastructure.llm.embedding_errors import (
 from src.infrastructure.llm.embedding_patience import embeddings_may_wait
 from src.infrastructure.llm.providers.adapter import configured_api_key, environment_key
 from src.infrastructure.llm.tracked_embeddings import (
+    EMBEDDING_FAILED,
+    EMBEDDING_SUCCEEDED,
     embedding_api_calls_total,
     embedding_api_latency_seconds,
     embedding_call_outcomes_total,
@@ -53,7 +59,9 @@ from src.infrastructure.llm.tracked_embeddings import (
     embedding_shaper_outcomes_total,
     embedding_tokens_consumed_total,
 )
+from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.observability.series_at_zero import export_at_zero
 from src.infrastructure.rate_limiting.slot_waiter import wait_for_slot
 from src.infrastructure.utils.retry import retry_async
 
@@ -315,6 +323,14 @@ class GeminiRetrievalEmbeddings(Embeddings):
         # Strip "models/" prefix for metrics and pricing DB lookup
         # (pricing table uses "gemini-embedding-001", not "models/gemini-embedding-001")
         self.model_name = model.removeprefix("models/")
+        # Only this object knows the model it labels with: its outcome series exist
+        # from the moment it can be called, so EmbeddingOperationsFailing reads the
+        # first give-up, the boot's included (ADR-119).
+        export_at_zero(
+            embedding_call_outcomes_total,
+            model=(self.model_name,),
+            outcome=(EMBEDDING_SUCCEEDED, EMBEDDING_FAILED),
+        )
         self.output_dimensionality = output_dimensionality
         self._model = model
         self._key_resolver = key_resolver
@@ -418,15 +434,21 @@ class GeminiRetrievalEmbeddings(Embeddings):
         """
         texts = _exact_strs(texts)
         client = self._client_for_call()
-        return await self._async_tracked_call(
-            lambda: client.aembed_documents(
-                texts,
-                task_type="RETRIEVAL_DOCUMENT",
-                output_dimensionality=self.output_dimensionality,
-            ),
-            texts=texts,
-            operation="embed_documents",
-        )
+        vectors: list[list[float]] = []
+        for batch in embedding_document_batches(texts):
+            vectors.extend(
+                await self._async_tracked_call(
+                    partial(
+                        client.aembed_documents,
+                        batch,
+                        task_type="RETRIEVAL_DOCUMENT",
+                        output_dimensionality=self.output_dimensionality,
+                    ),
+                    texts=batch,
+                    operation="embed_documents",
+                )
+            )
+        return vectors
 
     async def aembed_query(self, text: str, **kwargs: Any) -> list[float]:
         """Async embed query with task_type=RETRIEVAL_QUERY.
@@ -494,6 +516,7 @@ class GeminiRetrievalEmbeddings(Embeddings):
         factory: Callable[[], Awaitable[T]],
         token_count: int,
         operation: str,
+        user_id: str | UUID | None = None,
     ) -> T:
         """One provider call, tracked and billed. Raises so the retry can act.
 
@@ -516,6 +539,12 @@ class GeminiRetrievalEmbeddings(Embeddings):
         # cannot answer on its own.
         embedding_shaper_outcomes_total.labels(model=self.model_name, outcome=outcome.value).inc()
 
+        # Admission belongs to the HTTP request, including a retry or an SDK
+        # sub-batch. Refusal is not a provider failure and must never be retried.
+        await enforce_usage_limit(
+            user_id if user_id is not None else embedding_owner(), layer="embedding"
+        )
+
         # Timed AFTER the wait: `embedding_api_latency_seconds` answers "how slow
         # is the provider", and folding our own queueing into it would make the
         # shaper look like provider latency the day it starts working.
@@ -524,7 +553,10 @@ class GeminiRetrievalEmbeddings(Embeddings):
             result = await factory()
         except Exception as e:
             _count_provider_error(self.model_name, e)
-            logger.error("gemini_embedding_failed", model=self.model_name, error=str(e))
+            logger.error(
+                "gemini_embedding_failed", model=self.model_name, error_type=type(e).__name__
+            )
+            logger.debug("gemini_embedding_failure_details", exc_info=e)
             if is_transient_embedding_error(e):
                 raise _TransientEmbeddingError(str(e)) from e
             raise
@@ -541,6 +573,7 @@ class GeminiRetrievalEmbeddings(Embeddings):
             cost_usd=cost_usd,
             operation=operation,
             duration_ms=latency * 1000,
+            started_at=start,
         )
         return result
 
@@ -622,7 +655,9 @@ class GeminiRetrievalEmbeddings(Embeddings):
             # retry was lost before it was sent. The caller gets the failure an
             # exhausted retry gives — same type, same cause chain for whoever
             # classifies on it — without the wait and without a second refusal.
-            embedding_call_outcomes_total.labels(model=self.model_name, outcome="failed").inc()
+            embedding_call_outcomes_total.labels(
+                model=self.model_name, outcome=EMBEDDING_FAILED
+            ).inc()
             logger.warning(
                 "embedding_retry_not_attempted",
                 model=self.model_name,
@@ -633,11 +668,18 @@ class GeminiRetrievalEmbeddings(Embeddings):
             raise MaxRetriesExceededError(
                 operation=operation_name, max_retries=attempts, last_error=refused
             ) from refused
+        except UsageLimitExceededError:
+            # No provider request ran: a budget pause is not a failed call.
+            raise
         except Exception:
-            embedding_call_outcomes_total.labels(model=self.model_name, outcome="failed").inc()
+            embedding_call_outcomes_total.labels(
+                model=self.model_name, outcome=EMBEDDING_FAILED
+            ).inc()
             raise
 
-        embedding_call_outcomes_total.labels(model=self.model_name, outcome="succeeded").inc()
+        embedding_call_outcomes_total.labels(
+            model=self.model_name, outcome=EMBEDDING_SUCCEEDED
+        ).inc()
         return result
 
     def _persist_cost_sync(

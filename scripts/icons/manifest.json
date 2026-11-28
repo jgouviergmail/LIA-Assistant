@@ -215,6 +215,126 @@
       "palette": "amber"
     }
   },
+  "AlignCenter": {
+    "fluent": {
+      "source": "lia:AlignCenter",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-center.mjs"
+      },
+      "recipe": "AlignCenter",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:AlignCenter",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-center.mjs"
+      },
+      "recipe": "AlignCenter",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "AlignJustify": {
+    "fluent": {
+      "source": "lia:AlignJustify",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-justify.mjs"
+      },
+      "recipe": "AlignJustify",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:AlignJustify",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-justify.mjs"
+      },
+      "recipe": "AlignJustify",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "AlignLeft": {
+    "fluent": {
+      "source": "lia:AlignLeft",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-start.mjs"
+      },
+      "recipe": "AlignLeft",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:AlignLeft",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-start.mjs"
+      },
+      "recipe": "AlignLeft",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "AlignRight": {
+    "fluent": {
+      "source": "lia:AlignRight",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-end.mjs"
+      },
+      "recipe": "AlignRight",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:AlignRight",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-end.mjs"
+      },
+      "recipe": "AlignRight",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
   "AppWindow": {
     "fluent": {
       "source": "content_view_24_color.svg",
@@ -5922,6 +6042,96 @@
       "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     }
   },
+  "Heading1": {
+    "fluent": {
+      "source": "lia:Heading1",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-1.mjs"
+      },
+      "recipe": "Heading1",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Heading1",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-1.mjs"
+      },
+      "recipe": "Heading1",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "Heading2": {
+    "fluent": {
+      "source": "lia:Heading2",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-2.mjs"
+      },
+      "recipe": "Heading2",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Heading2",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-2.mjs"
+      },
+      "recipe": "Heading2",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "Heading3": {
+    "fluent": {
+      "source": "lia:Heading3",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-3.mjs"
+      },
+      "recipe": "Heading3",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Heading3",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/heading-3.mjs"
+      },
+      "recipe": "Heading3",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
   "HeadphoneOff": {
     "fluent": {
       "source": "lia:HeadphoneOff",
@@ -8825,6 +9035,36 @@
       "palette": "world"
     }
   },
+  "Outdent": {
+    "fluent": {
+      "source": "lia:Outdent",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/list-indent-decrease.mjs"
+      },
+      "recipe": "Outdent",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Outdent",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/list-indent-decrease.mjs"
+      },
+      "recipe": "Outdent",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
   "Package": {
     "fluent": {
       "source": "lia:Package",
@@ -10075,6 +10315,66 @@
       "palette": "blue"
     }
   },
+  "RectangleHorizontal": {
+    "fluent": {
+      "source": "lia:RectangleHorizontal",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/rectangle-horizontal.mjs"
+      },
+      "recipe": "RectangleHorizontal",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page lies."
+    },
+    "flex": {
+      "source": "lia:RectangleHorizontal",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/rectangle-horizontal.mjs"
+      },
+      "recipe": "RectangleHorizontal",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page lies."
+    }
+  },
+  "RectangleVertical": {
+    "fluent": {
+      "source": "lia:RectangleVertical",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/rectangle-vertical.mjs"
+      },
+      "recipe": "RectangleVertical",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page stands."
+    },
+    "flex": {
+      "source": "lia:RectangleVertical",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/rectangle-vertical.mjs"
+      },
+      "recipe": "RectangleVertical",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "The page orientation is read from the proportions of the rectangle alone; a document illustration would not say which way the page stands."
+    }
+  },
   "Redo2": {
     "fluent": {
       "source": "lia:Redo2",
@@ -10129,6 +10429,36 @@
       "palette": "general",
       "treatment": "LIA Flat",
       "reason": "The repeat-single artwork explicitly repeats one item; it changes refresh or whole-loop semantics."
+    }
+  },
+  "RemoveFormatting": {
+    "fluent": {
+      "source": "lia:RemoveFormatting",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/remove-formatting.mjs"
+      },
+      "recipe": "RemoveFormatting",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:RemoveFormatting",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/remove-formatting.mjs"
+      },
+      "recipe": "RemoveFormatting",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     }
   },
   "Repeat": {
@@ -11923,6 +12253,66 @@
       "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     }
   },
+  "Strikethrough": {
+    "fluent": {
+      "source": "lia:Strikethrough",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/strikethrough.mjs"
+      },
+      "recipe": "Strikethrough",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Strikethrough",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/strikethrough.mjs"
+      },
+      "recipe": "Strikethrough",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
+  "Subscript": {
+    "fluent": {
+      "source": "lia:Subscript",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/subscript.mjs"
+      },
+      "recipe": "Subscript",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Subscript",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/subscript.mjs"
+      },
+      "recipe": "Subscript",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    }
+  },
   "Sun": {
     "fluent": {
       "source": "lia:Sun",
@@ -12008,6 +12398,36 @@
       "palette": "nature",
       "treatment": "LIA Flat",
       "reason": "A plain sun does not distinguish sunrise from sunset."
+    }
+  },
+  "Superscript": {
+    "fluent": {
+      "source": "lia:Superscript",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/superscript.mjs"
+      },
+      "recipe": "Superscript",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
+    },
+    "flex": {
+      "source": "lia:Superscript",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/superscript.mjs"
+      },
+      "recipe": "Superscript",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     }
   },
   "Table": {
@@ -12263,25 +12683,32 @@
   },
   "Text": {
     "fluent": {
-      "source": "document_text_24_color.svg",
-      "kind": "native",
-      "correspondence": {
-        "applicationConcept": "Text",
-        "vendorConcept": "document_text",
-        "review": "svg_geometry"
+      "source": "lia:AlignLeft",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-start.mjs"
       },
-      "colorAdaptation": "Original multicolor palette retained"
+      "recipe": "AlignLeft",
+      "palette": "type",
+      "treatment": "LIA Soft",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     },
     "flex": {
-      "source": "text-file-flat",
-      "kind": "native",
-      "correspondence": {
-        "applicationConcept": "Text",
-        "vendorConcept": "text-file-flat",
-        "review": "svg_geometry"
+      "source": "lia:AlignLeft",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/text-align-start.mjs"
       },
-      "colorAdaptation": "LIA contrasting ink and chromatic surface",
-      "palette": "document"
+      "recipe": "AlignLeft",
+      "palette": "type",
+      "treatment": "LIA Flat",
+      "reason": "Preserve exact control, state or weather geometry; no equivalent in the pinned color sets."
     }
   },
   "TextSearch": {

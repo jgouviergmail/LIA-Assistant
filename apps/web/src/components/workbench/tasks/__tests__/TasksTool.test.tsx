@@ -446,6 +446,25 @@ describe('TasksTool — what another tool hands it', () => {
     await waitFor(() => expect(viewReads()).toBeGreaterThan(before));
   });
 
+  it('keeps the mail a task was handed from as its source, once it is made', async () => {
+    // Owner, 2026-11-25: the notes say what matters, the mail is the task's « Source ».
+    handOff('owner', { ...HANDED, notes: 'Ana asks for the budget.', source: { message_id: 'm1' } });
+    api.post.mockResolvedValue(task('t9'));
+    const { user } = screenOf();
+
+    const form = await screen.findByRole('dialog', { name: 'workbench.tasks.new_task' });
+    await user.click(within(form).getByRole('button', { name: 'workbench.tasks.add' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/workbench/record-sources', {
+        record: { kind: 'task', container: 'l2', id: 't9' },
+        act: 'created',
+        message_id: 'm1',
+      })
+    );
+    expect(api.post.mock.calls[0][1]).toMatchObject({ notes: 'Ana asks for the budget.' });
+  });
+
   it('makes nothing when the person cancels', async () => {
     handOff('owner', HANDED);
     const { user } = screenOf();
@@ -1257,9 +1276,13 @@ describe('TasksTool — a selection', () => {
   /** Sends what is ticked to a list, from « … », by the keyboard (jsdom lays no pointer path). */
   async function sendTo(user: Awaited<ReturnType<typeof selecting>>['user'], list: string) {
     await user.click(within(bar()).getByRole('button', { name: 'common.more_actions' }));
-    (await screen.findByRole('menuitem', { name: 'workbench.tasks.move_to_list' })).focus();
+    const destination = await screen.findByRole('menuitem', {
+      name: 'workbench.tasks.move_to_list',
+    });
+    act(() => destination.focus());
     await user.keyboard('{ArrowRight}');
-    (await screen.findByRole('menuitem', { name: list })).focus();
+    const choice = await screen.findByRole('menuitem', { name: list });
+    act(() => choice.focus());
     await user.keyboard('{Enter}');
   }
 

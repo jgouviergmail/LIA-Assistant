@@ -21,7 +21,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.domains.rag_spaces import reindex
+from src.domains.rag_spaces.generation_repository import RAGGenerationRepository
+from src.domains.rag_spaces.generations import EmbeddingGeneration
 from src.domains.rag_spaces.jobs_repository import RAGJobsRepository
 from src.domains.rag_spaces.models import (
     RAGChunk,
@@ -33,14 +36,13 @@ from src.domains.rag_spaces.models import (
 pytestmark = pytest.mark.integration
 
 
-async def _current_dims(db: AsyncSession) -> int:
-    res = await db.execute(
-        text(
-            "SELECT atttypmod FROM pg_attribute "
-            "WHERE attrelid = 'rag_chunks'::regclass AND attname = 'embedding'"
-        )
+async def _current_dims(db: AsyncSession, doc_id: uuid.UUID) -> int:
+    value = await db.scalar(
+        text("SELECT vector_dims(embedding) FROM rag_chunks WHERE document_id = :id"),
+        {"id": doc_id},
     )
-    return int(res.scalar_one())
+    assert value is not None
+    return int(value)
 
 
 async def _make_ready_document_with_chunk(db: AsyncSession, dims: int) -> uuid.UUID:
@@ -73,38 +75,50 @@ async def _make_ready_document_with_chunk(db: AsyncSession, dims: int) -> uuid.U
     return doc.id
 
 
-async def _chunk_count(db: AsyncSession) -> int:
-    res = await db.execute(text("SELECT count(*) FROM rag_chunks"))
+async def _chunk_count(db: AsyncSession, doc_id: uuid.UUID) -> int:
+    res = await db.execute(
+        text("SELECT count(*) FROM rag_chunks WHERE document_id = :id"), {"id": doc_id}
+    )
     return int(res.scalar_one())
 
 
-class TestReindexSetupAtomicity:
-    """The destructive DDL and the durable requeue live in ONE transaction."""
+async def _has_rebuild(db: AsyncSession, doc_id: uuid.UUID) -> bool:
+    return bool(
+        await db.scalar(
+            text(
+                "SELECT s.embedding_rebuild IS NOT NULL FROM rag_spaces s "
+                "JOIN rag_documents d ON d.space_id = s.id WHERE d.id = :id"
+            ),
+            {"id": doc_id},
+        )
+    )
 
-    async def test_crash_between_destruction_and_requeue_loses_nothing(
+
+class TestReindexSetupAtomicity:
+    """The immutable target and durable requeue commit together, preserving every passage."""
+
+    async def test_crash_between_target_preparation_and_requeue_preserves_active_chunks(
         self, async_session: AsyncSession
     ) -> None:
-        """A crash after the DDL but before the requeue must leave a
-        recoverable-or-intact state — never READY documents without chunks.
-
-        The crash is simulated by rolling back the open transaction right
-        after the destructive step, exactly what a process death does to an
-        uncommitted transaction. Red on the pre-fix code (the destruction was
-        already committed on its own), green once destruction + requeue share
-        a single commit.
-        """
-        dims = await _current_dims(async_session)
+        """A crash before commit keeps the active corpus and rolls back the target."""
+        dims = settings.rag_spaces_embedding_dimensions
         new_dims = 768 if dims != 768 else 1024
         doc_id = await _make_ready_document_with_chunk(async_session, dims)
 
-        # --- the destructive first step of the reindex setup ---
-        await reindex._alter_vector_dimensions_if_needed(async_session, new_dims)
+        # Prepare the real space attempt, then simulate process death before
+        # the coordinator can enqueue documents and commit the whole intent.
+        await RAGGenerationRepository(async_session).prepare(
+            [doc_id],
+            EmbeddingGeneration(model=settings.rag_spaces_embedding_model, dimensions=new_dims),
+        )
+        assert await _has_rebuild(async_session, doc_id)
 
         # --- CRASH before the requeue: the open transaction dies with the
         # process; anything already committed stays. ---
         await async_session.rollback()
+        assert not await _has_rebuild(async_session, doc_id)
 
-        chunks_left = await _chunk_count(async_session)
+        chunks_left = await _chunk_count(async_session, doc_id)
         res = await async_session.execute(
             text("SELECT status FROM rag_documents WHERE id = :id"), {"id": str(doc_id)}
         )
@@ -121,12 +135,11 @@ class TestReindexSetupAtomicity:
             "and the reaper cannot see it — unrecoverable data loss"
         )
 
-    async def test_successful_setup_commits_destruction_and_requeue_together(
+    async def test_successful_setup_commits_target_and_requeue_together(
         self, async_session: AsyncSession
     ) -> None:
-        """The nominal path lands both effects atomically: chunks purged,
-        column altered, and every target document durably PENDING."""
-        dims = await _current_dims(async_session)
+        """Publish the target and durable work together, preserving the serving vectors."""
+        dims = settings.rag_spaces_embedding_dimensions
         new_dims = 768 if dims != 768 else 1024
         doc_id = await _make_ready_document_with_chunk(async_session, dims)
 
@@ -135,8 +148,9 @@ class TestReindexSetupAtomicity:
         # A rollback right after must be a no-op: everything was committed.
         await async_session.rollback()
 
-        assert await _chunk_count(async_session) == 0
-        assert await _current_dims(async_session) == new_dims
+        assert await _chunk_count(async_session, doc_id) == 1
+        assert await _current_dims(async_session, doc_id) == dims
+        assert await _has_rebuild(async_session, doc_id)
         res = await async_session.execute(
             text("SELECT status FROM rag_documents WHERE id = :id"), {"id": str(doc_id)}
         )
@@ -156,16 +170,15 @@ class TestReindexSetupAtomicity:
         )
         assert doc_id in set(recoverable)
 
-    async def test_requeue_failure_rolls_back_the_destruction(
+    async def test_requeue_failure_rolls_back_the_target(
         self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """If the requeue step itself fails mid-setup, the destructive DDL is
-        rolled back with it — the index stays fully servable."""
-        dims = await _current_dims(async_session)
+        """Failed requeue withdraws its target and keeps the active document servable."""
+        dims = settings.rag_spaces_embedding_dimensions
         new_dims = 768 if dims != 768 else 1024
         doc_id = await _make_ready_document_with_chunk(async_session, dims)
 
-        async def _boom(self, ids):  # noqa: ANN001, ANN202 - test stub
+        async def _boom(self: RAGJobsRepository, ids: list[uuid.UUID]) -> int:
             raise RuntimeError("requeue blew up mid-setup")
 
         monkeypatch.setattr(RAGJobsRepository, "requeue_documents_for_reindex", _boom)
@@ -174,8 +187,9 @@ class TestReindexSetupAtomicity:
             await reindex._persist_reindex_intent(async_session, [doc_id], new_dims)
         await async_session.rollback()
 
-        assert await _chunk_count(async_session) == 1
-        assert await _current_dims(async_session) == dims
+        assert await _chunk_count(async_session, doc_id) == 1
+        assert await _current_dims(async_session, doc_id) == dims
+        assert not await _has_rebuild(async_session, doc_id)
         res = await async_session.execute(
             text("SELECT status FROM rag_documents WHERE id = :id"), {"id": str(doc_id)}
         )

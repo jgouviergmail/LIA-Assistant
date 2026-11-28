@@ -31,7 +31,7 @@ from src.domains.connectors.keyless import is_keyless_available
 from src.domains.connectors.models import CONNECTOR_FUNCTIONAL_CATEGORIES, ConnectorType
 from src.domains.connectors.repository import ConnectorRepository
 from src.domains.feature_switches.guard import require_capability_fresh
-from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.heartbeat.source_policy import HEARTBEAT_SOURCE_KEYS, HEARTBEAT_SOURCE_ORDER
 from src.domains.sms.preferences import SmsPreferences
 
@@ -64,15 +64,10 @@ async def _emails(user: User, db: AsyncSession, repo: ConnectorRepository) -> bo
 
 
 async def _weather(user: User, db: AsyncSession, repo: ConnectorRepository) -> bool:
-    # The fetcher needs a place, then the category's provider: the person's
-    # own OpenWeatherMap, else Google Weather, which the INSTANCE provides to
-    # every account (ADR-307) — reading OpenWeatherMap alone marked the source
-    # « not connected » on every account served by the default.
+    # The fetcher needs a place, then Google Weather, which the INSTANCE
+    # provides to every account (ADR-307).
     if not user.home_location_encrypted:
         return False
-    connector = await repo.get_by_user_and_type(user.id, ConnectorType.OPENWEATHERMAP)
-    if connector and connector.status.value == "active":
-        return True
     return await is_keyless_available(repo, ConnectorType.GOOGLE_WEATHER)
 
 
@@ -149,6 +144,15 @@ async def _workboard(user: User, db: AsyncSession, repo: ConnectorRepository) ->
     return bool(getattr(settings, "workboard_enabled", False))
 
 
+async def _focus(user: User, db: AsyncSession, repo: ConnectorRepository) -> bool:
+    # The deployment and the operator's switch; an empty week is still a source.
+    return await is_capability_enabled(PlatformCapability.FOCUS)
+
+
+async def _theatre(user: User, db: AsyncSession, repo: ConnectorRepository) -> bool:
+    return await is_capability_enabled(PlatformCapability.THEATRE)
+
+
 #: Every source the policy publishes, and how to tell whether it can open.
 SOURCE_AVAILABILITY_PROBES: dict[str, Probe] = {
     "calendar": _calendar,
@@ -165,6 +169,8 @@ SOURCE_AVAILABILITY_PROBES: dict[str, Probe] = {
     "open_loops": _open_loops,
     "habits": _habits,
     "workboard": _workboard,
+    "focus": _focus,
+    "theatre": _theatre,
 }
 
 

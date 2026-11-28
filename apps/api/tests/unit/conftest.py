@@ -24,8 +24,9 @@ integration suite keeps its real sessions and pools.
 from __future__ import annotations
 
 import socket
-from collections.abc import Iterator
-from typing import Any
+from collections.abc import AsyncIterator, Iterator
+from ipaddress import ip_address
+from typing import Never
 from uuid import UUID
 
 import pytest
@@ -38,6 +39,7 @@ _REAL_CONNECT = socket.socket.connect
 _REAL_CONNECT_EX = socket.socket.connect_ex
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "0.0.0.0", ""})
+type _SocketAddress = tuple[object, ...] | str | bytes
 
 
 class UnitTestNetworkError(OSError):
@@ -49,11 +51,11 @@ class UnitTestNetworkError(OSError):
     ``RuntimeError`` slips past that handler, leaving the just-created socket
     unclosed → an ``unclosed <socket>`` ResourceWarning (a false-green leak).
     As an ``OSError`` it is caught there, the socket is closed, and the error
-    still propagates to fail the test loudly.
+    is also recorded by the guard so swallowing it cannot produce a green test.
     """
 
 
-def _is_local(address: Any) -> bool:
+def _is_local(address: _SocketAddress) -> bool:
     """True for loopback/unix targets that unit tests may legitimately reach.
 
     ``address`` is ``(host, port[, ...])`` for AF_INET/AF_INET6 and a path/bytes
@@ -65,7 +67,12 @@ def _is_local(address: Any) -> bool:
     host = address[0]
     if not isinstance(host, str):
         return True
-    return host in _LOOPBACK_HOSTS or host.startswith("127.")
+    if host in _LOOPBACK_HOSTS:
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -108,36 +115,43 @@ def _prefetch_tiktoken_encodings() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _forbid_real_network(request: pytest.FixtureRequest) -> Any:
+def _forbid_real_network(request: pytest.FixtureRequest) -> Iterator[None]:
     """Fail any unit test that opens an external socket, unless marked ``real_io``."""
     if request.node.get_closest_marker("real_io"):
         yield
         return
 
-    def _guarded(self: socket.socket, address: Any, *args: Any, **kwargs: Any) -> Any:
-        if _is_local(address):
-            return _REAL_CONNECT(self, address, *args, **kwargs)
+    attempts = 0
+
+    def _deny(address: _SocketAddress, method: str) -> Never:
+        nonlocal attempts
+        attempts += 1
         raise UnitTestNetworkError(
             f"unit test '{request.node.nodeid}' attempted a real EXTERNAL network "
-            f"connection to {address!r}. Mock the dependency, or move the test to "
+            f"connection to {address!r} ({method}). Mock the dependency, or move the test to "
             "tests/integration and mark it @pytest.mark.real_io (F028)."
         )
 
-    def _guarded_ex(self: socket.socket, address: Any, *args: Any, **kwargs: Any) -> Any:
+    def _guarded(self: socket.socket, address: _SocketAddress) -> None:
         if _is_local(address):
-            return _REAL_CONNECT_EX(self, address, *args, **kwargs)
-        raise UnitTestNetworkError(
-            f"unit test '{request.node.nodeid}' attempted a real EXTERNAL network "
-            f"connection to {address!r} (connect_ex). Mock it or mark @pytest.mark.real_io (F028)."
-        )
+            return _REAL_CONNECT(self, address)
+        _deny(address, "connect")
 
-    socket.socket.connect = _guarded  # type: ignore[assignment,method-assign]
-    socket.socket.connect_ex = _guarded_ex  # type: ignore[assignment,method-assign]
-    try:
+    def _guarded_ex(self: socket.socket, address: _SocketAddress) -> int:
+        if _is_local(address):
+            return _REAL_CONNECT_EX(self, address)
+        _deny(address, "connect_ex")
+
+    with pytest.MonkeyPatch.context() as socket_patch:
+        socket_patch.setattr(socket.socket, "connect", _guarded)
+        socket_patch.setattr(socket.socket, "connect_ex", _guarded_ex)
         yield
-    finally:
-        socket.socket.connect = _REAL_CONNECT  # type: ignore[method-assign]
-        socket.socket.connect_ex = _REAL_CONNECT_EX  # type: ignore[method-assign]
+    if attempts:
+        pytest.fail(
+            f"{attempts} forbidden external connection attempt(s); application error handling "
+            "does not exempt a unit test from network isolation (F028).",
+            pytrace=False,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +176,7 @@ def _corrected_failure_verdicts() -> float:
     if counter is None:
         return 0.0
     return sum(
-        sample.value
+        float(sample.value)
         for family in counter.collect()
         for sample in family.samples
         if sample.name == _VERDICT_SAMPLE
@@ -217,7 +231,7 @@ def _mcp_failure_pauses_stay_out_of_redis(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.fixture(autouse=True)
-async def _close_real_io_on_test_loop() -> Any:
+async def _close_real_io_on_test_loop(_forbid_real_network: None) -> AsyncIterator[None]:
     """Close real loopback DB/Redis opened DURING an async unit test, on its loop.
 
     A unit test that invokes real code touching the process singletons — a

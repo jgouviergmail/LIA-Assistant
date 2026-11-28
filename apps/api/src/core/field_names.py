@@ -170,6 +170,7 @@ FIELD_MAILBOX_DRAFT_ID = "mailbox_draft_id"
 # Provider version of the complete draft, including MIME and file bytes.
 # Never inferred from the plain-text card or its attachment names alone.
 FIELD_MAILBOX_DRAFT_REVISION = "mailbox_draft_revision"
+FIELD_MAILBOX_DRAFT_HTML = "mailbox_draft_html"
 
 # Connectors & OAuth
 FIELD_CONNECTOR = "connector"

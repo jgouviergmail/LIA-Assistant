@@ -6,7 +6,8 @@
  * what it is costing THEM — counted here, in the browser, from the
  * provider's own usage reports multiplied by the tariff the API published at
  * the start (`LiveRates`, the administrator's declaration under LLM pricing).
- * Nothing of this leaves the page: not persisted, not on the closing card.
+ * Ordinary Live keeps this on the page, away from the closing card. Theatre
+ * retains indicative observations per repetition, outside platform accounting.
  *
  * Two billing shapes, one meter:
  *  - a token-billed model (Gemini Live) reports, per model turn, the prompt

@@ -9,17 +9,17 @@
  * Gmail labels as chips; where it stands in its conversation when something happened —
  * answered, an answer drafted, a reply received (ADR-379); a paperclip when it carries
  * files, a star when starred and its acts folded: laid out, the act's own star says it.
- * The row's link opens the
- * message on
- * the address (`?id=`) — a plain click is taken by the screen so the reader
+ * What the row says of itself stands before the sender, and when it arrived is its time,
+ * then its day unless today (owner adjustments 2026-11-27). The row's link opens the
+ * message on the address (`?id=`) — a plain click is taken by the screen so the reader
  * opens without a scroll, a click with a modifier opens a tab as any link. The
  * checkbox selects it for an act on several, with Shift every message since the
  * last one ticked; below `lg` it is shown only once the person asked to select.
  * Its own acts never need a pointer to reveal them (`RowActions`). Laid out in full,
- * they start at the left of the line of the checkbox, above the sender, what the row
- * says of itself after them, and leave the lines of the message the whole width; a
- * row narrowed by the open reader or a phone folds them in a menu at its end, and one
- * line keeps them at its end too. From `lg`, with a
+ * they start at the left of the line of the checkbox, above the sender, and leave the
+ * lines of the message the whole width; a row narrowed by the open reader and a phone's
+ * row are drawn alike: the acts fold in a menu at the end of the first line, centred on
+ * its time, the delete kept beside it; one line keeps them at its end too. From `lg`, with a
  * mouse, the row itself can be dragged to a folder of the pane: only its pointer
  * listeners, never dnd-kit's button role, which would nest the link; the keyboard
  * and the phone have « Move to ».
@@ -39,7 +39,7 @@ import {
   Star,
   Trash2,
 } from '@/lib/icons';
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 
 import { Checkbox } from '@/components/ui/checkbox';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
@@ -51,6 +51,7 @@ import {
   type MailDensity,
   type MailMoves,
   type MailSendAct,
+  type MailWhen,
 } from '@/lib/workbench/mail';
 import type { MailReplyMark, MailSummary } from '@/lib/workbench/types';
 
@@ -60,8 +61,8 @@ import type { TextTranslator } from '@/i18n/types';
 export interface MessageRowProps {
   lng: Language;
   message: MailSummary;
-  /** How the list tells when it arrived (`receivedLabel`), or null. */
-  when: string | null;
+  /** How the list tells when it arrived (`receivedWhen`), or null. */
+  when: MailWhen | null;
   open: boolean;
   selected: boolean;
   /** The checkbox is drawn (from `lg` always, below once selection is asked). */
@@ -94,12 +95,16 @@ export interface MessageRowProps {
   linkRef: (messageId: string, link: HTMLAnchorElement | null) => void;
 }
 
-/** Folded in a menu, the row's marks and acts sit over its first line: the others run on under. */
-const OVER_THE_FIRST_LINE = 'absolute right-4 top-1.5';
-const OVER_THE_FIRST_LINE_ON_A_PHONE = 'max-sm:absolute max-sm:right-4 max-sm:top-1.5';
-/** The room that line leaves them: the menu, and a mark's width each. */
-const CLEAR_OF_THE_MARKS = 'pr-[calc(2.5rem+var(--row-marks)*1.75rem)]';
-const CLEAR_OF_THE_MARKS_ON_A_PHONE = 'max-sm:pr-[calc(2.5rem+var(--row-marks)*1.75rem)]';
+/**
+ * Folded in a menu, the row's acts sit at the end of its first line, centred on it (the row's
+ * `py-3` and half the sender's 24 px line): the other lines run on under.
+ */
+const OVER_THE_FIRST_LINE = 'absolute right-4 top-6 -translate-y-1/2';
+const OVER_THE_FIRST_LINE_ON_A_PHONE =
+  'max-sm:absolute max-sm:right-4 max-sm:top-6 max-sm:-translate-y-1/2';
+/** The room that line leaves them: a compact square (28 px) or a phone's (40 px) each, and a gap. */
+const CLEAR_OF_THE_ACTS = 'pr-[calc(var(--row-acts)*2rem)]';
+const CLEAR_OF_THE_ACTS_ON_A_PHONE = 'max-sm:pr-[calc(var(--row-acts)*2.75rem)]';
 
 /** Whether Shift was held: a checkbox's change comes from its click. */
 function shifted(event: Event): boolean {
@@ -155,6 +160,16 @@ export function MessageRow({
     onMove,
     onForever,
   });
+  const marks = (
+    <RowMarks
+      lng={lng}
+      message={message}
+      compact={compact}
+      roomy={roomy}
+      conversation={conversation}
+      replyMark={replyMark}
+    />
+  );
   return (
     <li
       ref={setRow}
@@ -166,7 +181,7 @@ export function MessageRow({
           checked={selected}
           onChange={event => onToggle(message, shifted(event.nativeEvent))}
           aria-label={t('workbench.mail.select_message', { sender, subject })}
-          className={cn(compact ? 'mt-1' : 'mt-1.5', roomy && 'sm:mt-0')}
+          className={tickPlace(compact, roomy)}
         />
       )}
       <Link
@@ -189,25 +204,16 @@ export function MessageRow({
         ) : (
           <ComfortableLines
             shown={shown}
-            chips={[
-              ...(note ? [{ id: 'lia-note', name: note }] : []),
-              ...chipsOf(message, labelName),
-            ]}
+            chips={chipsOf(message, labelName, note)}
             narrow={narrow}
-            marks={markCount(message, conversation, replyMark)}
+            marks={marks}
+            acts={foldedSquares(actions)}
           />
         )}
       </Link>
       <div className={actsPlace(compact, narrow, roomy, stacked)}>
-        <RowMarks
-          lng={lng}
-          message={message}
-          compact={compact}
-          roomy={roomy}
-          stacked={stacked}
-          conversation={conversation}
-          replyMark={replyMark}
-        />
+        {/* One line keeps what it says of itself at its end; more lines put it before the sender. */}
+        {compact && marks}
         <RowActions
           actions={actions}
           menuLabel={t('workbench.mail.row_actions', { subject })}
@@ -216,6 +222,16 @@ export function MessageRow({
       </div>
     </li>
   );
+}
+
+/** How many squares the folded acts take on the first line: the « ⋮ », and the delete kept beside it. */
+function foldedSquares(actions: readonly RowAction[]): number {
+  return actions.filter(action => action.pinned).length + 1;
+}
+
+/** The checkbox on the sender's line: one line's, or the first of three; centred laid out. */
+function tickPlace(compact: boolean, roomy: boolean): string {
+  return cn(compact ? 'mt-1' : 'mt-1.5', roomy && 'sm:mt-0');
 }
 
 function linkPlace(compact: boolean, stacked: boolean): string {
@@ -236,23 +252,38 @@ function actsPlace(compact: boolean, narrow: boolean, roomy: boolean, stacked: b
   );
 }
 
-/** How many marks the row carries (`RowMarks`). */
-function markCount(
-  message: MailSummary,
-  conversation: boolean,
-  replyMark: MailReplyMark | undefined
-): number {
-  return [replyMark, conversation, message.has_attachments, message.is_starred].filter(Boolean)
-    .length;
+/** A mark of one line sits on its text; elsewhere its line centres it. */
+function markPlace(compact: boolean, roomy: boolean): string {
+  return cn(compact && 'mt-0.5', compact && roomy && 'sm:mt-0');
 }
 
-/** What the row says of itself: where it stands, its conversation, its files, its star. */
+/** Laid out, the act's own star says it: its mark leaves. */
+function starPlace(roomy: boolean): string | undefined {
+  return roomy ? 'sm:hidden' : undefined;
+}
+
+/**
+ * Where the marks stand: at the end of one line, or before the sender, centred on its line. Its
+ * star alone, laid out, leaves nothing to hold a place.
+ */
+function marksPlace(compact: boolean, roomy: boolean, others: boolean): string {
+  return cn(
+    'flex shrink-0',
+    compact ? 'items-start gap-3' : 'items-center gap-1.5 self-center',
+    compact && roomy && 'sm:items-center',
+    roomy && !others && 'sm:hidden'
+  );
+}
+
+/**
+ * What the row says of itself: where it stands, its conversation, its files, its star. On one
+ * line, at its end; on more, before the sender, centred on its line.
+ */
 function RowMarks({
   lng,
   message,
   compact,
   roomy,
-  stacked,
   conversation,
   replyMark,
 }: {
@@ -262,21 +293,14 @@ function RowMarks({
   compact: boolean;
   /** Laid out at its width: its acts are drawn, the star among them. */
   roomy: boolean;
-  /** Its acts stand above the sender, and these marks after them. */
-  stacked: boolean;
   conversation: boolean;
 }) {
   const { t } = useTranslation(lng);
-  const place = cn(compact && 'mt-0.5', roomy && 'sm:mt-0');
+  const place = markPlace(compact, roomy);
+  const others = Boolean(replyMark) || conversation || message.has_attachments;
+  if (!others && !message.is_starred) return null;
   return (
-    <span
-      className={cn(
-        'flex shrink-0 gap-3',
-        compact ? 'items-start' : 'items-center',
-        roomy && 'sm:items-center',
-        stacked && 'sm:order-1'
-      )}
-    >
+    <span className={marksPlace(compact, roomy, others)}>
       {replyMark && <ReplyMarkIcon lng={lng} mark={replyMark} className={place} />}
       {conversation && (
         <MessagesSquare
@@ -294,7 +318,7 @@ function RowMarks({
       )}
       {message.is_starred && (
         <Star
-          className={cn('h-4 w-4 shrink-0 fill-current text-primary', place, roomy && 'sm:hidden')}
+          className={cn('h-4 w-4 shrink-0 fill-current text-primary', place, starPlace(roomy))}
           role="img"
           aria-label={t('workbench.mail.starred')}
         />
@@ -316,7 +340,8 @@ function rowActions(
   const said = (key: string) => t(key, { subject });
   const all: (RowAction & { on: boolean })[] = [
     {
-      key: message.is_read ? 'unread' : 'read',
+      // One key whichever way it reads: the button keeps its node, and the focus it holds.
+      key: 'read',
       label: said(
         message.is_read ? 'workbench.mail.row_mark_unread' : 'workbench.mail.row_mark_read'
       ),
@@ -382,6 +407,8 @@ function rowActions(
       tone: 'destructive',
       onSelect: () => onForever(message),
       on: moves.forever,
+      // The delete a folded row keeps beside its « ⋮ » where nothing goes to the trash.
+      pinned: moves.restore,
     },
     {
       key: 'trash',
@@ -391,6 +418,8 @@ function rowActions(
       tone: 'destructive',
       onSelect: () => onSend(message, 'trash'),
       on: !moves.restore,
+      // Always in reach, folded or not (owner request 2026-11-27).
+      pinned: true,
     },
   ];
   return all.filter(action => action.on);
@@ -401,7 +430,7 @@ interface RowShown {
   message: MailSummary;
   sender: string;
   subject: string;
-  when: string | null;
+  when: MailWhen | null;
   unread: boolean;
 }
 
@@ -424,21 +453,29 @@ function rowClass(
   );
 }
 
-/** The person's labels the pane names, as chips. */
+/** LIA's word on the row's kind, then the person's labels the pane names, as chips. */
 function chipsOf(
   message: MailSummary,
-  labelName: (labelId: string) => string | undefined
+  labelName: (labelId: string) => string | undefined,
+  note: string | undefined
 ): { id: string; name: string }[] {
-  return message.label_ids.flatMap(id => {
+  const labels = message.label_ids.flatMap(id => {
     const name = labelName(id);
     return name ? [{ id, name }] : [];
   });
+  return note ? [{ id: 'lia-note', name: note }, ...labels] : labels;
 }
 
 /** Who sent it, the dot before the name; a column keeps the dot's place for every row. */
 function Sender({ shown, column = false }: { shown: RowShown; column?: boolean }) {
   return (
-    <span className={cn('truncate', column && 'w-40 shrink-0', shown.unread && 'font-semibold')}>
+    <span
+      className={cn(
+        'truncate',
+        column ? 'w-40 shrink-0' : 'min-w-0 flex-1',
+        shown.unread && 'font-semibold'
+      )}
+    >
       {(shown.unread || column) && (
         <span
           aria-hidden="true"
@@ -453,44 +490,57 @@ function Sender({ shown, column = false }: { shown: RowShown; column?: boolean }
   );
 }
 
+/** When it arrived: its time, then its day unless today. */
 function When({ shown, strong }: { shown: RowShown; strong: boolean }) {
   if (!shown.when) return null;
+  const { time, day } = shown.when;
   return (
     <time
       dateTime={shown.message.received_at ?? undefined}
       className={cn(
-        'shrink-0 text-xs tabular-nums',
+        'shrink-0 whitespace-nowrap text-xs tabular-nums',
         strong ? 'font-semibold text-primary' : 'text-muted-foreground'
       )}
     >
-      {shown.when}
+      {time}
+      {/* A space a reader hears, and a little more room to see it. */}
+      {day && (
+        <>
+          {' '}
+          <span className="ml-0.5">{day}</span>
+        </>
+      )}
     </time>
   );
 }
 
-/** Three lines and the chips: who and when, what, a line of it. */
+/** Three lines and the chips: what it says of itself and who, when; what; a line of it. */
 function ComfortableLines({
   shown,
   chips,
   narrow,
   marks,
+  acts,
 }: {
   shown: RowShown;
   chips: { id: string; name: string }[];
   narrow: boolean;
-  /** How many marks the row carries. */
-  marks: number;
+  /** What the row says of itself, before the sender. */
+  marks: ReactNode;
+  /** How many squares its folded acts take at the end of the line. */
+  acts: number;
 }) {
   const { message, subject, unread } = shown;
   return (
     <>
       <span
-        style={{ '--row-marks': marks } as CSSProperties}
+        style={{ '--row-acts': acts } as CSSProperties}
         className={cn(
-          'flex min-w-0 items-baseline justify-between gap-2',
-          narrow ? CLEAR_OF_THE_MARKS : CLEAR_OF_THE_MARKS_ON_A_PHONE
+          'flex min-w-0 items-baseline gap-2',
+          narrow ? CLEAR_OF_THE_ACTS : CLEAR_OF_THE_ACTS_ON_A_PHONE
         )}
       >
+        {marks}
         <Sender shown={shown} />
         <When shown={shown} strong={unread} />
       </span>

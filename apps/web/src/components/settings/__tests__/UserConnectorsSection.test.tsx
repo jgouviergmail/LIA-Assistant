@@ -14,7 +14,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { within } from '@testing-library/react';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import { makeConnector } from '@/__tests__/factories';
 import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 import { INITIAL_REVISIONS, useRevisionStore } from '@/stores/revisionStore';
@@ -132,7 +133,7 @@ describe('UserConnectorsSection — shell', () => {
   it('shows the loading state before the connector list arrives', () => {
     stub([], true);
     render();
-    expect(screen.getByText('common.loading')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'common.loading' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: GOOGLE_SECTION })).not.toBeInTheDocument();
   });
 
@@ -275,6 +276,70 @@ describe('UserConnectorsSection — disconnect', () => {
     await waitFor(() => expect(useRevisionStore.getState().revisions.live_connectors).toBe(1));
   });
 
+  it('says a disconnection on its own card alone; the other cards refuse meanwhile', async () => {
+    // What the mutation says: its request leaves with the confirmation's press.
+    const request = { loading: false };
+    deleteConnector.mockImplementation(() => {
+      request.loading = true;
+      return new Promise(() => {});
+    });
+    useApiMutation.mockImplementation(() =>
+      mutationResult({ mutate: deleteConnector, loading: request.loading })
+    );
+    stub([
+      makeConnector({ id: 'c1', connector_type: 'google_calendar' }),
+      makeConnector({ id: 'c2', connector_type: 'gmail' }),
+    ]);
+    const { user } = render();
+    await openGoogleFamily(user);
+    // The group orders its cards: the first one is pressed, whichever it is.
+    const [pressed, other] = await screen.findAllByRole('button', { name: DISCONNECT });
+
+    await user.click(pressed);
+    await user.click(await screen.findByText(CONFIRM));
+
+    await waitFor(() => expect(deleteConnector).toHaveBeenCalledOnce());
+    await waitFor(() => expect(pressed).toHaveAttribute('aria-busy', 'true'));
+    expect(other).not.toHaveAttribute('aria-busy');
+    expect(other).toHaveAttribute('aria-disabled', 'true');
+    expect(other).not.toBeDisabled();
+    await user.click(other);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('hands the focus to the next card when the disconnected one leaves', async () => {
+    const restore = emulateChromeBlur();
+    try {
+      let connectors = [
+        makeConnector({ id: 'c1', connector_type: 'google_calendar' }),
+        makeConnector({ id: 'c2', connector_type: 'gmail' }),
+      ];
+      setData = setDataSpy<ConnectorsResponse>();
+      useApiQuery.mockImplementation(() =>
+        queryResult<ConnectorsResponse>({ data: { connectors }, setData })
+      );
+      const { user, rerender } = render();
+      await openGoogleFamily(user);
+      // The group orders its cards: the first one is pressed, whichever it is.
+      const [pressed, other] = await screen.findAllByRole('button', { name: DISCONNECT });
+      await user.click(pressed);
+      await user.click(await screen.findByText(CONFIRM));
+      // The closing confirmation gives the focus back to the card's button.
+      await waitFor(() => expect(pressed).toHaveFocus());
+
+      // The disconnection lands: the card leaves the list it was pruned from.
+      await waitFor(() => expect(setData).toHaveBeenCalled());
+      connectors = takeUpdater(setData)({ connectors })?.connectors ?? [];
+      rerender(<UserConnectorsSection lng="en" />);
+      await act(async () => {});
+
+      expect(pressed).not.toBeInTheDocument();
+      expect(other).toHaveFocus();
+    } finally {
+      restore();
+    }
+  });
+
   it('reports a failed disconnect and leaves the cache untouched', async () => {
     deleteConnector.mockRejectedValue(new Error('boom'));
     const { user } = render();
@@ -319,6 +384,41 @@ describe('UserConnectorsSection — shared OAuth reconnection', () => {
       'https://accounts.google.com/oauth',
       'bulk-reconnect'
     );
+  });
+
+  it('keeps the reconnect button focused while the authorization is requested: busy, never disabled', async () => {
+    stub([
+      makeConnector({
+        id: 'mail',
+        connector_type: 'google_gmail',
+        status: 'error',
+        oauth_grant_id: 'same',
+        bulk_reconnect_provider: 'google',
+      }),
+    ]);
+    let answer: (value: { authorization_url: string }) => void = () => {};
+    post.mockReturnValueOnce(
+      new Promise<{ authorization_url: string }>(resolve => {
+        answer = resolve;
+      })
+    );
+    const { user } = render();
+    await user.click(screen.getByRole('button', { name: /critical_title/ }));
+    const action = screen.getByRole('button', {
+      name: 'settings.connectors.bulk_reconnect.google_action',
+    });
+
+    await user.click(action);
+
+    await waitFor(() => expect(action).toHaveAttribute('aria-disabled', 'true'));
+    expect(action).not.toBeDisabled();
+    expect(action).toHaveFocus();
+    await user.click(action);
+    expect(post).toHaveBeenCalledOnce();
+
+    answer({ authorization_url: 'https://accounts.google.com/oauth' });
+    await waitFor(() => expect(navigateToAuthorizationUrl).toHaveBeenCalledOnce());
+    await waitFor(() => expect(action).not.toHaveAttribute('aria-disabled'));
   });
 
   it('makes the user choose services before one Microsoft authorization when accounts differ', async () => {
@@ -371,13 +471,13 @@ describe('UserConnectorsSection — keyless services are not the account’s', (
     const { user } = render();
     await user.click(await screen.findByRole('button', { name: EXTERNAL_FAMILY }));
 
-    for (const type of ['openweathermap', 'perplexity', 'brave_search', 'simli']) {
+    for (const type of ['perplexity', 'brave_search', 'simli']) {
       expect(await screen.findByText(`settings.connectors.${type}.label`)).toBeInTheDocument();
     }
     for (const type of KEYLESS) {
       expect(screen.queryByText(`settings.connectors.${type}.label`)).not.toBeInTheDocument();
     }
-    expect(screen.getAllByLabelText('settings.connectors.api_key.key_placeholder')).toHaveLength(4);
+    expect(screen.getAllByLabelText('settings.connectors.api_key.key_placeholder')).toHaveLength(3);
   });
 
   it('never lists a keyless row the API still returned', async () => {
@@ -391,23 +491,23 @@ describe('UserConnectorsSection — keyless services are not the account’s', (
   });
 
   it('activates with the key the person typed, on the one activation endpoint', async () => {
-    post.mockResolvedValue(makeConnector({ id: 'owm', connector_type: 'openweathermap' }));
+    post.mockResolvedValue(makeConnector({ id: 'pplx', connector_type: 'perplexity' }));
     const { user } = render();
     await user.click(await screen.findByRole('button', { name: EXTERNAL_FAMILY }));
 
-    const [owmKey] = screen.getAllByLabelText('settings.connectors.api_key.key_placeholder');
-    await user.type(owmKey, '  owm-personal-key  ');
+    const [perplexityKey] = screen.getAllByLabelText('settings.connectors.api_key.key_placeholder');
+    await user.type(perplexityKey, '  pplx-personal-key  ');
     await user.click(screen.getAllByTitle('settings.connectors.api_key.activate')[0]);
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/connectors/api-key/activate', {
-        connector_type: 'openweathermap',
-        api_key: 'owm-personal-key',
-        key_name: 'openweathermap_key',
+        connector_type: 'perplexity',
+        api_key: 'pplx-personal-key',
+        key_name: 'perplexity_key',
       })
     );
     expect(takeUpdater(setData)({ connectors: [] })).toEqual({
-      connectors: [expect.objectContaining({ id: 'owm' })],
+      connectors: [expect.objectContaining({ id: 'pplx' })],
     });
   });
 

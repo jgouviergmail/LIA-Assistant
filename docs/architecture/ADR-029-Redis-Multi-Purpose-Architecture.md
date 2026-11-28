@@ -405,7 +405,6 @@ GOOGLE_CONTACTS_SEARCH_CACHE_TTL = 180  # 3 minutes
 GOOGLE_CONTACTS_DETAILS_CACHE_TTL = 600 # 10 minutes
 
 # Email Cache (more volatile)
-EMAILS_CACHE_LIST_TTL_SECONDS = 60      # 1 minute
 EMAILS_CACHE_SEARCH_TTL_SECONDS = 60    # 1 minute
 EMAILS_CACHE_DETAILS_TTL_SECONDS = 300  # 5 minutes
 
@@ -515,3 +514,30 @@ through an owner-token claim (`run_shared_flight`) and one verdict marker per to
 (family `oauth_refresh`, declared in `apps/api/src/infrastructure/cache/key_families.py`);
 callers of one worker share a refresh through `run_single_flight`. See
 [ADR-302, 2026-10-23 amendment](ADR-302-OAuth-Grant-Par-Compte-Et-Consentement-Groupe.md).
+
+## Amendment 2026-11-25 — A cache lifetime is a setting its cache reads
+
+**Amends** the « cache » use. Twelve cache-lifetime settings had no reader:
+- **Eleven configured caches that do not exist**: the Calendar, Drive and Tasks TTLs,
+  the mail LIST TTL and both Wikipedia TTLs. Those reads are live, so the settings, their
+  constants and their env lines are deleted.
+- **`LLM_CACHE_TTL_SECONDS` and `LLM_CACHE_ENABLED`** described a router cache that no
+  longer exists. The one cached LLM call, the semantic pivot, carried its own 300 s and no
+  switch could turn it off. `cache_llm_response` now reads both settings when the call
+  runs, unless the decorator names its own values. Their default is 300 s: the lifetime
+  that cache always had, so the 60 s the env files carried, never applied, is not applied
+  now either.
+
+`get_connector_cache_ttl`, a string-keyed table inside the configuration, is deleted:
+- no caller asked it for the Calendar, Drive, Tasks, Gmail, Wikipedia, Routes, Apple or
+  Microsoft keys;
+- the three Places caches asked it for keys it did not hold, and were served its silent
+  300 s fallback.
+
+Each cache now reads its own setting: the Contacts caches their
+`CONTACTS_CACHE_*_TTL_SECONDS`, the Places caches a new `PLACES_CACHE_TTL_SECONDS`
+(default 300 s, the lifetime they already had).
+
+Enforced by `apps/api/tests/unit/test_cache_ttl_settings_have_readers.py`: every setting
+whose name says cache and TTL is read outside the configuration, the guard proven on a
+failing fixture.

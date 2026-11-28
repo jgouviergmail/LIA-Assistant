@@ -239,14 +239,6 @@ class ConnectorAPIKeyInfo(BaseModel):
 
 # ========== GOOGLE CONTACTS ==========
 
-# Google Contacts scopes - Full read/write access
-GOOGLE_CONTACTS_SCOPES = [
-    "https://www.googleapis.com/auth/contacts",  # Read/write access to contacts
-    "https://www.googleapis.com/auth/contacts.other.readonly",  # Read-only access to other contacts
-    "https://www.googleapis.com/auth/userinfo.email",  # Email address
-    "https://www.googleapis.com/auth/userinfo.profile",  # Basic profile info
-]
-
 
 class GoogleContactsOAuthRequest(BaseModel):
     """Request schema for Google Contacts OAuth callback."""

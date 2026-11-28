@@ -1,7 +1,12 @@
 /** Real account preferences/admission; provider-free environment, native Canvas and DOM. */
 import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { openNativeWorld, enterWorld, revealWorldControls } from '../fixtures/world-admission';
+import {
+  openNativeWorld,
+  enterWorld,
+  revealWorldActions,
+  revealWorldControls,
+} from '../fixtures/world-admission';
 import { installAudioProbe } from '../fixtures/world-sound';
 import { objectApproaches } from '../../src/features/world/scene-interactions';
 import { frameWorldProp, clickWorldProp } from '../fixtures/world-scene-navigation';
@@ -80,8 +85,8 @@ for (const width of [1280, 390]) {
       await enterWorld(page);
       await expect(page.locator('.world-admission')).not.toBeVisible();
       expect(publications).toBe(1);
-      await revealWorldControls(page);
-      await page.getByRole('button', { name: en.world.help, exact: true }).click();
+      await revealWorldActions(page);
+      await page.getByRole('button', { name: en.world.settings.short, exact: true }).click();
       for (const [label, value] of [
         [en.world.seasons.mode, 'winter'],
         [en.world.seasons.hemisphere, 'south'],
@@ -100,6 +105,7 @@ for (const width of [1280, 390]) {
       ).toEqual([]);
       await page.getByRole('button', { name: en.world.play, exact: true }).click();
       if (width === 1280) {
+        await revealWorldActions(page);
         await page.getByRole('button', { name: en.world.sound.settings, exact: true }).click();
         await page.getByRole('button', { name: en.world.sound.enable, exact: true }).click();
         await expect(
@@ -246,8 +252,8 @@ for (const width of [1280, 390]) {
         await frameWorldProp(page, pond, id => en.world.zones[id as keyof typeof en.world.zones]);
         await page.screenshot({ path: info.outputPath('winter-night.png') });
         for (const mode of ['spring', 'summer', 'autumn', 'off'] as const) {
-          await revealWorldControls(page);
-          await page.getByRole('button', { name: en.world.help, exact: true }).click();
+          await revealWorldActions(page);
+          await page.getByRole('button', { name: en.world.settings.short, exact: true }).click();
           const written = page.waitForResponse(
             response =>
               response.url().endsWith('/world/experience') && response.request().method() === 'PUT'

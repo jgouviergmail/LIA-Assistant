@@ -135,7 +135,7 @@ for (const sample of [
     expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThanOrEqual(closeBox?.x ?? 0);
     await expectAccessible(page, '[role=dialog]');
     await dialog.screenshot({ path: test.info().outputPath(`dialog-${sample.theme}.png`) });
-    await dialog.getByRole('searchbox', { name: 'Search by name' }).focus();
+    await dialog.getByRole('searchbox', { name: 'Search by name in all your spaces' }).focus();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(attachment).toBeFocused();

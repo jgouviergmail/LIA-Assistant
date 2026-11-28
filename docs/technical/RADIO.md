@@ -138,6 +138,12 @@ the chat. A message or an image a connection sent through LIA is theirs, not LIA
 the reader leaves it out (`peers.RELAYED_MESSAGE_TYPES`, decision 34), for the flash
 and the corner alike.
 
+Official weather warnings can also be read with the opening's weather. The
+weather fact carries the most severe warning that has not expired, with the
+issuing authority and the warning's timing. Alerts archived after a rule or an
+official warning triggered take the ordinary notification route into flashes.
+See [Weather alerts](WEATHER_ALERTS.md).
+
 ## What a segment may say
 
 A segment's `FactPack` holds one material (personal, news or neutral: the
@@ -276,7 +282,10 @@ surface gained the sections `agenda`, `tasks`, `mails`, `sent_mails`, `reminders
   complete at import), concurrently, each on its own short session (ADR-304);
   what they opened is recorded on the radio's consultation surface.
 - A source the listener switched off is never read; in company only the
-  weather is. Setting the journal's frequency to `off` also prevents all
+  weather is. A reader that finds its own capability switched off by the
+  operator (the Focus and Theatre weeks ask that switch at call time) opened
+  nothing and is recorded neither as read nor as failed
+  (`shared/consultation_surfaces.SourceNotOpened`). Setting the journal's frequency to `off` also prevents all
   personal journal reads, while keeping weather for the opening and the
   independently configured notification flashes.
 

@@ -202,7 +202,7 @@ function GalleryToolbar({
               page: a gallery says how many files it holds and how much room
               they take (ADR-185). */}
           {t('settings.generated_assets.total', { count: total })}
-          {totalBytes > 0 && ` · ${formatFileSize(totalBytes)}`}
+          {totalBytes > 0 && ` · ${formatFileSize(totalBytes, lng)}`}
         </p>
         {keep && offered && (
           // The ceilings are STATED before a click is refused (ADR-184).
@@ -210,8 +210,8 @@ function GalleryToolbar({
             {t('settings.generated_assets.keep_usage', {
               kept: keep.kept_files,
               max: keep.max_files,
-              size: formatFileSize(keep.kept_bytes),
-              maxSize: formatFileSize(keep.max_bytes),
+              size: formatFileSize(keep.kept_bytes, lng),
+              maxSize: formatFileSize(keep.max_bytes, lng),
             })}
           </p>
         )}

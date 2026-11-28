@@ -12,13 +12,14 @@ import type { MemoryCreate } from '@/hooks/useMemories';
 import type { ProposedReminder, ProposedTicket } from '@/lib/selection-assist/contracts';
 import { APPLICATION_HANDOFF_TTL_MS } from '@/lib/constants';
 import { generateUUID } from '@/lib/utils';
+import type { MailSourceRef } from './record-sources';
 import type { AttachableFile, WorkbenchToolId } from './types';
 
 /** Each thing a tool can be handed, named by what it starts. */
 export type WorkbenchHandoff =
   /**
    * `due`, `list_name`, `importance`: what LIA read for it, which the person keeps or not in the
-   * form it opens.
+   * form it opens. `source`: the mail it is made from, kept as its source once it is saved.
    */
   | {
       kind: 'task';
@@ -27,9 +28,16 @@ export type WorkbenchHandoff =
       due?: string | null;
       list_name?: string | null;
       importance?: 'high' | null;
+      source?: MailSourceRef;
     }
-  /** `proposal`: what LIA read of it, for the editor to open on. */
-  | { kind: 'event'; summary: string; description: string; proposal?: ProposedEvent }
+  /** `proposal`: what LIA read of it, for the editor to open on; `source`: as a task's. */
+  | {
+      kind: 'event';
+      summary: string;
+      description: string;
+      proposal?: ProposedEvent;
+      source?: MailSourceRef;
+    }
   /** `phone`: a number to save, the home's SMS sender (2026-11-07). */
   | { kind: 'contact'; name: string; email: string; phone?: string }
   /** `assisted`: the message is to be written with LIA, from the person's instruction. */
@@ -45,7 +53,7 @@ export type HandoffKind = WorkbenchHandoff['kind'];
 export type ApplicationHandoff =
   | WorkbenchHandoff
   | { kind: 'memory'; memory: MemoryCreate }
-  | { kind: 'reminder'; reminder: ProposedReminder }
+  | { kind: 'reminder'; reminder: ProposedReminder; source?: MailSourceRef }
   | { kind: 'ticket'; ticket: ProposedTicket };
 export type ApplicationHandoffKind = ApplicationHandoff['kind'];
 

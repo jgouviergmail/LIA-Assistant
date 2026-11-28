@@ -57,6 +57,26 @@ function setup(now: () => number = () => 5000) {
   return { sound, backend, playing, requests, clip };
 }
 afterEach(() => vi.useRealTimers());
+it.each(['refused', 'rejected'] as const)(
+  'keeps the latest enable effective when an earlier browser activation is %s late',
+  async outcome => {
+    const s = setup();
+    const old = deferred<boolean>();
+    vi.mocked(s.backend.activate).mockReturnValueOnce(old.promise);
+    const pending = s.sound.enable();
+    s.sound.disable();
+    expect(await s.sound.enable()).toBe(true);
+    if (outcome === 'refused') old.resolve(false);
+    else old.reject(new Error('previous browser activation refused'));
+    expect(await pending).toBe(false);
+    const notice = s.sound.notify();
+    expect(s.requests.map(request => request.id)).toEqual(['message']);
+    s.requests[0].response.resolve(s.clip('message'));
+    await notice;
+    expect(s.playing.map(voice => voice.id)).toEqual(['message']);
+    s.sound.destroy();
+  }
+);
 it('plays object cues only while enabled and still owned; a message preempts an effect', async () => {
   let now = 5000;
   const s = setup(() => now);
@@ -198,6 +218,62 @@ it('rings the phone occasionally and cancels its timer on leaving; notification 
   expect(s.playing.filter(p => p.id === 'message')).toHaveLength(1);
   s.sound.destroy();
 });
+it("plays the street musician's pieces whole, one after another, louder nearer, none out of earshot", async () => {
+  vi.useFakeTimers();
+  const s = setup();
+  await s.sound.enable();
+  const pieces: SoundId[] = ['tune-romance', 'tune-fur-elise', 'tune-song-bie'];
+  let played = 0;
+  const next = () => pieces[played++ % pieces.length];
+  // Someone comes within earshot: he starts a piece, softly from afar.
+  const first = s.sound.busk(0.4, next);
+  expect(s.requests.at(-1)?.id).toBe('tune-romance');
+  s.requests.at(-1)?.response.resolve(s.clip('tune-romance'));
+  await first;
+  const romance = s.playing.find(p => p.id === 'tune-romance');
+  expect(romance?.loop).toBe(false);
+  const far = romance?.level ?? 0;
+  expect(far).toBeGreaterThan(0);
+  // Coming nearer, the same piece plays on, louder: nothing new is loaded.
+  await s.sound.busk(1, next);
+  expect(romance?.level).toBeGreaterThan(far);
+  expect(s.requests.filter(r => r.id.startsWith('tune-'))).toHaveLength(1);
+  // The piece ends: after a breath, the next one.
+  await vi.advanceTimersByTimeAsync(29000);
+  expect(s.requests.filter(r => r.id.startsWith('tune-'))).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(s.requests.at(-1)?.id).toBe('tune-fur-elise');
+  s.requests.at(-1)?.response.resolve(s.clip('tune-fur-elise'));
+  await vi.advanceTimersByTimeAsync(0);
+  const elise = s.playing.find(p => p.id === 'tune-fur-elise');
+  expect(elise?.stopped).toBe(false);
+  // Out of earshot he is no longer heard, and plays nothing more.
+  await s.sound.busk(0, next);
+  expect(elise?.level).toBe(0);
+  expect(elise?.stopped).toBe(true);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(s.requests.filter(r => r.id.startsWith('tune-'))).toHaveLength(2);
+  s.sound.destroy();
+});
+
+it('silences the musician with the sound, and lets him play again when it comes back', async () => {
+  const s = setup();
+  const next = (): SoundId => 'tune-mo-li-hua';
+  // Muted, nobody loads anything, however near the person stands.
+  await s.sound.busk(1, next);
+  expect(s.requests).toHaveLength(0);
+  await s.sound.enable();
+  expect(s.requests.at(-1)?.id).toBe('tune-mo-li-hua');
+  s.requests.at(-1)?.response.resolve(s.clip('tune-mo-li-hua'));
+  await Promise.resolve();
+  await Promise.resolve();
+  const piece = s.playing.find(p => p.id === 'tune-mo-li-hua');
+  expect(piece?.stopped).toBe(false);
+  s.sound.pause(true);
+  expect(piece?.stopped).toBe(true);
+  s.sound.destroy();
+});
+
 it('a late notification never plays after mute or shutdown', async () => {
   const s = setup();
   await s.sound.enable();
@@ -300,4 +376,59 @@ it('changes only its owned master volume without enabling, decoding, or restarti
   const calls = vi.mocked(s.backend.setVolume).mock.calls.length;
   s.sound.setVolume(0.8);
   expect(s.backend.setVolume).toHaveBeenCalledTimes(calls);
+});
+
+it('never lets a departed musician load replace the new piece after returning', async () => {
+  const s = setup();
+  await s.sound.enable();
+  const old = s.sound.busk(1, () => 'tune-romance');
+  await s.sound.busk(0, () => 'tune-romance');
+  expect(s.requests[0].signal.aborted).toBe(true);
+  const returning = s.sound.busk(0.5, () => 'tune-fur-elise');
+  // Movement during the second load must not launch a third decode.
+  await s.sound.busk(1, () => 'tune-fur-elise');
+  s.requests[0].response.resolve(s.clip('tune-romance'));
+  await old;
+  expect(s.requests[1].signal.aborted).toBe(false);
+  s.requests[1].response.resolve(s.clip('tune-fur-elise'));
+  await returning;
+  expect(s.playing.map(voice => voice.id)).toEqual(['tune-fur-elise']);
+  expect(s.requests).toHaveLength(2);
+  // An unusable position must not leave the previous proximity audible.
+  await s.sound.busk(Number.NaN, () => 'tune-fur-elise');
+  expect(s.playing.every(voice => voice.stopped)).toBe(true);
+  s.sound.destroy();
+  await s.sound.busk(1, () => 'tune-romance');
+  expect(s.requests).toHaveLength(2);
+});
+
+it('contains a failed musician decode and recovers on the next approach', async () => {
+  const s = setup();
+  await s.sound.enable();
+  const failed = s.sound.busk(1, () => 'tune-romance');
+  s.requests[0].response.reject(new Error('controlled decode refusal'));
+  await failed;
+  expect(s.playing).toHaveLength(0);
+  const retry = s.sound.busk(1, () => 'tune-fur-elise');
+  s.requests[1].response.resolve(s.clip('tune-fur-elise'));
+  await retry;
+  expect(s.playing.map(voice => voice.id)).toEqual(['tune-fur-elise']);
+  s.sound.destroy();
+});
+
+it('keeps a deliberately enabled ambience silent while another audio owner holds priority', async () => {
+  const s = setup();
+  await s.sound.select('rain');
+  s.sound.pause(true);
+  expect(await s.sound.enable()).toBe(true);
+  expect(s.requests).toHaveLength(0);
+  expect(s.backend.suspend).toHaveBeenCalled();
+  s.sound.pause(false);
+  await Promise.resolve();
+  expect(s.requests.map(request => request.id)).toEqual(['rain']);
+  s.requests[0].response.resolve(s.clip('rain'));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(s.playing.map(voice => voice.id)).toEqual(['rain']);
+  s.sound.destroy();
 });

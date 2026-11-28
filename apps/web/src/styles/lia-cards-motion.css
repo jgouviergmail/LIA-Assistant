@@ -1,0 +1,91 @@
+/* Card motion (owner request 2026-11-23). A card arrives ONCE, its folds answer
+   the hand, and at rest nothing runs. Every animation here ends, moves only
+   opacity, translate and scale (the compositor's own, no layout and no paint
+   per frame) and uses the product's one easing curve at its three durations
+   (`--lia-transition-*`). A keyframe names a START only: the end is the element
+   as it stands, so a reader who asks for less motion, or an engine that skips
+   an animation, has the finished card. Measured and held by
+   e2e/smoke/chat-card-motion.spec.ts. */
+
+@keyframes lia-card-arrive {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+@keyframes lia-card-settle {
+  from {
+    opacity: 0;
+    scale: 0.88;
+  }
+}
+
+@keyframes lia-card-unfold {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* An answer deals its cards: each one rises into place, the next a beat
+     later, and its vignette settles a moment after it (the envelope, the date
+     sheet, the bookmark, the sky: one gesture for every family). At most the
+     first SIX of a list, which is more than a screen shows: an animated card is
+     a layer to draw, so a long list does not pay for cards nobody sees arrive,
+     and the rest of a collection comes with its fold, as one block (below).
+     Measured on eleven mounted cards, four of them arriving: 19 ms of main
+     thread and 26 ms of raster more than with no motion, once (ADR-332,
+     amendment of 2026-11-23). */
+  :is(
+    .lia-section__cards > .lia-response-wrapper[data-card-version='2']:nth-child(-n + 6),
+    :not(.lia-section__cards, .lia-card-collection__content)
+      > .lia-response-wrapper[data-card-version='2'],
+    .lia-card:is(.lia-draft, .lia-draft-result)
+  ) {
+    animation: lia-card-arrive var(--lia-transition-slow) backwards;
+    animation-delay: var(--lia-card-beat, 0ms);
+
+    :is(
+      .lia-card-top > .lia-illus,
+      .lia-reminder__bookmark,
+      .lia-event__date-sheet,
+      .lia-weather__icon
+    ) {
+      animation: lia-card-settle var(--lia-transition-slow) backwards;
+      animation-delay: calc(var(--lia-card-beat, 0ms) + 150ms);
+    }
+  }
+
+  .lia-section__cards > :nth-child(2) {
+    --lia-card-beat: 50ms;
+  }
+  .lia-section__cards > :nth-child(3) {
+    --lia-card-beat: 100ms;
+  }
+  .lia-section__cards > :nth-child(4) {
+    --lia-card-beat: 150ms;
+  }
+  .lia-section__cards > :nth-child(5) {
+    --lia-card-beat: 200ms;
+  }
+  .lia-section__cards > :nth-child(6) {
+    --lia-card-beat: 250ms;
+  }
+
+  /* What a fold reveals fades in. Opacity alone: nothing a map, a frame or a
+     gallery measures at its opening moves under it. */
+  .lia-response-wrapper[data-card-version='2']
+    :is(
+      .lia-collapsible[open] > .lia-collapsible__content,
+      .lia-route-step[open] > .lia-route-step__detail,
+      .lia-weather-slot[open] > .lia-weather-slot__detail
+    ),
+  .lia-card-collection[data-card-version='2'][open] > .lia-card-collection__content {
+    animation: lia-card-unfold var(--lia-transition-normal);
+  }
+
+  .lia-response-wrapper[data-card-version='2'] .lia-collapsible__trigger {
+    transition: background-color var(--lia-transition-fast);
+  }
+}

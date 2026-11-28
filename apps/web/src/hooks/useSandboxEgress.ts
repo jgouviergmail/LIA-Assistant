@@ -94,6 +94,8 @@ export interface UseSandboxEgressReturn {
   total: number;
   maxPerUser: number;
   loading: boolean;
+  /** A re-read of either list while what it showed, or its failure, stays (a retry included). */
+  refreshing: boolean;
   /** The instance does not serve the surface (404): render nothing. */
   unavailable: boolean;
   /** A transient failure on either read: offer a retry. */
@@ -175,9 +177,9 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
     [deleteGrant]
   );
 
-  // The two `refetch`s are stable (useApiQuery); the query objects are not.
+  // The `refetch`es are stable (useApiQuery); the query objects are not.
   const { refetch: refetchReachable } = reachableQuery;
-  const { refetch: refetchGrants } = grantsQuery;
+  const { refetch: refetchGrants, refetchVerified: rereadGrants } = grantsQuery;
 
   const add = useCallback(
     async (host: string, shareTurnData: boolean): Promise<AddGrantResult> => {
@@ -211,12 +213,16 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
     },
     [postGrant, refetchGrants]
   );
+  // The confirmed overrides stay until the grants they describe are re-read:
+  // dropped first, a revoked grant would reappear for the read's duration.
   const refetch = useCallback(() => {
-    setRevokedIds(new Set());
-    setScopes({});
     void refetchReachable();
-    void refetchGrants();
-  }, [refetchReachable, refetchGrants]);
+    void rereadGrants().then(landed => {
+      if (!landed) return;
+      setRevokedIds(new Set());
+      setScopes({});
+    });
+  }, [refetchReachable, rereadGrants]);
 
   const failure = readFailure([reachableQuery.error, grantsQuery.error]);
   const reachable = reachableQuery.data ?? null;
@@ -228,6 +234,7 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
     total,
     maxPerUser: page?.max_per_user ?? 0,
     loading: reachableQuery.loading || grantsQuery.loading,
+    refreshing: reachableQuery.refreshing || grantsQuery.refreshing,
     unavailable: failure === 'unavailable',
     loadError: failure === 'error',
     refetch,

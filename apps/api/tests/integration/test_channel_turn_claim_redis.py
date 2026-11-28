@@ -99,8 +99,30 @@ async def test_a_turn_whose_claim_another_took_is_stopped(redis_client: Redis) -
                 await asyncio.sleep(1)
                 effects.append("written beside the second turn")
 
-        assert lost.value.reason == "taken_over"
+        assert lost.value.reason == "ownership_lost"
         assert effects == []
         assert await redis_client.get(key) == "second"
+    finally:
+        await redis_client.delete(key)
+
+
+async def test_a_turn_cannot_reacquire_after_its_successor_has_finished(
+    redis_client: Redis,
+) -> None:
+    """Absence after another owner's release does not restore the original authority."""
+    key = f"{CHANNEL_MESSAGE_LOCK_PREFIX}test-{uuid.uuid4().hex}"
+    effects: list[str] = []
+    try:
+        assert await try_claim(redis_client, key, "first", ttl_seconds=30)
+        with pytest.raises(ClaimLost) as lost:
+            async with held_claim(redis_client, key, "first", ttl_seconds=30, refresh_seconds=0.1):
+                await redis_client.delete(key)
+                assert await try_claim(redis_client, key, "second", ttl_seconds=30)
+                assert await release_claim(redis_client, key, "second")
+                await asyncio.sleep(1)
+                effects.append("effect from the old turn")
+        assert lost.value.reason == "ownership_lost"
+        assert effects == []
+        assert await redis_client.get(key) is None
     finally:
         await redis_client.delete(key)

@@ -3,9 +3,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useApiMutation } from '@/hooks/useApiMutation';
-import { Check, Globe, Info } from '@/lib/icons';
-import { MonochromeIcons } from '@/lib/icon-style-context';
+import { Globe, Info } from '@/lib/icons';
 import { InfoBox } from '@/components/ui/info-box';
+import { ListSkeleton } from '@/components/ui/skeleton';
+import { OptionCard } from '@/components/ui/option-card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
@@ -18,6 +19,7 @@ import {
 import { logger } from '@/lib/logger';
 import apiClient from '@/lib/api-client';
 import { type User } from '@/lib/auth';
+import { accountTimezone } from '@/lib/account-timezone';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import type { BaseSettingsProps } from '@/types/settings';
 
@@ -157,13 +159,13 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
   if (!user) return null;
 
   // Default to Europe/Paris if no timezone set
-  const currentTimezone = selectedTimezone || user.timezone || 'Europe/Paris';
+  const currentTimezone = selectedTimezone || accountTimezone(user);
   const isBrowserDetected = browserTimezone === currentTimezone;
 
   const content = (
     <div className="space-y-4">
       {!mounted ? (
-        <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+        <ListSkeleton rows={4} label={t('common.loading')} />
       ) : (
         <>
           {/* Current timezone display */}
@@ -180,7 +182,7 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
                   </p>
                 </div>
                 {isBrowserDetected && (
-                  <div className="rounded-md bg-green-500/10 px-2 py-1 text-xs text-green-700 dark:text-green-400">
+                  <div className="rounded-lg bg-success/10 px-2 py-1 text-xs text-success">
                     {t('settings.timezone.browser_match')}
                   </div>
                 )}
@@ -190,11 +192,11 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
 
           {/* Browser timezone suggestion */}
           {browserTimezone && browserTimezone !== currentTimezone && (
-            <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 space-y-2">
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 space-y-2">
               <div className="flex items-start gap-2">
-                <Info className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+                <Info className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                 <div className="flex-1 space-y-2">
-                  <p className="text-sm text-blue-900 dark:text-blue-100">
+                  <p className="text-sm text-foreground">
                     {t('settings.timezone.browser_suggestion')}
                   </p>
                   <button
@@ -203,7 +205,7 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
                       if (!updating) void handleTimezoneChange(browserTimezone);
                     }}
                     aria-disabled={updating}
-                    className="text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline disabled:opacity-50"
+                    className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
                   >
                     {t('settings.timezone.use_browser')} ({formatTimezoneDisplay(browserTimezone)})
                   </button>
@@ -243,9 +245,8 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
                       const displayName = formatTimezoneDisplay(timezone);
 
                       return (
-                        <button
+                        <OptionCard
                           key={timezone}
-                          type="button"
                           // The guard — not `disabled` — stops the re-select.
                           // Disabling the button the click just landed on blurs
                           // it and drops it from the tab order, throwing a
@@ -256,48 +257,11 @@ export function TimezoneSelector({ lng }: BaseSettingsProps) {
                             handleTimezoneChange(timezone);
                           }}
                           aria-disabled={updating}
-                          aria-current={isSelected ? 'true' : undefined}
-                          className={`
-                            relative flex items-start gap-3 rounded-lg border-2 p-3 text-left transition-all
-                            hover:bg-accent hover:shadow-sm
-                            disabled:opacity-50 disabled:cursor-not-allowed
-                            ${
-                              isSelected
-                                ? 'border-primary bg-primary/5 shadow-sm'
-                                : 'border-border bg-background'
-                            }
-                          `}
-                        >
-                          {/* Selection indicator */}
-                          <div
-                            className={`
-                              mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors
-                              ${
-                                isSelected
-                                  ? 'border-primary bg-primary text-primary-foreground'
-                                  : 'border-muted-foreground/30'
-                              }
-                            `}
-                          >
-                            {isSelected && (
-                              <MonochromeIcons>
-                                <Check className="h-3 w-3" strokeWidth={3} />
-                              </MonochromeIcons>
-                            )}
-                          </div>
-
-                          {/* Timezone details */}
-                          <div className="flex-1 space-y-0.5">
-                            <Label
-                              className={`cursor-pointer text-sm font-medium ${
-                                isSelected ? 'text-primary' : 'text-foreground'
-                              }`}
-                            >
-                              {displayName}
-                            </Label>
-                            <p className="text-xs text-muted-foreground">{timezone}</p>
-                          </div>
-                        </button>
+                          selected={isSelected}
+                          announce="current"
+                          title={displayName}
+                          description={timezone}
+                        />
                       );
                     })}
                   </div>

@@ -35,10 +35,19 @@ The counters are cumulative since the process started. When the daily cron
 exports ``LIA_REPORT_STATE_DIR``, the previous reading is kept there and the
 report shows the difference; a manual run shows the totals since the process
 started and writes nothing.
+
+The same reading feeds the alerting chain (ADR-119 amendment 2026-11-20).
+``--textfile PATH --state-dir DIR`` — run every minute by the systemd timer
+``lia-tunnel-metrics`` — writes, for node-exporter's textfile collector, the
+tunnel's request and response counters and the outage periods its journal
+shows since the previous run, grouped exactly as this report groups them. On
+2026-11-19 the tunnel answered 849 server errors and saw three outages while
+the 44 loaded rules stayed silent: Prometheus never saw the tunnel.
 """
 
 from __future__ import annotations
 
+import argparse
 import http.client
 import json
 import math
@@ -50,6 +59,7 @@ import time
 import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -76,7 +86,53 @@ OTHER_ERRORS_SHOWN = 5
 #: the rest is counted, so a flapping day stays a readable section.
 EVENTS_SHOWN = 10
 
+#: Exporter mode: the ONE file holding the timer's place in the journal AND its
+#: count, written together (atomically, synced) so neither advances alone.
+EXPORTER_STATE_FILE = "tunnel-exporter.json"
+#: A period that opened longer ago than this when a run reads it is not counted:
+#: the counter feeds TunnelOriginOutagesRepeated, which reads its difference
+#: over ``offset 1h`` (test_tunnel_metrics_wiring_guard.py holds the two equal).
+OUTAGE_COUNT_HORIZON_MINUTES = 60
+#: The tunnel's counters a rule reads (TunnelServerErrorRate), relayed under
+#: counter names that end in ``_total``, as Prometheus' naming conventions ask
+#: and as an OpenMetrics reader assumes (the reference Python parser reads
+#: ``cloudflared_tunnel_total_requests`` as ``…_total_requests_total``). The
+#: pinned node-exporter 1.12.1 serves text even to an OpenMetrics request, so
+#: Prometheus 3.15.0 ingests either spelling unchanged (measured 2026-11-20);
+#: the names below hold whatever a later version negotiates.
+RELAYED_COUNTERS = {
+    TOTAL_REQUESTS: "lia_tunnel_requests_total",
+    RESPONSE_BY_CODE: "lia_tunnel_responses_total",
+}
+SERVER_ERRORS_TOTAL = "lia_tunnel_server_errors_total"
+OUTAGES_TOTAL = "lia_tunnel_origin_outages_total"
+SOURCE_UP = "lia_tunnel_source_up"
+_EXPOSITION_HELP = {
+    "lia_tunnel_requests_total": (
+        "Requests the Cloudflare tunnel proxied (cloudflared_tunnel_total_requests, relayed)."
+    ),
+    "lia_tunnel_responses_total": (
+        "Origin responses through the tunnel by HTTP status"
+        " (cloudflared_tunnel_response_by_code, relayed)."
+    ),
+    SERVER_ERRORS_TOTAL: (
+        "Origin responses through the tunnel with a 5xx status, every code summed and"
+        " written from the first run on."
+    ),
+    OUTAGES_TOTAL: (
+        "Periods the tunnel could not reach an origin, read from its journal; failures"
+        f" {OUTAGE_GAP_MINUTES} minutes apart or less are one period, as in the daily report."
+    ),
+    SOURCE_UP: "Whether the last run read this source of the tunnel (1) or could not (0).",
+}
+
 _ERROR_RE = re.compile(r'error="([^"]*)"')
+#: A ``short-iso`` line's own stamp, its UTC offset included.
+_SHORT_ISO_INSTANT_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:?\d{2})")
+#: What journalctl prints after the entries with --show-cursor.
+_SHOWN_CURSOR_RE = re.compile(r"^-- cursor: (\S+)\s*$", re.MULTILINE)
+#: A journal cursor's shape: ``key=hex`` pairs joined by ``;``.
+_CURSOR_SHAPE_RE = re.compile(r"^[a-z]=[0-9a-f]+(?:;[a-z]=[0-9a-f]+)*$")
 _ORIGIN_RE = re.compile(r"originService=(\S+)")
 _METRICS_SERVER_RE = re.compile(r"Starting metrics server on (\S+?)/metrics")
 _SAMPLE_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*(?:\{[^}]*\})?)\s+(\S+)")
@@ -107,6 +163,9 @@ class JournalSummary:
 
     failures: Counter[str] = field(default_factory=Counter)
     by_origin: Counter[str] = field(default_factory=Counter)
+    #: ``(origin, category)`` counts: an origin's total read alone was taken for its
+    #: server errors (2026-11-19: « 349 sur :8000 » were 271 clients gone).
+    by_origin_category: Counter[tuple[str, str]] = field(default_factory=Counter)
     origin_down_minutes: Counter[str] = field(default_factory=Counter)
     other_errors: Counter[str] = field(default_factory=Counter)
     registrations: int = 0
@@ -284,7 +343,9 @@ def _count_failure(summary: JournalSummary, line: str) -> None:
     category = classify_error(error)
     summary.failures[category] += 1
     origin_match = _ORIGIN_RE.search(line)
-    summary.by_origin[origin_match.group(1) if origin_match else "?"] += 1
+    origin = origin_match.group(1) if origin_match else "?"
+    summary.by_origin[origin] += 1
+    summary.by_origin_category[(origin, category)] += 1
     if category == CATEGORY_ORIGIN:
         summary.origin_down_minutes[_local_minute(line)] += 1
     elif category == CATEGORY_OTHER:
@@ -327,6 +388,25 @@ def _minute_index(minute: str) -> int | None:
         return None
 
 
+def outage_continues(previous: int | None, index: int | None) -> bool:
+    """Whether an origin-down minute belongs to the period the previous one opened.
+
+    The ONE rule of the report's periods and of the exporter's count: two
+    minutes apart or less is one period. The report applies it to the local
+    minutes it prints, the exporter to absolute instants — they part only in
+    the hour a clock goes back, where the exporter keeps two outages apart.
+
+    Args:
+        previous: Minute index (minutes since the epoch) of the last origin-down
+            minute, or None when there is none.
+        index: Minute index of this one, or None when its stamp did not parse.
+
+    Returns:
+        True when both are known and at most ``OUTAGE_GAP_MINUTES`` apart.
+    """
+    return previous is not None and index is not None and index - previous <= OUTAGE_GAP_MINUTES
+
+
 def outage_periods(minutes: Counter[str]) -> list[tuple[str, str, int]]:
     """Group origin-down minutes into periods.
 
@@ -340,12 +420,11 @@ def outage_periods(minutes: Counter[str]) -> list[tuple[str, str, int]]:
     previous: int | None = None
     for minute in sorted(minutes):
         index = _minute_index(minute)
-        if periods and index is not None and previous is not None:
-            if index - previous <= OUTAGE_GAP_MINUTES:
-                first, _, count = periods[-1]
-                periods[-1] = (first, minute, count + minutes[minute])
-                previous = index
-                continue
+        if periods and outage_continues(previous, index):
+            first, _, count = periods[-1]
+            periods[-1] = (first, minute, count + minutes[minute])
+            previous = index
+            continue
         periods.append((minute, minute, minutes[minute]))
         previous = index
     return periods
@@ -498,6 +577,309 @@ def save_reading(path: Path, reading: Reading) -> None:
     os.replace(temporary, path)
 
 
+# ---------------------------------------------------------------------------
+# Exporter mode: the same reading, every minute, for node-exporter's textfile
+# collector (systemd timer lia-tunnel-metrics, ADR-119 amendment 2026-11-20).
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class ExporterState:
+    """What the exporter carries from one run to the next, in ONE file.
+
+    The place in the journal and the count advance together: a cursor
+    journalctl rewrote by itself (``--cursor-file``) moved before the count was
+    saved, and a run cut in between lost what it had read.
+    """
+
+    cursor: str | None = None
+    outages: int = 0
+    last_down_minute: int | None = None
+
+
+def _note(text: str) -> None:
+    """A line for the unit's own journal (``journalctl -u lia-tunnel-metrics``)."""
+    print(f"lia-tunnel-metrics: {text}", file=sys.stderr)
+
+
+def load_exporter_state(path: Path) -> ExporterState:
+    """The previous run's place and count.
+
+    A missing file starts at the journal's end with nothing counted; an
+    unreadable or damaged one does the same and says so — its counter then
+    restarts from zero, which the hourly rule reads as a reset, never as news.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ExporterState()
+    except OSError as exc:
+        _note(f"state unreadable ({type(exc).__name__}): starting again at the journal's end")
+        return ExporterState()
+    try:
+        data = json.loads(raw)
+        cursor = data.get("cursor")
+        last = data.get("last_down_minute")
+        state = ExporterState(
+            cursor=cursor if isinstance(cursor, str) and _CURSOR_SHAPE_RE.match(cursor) else None,
+            outages=int(data["outages"]),
+            last_down_minute=None if last is None else int(last),
+        )
+    except (ValueError, KeyError, TypeError, AttributeError):
+        _note("state damaged: starting again at the journal's end")
+        return ExporterState()
+    return state
+
+
+def _write_atomically(path: Path, text: str) -> None:
+    """Replace ``path`` in one rename, synced: a reader or a power cut sees old or new, never half.
+
+    The temporary name does not end in ``.prom``: the textfile collector never reads it.
+    """
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, path)
+    # The rename itself reaches the disk with its directory; a platform that
+    # cannot open a directory (Windows, where the tests run) keeps the synced file.
+    with suppress(OSError):
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def save_exporter_state(path: Path, state: ExporterState) -> None:
+    """Write the place and the count together, atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_atomically(
+        path,
+        json.dumps(
+            {
+                "cursor": state.cursor,
+                "outages": state.outages,
+                "last_down_minute": state.last_down_minute,
+            }
+        ),
+    )
+
+
+def _shown_cursor(output: str) -> str | None:
+    """The cursor journalctl printed after its entries (``--show-cursor``), or None.
+
+    Raises:
+        JournalUnavailable: It printed one of a shape this script does not know:
+            said by the journal's gauge, never re-placed silently every run.
+    """
+    found = _SHOWN_CURSOR_RE.search(output)
+    if found is None:
+        return None
+    if not _CURSOR_SHAPE_RE.match(found.group(1)):
+        raise JournalUnavailable("unrecognised cursor shape")
+    return found.group(1)
+
+
+def read_new_journal_lines(state: ExporterState, run: Runner) -> tuple[list[str], str | None]:
+    """The tunnel's journal lines written after the state's cursor, and the cursor after them.
+
+    journalctl prints the cursor of the last entry it read (``--show-cursor``,
+    again when nothing is new: measured on systemd 257); the caller stores it
+    beside the count. Without a cursor the run places one at the journal's end
+    and returns nothing: that journalctl refuses ``--since`` beside a cursor,
+    and counting the whole journal at first would announce weeks of outages.
+
+    Args:
+        state: The previous run's place.
+        run: Command runner returning stdout (injected for tests).
+
+    Returns:
+        The new ``short-iso`` lines and the cursor to keep (None when the
+        journal holds no entry of the tunnel yet).
+
+    Raises:
+        JournalUnavailable: journalctl could not be run, failed, or printed an
+            unknown cursor shape.
+    """
+    base = ["journalctl", "--no-pager", "--output=short-iso", f"--unit={TUNNEL_UNIT}"]
+    if state.cursor is None:
+        tail = run([*base, "--lines=1", "--show-cursor"]).decode("utf-8", "replace")
+        return [], _shown_cursor(tail)
+    output = run([*base, f"--after-cursor={state.cursor}", "--show-cursor"])
+    text = output.decode("utf-8", "replace")
+    lines = [line for line in text.splitlines() if not line.startswith("-- cursor: ")]
+    return lines, _shown_cursor(text) or state.cursor
+
+
+def _instant_minute(line: str) -> int | None:
+    """Minutes since the epoch of a ``short-iso`` line's own instant, its offset read.
+
+    Elapsed time is measured between absolute instants: two local wall minutes
+    are an hour off across a clock change (ADR-318).
+    """
+    match = _SHORT_ISO_INSTANT_RE.match(line)
+    if not match:
+        return None
+    try:
+        return int(datetime.fromisoformat(match.group(1)).timestamp() // 60)
+    except ValueError:
+        return None
+
+
+def count_outages(state: ExporterState, lines: Iterable[str], now_minute: int) -> None:
+    """Add to ``state`` the outage periods these new journal lines open.
+
+    A period opens on an origin-down failure that :func:`outage_continues` does
+    not attach to the previous one — the report's own rule, applied to absolute
+    instants and carried across runs by ``last_down_minute``. A period that
+    opened more than ``OUTAGE_COUNT_HORIZON_MINUTES`` before this run is not
+    counted: the counter feeds an hourly rule, and periods read late (a timer
+    stopped for two days, then started again) would page as « in the last
+    hour ». Their continuity is still followed.
+
+    Args:
+        state: The running count, updated in place.
+        lines: Journal lines in the order the journal wrote them.
+        now_minute: This run's minute since the epoch.
+    """
+    for line in lines:
+        if " ERR " not in line or "originService=" not in line:
+            continue
+        error_match = _ERROR_RE.search(line)
+        if classify_error(error_match.group(1) if error_match else "") != CATEGORY_ORIGIN:
+            continue
+        index = _instant_minute(line)
+        if index is None:
+            continue
+        opens = not outage_continues(state.last_down_minute, index)
+        if opens and index >= now_minute - OUTAGE_COUNT_HORIZON_MINUTES:
+            state.outages += 1
+        if state.last_down_minute is None or index > state.last_down_minute:
+            state.last_down_minute = index
+
+
+def _number(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def _server_errors(reading: Reading) -> float:
+    """Every 5xx response the tunnel delivered, whatever the code."""
+    total = 0.0
+    for name, value in reading.counters.items():
+        match = _STATUS_CODE_RE.search(name) if name.startswith(RESPONSE_BY_CODE + "{") else None
+        if match is not None and match.group(1).startswith("5"):
+            total += value
+    return total
+
+
+def render_textfile(reading: Reading | None, state: ExporterState, journal_up: bool) -> str:
+    """The exposition node-exporter's textfile collector serves.
+
+    The tunnel's counters a rule reads are relayed under ``_total`` names, plus
+    the sum of its 5xx responses, written from the first run on: a code's own
+    series appears with its first occurrence, which ``increase()`` never counts
+    (a burst of 502 on a code never seen was invisible). A source that could
+    not be read is said by ``lia_tunnel_source_up`` and its series are left
+    out — never written as zeros a rule would read as « fine ».
+
+    Args:
+        reading: The tunnel's counters, or None when no endpoint answered.
+        state: The outage count.
+        journal_up: Whether the journal was read on this run.
+
+    Returns:
+        The file's text, newline-terminated.
+    """
+    lines: list[str] = []
+    if reading is not None:
+        for source, exported in RELAYED_COUNTERS.items():
+            samples = sorted(
+                (exported + name[len(source) :], value)
+                for name, value in reading.counters.items()
+                if name == source or name.startswith(source + "{")
+            )
+            if samples:
+                lines += [
+                    f"# HELP {exported} {_EXPOSITION_HELP[exported]}",
+                    f"# TYPE {exported} counter",
+                ]
+                lines += [f"{name} {_number(value)}" for name, value in samples]
+        lines += [
+            f"# HELP {SERVER_ERRORS_TOTAL} {_EXPOSITION_HELP[SERVER_ERRORS_TOTAL]}",
+            f"# TYPE {SERVER_ERRORS_TOTAL} counter",
+            f"{SERVER_ERRORS_TOTAL} {_number(_server_errors(reading))}",
+        ]
+    lines += [
+        f"# HELP {OUTAGES_TOTAL} {_EXPOSITION_HELP[OUTAGES_TOTAL]}",
+        f"# TYPE {OUTAGES_TOTAL} counter",
+        f"{OUTAGES_TOTAL} {state.outages}",
+        f"# HELP {SOURCE_UP} {_EXPOSITION_HELP[SOURCE_UP]}",
+        f"# TYPE {SOURCE_UP} gauge",
+        f'{SOURCE_UP}{{source="counters"}} {int(reading is not None)}',
+        f'{SOURCE_UP}{{source="journal"}} {int(journal_up)}',
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def export_textfile(
+    textfile: Path,
+    state_dir: Path,
+    environ: dict[str, str],
+    *,
+    run: Runner,
+    fetch: Fetch,
+    now: float | None = None,
+) -> None:
+    """Read the tunnel once and write what Prometheus reads of it.
+
+    The journal is read first and its place and count saved at once, before
+    the counters' endpoints (up to five tries) are asked. A source that cannot
+    be read leaves the run standing (it is said in the file, and in the unit's
+    journal); a file that cannot be WRITTEN raises, so the systemd unit fails
+    where ``systemctl --failed`` shows it and the alert reads a stale file.
+
+    Args:
+        textfile: The ``.prom`` file the collector reads.
+        state_dir: Where the place in the journal and the count are kept.
+        environ: The process environment (metrics endpoint override).
+        run: Command runner for journalctl (injected for tests).
+        fetch: GET function for the metrics endpoint (injected for tests).
+        now: The run's instant (injected for tests); the clock's by default.
+    """
+    instant = time.time() if now is None else now
+    state_path = state_dir / EXPORTER_STATE_FILE
+    state = load_exporter_state(state_path)
+    journal_up = True
+    try:
+        lines, cursor = read_new_journal_lines(state, run)
+    except JournalUnavailable as exc:
+        journal_up = False
+        _note(f"journal unreadable ({exc}): place and count kept")
+    else:
+        count_outages(state, lines, int(instant // 60))
+        state.cursor = cursor
+        save_exporter_state(state_path, state)
+    reading = read_counters(metrics_candidates(JournalSummary(), environ), fetch, instant)
+    _write_atomically(textfile, render_textfile(reading, state, journal_up))
+
+
+def _export_main(arguments: list[str]) -> int:
+    """The timer's entry point: ``--textfile PATH --state-dir DIR``."""
+    parser = argparse.ArgumentParser(
+        prog="cloudflared", description="Write the tunnel's metrics for node-exporter."
+    )
+    parser.add_argument("--textfile", required=True, type=Path)
+    parser.add_argument("--state-dir", required=True, type=Path)
+    options = parser.parse_args(arguments)
+    export_textfile(
+        options.textfile, options.state_dir, dict(os.environ), run=_run_command, fetch=_http_get
+    )
+    return 0
+
+
 def _status_codes(values: dict[str, float]) -> dict[int, int]:
     codes: dict[int, int] = {}
     for name, value in values.items():
@@ -597,10 +979,14 @@ def render_failures(
     lines.append(f"  Origine injoignable           : {origin}{flag}")
     lines.append(f"  Autres                        : {failures[CATEGORY_OTHER]}")
     if summary.by_origin:
-        by_origin = ", ".join(
-            f"{name} = {count}" for name, count in summary.by_origin.most_common()
-        )
-        lines.append(f"  Par origine                   : {by_origin}")
+        lines.append("  Par origine (toutes categories, ce ne sont pas des reponses 5xx) :")
+        for name, count in summary.by_origin.most_common():
+            split = summary.by_origin_category
+            lines.append(
+                f"    {name} = {count} (injoignable {split[(name, CATEGORY_ORIGIN)]}, "
+                f"client parti {split[(name, CATEGORY_CLIENT)]}, "
+                f"autres {split[(name, CATEGORY_OTHER)]})"
+            )
     if detail >= DETAIL_THRESHOLD and summary.origin_down_minutes:
         lines.extend(["", "  Origine injoignable, par periode :"])
         periods = outage_periods(summary.origin_down_minutes)
@@ -736,7 +1122,14 @@ def build_report(
 
 
 def main() -> int:
-    """Print the tunnel section for logwatch's range."""
+    """Print the tunnel section for logwatch's range, or write the timer's textfile.
+
+    Logwatch runs the script with no argument; the systemd timer runs it with
+    ``--textfile`` first, and nothing else ever selects that mode.
+    """
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["--textfile"]:
+        return _export_main(arguments)
     sys.stdout.reconfigure(errors="replace")
     now = datetime.now(timezone.utc).astimezone()
     window = report_window(os.environ.get("LOGWATCH_DATE_RANGE", "yesterday"), now)

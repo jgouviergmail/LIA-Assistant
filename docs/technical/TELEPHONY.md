@@ -2,7 +2,9 @@
 
 Per-user, agentic **outbound calls**: LIA phones a third party on the user's
 behalf, pursues a stated objective (read-only), and reports back asynchronously
-in the chat. Vendor: **ElevenLabs Agents** (dials via Twilio/SIP). Since
+in the chat. Vendor: **ElevenLabs Agents** or **Fish Audio Agents**, ONE per
+account, behind one seam (see
+[Two vendors, one seam](#two-vendors-one-seam-adr-393)). Since
 ADR-290 the phone is also a **channel**: LIA calls the account holder on a
 number they declared and verified, with no confirmation card, and what they say
 on the call comes back as their own turn (see
@@ -10,9 +12,12 @@ on the call comes back as their own turn (see
 
 - Architecture decisions: [ADR-127](../architecture/ADR-127-Agentic-Telephony.md)
   (third-party calls), [ADR-290](../architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md)
-  (owner calls, verified number, relay, live tools)
-- Feature flag: `TELEPHONY_ENABLED` (default off). Per-user connector
-  `ELEVENLABS_TELEPHONY` in *Préférences → Mes connecteurs*.
+  (owner calls, verified number, relay, live tools),
+  [ADR-393](../architecture/ADR-393-Fish-Audio-Is-A-Second-Voice-Vendor-Behind-Two-Seams.md)
+  (the vendor seam, Fish Audio)
+- Feature flag: `TELEPHONY_ENABLED` (default off). Per-user connector of the
+  exclusive `telephony` category (`ELEVENLABS_TELEPHONY` or
+  `FISHAUDIO_TELEPHONY`) in *Préférences → Mes connecteurs*.
 - Status: implemented à blanc; vendor E2E gated on the P2.0 spike (see below).
 
 ## Architecture
@@ -26,8 +31,8 @@ flowchart TD
     Exec --> Svc[TelephonyService.initiate_call]
     Svc -->|read-only, fields=start/end| Avail[availability.py — free/busy only]
     Svc -->|commit dialing row BEFORE dialing| DB[(phone_calls)]
-    Svc -->|dynamic_variables incl. call_id| EL[ElevenLabs outbound-call]
-    EL -. post-call webhook (HMAC) .-> WH[POST /telephony/webhook]
+    Svc -->|dynamic_variables incl. call_id| EL[Vendor dial through TelephonyVendor]
+    EL -. post-call webhook (HMAC) .-> WH[POST /telephony/webhook — one route per vendor]
     WH -->|foreign-filter → per-user HMAC verify| Recon[authenticate_and_reconcile]
     Recon -->|fire-and-forget| PCC[process_completed_call]
     PCC -->|tool-less LLM synthesis| Synth[summary + proposal]
@@ -39,13 +44,16 @@ flowchart TD
 
 | File | Role |
 |---|---|
-| `connector.py` | Activation wizard backend (validate key → provision guardrailed agent → store encrypted connector); `get_active` capability guard. |
-| `router.py` | Two routers under `/telephony`, both mounted by `TELEPHONY_ENABLED`: `router` is the capability and refuses under the operator's switch; `record_router` serves what the switch leaves reachable (ADR-280) — what the person already has, and the end of a call already placed: `DELETE /connector`, `GET /identity`, `DELETE /identity/number`, `GET /calls`, `GET /calls/{call_id}`, `POST /webhook`. |
-| `client.py` | Thin async ElevenLabs Agents client (`xi-api-key`); `call_recording_enabled=false`; injectable transport for tests. |
+| `vendor.py`, `vendors.py` | **The vendor seam (ADR-393).** `TelephonyVendor` declares what LIA asks of the vendor whose agent phones — the wizard, the agent before a dial, the call, the call-back tools, the post-call event — with its neutral values (`PhoneLine`, `DialRequest`, `DialAnswer`, `ConversationProbe`, `AgentState`, `AgentNotReady`). `vendors.py` is the registry by connector type, held complete against the `telephony` category at boot (`assert_telephony_vendor_completeness`), and the ONE reader of « which connector phones for this account » (`active_telephony_connector`). |
+| `elevenlabs_vendor.py`, `fishaudio_vendor.py` | One class per vendor. ElevenLabs' logic moved behind the seam as it stood; Fish Audio's is described [below](#two-vendors-one-seam-adr-393). |
+| `agent_toolbox.py`, `tool_wire.py`, `webhook_signature.py` | The system tools a vendor's agent holds, in the words a phone prompt takes (`AgentToolbox`, `toolbox_words`); the call-back tool's shared wire facts (`LIVE_TOOL_HEADER`, `CALL_ID_VARIABLE`, `LiveToolParameter`); ONE timestamped-HMAC check both vendors' signatures go through (`verify_timestamped_hmac`, the scheme's version its only parameter). |
+| `connector.py` | Activation wizard backend, by the vendor the request names (validate key → provision guardrailed agent → store encrypted connector); a vendor whose webhook LIA writes gets a secret LIA draws, and an API address only this machine resolves is refused before anything is created; activating a vendor switches the other off in the same transaction (`ConnectorService._deactivate_conflicting`, the OAuth doors' own rule); `deactivate` releases every telephony connector — the switched-off one included, with the key its row still stores — best-effort at the vendor. |
+| `router.py` | Two routers under `/telephony`, both mounted by `TELEPHONY_ENABLED`: `router` is the capability and refuses under the operator's switch; `record_router` serves what the switch leaves reachable (ADR-280) — what the person already has, and the end of a call already placed: `DELETE /connector`, `GET /identity`, `DELETE /identity/number`, `GET /calls`, `GET /calls/{call_id}`, `POST /webhook` (ElevenLabs), `POST /webhook/fishaudio`. |
+| `client.py` | Thin async ElevenLabs Agents client (`xi-api-key`); `call_recording_enabled=false`; injectable transport for tests. Fish Audio's is `infrastructure/llm/providers/fishaudio_agents.py`, shared with the live provider. |
 | `agent_prompt.py` | Fixed guardrail system prompt + per-call dynamic vars — including the localized `current_datetime` anchor: the voice agent has no clock of its own, so a callee's "tomorrow" was unresolvable without it (observed: agreed "tomorrow"=Saturday spoken back as Sunday) — + the `data_collection` schema (contract with the webhook extractor) + the config fingerprint powering the lazy agent re-sync (`initiate_call` PATCHes the vendor agent on drift — prompt/settings changes need no reactivation). |
 | `availability.py` | Free/busy projection — **busy ranges only**, never titles/attendees/locations. |
 | `service.py` | `initiate_call`: guard → **self-healing** one-active pre-check (vendor conversation-status probe closes rows whose webhook never arrived, then the stale threshold inline — the guard no longer depends on the reaper's tick) → lazy agent config re-sync → ONE read of the agent, its tools put in the call's exact state (refused when they cannot be) and its palette → availability → **commit dialing row → dial → persist conversation id**. |
-| `webhook_handler.py` | Foreign-filter → resolve → agent match → per-user HMAC verify (Stripe-style `t=,v0=`). |
+| `webhook_handler.py` | The vendor's binding turns the event into the call record (or drops an event that closes nothing) → foreign-filter → resolve → agent match → per-user HMAC verify (Stripe-style `t=,v0=` at ElevenLabs, `t=,v1=` at Fish Audio) with the secret the connector row STORES, whatever its status (`connectors/api_key_credentials.py`): a call placed before its vendor was switched off still reports its end (ADR-280). |
 | `return_synthesis.py` | Tool-less synthesis (structured output **through the central `get_structured_output_with_retry` chokepoint** — a direct `with_structured_output` bypasses the provider constraints it carries, e.g. DeepSeek V4 thinking rejects the forced `tool_choice` with a 400 (prod incident 2026-07-29: every return degraded to the raw English vendor summary); enforced repo-wide by the AST guard `test_no_direct_structured_output_guard`. Token usage is read via the shared `TokenCaptureHandler`, and the `telephony_synthesis` budget is calibrated for the debrief-era output *plus* reasoning tokens on thinking models) + `process_completed_call` (exactly-once, minimized persistence, token tracking, **arms + delivers the durable return outbox**). |
 | `repository.py` | `PhoneCall` data access: F12 active-guard, `mark_completed` (atomic conditional UPDATE **+ PENDING outbox arm + SYNTHESIZED inbox close + transcript purge**), `mark_notification_delivered` / `fetch_recoverable_notifications` / `record_notification_failure`, **`persist_return_inbox` / `fetch_recoverable_returns` / `expire_stale_returns` (T1-A inbox)**, reaper queries. |
 | `reapers.py` | Stale-call recovery (interval) + **return-notification recovery (interval, T1)** + **pre-synthesis return recovery (interval, T1-A)** + retention purge (daily). |
@@ -77,6 +85,16 @@ The versioned prompts carry this rule explicitly. Their former instructions and
 examples asked the model to speak a message itself, competing with the provider's
 configured message. The HTTP client enables the system tool without supplying a
 `voicemail_message` value. The portal remains the place to edit that text.
+
+**A vendor with no detection tool (ADR-393).** The four prompts no longer name
+a tool: they take the vendor's own vocabulary (`AgentToolbox` — at ElevenLabs
+`end_call` and `voicemail_detection`, at Fish Audio `_end_call` and nothing for
+a voicemail, the vendor having removed its detection). Where no voicemail tool
+exists the agent is told to hang up and leave NO message: nothing is detected,
+so the call is never filed `voicemail`, and a greeting the agent heard is a
+transcript the return synthesis reads. The wording per family lives in
+`prompts/v1/telephony_agent_toolbox_lines.txt`; frozen digests
+(`test_agent_toolbox_prompts.py`) hold what an ElevenLabs agent reads.
 
 **One message for every mandate, kept (owner decision 2026-11-14).** The portal's
 text belongs to the agent, so it plays wherever a mandate meets an answering
@@ -311,13 +329,19 @@ blocked every further call until the 15-minute stale threshold elapsed.
 
 | Vendor answer | Status | Row transition | What the user is told |
 |---|---|---|---|
-| `ElevenLabsAgentsError` with `is_auth_error` (401, or a 4xx whose body carries `detail.type == "authentication_error"`) | `auth_failed` | `mark_dial_failed(initiate_auth_failed:<code>)` | the stored connector key is no longer valid — reconnect ElevenLabs; retrying will not help |
-| `ElevenLabsAgentsError` 408, 429 or 5xx | `failed` | `mark_dial_failed(initiate_failed:<code>)` | transient — "try again in a moment" |
-| `ElevenLabsAgentsError`, another 4xx | `refused` | `mark_dial_failed(initiate_refused:<code>)` | the request itself was refused — retrying as is will not help |
+| `VoiceVendorRefusal` with `is_auth_error` (at ElevenLabs: 401, or a 4xx whose body carries `detail.type == "authentication_error"`) | `auth_failed` | `mark_dial_failed(initiate_auth_failed:<code>)` | the stored connector key is no longer valid — reconnect the telephony connector; retrying will not help |
+| `VoiceVendorRefusal` 408, 429 or 5xx | `failed` | `mark_dial_failed(initiate_failed:<code>)` | transient — "try again in a moment" |
+| `VoiceVendorRefusal`, another 4xx | `refused` | `mark_dial_failed(initiate_refused:<code>)` | the request itself was refused — retrying as is will not help |
 | transport failure that never reached the vendor (`request_outcome.never_reached_the_server`: refused connection, connect timeout, no pooled connection) | `failed` | `mark_dial_failed(initiate_unreachable)` | transient — "try again in a moment" |
 | transport failure after the request left (a read timeout, a cut answer) | `unknown` | none: the row stays active | the outcome is unknown; the return, or the stale sweep's notice, follows |
-| `200` + `success: false` | `rejected` | `mark_dial_failed(initiate_rejected:<message>)` | configuration — retrying will not help |
-| `200` + `success: true` | `placed` | `set_conversation_id(...)` | the call is ringing |
+| `DialAnswer(accepted=False)` — ElevenLabs' `200` + `success: false` | `rejected` | `mark_dial_failed(initiate_rejected:<message>)` | configuration — retrying will not help |
+| `DialAnswer(accepted=True)` — ElevenLabs' `200` + `success: true`, Fish Audio's accepted dial | `placed` | `set_conversation_id(...)` | the call is ringing |
+
+Before the dial, a vendor whose agent runs a PUBLISHED version may refuse to be
+prepared (`AgentNotReady`): `agent_unpublished` and `agent_draft_pending` say
+what to do on the vendor's portal — no row is dialled, and « try again » would
+be a lie. Every class above is `core/vendor_refusal.VoiceVendorRefusal`, the
+base of both vendors' errors: the dial path names no vendor.
 
 The auth classification is structural (the vendor's `detail.type` taxonomy
 field, read on the full body before log truncation) — never a message
@@ -636,6 +660,58 @@ the browser (owner decision D5): no read tool is offered to a Live voice.
   the closing on the vendor's own transcript). Both live in
   `apps/api/scripts/telephony/`.
 
+## Two vendors, one seam (ADR-393)
+
+Everything that DECIDES names no vendor and did not move: one active call per
+account, the mandates, the tool state a call needs, what a refusal means, the
+return. `TelephonyVendor` (`vendor.py`) is what the dial path, the wizard, the
+tools' provisioning and the post-call reception ask instead of a client; the
+`telephony` connector category is exclusive, so activating one vendor switches
+the other off and no row needs migrating (`phone_calls.elevenlabs_conversation_id`
+keeps its column name under the attribute `vendor_conversation_id`).
+
+| | ElevenLabs Agents | Fish Audio Agents |
+|---|---|---|
+| What a call runs | the agent's stored configuration | the agent's last **published** version |
+| Per-call mandate | `conversation_config_override` | `overrides` (`system_prompt`, `first_message`), opened on the agent at provisioning |
+| Tools of a call | `tool_ids` patched on the agent | attached by ONE atomic publication, read back from the version calls run |
+| Call-back tool body | the vendor sends the model's arguments as JSON | a **templated** body: every argument inside a JSON string, re-read by the tool's own declaration (`tool_arguments`); the schema the model reads is closed |
+| System tools | `end_call`, `voicemail_detection` | `_end_call`; no voicemail detection |
+| Post-call webhook | set by hand in the workspace, the person pastes its secret | written by LIA on the agent, with a secret LIA draws; route `/telephony/webhook/fishaudio` |
+| Signature | `ElevenLabs-Signature: t=,v0=` | `X-Fish-Webhook-Signature: t=,v1=` (HMAC-SHA256 over `{t}.{raw body}`) |
+| Events of a call | one `post_call_transcription` | up to three: `call.ended` (dropped), `call.analyzed` (the record), `phone_call.dial_finished` (the record when nobody answered) |
+| Call identity | `call_id` dynamic variable | the same variable for the tools AND the session metadata the events echo; the dial is idempotent on it (`Idempotency-Key`) |
+| Ring time | `TELEPHONY_RINGING_TIMEOUT_SECONDS` | the vendor's: no call can set it |
+| Cue palette | the agent's engine, armed before a dial | none (`NO_CUES`): words alone |
+
+**Fish Audio, one agent armed by publication.** ONE agent per account, as at
+ElevenLabs — its voice, language, model and duration cap stay on the portal.
+The tools of a call are attached by one publication (measured: about two
+seconds) only when the version that runs holds another set, so a stranger is
+never dialled by an agent still carrying the owner's tools. LIA never publishes
+the person's own pending edits: a stranger's call runs the version already
+published and is not blocked by them; a call that NEEDS a publication is
+refused by name (`agent_draft_pending`, `agent_unpublished`).
+
+**Measured on the real API (2026-11-18, a throwaway agent, LIA's own code):**
+provisioning and its read-back (no recording, a signed webhook, the typed data
+fields, the hang-up tool); LIA's real tool bodies accepted, held with no
+rewrite, armed by one publication and unchanged by a second arming or a sync; a
+tool's call-back as the vendor really posts it — strings for a number, an array
+and a boolean, an empty string for an absent argument — read back as exactly
+the model's arguments; the events of a session really signed and verified by
+LIA's check, the metadata echoed, the transcript, the summary and LIA's data
+fields filled.
+
+**Not proven: a placed call.** The test account holds no number, and platform
+numbers are US and Canada only. `POST /phone-calls` was only seen refusing;
+`phone_call.dial_finished` and everything specific to a telephone line rest on
+the vendor's documentation, which contradicts itself on which numbers can dial
+(its guide: an imported SIP number once its termination is configured; its
+OpenAPI: the dial's number is « twilio provider only »). The wizard lists
+active numbers of the three providers that do not declare
+`supports_outbound: false`.
+
 ## Configuration
 
 All knobs are deployment-wide (`TelephonySettings`, `.env`); per-user secrets
@@ -735,6 +811,21 @@ heartbeat. ADR-290 adds `telephony_relay_total{outcome}`,
      mismatch is the vendor's documented cause of garbled audio);
    - its **maximum call duration** (the vendor's cap on a runaway call).
 6. Calls are billed on **your own** ElevenLabs/telephony accounts (D-9).
+
+**With Fish Audio Agents instead** (ADR-393) the wizard has no webhook step:
+
+1. Create a Fish Audio account and an **API key**; add a number that can place
+   calls to the workspace (a platform number, US and Canada only, or an imported
+   SIP number with its termination configured).
+2. In LIA: *Préférences → Mes connecteurs → Téléphonie* → choose Fish Audio →
+   paste the key → validate → pick the number → activate. LIA creates and
+   publishes a guardrailed agent and writes the post-call webhook on it itself,
+   so the API must be reachable from the internet (`TELEPHONY_CALLBACK_BASE_URL`,
+   else `API_URL`): a private address is refused before anything is created.
+3. On the Fish Audio portal, set what the agent sounds like (voice, language,
+   model, duration cap) and **publish**: a call runs the last published
+   version, and LIA never publishes your edits for you — an owner call that
+   needs LIA to publish while edits are pending is refused by name.
 
 ## Spike owed (P2.0 — before go-live)
 

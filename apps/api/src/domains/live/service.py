@@ -9,7 +9,6 @@ voice-only exchanges and closes the books at the end.
 from __future__ import annotations
 
 import asyncio
-import hmac
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
@@ -39,8 +38,8 @@ from src.domains.conversations.models import ConversationMessage
 from src.domains.live.binding import quarantine_uncertain, session_work
 from src.domains.live.connector_service import LiveConnectorService
 from src.domains.live.errors import (
+    raise_live_agent_not_ready,
     raise_live_connector_missing,
-    raise_live_credential_invalid,
     raise_live_mint_rate_limited,
     raise_live_mode_unsupported,
     raise_live_model_unpriced,
@@ -49,13 +48,14 @@ from src.domains.live.errors import (
     raise_live_session_not_found,
     raise_live_session_standby,
 )
+from src.domains.live.offer_exchange import exchange_owned_offer
 from src.domains.live.pricing import rates_for
 from src.domains.live.providers import (
     PROVIDERS,
     AgentSyncing,
+    LiveAgentNotReady,
     LiveProvider,
     LiveSetupInputs,
-    OfferExchanging,
     provider_by_id,
     setup_inputs_from_dict,
 )
@@ -96,7 +96,6 @@ from src.domains.voice_sessions.expression import expression_of, invented_cues
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.observability.metrics_live import (
     live_mint_total,
-    live_offer_exchanges_total,
     live_session_extensions_total,
     live_turns_archived_total,
     live_voice_cues_invented_total,
@@ -200,6 +199,12 @@ class LiveService:
         except asyncio.CancelledError as exc:
             await quarantine_uncertain(exc)
             raise
+        except LiveAgentNotReady as exc:
+            # A KNOWN refusal: the provider wrote nothing, and the person is
+            # told what to settle on its portal (ADR-393).
+            live_mint_total.labels(provider=provider.provider_id, outcome="agent_not_ready").inc()
+            logger.info("live_agent_not_ready", provider=provider.provider_id, reason=exc.reason)
+            raise_live_agent_not_ready(language, exc.reason)
         except Exception as exc:
             await quarantine_uncertain(exc)
             live_mint_total.labels(provider=provider.provider_id, outcome="provider_error").inc()
@@ -272,7 +277,7 @@ class LiveService:
         return replace(nonced, record_revision=nonced.record_revision + 1)
 
     async def _admit(
-        self, user: User, mode: LiveSessionMode, *, language: str
+        self, user: User, mode: LiveSessionMode, *, language: str, require_tools: bool = True
     ) -> tuple[Connector, LiveProvider, LiveConnectorSettings, LiveRates | None]:
         """The refusals of a start, in order: no connector, rate limit, no tariff, no such mode.
 
@@ -300,7 +305,11 @@ class LiveService:
         if provider.billing == "tariff" and rates is None:
             live_mint_total.labels(provider=provider.provider_id, outcome="model_unpriced").inc()
             raise_live_model_unpriced(language, chosen.model)
-        if mode == "direct" and not provider.capabilities_of(chosen.model).direct_tools:
+        if (
+            require_tools
+            and mode == "direct"
+            and not provider.capabilities_of(chosen.model).direct_tools
+        ):
             live_mint_total.labels(provider=provider.provider_id, outcome="mode_unsupported").inc()
             raise_live_mode_unsupported(language)
         return connector, provider, chosen, rates
@@ -364,11 +373,16 @@ class LiveService:
             )
 
     async def _owned_record(
-        self, user: User, session_id: str, *, language: str
+        self,
+        user: User,
+        session_id: str,
+        *,
+        language: str,
+        purpose: Literal["ordinary", "training"] = "ordinary",
     ) -> LiveSessionRecord:
         store = await self._store()
         record = await store.get(user.id)
-        if record is None or record.session_id != session_id:
+        if record is None or record.session_id != session_id or record.purpose != purpose:
             raise_live_session_not_found(language)
         return record
 
@@ -475,46 +489,19 @@ class LiveService:
             record = await self._awake_record(user, session_id, language=language)
             connector = await self.connectors.connector_of(user, record.provider, language=language)
             provider = PROVIDERS[ConnectorType(connector.connector_type)]
-            if provider.connection != "offer" or not isinstance(provider, OfferExchanging):
-                live_offer_exchanges_total.labels(provider=record.provider, outcome="refused").inc()
-                raise_live_provider_refused(language, "not an offer connection")
-            now = datetime.now(UTC)
-            if (
-                record.nonce is None
-                or not hmac.compare_digest(record.nonce, payload.credential)
-                or record.nonce_until is None
-                or now >= record.nonce_until
-            ):
-                live_offer_exchanges_total.labels(provider=record.provider, outcome="refused").inc()
-                raise_live_credential_invalid(language)
-            consumed = replace(record, nonce=None, nonce_until=None)
             api_key = await self.connectors.api_key_of(
                 user.id, ConnectorType(connector.connector_type)
             )
-            await self.db.commit()
-            if not await (await self._store()).rewrite(consumed, now=now):
-                raise_live_session_not_found(language)
-            await require_live_work()
-            try:
-                answer = await provider.exchange_offer(
-                    api_key,
-                    setup_inputs_from_dict(record.setup_inputs),
-                    payload.sdp,
-                    timeout=settings.live_probe_timeout_seconds,
-                )
-            except asyncio.CancelledError as exc:
-                await quarantine_uncertain(exc)
-                raise
-            except Exception as exc:
-                await quarantine_uncertain(exc)
-                live_offer_exchanges_total.labels(
-                    provider=record.provider, outcome="provider_error"
-                ).inc()
-                logger.warning("live_offer_exchange_failed", error_type=type(exc).__name__)
-                raise_live_provider_refused(language, type(exc).__name__)
-            live_offer_exchanges_total.labels(provider=record.provider, outcome="ok").inc()
-            logger.info("live_offer_exchanged", session_id=session_id, provider=record.provider)
-            return LiveOfferResponse(sdp=answer)
+            return await exchange_owned_offer(
+                self.db,
+                await self._store(),
+                record,
+                provider,
+                api_key,
+                setup_inputs_from_dict(record.setup_inputs),
+                payload,
+                language=language,
+            )
 
     async def extend(self, user: User, session_id: str, *, language: str) -> LiveExtendResponse:
         """Prolong the session by the published extension, on the person's explicit word.

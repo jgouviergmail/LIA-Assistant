@@ -18,6 +18,7 @@ from scripts.install.answers import (
     is_valid_password_shape,
 )
 from scripts.install.maps import valid_map_id, valid_maps_value
+from scripts.install.media import valid_tmdb_value
 from scripts.install.turnstile import valid_turnstile_value
 from scripts.install.model import (
     APP_LANGUAGES,
@@ -52,6 +53,10 @@ def _needs_ntfy_domain(answers: Mapping[str, Any]) -> bool:
     return _runs_ntfy(answers) and _needs_domains(answers)
 
 
+def _runs_media(answers: Mapping[str, Any]) -> bool:
+    return bool(answers.get("media"))
+
+
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
 
@@ -84,6 +89,9 @@ def build_reconfiguration_questions(current: PublicAnswers) -> tuple[Question, .
         "personal_radio": _yes_no(current.personal_radio),
         "speaking_avatar": _yes_no(current.speaking_avatar),
         "world": _yes_no(current.world),
+        "writing": _yes_no(current.writing),
+        "personal_growth": _yes_no(current.personal_growth),
+        "media": _yes_no(current.media),
         "web_search": _yes_no(current.web_search),
         "ntfy_server": _yes_no(current.ntfy_server),
         "ntfy_domain": current.ntfy_domain,
@@ -254,6 +262,26 @@ def build_questions() -> tuple[Question, ...]:
             message_id="question.world",
             default="no",
         ),
+        # Writing (ADR-398), the personal growth spaces (ADR-392, ADR-396) and Media
+        # (ADR-401): instance ceilings, off unless the operator offers them.
+        Question(
+            key="writing",
+            kind=QuestionKind.BOOL,
+            message_id="question.writing",
+            default="no",
+        ),
+        Question(
+            key="personal_growth",
+            kind=QuestionKind.BOOL,
+            message_id="question.personal_growth",
+            default="no",
+        ),
+        Question(
+            key="media",
+            kind=QuestionKind.BOOL,
+            message_id="question.media",
+            default="no",
+        ),
         # Offered ON (ADR-382): without it, a person with no search key of their
         # own finds no web link at all; a person's own key always wins.
         Question(
@@ -336,5 +364,17 @@ def build_questions() -> tuple[Question, ...]:
             optional=True,
             validator=valid_turnstile_value,
             applies=_needs_domains,
+        ),
+        # Media's cinema (ADR-401): the instance's TMDB key, asked only when Media runs;
+        # skipped, the TV guide works and the cinema says it is not configured.
+        Question(
+            key="tmdb_api_key",
+            kind=QuestionKind.SECRET,
+            message_id="question.tmdb_api_key",
+            secret=True,
+            env_only=True,
+            optional=True,
+            validator=valid_tmdb_value,
+            applies=_runs_media,
         ),
     )

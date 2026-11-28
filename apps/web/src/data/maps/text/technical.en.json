@@ -240,6 +240,12 @@
       "stack": ["Google", "Microsoft 365", "Apple iCloud", "Brave", "Perplexity", "Wikipedia"],
       "src": "aabad59a9764"
     },
+    "t.media": {
+      "name": "Media: TV guide and cinema",
+      "role": "Each country's TV guide comes from a declared, qualified XMLTV source: its times are checked against news bulletins that air at a fixed hour. It is stored by generation: a refresh builds the new grid aside and switches it on at once, the previous one serving until then. The cinema comes from TMDB, a connector that needs no personal key and runs on the instance's own; its regional lists are read whole and cached for the whole instance, and a film's page keeps only what it shows. A film of the guide is linked to a TMDB film by an exact decision (title, year, length of the slot) or to nothing. Images go through a relay that only fetches what the server itself named.",
+      "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
+      "src": "26972c0f2602"
+    },
     "t.mcp": {
       "name": "MCP client",
       "role": "A client pool per person, standard tool schemas and native-equivalent guards; source and method metadata travel with every output shape. A personal server's catalogue is a snapshot served while it is revalidated and verified at the call; Redis shares server-declared cooldowns.",
@@ -279,15 +285,16 @@
         "AudioWorklet",
         "Gemini Live",
         "GPT-Live",
-        "ElevenLabs Agents"
+        "ElevenLabs Agents",
+        "Fish Audio Agents"
       ],
-      "src": "b145ce9d3202"
+      "src": "e7ff6a0b6c39"
     },
     "t.phone": {
       "name": "Telephony",
       "role": "Call the person or a third party, lend the voice read-only tools, and relay the conversation to the chat through a single closing step.",
-      "stack": ["ElevenLabs voice agent", "Webhooks", "Verified number"],
-      "src": "0fd8eabc3515"
+      "stack": ["ElevenLabs or Fish Audio voice agent", "Webhooks", "Verified number"],
+      "src": "5c80d949266a"
     },
     "t.push": {
       "name": "Push notifications",
@@ -449,6 +456,30 @@
       "role": "The browser draws a bounded Canvas scene; Redis arbitrates admission, queue, movement, gestures and arcade games, and its failure suspends commands. Native panels retain permissions and approvals. Ephemeral text stays in Redis; PostgreSQL fences billable attempts without retaining their content. A photo is an authorized projection, never a screenshot.",
       "stack": ["Canvas 2D", "WebSocket", "Redis CAS", "PostgreSQL", "LIA"],
       "src": "b2d40a86066c"
+    },
+    "t.focus": {
+      "name": "Private time and owned execution",
+      "role": "Private commands and consented invitations under SQL fences; a native model call owned by its request, durable usage replay without generation, expiring content and separately kept copies.",
+      "stack": ["FastAPI", "PostgreSQL", "Native LLM", "React"],
+      "src": "8bef951b6f10"
+    },
+    "t.writing": {
+      "name": "Document revisions and review",
+      "role": "Encrypted versions, confirmed edits, durable generation and export receipts.",
+      "stack": ["FastAPI", "PostgreSQL", "React", "OOXML"],
+      "src": "c81d4a7ea993"
+    },
+    "t.languages": {
+      "name": "Language learning",
+      "role": "Per-language profiles, a situation catalogue, an encrypted notebook and spaced reviews; progress comes from recorded sessions and reviews. Conversations use the rehearsal domain.",
+      "stack": ["FastAPI", "PostgreSQL", "FSRS", "React"],
+      "src": "c38c9cb4d7d1"
+    },
+    "t.training": {
+      "name": "Private rehearsals",
+      "role": "A written actor and a separate coach, consented documents and research, SQL authority per rehearsal, native costs and independently retained selections. Live remains subject to qualification.",
+      "stack": ["FastAPI", "PostgreSQL", "React"],
+      "src": "9109d3542798"
     }
   },
   "flows": {

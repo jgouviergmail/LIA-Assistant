@@ -76,6 +76,8 @@ export interface LLMAgentConfig {
   frequency_penalty: number;
   presence_penalty: number;
   max_tokens: number;
+  writing_input_tokens?: number | null;
+  writing_framing_tokens?: number | null;
   timeout_seconds: number | null;
   reasoning_effort: ReasoningEffortValue;
   /**
@@ -129,6 +131,8 @@ export interface LLMTypeConfigUpdate {
   frequency_penalty?: number | null;
   presence_penalty?: number | null;
   max_tokens?: number | null;
+  writing_input_tokens?: number | null;
+  writing_framing_tokens?: number | null;
   timeout_seconds?: number | null;
   reasoning_effort?: ReasoningEffortValue;
   provider_config?: string | null;

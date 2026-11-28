@@ -25,6 +25,8 @@ from src.domains.rag_spaces.schemas import (
     RAGMailSyncStatusResponse,
 )
 from src.domains.rag_spaces.service import RAGSpaceService
+from src.domains.rag_spaces.source_worker_lease import background_source_lease
+from src.domains.rag_spaces.source_worker_runtime import run_source_worker
 from src.domains.users.models import User
 from src.infrastructure.async_utils import safe_fire_and_forget
 
@@ -115,7 +117,8 @@ async def sync_mail_label(
     """Run a full sync of the label in the background (202)."""
     service = RAGMailSyncService(db)
     await service.get_sync_status(space_id, source_id, user.id)
-    if not await service.try_acquire_sync_lock(source_id):
+    lease = background_source_lease("mail", source_id, space_id, user.id)
+    if not await service.try_acquire_sync_lock(source_id, worker_id=lease.worker_id):
         raise BaseAPIException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Sync already in progress",
@@ -123,7 +126,7 @@ async def sync_mail_label(
             source_id=str(source_id),
         )
     safe_fire_and_forget(
-        sync_label_background(source_id, user.id),
+        run_source_worker(lease, lambda: sync_label_background(source_id, user.id)),
         name=f"mail_sync_{source_id}",
     )
     return _status_of(await service.get_sync_status(space_id, source_id, user.id))

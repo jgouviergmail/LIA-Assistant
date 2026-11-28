@@ -39,7 +39,7 @@ import {
 // The height of the bubble's icon chips (`ActionChipButton`: 14 px glyph, 6 px
 // padding, 1 px border = 28 px): the delays sit in the same row, centred on it.
 const CHIP =
-  'inline-flex h-7 items-center gap-1.5 rounded-md border border-border/30 bg-background/80 ' +
+  'inline-flex h-7 items-center gap-1.5 rounded-lg border border-border/30 bg-background/80 ' +
   'px-2 text-xs font-medium text-foreground/90 transition-colors hover:bg-background ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
   'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';

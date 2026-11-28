@@ -42,6 +42,9 @@ from src.domains.conversations.lifecycle_router import router as conversations_l
 from src.domains.conversations.router import router as conversations_router
 from src.domains.feature_switches.public_state import public_capability_states
 from src.domains.feature_switches.router import router as capability_switches_router
+from src.domains.focus.coach_router import router as focus_coach_router
+from src.domains.focus.router import router as focus_router
+from src.domains.focus.shared_router import router as focus_shared_router
 from src.domains.google_api.router import router as google_api_admin_router
 from src.domains.google_api.user_export_router import router as user_export_router
 from src.domains.image_generation.options_router import router as image_options_router
@@ -53,6 +56,7 @@ from src.domains.interests.notifications_router import (
     router as interests_notifications_router,
 )
 from src.domains.interests.router import router as interests_router
+from src.domains.language_learning.router import router as language_learning_router
 from src.domains.llm.pricing_sheet_router import router as llm_pricing_sheet_router
 from src.domains.llm.router import router as llm_admin_router
 from src.domains.llm_config.jev_debug_router import router as jev_debug_router
@@ -74,14 +78,19 @@ from src.domains.system_settings.public_router import (
 )
 from src.domains.system_settings.router import router as system_settings_router
 from src.domains.tool_assists.style_learning import router as writing_style_learning_router
+from src.domains.training.router import router as training_router
 from src.domains.users.router import router as users_router
 from src.domains.voice.admin_router import router as voice_admin_router
 from src.domains.voice.lia_voices_router import router as lia_voices_router
 from src.domains.voice.library_router import router as voice_library_router
 from src.domains.voice.router import router as voice_router
 from src.domains.voice.slot_selection import LibrarySpeechGuard
-from src.domains.world.configuration import configured_arcade_enabled
+from src.domains.world.configuration import (
+    configured_arcade_enabled,
+    configured_remarks_enabled,
+)
 from src.domains.world.router import router as world_router
+from src.domains.writing.router import router as writing_router
 from src.domains.writing_style.router import router as writing_style_router
 
 # The composition root wires the typed port without a llm_config -> voice import.
@@ -89,6 +98,12 @@ install_speech_guard(LibrarySpeechGuard())
 
 # Create main API router
 api_router = APIRouter()
+api_router.include_router(focus_router)  # Retained records outlive the creation switches.
+api_router.include_router(writing_router)  # Retained records outlive authoring.
+api_router.include_router(training_router)  # Private reads/erasure survive new-act withdrawal.
+api_router.include_router(language_learning_router)  # Records outlive the capability.
+api_router.include_router(focus_shared_router)
+api_router.include_router(focus_coach_router)
 
 # Include domain routers
 api_router.include_router(auth_router)
@@ -176,6 +191,33 @@ if getattr(settings, "mfa_enabled", False):
 # consumer; the planner's ephemeral delegation path runs on ReactSubAgentRunner
 # and never touched the REST surface). SUB_AGENTS_ENABLED still gates the
 # delegate_to_sub_agent_tool tool itself, but no router is mounted.
+if getattr(settings, "weather_alerts_enabled", False):
+    from src.domains.weather_alerts.router import router as weather_alerts_router
+
+    # Weather alerts (2026-11-20): the operator's switch guards the acts, the
+    # record stays readable (ADR-280).
+    api_router.include_router(weather_alerts_router)
+
+if getattr(settings, "mail_analysis_enabled", False):
+    from src.domains.mail_analysis.router import router as mail_analysis_router
+
+    # The inbox analysis of the Tools (2026-11-24): the operator's switch guards the
+    # acts, the record stays readable and manageable (ADR-280).
+    api_router.include_router(mail_analysis_router)
+
+if getattr(settings, "media_enabled", False):
+    from src.domains.media.router import router as media_router
+
+    # The Media section (2026-11-26): the TV guide and the cinema. The reads ARE
+    # the ability (the operator's switch on every route but one's own choices).
+    api_router.include_router(media_router)
+
+    if getattr(settings, "media_ai_enabled", False):
+        from src.domains.media.ai.router import router as media_ai_router
+
+        # Its AI (lot H): four clicks asking the instance's models, both switches on each.
+        api_router.include_router(media_ai_router)
+
 if getattr(settings, "open_loops_enabled", False):
     from src.domains.open_loops.router import router as open_loops_router
 
@@ -526,8 +568,12 @@ async def get_client_config() -> dict:
             "default_language": settings.default_language,
         },
         "features": {
+            "language_quarter_enabled": settings.language_quarter_enabled,
+            "theatre_enabled": settings.theatre_enabled,
             "world_enabled": settings.world_enabled,
             "world_arcade_enabled": configured_arcade_enabled(),
+            "world_remarks_enabled": configured_remarks_enabled(),
+            "world_remarks_lot_size": settings.world_remarks_lot_size,
             "interactive_route_maps_enabled": maps_config["enabled"],
             "tool_approval_enabled": True,  # NOTE: Tool approval is always enabled
             "attachments_enabled": getattr(settings, "attachments_enabled", False),
@@ -575,6 +621,8 @@ async def get_client_config() -> dict:
             # header destination and the ticket actions under a chat
             # notification (the effective state is in `capabilities`).
             "workboard_enabled": getattr(settings, "workboard_enabled", False),
+            "writing_enabled": settings.writing_enabled,
+            "writing_docx_enabled": settings.writing_docx_enabled,
             # Message bookmarks (ADR-282): gates the bubble action and the
             # « Bookmarks » tab of the generated files.
             "bookmarks_enabled": getattr(settings, "bookmarks_enabled", False),
@@ -604,6 +652,18 @@ async def get_client_config() -> dict:
             # A routine started by a signed call (ADR-386): the deployment ceiling of
             # the form's third clock (the effective state is in `capabilities`).
             "routine_webhooks_enabled": getattr(settings, "routine_webhooks_enabled", False),
+            # Weather alerts (2026-11-20): the deployment ceiling of their settings
+            # section (the effective state is in `capabilities`).
+            "weather_alerts_enabled": getattr(settings, "weather_alerts_enabled", False),
+            # The inbox analysis (2026-11-24): the deployment ceiling of the panel above
+            # the Tools' mailbox (the effective state is in `capabilities`).
+            "mail_analysis_enabled": getattr(settings, "mail_analysis_enabled", False),
+            # The Media section (2026-11-26): the deployment ceiling of the header
+            # destination and its settings (the effective state is in `capabilities`).
+            "media_enabled": getattr(settings, "media_enabled", False),
+            # The deployment ceiling of the Media section's AI: the page hides every AI
+            # control without it (the effective state is in `capabilities`).
+            "media_ai_enabled": getattr(settings, "media_ai_enabled", False),
             # Telephony: what MOUNTS its routes. A stored key stays removable
             # under the operator's switch (ADR-280); the connectors screen tells
             # « switched off » from « not mounted » by this flag.

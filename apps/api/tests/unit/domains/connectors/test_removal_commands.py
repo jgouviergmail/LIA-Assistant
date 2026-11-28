@@ -103,7 +103,6 @@ def test_removal_identity_never_projects_credentials_or_arbitrary_metadata() -> 
         (ConnectorType.APPLE_CALENDAR, ("calendar",)),
         (ConnectorType.MICROSOFT_CONTACTS, ("contacts",)),
         (ConnectorType.GOOGLE_TASKS, ("tasks",)),
-        (ConnectorType.OPENWEATHERMAP, ("weather",)),
         (ConnectorType.PHILIPS_HUE, ()),
     ],
 )

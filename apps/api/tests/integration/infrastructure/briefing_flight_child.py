@@ -31,6 +31,8 @@ DURATIONS = {
     "tasks": 0.19,
     "health": 0.14,
     "for_you": 0.12,
+    # The Media card: a local guide read and TMDB's cached best rated (no production median yet).
+    "media": 0.12,
     "workboard": 0.10,
     "reminders": 0.05,
     "sms": 0.02,

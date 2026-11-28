@@ -43,10 +43,20 @@ class StructuredOutputTruncatedError(StructuredOutputError):
 
 
 class StructuredOutputRefusedError(StructuredOutputError):
-    """The provider refused a request that cannot succeed unchanged."""
+    """The provider refused a request that cannot succeed unchanged.
+
+    ``constrained`` says whether the refused request was a form the provider compiles into a
+    grammar (``structured_output_forms``): another form of it may then be answered.
+    """
 
     def __init__(
-        self, *, status_code: int, provider: str, schema_name: str, original_error: Exception
+        self,
+        *,
+        status_code: int,
+        provider: str,
+        schema_name: str,
+        original_error: Exception,
+        constrained: bool = False,
     ) -> None:
         super().__init__(
             f"{provider} refused structured output with HTTP {status_code}",
@@ -55,6 +65,7 @@ class StructuredOutputRefusedError(StructuredOutputError):
             original_error=original_error,
         )
         self.status_code = status_code
+        self.constrained = constrained
 
 
 class StructuredOutputCallError(StructuredOutputError):
@@ -115,7 +126,9 @@ def provider_refused(error: BaseException) -> bool:
     return hint == "false" or (400 <= status < 500 and status not in {408, 409, 425, 429})
 
 
-def raise_if_provider_refused(error: Exception, provider: str, schema_name: str) -> None:
+def raise_if_provider_refused(
+    error: Exception, provider: str, schema_name: str, *, constrained: bool = False
+) -> None:
     """Preserve deterministic HTTP failures before a fallback can erase them."""
     if not provider_refused(error):
         return
@@ -124,11 +137,12 @@ def raise_if_provider_refused(error: Exception, provider: str, schema_name: str)
         provider=provider,
         schema_name=schema_name,
         original_error=error,
+        constrained=constrained,
     ) from error
 
 
 def call_failure(
-    error: Exception, provider: str, schema_name: str, door: str
+    error: Exception, provider: str, schema_name: str, door: str, *, constrained: bool = False
 ) -> StructuredOutputCallError:
     """The error a door raises when its model call raised ``error``.
 
@@ -140,6 +154,7 @@ def call_failure(
         provider: The provider name.
         schema_name: The schema the call was asked for.
         door: The door's name, the subject of the message.
+        constrained: The request was a form the provider compiles into a grammar.
 
     Returns:
         The failed-call error, for the door to raise ``from error``.
@@ -147,7 +162,7 @@ def call_failure(
     Raises:
         StructuredOutputRefusedError: ``error`` is a deterministic provider refusal.
     """
-    raise_if_provider_refused(error, provider, schema_name)
+    raise_if_provider_refused(error, provider, schema_name, constrained=constrained)
     return StructuredOutputCallError(
         f"{door} failed: {error}", provider=provider, schema_name=schema_name, original_error=error
     )

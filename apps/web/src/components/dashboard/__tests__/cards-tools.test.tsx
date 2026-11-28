@@ -69,6 +69,19 @@ vi.mock('@/i18n/client', () => ({
         : key,
   }),
 }));
+// The SMS card's acts stand behind the SMS door (the instance's switch).
+const smsConfig = vi.hoisted(() => ({ enabled: true, sending: false }));
+vi.mock('@/hooks/useAppConfig', () => ({
+  useAppConfig: () => ({
+    config: {
+      features: { sms_enabled: true },
+      capabilities: {
+        sms: { enabled: smsConfig.enabled },
+        sms_sending: { enabled: smsConfig.sending },
+      },
+    },
+  }),
+}));
 vi.mock('@/hooks/useSmsManagement', () => ({
   useSmsManagement: () => ({
     propose: seams.propose,
@@ -122,6 +135,7 @@ async function menuOf(user: Parameters<typeof openCardActions>[0], index = 0) {
 }
 
 beforeEach(() => {
+  smsConfig.sending = false;
   seams.tools.offered = true;
   seams.tools.mail = true;
   seams.tools.contacts = true;
@@ -226,7 +240,7 @@ describe('mail', () => {
 
     expect(menu.map(name => name.split('|')[0])).toEqual([
       'dashboard.briefing.home_acts.mark_read',
-      'dashboard.briefing.home_acts.archive',
+      'workbench.mail.trash',
       'dashboard.briefing.watch.action',
       'dashboard.briefing.intents_exec.mail_summarize',
       'dashboard.briefing.intents_exec.mail_reply',
@@ -250,12 +264,12 @@ describe('mail', () => {
     seams.post.mockResolvedValue({ done: ['m1'], failed: [], moved: [] });
     const { user } = renderWithProviders(<MailsCard {...cardProps} section={MAILS} />);
 
-    await runCardAction(user, /home_acts\.archive/);
+    await runCardAction(user, /workbench\.mail\.trash/);
 
     await waitFor(() => expect(onInvalidate).toHaveBeenCalledTimes(1));
     expect(seams.post).toHaveBeenCalledWith('/workbench/mail/move', {
       message_ids: ['m1'],
-      to: 'system:archive',
+      to: 'system:trash',
       origin: 'system:inbox',
     });
   });
@@ -264,7 +278,7 @@ describe('mail', () => {
     seams.post.mockResolvedValue({ done: [], failed: [{ id: 'm1', status: 'gone' }] });
     const { user } = renderWithProviders(<MailsCard {...cardProps} section={MAILS} />);
 
-    await runCardAction(user, /home_acts\.archive/);
+    await runCardAction(user, /workbench\.mail\.trash/);
 
     await waitFor(() => expect(seams.toastError).toHaveBeenCalledTimes(1));
     expect(onInvalidate).not.toHaveBeenCalled();
@@ -546,7 +560,19 @@ describe('sms', () => {
     ],
   });
 
-  it('calls, saves, blocks and reminds', async () => {
+  it('opens the reply composer for the selected message without sending anything', async () => {
+    smsConfig.sending = true;
+    const { user } = renderWithProviders(<SmsCard {...cardProps} section={SMS} />);
+
+    await runCardAction(user, /sms\.send\.reply_open/);
+
+    expect(seams.push).toHaveBeenCalledWith(
+      '/en/dashboard/sms?message=11111111-1111-4111-8111-111111111111&reply=1'
+    );
+    expect(seams.post).not.toHaveBeenCalled();
+  });
+
+  it('calls, saves, blocks and reminds when sending is unavailable', async () => {
     const { user } = renderWithProviders(<SmsCard {...cardProps} section={SMS} />);
 
     const menu = await menuOf(user);
@@ -571,6 +597,21 @@ describe('sms', () => {
       email: '',
       phone: '+33612345678',
     });
+  });
+
+  it('offers no block while the instance switched SMS off: only a refusal would answer', async () => {
+    smsConfig.enabled = false;
+    try {
+      const { user } = renderWithProviders(<SmsCard {...cardProps} section={SMS} />);
+
+      const menu = await menuOf(user);
+
+      expect(menu.map(name => name.split('|')[0])).not.toContain(
+        'dashboard.briefing.home_acts.block'
+      );
+    } finally {
+      smsConfig.enabled = true;
+    }
   });
 
   it('blocks only through the reviewed command, which asks first', async () => {

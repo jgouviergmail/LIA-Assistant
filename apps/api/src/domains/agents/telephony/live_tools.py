@@ -96,13 +96,9 @@ from src.domains.shared.consultation_surfaces import (
     record_surface_consultations,
 )
 from src.domains.shared.phone_domains import is_phone_domain
-from src.domains.telephony.live_tools import (
-    ARRAY_ITEM_DESCRIPTION,
-    LiveToolParameter,
-    live_tool_url,
-    webhook_tool_body,
-)
+from src.domains.telephony.live_tools import live_tool_url
 from src.domains.telephony.spend import phone_call_run_id
+from src.domains.telephony.tool_wire import ARRAY_ITEM_DESCRIPTION, LiveToolParameter
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.observability.callbacks import TokenTrackingCallback
@@ -115,6 +111,7 @@ if TYPE_CHECKING:
 
     from src.domains.agents.registry.agent_registry import AgentRegistry
     from src.domains.agents.registry.catalogue import ToolManifest
+    from src.domains.telephony.vendor import TelephonyVendor
 
 logger = structlog.get_logger(__name__)
 
@@ -483,6 +480,18 @@ def _manifest_of(name: str) -> ToolManifest:
     return get_global_registry().get_tool_manifest(name)
 
 
+def exposed_parameters(spec: LiveToolSpec) -> tuple[LiveToolParameter, ...]:
+    """The parameters a derived tool exposes to a voice, as every vendor is sent them.
+
+    The declaration a vendor wrote its tool body from — and the one a call-back
+    door hands back to that vendor to read the arguments off its wire.
+
+    Args:
+        spec: The derived entry.
+    """
+    return live_tool_parameters(spec, None if spec.native else _manifest_of(spec.name))
+
+
 def function_declaration(spec: LiveToolSpec) -> dict[str, Any]:
     """One derived tool as a provider-neutral function declaration (ADR-300 wave 4).
 
@@ -524,12 +533,16 @@ def function_declaration(spec: LiveToolSpec) -> dict[str, Any]:
     }
 
 
-def vendor_bodies(specs: Iterable[LiveToolSpec], *, token: str) -> list[dict[str, Any]]:
+def vendor_bodies(
+    specs: Iterable[LiveToolSpec], *, token: str, vendor: TelephonyVendor
+) -> list[dict[str, Any]]:
     """The vendor tool bodies of a set of specs.
 
     Args:
         specs: The tools to provision.
         token: The derived call-back token.
+        vendor: The vendor whose workspace holds the tools — it writes each
+            declaration on its own wire.
 
     Returns:
         One body per spec, in order.
@@ -538,7 +551,7 @@ def vendor_bodies(specs: Iterable[LiveToolSpec], *, token: str) -> list[dict[str
     for spec in specs:
         manifest = None if spec.native else _manifest_of(spec.name)
         bodies.append(
-            webhook_tool_body(
+            vendor.tool_body(
                 name=spec.name,
                 description=live_tool_description(spec, manifest),
                 url=live_tool_url(spec.name),
@@ -891,6 +904,7 @@ __all__ = [
     "available_live_tools",
     "derive_live_tool_specs",
     "domain_of",
+    "exposed_parameters",
     "function_declaration",
     "exposed_parameter_names",
     "live_tool_description",

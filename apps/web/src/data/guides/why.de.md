@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v5.1.0
+**Anwendung**: LIA v6.0.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -55,7 +55,7 @@ Der **Live-Modus** öffnet ein Sprachgespräch in Echtzeit mit deinem eigenen Sc
 
 ### Erstellen und behalten
 
-LIA erstellt und bearbeitet Bilder mit dem Modell, das der Administrator gewählt hat, ohne zu einer teureren Option zu wechseln, als deine Einstellungen vorsehen. Auf Wunsch reichert sie deine Beschreibung an, und ein Bild findest du wieder, indem du sie danach fragst ([Bilder](/de/faq#faq-image_generation)). Sie erzeugt echte Dateien (CSV, Excel, Word, PowerPoint, PDF) — mit lebendigen Formeln, bearbeitbaren Diagrammen und, wenn du es erlaubst, Illustrationen —, die eine lokale Engine baut und die mit ihrem Ablaufdatum ankommen, dazu Excalidraw-Diagramme, und sie liest die Fotos und Dokumente, die du anhängst. MCP-Apps zeigen ihre Formulare direkt im Chat an, und ein Spiel, ein Quiz oder ein Rechner, um den du bittest, läuft dort ebenfalls, in einem versiegelten Rahmen.
+LIA erstellt und bearbeitet Bilder mit dem Modell, das der Administrator gewählt hat, ohne zu einer teureren Option zu wechseln, als deine Einstellungen vorsehen. Auf Wunsch reichert sie deine Beschreibung an, und ein Bild findest du wieder, indem du sie danach fragst ([Bilder](/de/faq#faq-image_generation)). Sie erzeugt echte Dateien (CSV, Excel, Word, PowerPoint, PDF) mit lebendigen Formeln, bearbeitbaren Diagrammen und optionalen Illustrationen, dazu Excalidraw-Diagramme, liest, was du anhängst, und schlägt in der Schreibwerkstatt Änderungen an deinen Dokumenten als Änderungsverfolgung vor. MCP-Apps zeigen ihre Formulare direkt im Chat an, und ein Spiel, ein Quiz oder ein Rechner, um den du bittest, läuft dort ebenfalls, in einem versiegelten Rahmen.
 
 Was sie erzeugt, behältst du, schickst es mit einem Klick per E-Mail, teilst ein Bild mit einer Person, die mit deiner Instanz verbunden ist, oder lässt es ablaufen. Eine behaltene Antwort verlässt das Gespräch mit deiner Anfrage und ihrem Datum und kommt in einen Wissensraum, wo LIA sie Wochen später wiederfindet.
 
@@ -75,7 +75,7 @@ Dein Telefon wird auch zum Aufnahmegerät für Besprechungen. Wenn du stoppst, t
 
 ### Und außerdem
 
-Ein persönliches Radio, das du startest, wann du willst, mischt deinen Tag mit belegten Nachrichten und zeigt an, was es kostet ([Radio](/de/faq#faq-radio)).
+Ein persönliches Radio mischt deinen Tag mit belegten Nachrichten ([Radio](/de/faq#faq-radio)), Medien bringt das Fernsehprogramm und das Kino, und private Räume helfen dir zu proben, eine Sprache zu üben oder dich zu konzentrieren.
 
 Zudem können dein Telefon, ob iPhone oder Android, oder jedes System, das Daten im JSON-Format senden kann, LIA deine SMS, deine Schrittzahl und deine Herzfrequenz übermitteln, jeweils über ein eigenes, widerrufbares Token. Die SMS wandern in ein privates, verschlüsseltes Archiv, das sie nur mit einer eigenen Erlaubnis liest, ohne je die Zugangscodes zu behalten. Die Gesundheitsmesswerte bleiben bei dir, wo du sie löschst, wann du willst; ihre Nutzung durch den Assistenten ist standardmäßig deaktiviert und übermittelt ihm, wenn sie aktiviert ist, nur eine sachliche Zusammenfassung, ohne jede medizinische Diagnose.
 

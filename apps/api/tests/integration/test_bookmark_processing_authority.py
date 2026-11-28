@@ -1,15 +1,24 @@
 """Real automatic indexing stops before spending and never publishes after account revocation."""
 
-from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.domains.rag_spaces import processing
+from src.domains.rag_spaces.generations import EmbeddingGeneration
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDocumentStatus
+from src.domains.usage_limits.models import UserUsageLimit
+from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
+from src.infrastructure.llm.gemini_embeddings import GeminiRetrievalEmbeddings
+from tests.helpers.committed_account_session import async_session as async_session
+from tests.helpers.embedding_transport import EmbeddingTransport, embedding_client
 from tests.integration.domains.bookmarks.test_bookmarks_db import _document, _space
+from tests.integration.domains.rag_spaces.test_embedding_spend_bounds import budgets as budgets
 
 pytestmark = pytest.mark.integration
 
@@ -28,8 +37,13 @@ pytestmark = pytest.mark.integration
     ],
 )
 async def test_bookmark_processing_checks_live_authority_before_spend_and_publication(
-    async_session, test_user, monkeypatch, tmp_path, scenario
-):
+    async_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    scenario: str,
+    budgets: None,
+) -> None:
     monkeypatch.setattr(settings, "bookmarks_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
@@ -44,8 +58,6 @@ async def test_bookmark_processing_checks_live_authority_before_spend_and_public
     if scenario == "inactive":
         test_user.is_active = False
     elif scenario == "deleted":
-        from datetime import UTC, datetime
-
         test_user.deleted_at = datetime.now(UTC)
     elif scenario == "keep_off":
         monkeypatch.setattr(settings, "bookmarks_enabled", False)
@@ -53,42 +65,32 @@ async def test_bookmark_processing_checks_live_authority_before_spend_and_public
         monkeypatch.setattr(settings, "rag_spaces_enabled", False)
     await async_session.commit()
 
-    @asynccontextmanager
-    async def database():
-        yield async_session
-
-    monkeypatch.setattr(processing, "get_db_context", database)
     if scenario == "quota":
-        from unittest.mock import AsyncMock
+        async_session.add(UserUsageLimit(user_id=owner, is_usage_blocked=True))
+        await async_session.commit()
+        await UsageLimitService.invalidate_cache_static(owner)
 
-        monkeypatch.setattr(
-            "src.domains.rag_spaces.bookmark_processing_guard.spend_blocked",
-            AsyncMock(return_value=True),
-        )
-    calls = []
+    async def before_response(texts: list[str]) -> None:
+        assert not async_session.in_transaction()
+        if scenario == "revoked_during_batch":
+            await async_session.execute(
+                update(User).where(User.id == owner).values(is_active=False)
+            )
+            await async_session.commit()
+        elif scenario == "taken_over":
+            await async_session.execute(
+                update(RAGDocument)
+                .where(RAGDocument.id == identity)
+                .values(worker_id="new-bookmark-worker")
+            )
+            await async_session.commit()
 
-    class Embeddings:
-        model_name = settings.rag_spaces_embedding_model.removeprefix("models/")
+    transport = EmbeddingTransport(before_response=before_response)
 
-        async def aembed_documents(self, texts):
-            assert not async_session.in_transaction()
-            calls.append(texts)
-            if scenario == "revoked_during_batch":
-                account = await async_session.scalar(select(User).where(User.id == owner))
-                account.is_active = False
-                await async_session.commit()
-            elif scenario == "taken_over":
-                from sqlalchemy import update
+    def embeddings(generation: EmbeddingGeneration) -> GeminiRetrievalEmbeddings:
+        return embedding_client(transport, generation.model, generation.dimensions)
 
-                await async_session.execute(
-                    update(RAGDocument)
-                    .where(RAGDocument.id == identity)
-                    .values(worker_id="new-bookmark-worker")
-                )
-                await async_session.commit()
-            return [[0.001] * settings.rag_spaces_embedding_dimensions for _ in texts]
-
-    monkeypatch.setattr(processing, "get_rag_embeddings", lambda: Embeddings())
+    monkeypatch.setattr(processing, "get_rag_embeddings", embeddings)
     ok = await processing.process_document(
         document_id=identity,
         space_id=space_id,
@@ -98,7 +100,9 @@ async def test_bookmark_processing_checks_live_authority_before_spend_and_public
         content_type="text/markdown",
     )
     assert ok == (scenario == "valid")
-    assert len(calls) == int(scenario in {"valid", "revoked_during_batch", "taken_over"})
+    assert len(transport.requests) == int(
+        scenario in {"valid", "revoked_during_batch", "taken_over"}
+    )
     count = await async_session.scalar(
         select(func.count(RAGChunk.id)).where(RAGChunk.document_id == identity)
     )
@@ -109,5 +113,7 @@ async def test_bookmark_processing_checks_live_authority_before_spend_and_public
     expected_status = RAGDocumentStatus.READY if scenario == "valid" else RAGDocumentStatus.ERROR
     if scenario == "taken_over":
         expected_status = RAGDocumentStatus.PROCESSING
+    elif scenario == "quota":
+        expected_status = RAGDocumentStatus.PENDING
     assert status == expected_status
     assert path.exists()

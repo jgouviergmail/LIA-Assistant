@@ -57,6 +57,9 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     PlatformCapability.TELEPHONY: "src.domains.telephony.router",
     PlatformCapability.MEETINGS: "src.domains.meetings.router",
     PlatformCapability.SMS: "src.domains.sms.router",
+    # Spec 2026-11-18 — the routes that ARE sending (the fold's read, turning it off and
+    # the code's reveal stay open: a switch removes the capability, never the record).
+    PlatformCapability.SMS_SENDING: "src.domains.sms.sending_router",
     PlatformCapability.STT: "src.domains.voice.router",
     PlatformCapability.IMAGE_GENERATION: "src.domains.image_generation.options_router",
     # B7 — the features whose router IS the ability (habits and the heartbeat
@@ -74,6 +77,10 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     # ADR-299 — the live voice mode: the routes ARE the ability (credential
     # minting, the session record); a delegated turn goes through the chat's door.
     PlatformCapability.LIVE: "src.domains.live.router",
+    # The Media section (2026-11-26): the guide's and the cinema's reads ARE the ability.
+    PlatformCapability.MEDIA: "src.domains.media.router",
+    # Its AI (lot H): every click IS the ability; what it wrote before stays kept.
+    PlatformCapability.MEDIA_AI: "src.domains.media.ai.router",
     # ADR-321 — sending by e-mail: the router IS the ability, and it keeps no
     # record (the file stays in the gallery, the answer in the chat).
     PlatformCapability.EMAIL_SHARE: "src.domains.email_share.router",
@@ -90,6 +97,12 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     # ADR-386 — the public address IS the ability; the routines and the calls
     # already accepted stay readable (the secret's route carries it too).
     PlatformCapability.ROUTINE_WEBHOOKS: "src.domains.scheduled_actions.webhook_router",
+    # 2026-11-20 — the acts (turning the alerts on, keeping a rule, the paid
+    # preview); the overview, the history and deleting a rule stay open.
+    PlatformCapability.WEATHER_ALERTS: "src.domains.weather_alerts.router",
+    # 2026-11-24 — the acts (the switch, a read asked, the whole inbox, a retry); the
+    # panel, removing a mail, a category and the rules stay open.
+    PlatformCapability.MAIL_ANALYSIS: "src.domains.mail_analysis.router",
     # Guarded at the ACT and on the routes that are acts (recompute, presence).
     PlatformCapability.HABITS: "src.domains.habits.router",
     # Guarded at the synthesis chokepoint and on the routes that speak a sample.
@@ -230,7 +243,9 @@ def test_a_telephony_key_is_removed_whatever_the_switch_says() -> None:
         ("GET", "/telephony/calls/{call_id}"),
         ("GET", "/telephony/identity"),
         ("DELETE", "/telephony/identity/number"),
+        # One door per vendor (ADR-393): each delivers a call's end ONCE.
         ("POST", "/telephony/webhook"),
+        ("POST", "/telephony/webhook/fishaudio"),
     }, record_door
     assert _guarded_capabilities(telephony.record_router) == set()
 

@@ -917,6 +917,18 @@ server cannot bypass its provider limit. See the shared-cooldown contract in
 - Reduire `MCP_USER_POOL_TTL_SECONDS` (defaut 3600) pour eviction plus agressive
 - Verifier qu'il n'y a pas de fuite de `active_calls` (reference counting)
 
+### L'autorisation OAuth ne démarre pas
+
+**Symptôme** : après « Connecter via OAuth », une phrase dit pourquoi (aucun service d'autorisation, service illisible, PKCE absent, client à fournir, etc.) et le navigateur ne part pas chez le fournisseur.
+
+**Explication** : `POST /mcp/servers/{id}/oauth/authorize` répond un code stable (`mcp_oauth_<raison>`) que la page traduit ; la ligne `user_mcp_oauth_initiate_failed` du journal porte la même `reason`. La table des codes est dans [MCP_INTEGRATION.md](../technical/MCP_INTEGRATION.md#why-an-authorization-could-not-start).
+
+**Vérifications** :
+1. `mcp_oauth_metadata_unavailable` : lire les lignes `mcp_oauth_redirect_refused` voisines (`reason`, `asked_host`, `target_host`). Un serveur d'autorisation qui redirige vers un autre hôte est suivi, un saut vérifié à la fois ; la redirection est refusée si sa cible n'est pas en HTTPS sur un hôte public, si elle transformerait un POST en GET (301, 302, 303), ou au-delà de `MCP_OAUTH_MAX_REDIRECTS` sauts
+2. `mcp_oauth_client_required` : le fournisseur n'enregistre pas LIA de lui-même ; créer une application OAuth chez lui et saisir son Client ID dans les réglages du serveur
+3. `mcp_oauth_callback_not_configured` : `MCP_USER_OAUTH_CALLBACK_BASE_URL` manque sur l'instance
+4. Une note sur la carte du serveur (« … redirige vers … ») n'est pas une erreur : elle dit par quel autre hôte passe l'authentification
+
 ### OAuth callback echoue
 
 **Symptome** : Redirect vers le frontend avec `?oauth_error`

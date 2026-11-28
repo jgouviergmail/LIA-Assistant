@@ -18,8 +18,9 @@ from __future__ import annotations
 import re
 import secrets
 import string
+from collections.abc import Sequence
 from enum import StrEnum
-from typing import Final
+from typing import Any, Final
 from urllib.parse import quote, urlencode, urlsplit
 
 from src.core.constants import (
@@ -157,7 +158,8 @@ def publication(
     content: NtfyContent,
     language: str,
     privacy: NotificationPrivacy,
-) -> dict[str, str]:
+    actions: Sequence[tuple[str, str]] = (),
+) -> dict[str, Any]:
     """The JSON publication of one notification on one topic.
 
     Args:
@@ -168,21 +170,29 @@ def publication(
         content: What the person chose to receive.
         language: The person's language, for the minimal notice.
         privacy: Whether the notification is kept in LIA.
+        actions: Buttons that each OPEN one of LIA's pages (label, absolute address):
+            ntfy's « view » action; never an HTTP action, so a topic — the only
+            secret — never carries an act on LIA's data.
 
     Returns:
-        ntfy's JSON fields: topic, title, message, click.
+        ntfy's JSON fields: topic, title, message, click, and the actions when any.
     """
     if content is NtfyContent.MINIMAL:
         privacy = NotificationPrivacy.IN_APP_SENSITIVE
     shown_title, shown_body = notification_preview(privacy, language, title, body)
     # ntfy writes « triggered » for an empty message: the title stands in.
     message = shown_body.strip() or shown_title
-    return {
+    sent: dict[str, Any] = {
         "topic": topic,
         "title": _fit(shown_title, NTFY_TITLE_MAX_BYTES),
         "message": _fit(message, NTFY_MESSAGE_MAX_BYTES),
         "click": click,
     }
+    if actions:
+        sent["actions"] = [
+            {"action": "view", "label": label, "url": url, "clear": True} for label, url in actions
+        ]
+    return sent
 
 
 __all__ = [

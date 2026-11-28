@@ -6,7 +6,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import monotonic
-from typing import Protocol
+from typing import Final, Protocol
 from uuid import UUID, uuid4
 
 import structlog
@@ -39,10 +39,21 @@ from src.domains.ingestion.registry import IngestionResource
 from src.domains.notifications.models import NtfySubscription, UserFCMToken
 from src.domains.sms.notifications import notice_for
 from src.infrastructure.observability.metrics_ingestion import ingestion_delivery_outcomes_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+#: Where a delivery outcome is counted: the open stream, one device, or ntfy.
+_STREAM_DESTINATION: Final[str] = "sse"
+_DEVICE_DESTINATION: Final[str] = "device"
+# PhoneIngestionDeliveryUncertain reads the first « unknown » delivery (ADR-119).
+export_at_zero(
+    ingestion_delivery_outcomes_total,
+    destination=(_STREAM_DESTINATION, _DEVICE_DESTINATION, NTFY_DESTINATION_KEY),
+    outcome=(disposition.value for disposition in DeliveryDisposition),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +77,7 @@ def _destination_label(claim: DeliveryClaim) -> str:
     """The destination a delivery outcome is counted under: the stream, a device or ntfy."""
     if claim.destination_key == NTFY_DESTINATION_KEY:
         return NTFY_DESTINATION_KEY
-    return "sse" if claim.device_id is None else "device"
+    return _STREAM_DESTINATION if claim.device_id is None else _DEVICE_DESTINATION
 
 
 class IngestionDeliveryWorker:

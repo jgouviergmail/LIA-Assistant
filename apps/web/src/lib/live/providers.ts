@@ -25,6 +25,12 @@ export const LIVE_PROVIDERS: readonly LiveProviderInfo[] = [
     label: 'ElevenLabs',
     account: 'ElevenLabs',
   },
+  {
+    id: 'fishaudio',
+    connectorType: 'fishaudio_live',
+    label: 'Fish Audio',
+    account: 'Fish Audio',
+  },
 ];
 
 /**

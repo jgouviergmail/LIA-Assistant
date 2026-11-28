@@ -2,19 +2,31 @@ import { project } from '../geometry';
 import type { Point } from '../types';
 import type { Season } from '../season';
 import { NO_DECOR, type DecorPresentation } from '../decor-presentation';
+/**
+ * Where a sprite paints, column by column: the first and last painted rows of each canvas
+ * column, -1 where the column paints nothing. Read once, when the sprite is trimmed.
+ */
+export interface SpriteCover {
+  readonly top: Int16Array;
+  readonly bottom: Int16Array;
+}
 export interface Sprite {
   canvas: HTMLCanvasElement;
   anchorX: number;
   anchorY: number;
   width: number;
   height: number;
+  /** What it paints, when its pixels were read; absent, it may paint anywhere in its frame. */
+  cover?: SpriteCover;
 }
-/** Logical allocation bounds are shared with the scene's pixel-picking broad phase. */
-export function spriteFrame(w: number, d: number, h: number): Omit<Sprite, 'canvas'> {
+/** Logical allocation bounds are shared with the scene's pixel-picking broad phase.
+ * `spread` widens both sides for artwork that overhangs its footprint, such as a crown.
+ */
+export function spriteFrame(w: number, d: number, h: number, spread = 0): Omit<Sprite, 'canvas'> {
   return {
-    width: Math.ceil((w + d) * 32 + 40),
+    width: Math.ceil((w + d) * 32 + 40 + spread * 2),
     height: Math.ceil((w + d) * 16 + h * 32 + 48),
-    anchorX: d * 32 + 20,
+    anchorX: d * 32 + 20 + spread,
     anchorY: h * 32 + 20,
   };
 }
@@ -41,9 +53,11 @@ export class Painter {
     ratio = 1.5,
     readonly season: Season = 'neutral',
     readonly reaction = 0,
-    readonly decor: DecorPresentation = NO_DECOR
+    readonly decor: DecorPresentation = NO_DECOR,
+    spread = 0,
+    /** A frame of the caller's own, for artwork that knows exactly what it covers. */
+    frame = spriteFrame(w, d, h, spread)
   ) {
-    const frame = spriteFrame(w, d, h);
     this.width = frame.width;
     this.height = frame.height;
     this.anchorX = frame.anchorX;

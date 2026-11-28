@@ -10,6 +10,7 @@
  */
 import type { CalendarEventDetail, WorkbenchCalendar } from '@/lib/workbench/types';
 import type { ProposedEvent } from '@/lib/workbench/assist';
+import type { MailSourceRef } from '@/lib/workbench/record-sources';
 import {
   allDayFields,
   duplicateFields,
@@ -43,8 +44,16 @@ export interface EventStarts {
   writable: boolean;
   /** « New event » on a day. */
   startOn: (day: string) => void;
-  /** A new event today, on words another tool handed over, or on what LIA read. */
-  startWith: (summary: string, description: string, proposal?: ProposedEvent) => void;
+  /**
+   * A new event today, on words another tool handed over, or on what LIA read; `source`: the
+   * mail it is made from, kept once it is saved.
+   */
+  startWith: (
+    summary: string,
+    description: string,
+    proposal?: ProposedEvent,
+    source?: MailSourceRef
+  ) => void;
   /** Left out where nothing can be written: a slot of the grid (a null time: all day). */
   onSlot?: (day: string, time: string | null) => void;
   /** Left out where nothing can be written: an empty part of a month's day. */
@@ -70,7 +79,7 @@ export function eventStarts(
   return {
     writable: true,
     startOn,
-    startWith: (summary, description, proposal) => {
+    startWith: (summary, description, proposal, source) => {
       const at = startHour(today, today, zone);
       const fields = { ...newEventFields(into.id, at.day, at.time), summary, description };
       const filled = proposal ? withProposedEvent(fields, { ...proposal, description }) : fields;
@@ -79,6 +88,7 @@ export function eventStarts(
         fields: filled,
         conference: proposal?.conference === true,
         reviewDefaults: proposal ? proposalUsesDateDefaults(proposal) : false,
+        source,
       });
     },
     onDay: startOn,

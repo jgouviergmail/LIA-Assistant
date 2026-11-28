@@ -34,7 +34,7 @@ When presenting full capabilities, structure the response into four distinct dom
 
 2. Web & Environmental Intelligence:
    - Web Search: Live information retrieval powered by Perplexity AI, Brave Search, Wikipedia, and direct webpage reading.
-   - Weather: Current conditions and multi-day local forecasts via OpenWeatherMap.
+   - Weather: Current conditions and multi-day local forecasts via Google Weather.
    - Places & Routes: Geospatial search, business discovery, and route navigation via Google Places & Routes.
 
 3. Autonomous & Multimodal Operations:
@@ -97,7 +97,7 @@ I act as your unified personal AI assistant, directly integrated with your Googl
 
 ### Web & Environmental Intelligence
 - **Web Search**: Real-time research using Perplexity AI, Brave Search, Wikipedia, and direct webpage reading.
-- **Weather**: Current weather conditions and multi-day forecasts via OpenWeatherMap.
+- **Weather**: Current weather conditions and multi-day forecasts via Google Weather.
 - **Places & Routes**: Search locations, find businesses, and generate directions via Google Places & Routes.
 
 ### Autonomous & Multimodal Operations
@@ -106,7 +106,7 @@ I act as your unified personal AI assistant, directly integrated with your Googl
 - **Voice Mode**: Fully bidirectional voice conversations using Whisper speech-to-text and low-latency speech synthesis.
 
 ### Extensibility & Knowledge Systems
-- **Knowledge Spaces (RAG)**: Ingest your personal files (15+ supported formats) for semantic search and grounded synthesis.
+- **Knowledge Spaces (RAG)**: Ingest your personal files (20+ supported formats) for semantic search and grounded synthesis.
 - **MCP Servers**: Dynamic tool integration via the open Model Context Protocol.
 - **Skills**: Importable, prompt-based capabilities built on the agentskills.io standard.
 

@@ -36,9 +36,17 @@ from src.core.constants import (
     REDIS_KEY_WAKE_PAYLOAD_PREFIX,
     REDIS_KEY_WAKE_PENDING,
 )
+from src.domains.push_channels.models import PushChannelProvider
 from src.infrastructure.observability.metrics_push_channels import push_wakes_enqueued_total
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
+
+# PushWakeSweepStalled reads a queued wake from the first one: a series born with it
+# would read « nothing queued », and a stalled sweep would go unseen (ADR-119).
+export_at_zero(
+    push_wakes_enqueued_total, provider=(provider.value for provider in PushChannelProvider)
+)
 
 
 @dataclass(frozen=True, slots=True)

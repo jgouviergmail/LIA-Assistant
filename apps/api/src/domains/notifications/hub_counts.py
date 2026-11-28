@@ -39,7 +39,9 @@ from src.core.config import settings
 from src.core.exceptions import AuthorizationError
 from src.domains.proactive_discussions.openings import count_openings
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.repository import received_only
+from src.domains.weather_alerts.repository import WeatherAlertFiringRepository
 from src.infrastructure.database.session import get_db_context
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, breaks an import cycle
@@ -67,6 +69,7 @@ class HubCounts:
         discussions: Proactive discussion openings still shown in the
             conversation (ADR-358), from the history page's own filter.
         sms: Retained SMS, None when the source is unavailable.
+        weather_alerts: Recorded weather alert firings across all delivery statuses.
     """
 
     peer_messages: int | None
@@ -78,6 +81,7 @@ class HubCounts:
     workboard: int | None
     discussions: int | None = 0
     sms: int | None = None
+    weather_alerts: int | None = None
 
 
 async def _sms(user_id: UUID) -> int:
@@ -95,7 +99,9 @@ async def _sms(user_id: UUID) -> int:
             return 0
         return int(
             await db.scalar(
-                select(func.count()).select_from(SmsMessage).where(SmsMessage.user_id == user_id)
+                select(func.count())
+                .select_from(SmsMessage)
+                .where(SmsMessage.user_id == user_id, received_only())
             )
             or 0
         )
@@ -156,6 +162,14 @@ async def _interests(user_id: UUID) -> int:
         from src.domains.interests.repository import InterestNotificationRepository
 
         return await InterestNotificationRepository(db).count_history_for_user(user_id)
+
+
+async def _weather_alerts(user_id: UUID) -> int:
+    """Read the weather history badge where the deployment mounts that history."""
+    if not settings.weather_alerts_enabled:
+        return 0
+    async with get_db_context() as db:
+        return await WeatherAlertFiringRepository(db).count_for_user(user_id)
 
 
 async def _reminders(user_id: UUID) -> int:
@@ -246,12 +260,21 @@ async def resolve_hub_counts(user: User) -> HubCounts:
             _safe_count("offers", _offers(user)),
             _safe_count("workboard", _workboard(user_id)),
             _safe_count("discussions", _discussions(user_id)),
+            _safe_count("weather_alerts", _weather_alerts(user_id)),
         ),
         _safe_sms(user_id),
     )
-    peer_messages, proactive, interests, reminders, scheduled, offers, workboard, discussions = (
-        counts
-    )
+    (
+        peer_messages,
+        proactive,
+        interests,
+        reminders,
+        scheduled,
+        offers,
+        workboard,
+        discussions,
+        weather_alerts,
+    ) = counts
     return HubCounts(
         peer_messages=peer_messages,
         proactive=proactive,
@@ -262,4 +285,5 @@ async def resolve_hub_counts(user: User) -> HubCounts:
         workboard=workboard,
         discussions=discussions,
         sms=sms,
+        weather_alerts=weather_alerts,
     )

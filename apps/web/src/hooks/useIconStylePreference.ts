@@ -43,7 +43,7 @@ export function useIconStylePreference(
     (next: IconStyle) => {
       if (!user) return;
       setChoice(next);
-      setFailedChoice(null);
+      // A failure stays said until a write's answer lands: the Retry pressed stays, busy.
       pending.current = next;
       if (active.current) return;
 
@@ -72,6 +72,7 @@ export function useIconStylePreference(
                 throw new Error('Account changed during icon update');
               if (pending.current === null) {
                 setChoice(null);
+                setFailedChoice(null);
               }
             } catch {
               if (controller.signal.aborted) return;

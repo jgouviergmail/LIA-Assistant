@@ -12,9 +12,9 @@ looked is stated. Each source says why it has nothing: « I could not look » is
 Every calendar the account OWNS is read, never the default alone: an invitation sits in the main
 calendar whichever one events are created in (``calendar_lists``, owner rule 2026-11-15).
 
-Since 2026-11-07 the contact's NUMBERS are asked too: the calls LIA placed to them and the texts
-they sent (``contacts_lines``). A contact with numbers alone has exchanges, its mailbox and
-calendar ``not_requested``, and one with addresses alone asks no phone record.
+The calls LIA placed use the contact's saved numbers. SMS use those numbers and the identity
+resolved by Relations (``contacts_lines``). Each source is read when the query supplies an
+identifier it supports.
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ from src.domains.relations.providers.events import (
     organizes,
 )
 from src.domains.relations.providers.schemas import ExchangedEmail
+from src.domains.shared.sms_command_mail import without_sms_commands
 from src.domains.shared.text_normalization import fold_email
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
@@ -112,7 +113,7 @@ async def contact_history(
     Args:
         user_id: The account.
         zone: The person's, which a meeting's day is read on.
-        query: The contact's addresses and numbers.
+        query: The contact's addresses, numbers and name for SMS resolution.
         now: What « latest » is measured from.
 
     Returns:
@@ -131,7 +132,7 @@ async def contact_history(
             if addresses
             else _unasked(_Meetings())
         ),
-        phone_history(user_id, phones),
+        phone_history(user_id, phones, name=query.name),
     )
     return ContactHistory(
         mail=mail_source,
@@ -181,7 +182,10 @@ async def _exchanged(client: EmailClientProtocol, addresses: list[str]) -> list[
             page = await client.search_emails(
                 search, max_results=_ITEMS, use_cache=False, headers_only=True
             )
-            for message in page.get("messages") or []:
+            # LIA's own SMS command e-mails are SMS handed to the iPhone, never mail
+            # exchanged with anyone (spec 2026-11-18).
+            listed, _commands = without_sms_commands(page.get("messages") or [])
+            for message in listed:
                 email = to_exchanged_email(message, direction)
                 if email is not None:
                     found.setdefault(email.id, (email, message))

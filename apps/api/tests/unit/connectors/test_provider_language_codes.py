@@ -1,10 +1,10 @@
 """Every provider client speaks its own code for a language (ADR-323).
 
 An absent language now reaches the clients as the DECLARED canonical code, and
-three providers spell Chinese differently from the backend's ``zh-CN``: the
-Wikipedia edition is ``zh`` (``zh-CN.wikipedia.org`` does not resolve), Brave's
+two providers spell Chinese differently from the backend's ``zh-CN``: the
+Wikipedia edition is ``zh`` (``zh-CN.wikipedia.org`` does not resolve) and Brave's
 ``search_lang`` names the script (``zh-hans``; ``zh-CN`` is a 422, the key
-verification included) and OpenWeatherMap writes ``zh_cn``. An explicit code is
+verification included). An explicit code is
 the caller's choice of the provider's vocabulary and passes verbatim, except the
 canonical codes a provider spells differently; a Wikipedia edition is lower-cased,
 and one that is not a single subdomain label is refused (a model writes it, and it
@@ -18,7 +18,6 @@ import pytest
 from src.core.config import settings
 from src.core.i18n import language_scope
 from src.domains.connectors.clients.brave_search_client import BraveSearchClient, _search_lang
-from src.domains.connectors.clients.openweathermap_client import _owm_lang
 from src.domains.connectors.clients.wikipedia_client import WikipediaClient, wikipedia_edition
 
 pytestmark = pytest.mark.unit
@@ -79,15 +78,3 @@ class TestBraveSearchLang:
             client = BraveSearchClient(api_key="k")
 
         assert client.language == "zh-hans"
-
-
-class TestOpenWeatherMapLang:
-    @pytest.mark.parametrize(
-        ("lang", "owm"), [("zh-CN", "zh_cn"), ("it", "it"), ("zh_tw", "zh_tw")]
-    )
-    def test_a_given_code_names_owm_s_lang(self, lang: str, owm: str) -> None:
-        assert _owm_lang(lang) == owm
-
-    def test_an_absent_lang_is_the_declared_language_in_owm_s_spelling(self) -> None:
-        with language_scope("zh"):
-            assert _owm_lang(None) == "zh_cn"

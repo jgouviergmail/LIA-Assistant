@@ -25,6 +25,7 @@ from uuid import uuid4
 
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
+from prometheus_client import REGISTRY
 
 from src.infrastructure.observability.callbacks import (
     MetricsCallbackHandler,
@@ -76,6 +77,22 @@ class TestMetricsHandlerWithoutUsage:
         await handler.on_llm_end(_result(with_usage=True), run_id=uuid4())
 
         assert _counter_value("response") == before
+
+
+class TestTheHoleSeriesExistsBeforeTheHole:
+    """``LLMCallsWithoutUsage`` reads ``increase()``: a series born with its first hole
+    would hide it. No list names every node, so the first accounted call exports the
+    node's series at zero (ADR-119)."""
+
+    async def test_an_accounted_call_exports_its_node_hole_series(self) -> None:
+        node = f"proof-node-{uuid4().hex}"
+        handler = MetricsCallbackHandler(node_name=node)
+        series = ("llm_calls_without_usage_total", {"node_name": node})
+        assert REGISTRY.get_sample_value(*series) is None
+
+        await handler.on_llm_end(_result(with_usage=True), run_id=uuid4())
+
+        assert REGISTRY.get_sample_value(*series) == 0.0
 
 
 class TestTokenTrackingWithoutUsage:

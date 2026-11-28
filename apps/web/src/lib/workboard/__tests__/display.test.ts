@@ -20,6 +20,8 @@ import {
   assignPatch,
   eventChanges,
   holderParty,
+  eventLabelRepeatsChanges,
+  compactEventStamp,
 } from '@/lib/workboard/display';
 import type { TicketRow } from '@/types/workboard';
 import { makeTicket } from '@/__tests__/factories';
@@ -472,5 +474,120 @@ describe('what the history calls an answer to a confirmation', () => {
     expect(
       eventLabelKey({ kind: 'status_changed', payload: { from: 'a', to: 'b', reason: 'later' } })
     ).toBe('workboard.events.status_changed');
+  });
+});
+
+describe('what the history says about the order between tickets', () => {
+  // Lot 29a: the entry is on the FOLLOWING ticket, whose wait changed.
+  it('names a ticket it now comes after', () => {
+    expect(eventLabelKey({ kind: 'link_added', payload: { predecessor_id: 'a' } })).toBe(
+      'workboard.events.link_added'
+    );
+  });
+
+  it('tells the owner removing the order from a deletion taking it', () => {
+    // « Ne vient plus après un ticket » on a ticket whose predecessor was
+    // deleted would hide why the wait ended.
+    expect(
+      eventLabelKey({ kind: 'link_removed', payload: { predecessor_id: 'a', reason: 'removed' } })
+    ).toBe('workboard.events.link_removed');
+    expect(
+      eventLabelKey({ kind: 'link_removed', payload: { predecessor_id: 'a', reason: 'deleted' } })
+    ).toBe('workboard.events.link_deleted');
+  });
+
+  it('shows no change line: the id of the ticket before is never drawn', () => {
+    expect(
+      eventChanges({ kind: 'link_removed', payload: { predecessor_id: 'a', reason: 'deleted' } })
+    ).toEqual([]);
+  });
+});
+
+describe('what the history says a checked run decided', () => {
+  // Lot 29b: « LIA a terminé » alone would hide why the ticket went back to
+  // work, or who closed it.
+  it.each(['met', 'retry', 'unmet', 'blocked', 'unverified'])(
+    'names the decision « %s »',
+    outcome => {
+      expect(
+        eventLabelKey({
+          kind: 'run_finished',
+          payload: { run_id: 'r', outcome: 'success', contract: outcome },
+        })
+      ).toBe(`workboard.events.contract_${outcome}`);
+    }
+  );
+
+  it('says the kept contract closed the ticket when it did', () => {
+    expect(
+      eventLabelKey({
+        kind: 'run_finished',
+        payload: { run_id: 'r', outcome: 'success', contract: 'met', closed: true },
+      })
+    ).toBe('workboard.events.contract_met_closed');
+  });
+
+  it('keeps the plain wording for a run nobody checked', () => {
+    expect(
+      eventLabelKey({ kind: 'run_finished', payload: { run_id: 'r', outcome: 'success' } })
+    ).toBe('workboard.events.run_finished');
+  });
+
+  it('never builds a key from a decision it does not know', () => {
+    // A raw `workboard.events.contract_something` on screen, in six languages.
+    expect(
+      eventLabelKey({
+        kind: 'run_finished',
+        payload: { run_id: 'r', outcome: 'success', contract: 'something' },
+      })
+    ).toBe('workboard.events.run_finished');
+  });
+});
+
+describe('a history entry on a phone', () => {
+  it('draws the change alone where the wording only names the field it changed', () => {
+    expect(
+      eventLabelRepeatsChanges({ kind: 'status_changed', payload: { from: 'todo', to: 'done' } })
+    ).toBe(true);
+    expect(
+      eventLabelRepeatsChanges({ kind: 'priority_changed', payload: { from: 'low', to: 'high' } })
+    ).toBe(true);
+    expect(
+      eventLabelRepeatsChanges({
+        kind: 'assigned',
+        payload: { from_kind: 'human', from_user: null, to_kind: 'lia', to_user: null },
+      })
+    ).toBe(true);
+  });
+
+  it('keeps a wording that says more than the change, or that has no change to say it', () => {
+    // An approval says WHY the column moved; a hand-back, who gave it back.
+    expect(
+      eventLabelRepeatsChanges({
+        kind: 'status_changed',
+        payload: { from: 'review', to: 'doing', reason: 'approve' },
+      })
+    ).toBe(false);
+    expect(
+      eventLabelRepeatsChanges({
+        kind: 'assigned',
+        payload: { from_kind: 'human', from_user: 'peer', to_kind: 'human', to_user: null },
+      })
+    ).toBe(false);
+    expect(eventLabelRepeatsChanges({ kind: 'created', payload: { status: 'todo' } })).toBe(false);
+    expect(eventLabelRepeatsChanges({ kind: 'run_started', payload: null })).toBe(false);
+    // A dates event whose dates did not move carries no change line: its wording stays.
+    expect(
+      eventLabelRepeatsChanges({
+        kind: 'dates_changed',
+        payload: { from_due: '2026-11-24', to_due: '2026-11-24' },
+      })
+    ).toBe(false);
+  });
+
+  it('writes the same instant shorter, the year only when it is not this one', () => {
+    const instant = new Date(2026, 10, 24, 10, 32).toISOString();
+    expect(compactEventStamp(instant, 'fr', 2026)).toBe('24/11 10:32');
+    expect(compactEventStamp(instant, 'fr', 2027)).toBe('24/11/26 10:32');
   });
 });

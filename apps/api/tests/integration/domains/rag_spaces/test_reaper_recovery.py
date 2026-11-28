@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from src.core.config import settings
 from src.domains.rag_spaces import processing, reapers
+from src.domains.rag_spaces.generations import EmbeddingGeneration, configured_generation
 from src.domains.rag_spaces.models import RAGDocument, RAGDocumentStatus, RAGSpace
 from tests.fixtures.factories import UserFactory
 
@@ -28,11 +29,13 @@ _DIM = settings.rag_spaces_embedding_dimensions
 
 
 class _FakeEmbeddings:
-    def __init__(self) -> None:
-        self.model_name = settings.rag_spaces_embedding_model.removeprefix("models/")
+    def __init__(self, generation: EmbeddingGeneration | None = None) -> None:
+        target = generation or configured_generation()
+        self.model_name = target.model.removeprefix("models/")
+        self.output_dimensionality = target.dimensions
 
     async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
-        return [[0.001] * _DIM for _ in texts]
+        return [[0.001] * self.output_dimensionality for _ in texts]
 
 
 @pytest.fixture
@@ -57,7 +60,7 @@ async def _patched(
     # Both the reaper and process_document open get_db_context; redirect both.
     monkeypatch.setattr(reapers, "get_db_context", _fake_ctx)
     monkeypatch.setattr(processing, "get_db_context", _fake_ctx)
-    monkeypatch.setattr(processing, "get_rag_embeddings", lambda: _FakeEmbeddings())
+    monkeypatch.setattr(processing, "get_rag_embeddings", _FakeEmbeddings)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
     async with factory() as db:
         yield db, tmp_path

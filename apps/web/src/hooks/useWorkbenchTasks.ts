@@ -90,7 +90,8 @@ export interface WorkbenchTasksState {
   /** Marks done a task of any list, as a view shows it. */
   completeDue: (task: ViewTask) => Promise<void>;
   saveTask: (task: WorkbenchTask, change: TaskChangeBody) => Promise<void>;
-  addTask: (body: NewTaskBody) => Promise<void>;
+  /** Makes a task; resolves the task made (undefined when no list is open). */
+  addTask: (body: NewTaskBody) => Promise<WorkbenchTask | undefined>;
   removeTask: (task: WorkbenchTask) => Promise<void>;
   addList: (title: string, idempotencyKey: string) => Promise<WorkbenchTaskList | undefined>;
   removeList: (list: WorkbenchTaskList) => Promise<void>;
@@ -204,15 +205,17 @@ export function useWorkbenchTasks(
 
   const addTask = useCallback(
     async (body: NewTaskBody) => {
-      if (!listId) return;
+      if (!listId) return undefined;
+      let created: WorkbenchTask | undefined;
       try {
         // After the spread: a body naming no list carries the key, empty, and must not erase it.
-        await postTask(TASKS_PATH, { ...body, list_id: body.list_id ?? listId });
+        created = await postTask(TASKS_PATH, { ...body, list_id: body.list_id ?? listId });
       } catch (error: unknown) {
         if (isReplay(error)) void rereadTasks();
         throw error;
       }
       await rereadTasks();
+      return created;
     },
     [listId, postTask, rereadTasks]
   );

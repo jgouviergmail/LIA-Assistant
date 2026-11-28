@@ -76,7 +76,7 @@ export interface ProductShot {
   transition?: 'cut' | 'push' | 'iris';
   videoStartSeconds?: number;
   clipRate?: number;
-  character?: 'bip' | 'smiley' | 'moss' | 'lumen' | 'nimbo' | 'orbit' | 'boulon' | 'oscar';
+  character?: 'bip' | 'moss' | 'lumen' | 'nimbo' | 'orbit' | 'boulon' | 'oscar';
   extracts?: readonly { x: number; y: number; width: number; height: number }[];
   /** A declaration sourced in code; it never masquerades as a recorded UI result. */
   evidence?: readonly string[];
@@ -150,7 +150,7 @@ export const CHAPTER_SHOTS: Readonly<Record<string, readonly ProductShot[]>> = {
   'living-companions': [
     type('presence', 'Un compagnon qui s’anime.'),
     { id: 'bip-close', kind: 'companions', weight: 3.6, character: 'bip' },
-    { id: 'smiley-match', kind: 'companions', weight: 2.8, character: 'smiley' },
+    { id: 'moss-match', kind: 'companions', weight: 2.8, character: 'moss' },
     screen(
       'native-avatar-gallery',
       'avatars',
@@ -596,7 +596,7 @@ export const PROOF_SHOTS: readonly ProductShot[] = [
   },
   type('proof-presence', 'Une présence.', 0.8),
   { id: 'proof-bip', kind: 'companions', weight: 3, character: 'bip' },
-  { id: 'proof-smiley', kind: 'companions', weight: 2, character: 'smiley' },
+  { id: 'proof-moss', kind: 'companions', weight: 2, character: 'moss' },
   screen('proof-radio', 'radio', wide, camera(0.5, 0.37, 0.93), 3),
   {
     ...screen('proof-skill', 'skill', camera(0.52, 0.67, 0.61), camera(0.52, 0.68, 0.59), 3.5),

@@ -10,10 +10,14 @@ ceiling (8 GB). The next step up is the OOM killer, mid-demonstration.
 Two numbers written in two files, each defensible alone and incoherent
 together. So the invariant is stated once, here, over both:
 
-    mem_limit >= workers * PER_WORKER_MB + BASE_MB
+    mem_limit >= workers * PER_WORKER_MB + BASE_MB + data tmpfs
 
 ``PER_WORKER_MB`` is measured, not guessed, and ``BASE_MB`` covers what the
 container holds outside the workers (interpreter, buffers, the tmpfs of /tmp).
+The files the instance writes (generated documents, account exports) live in
+a tmpfs too (2026-11-19: its read-only root could not hold them), and a tmpfs
+is charged to the container's memory: its declared size enters the sum, and a
+data tmpfs without a size would be an unbounded charge.
 A change to either side that breaks the relation fails here rather than at
 02:00 in front of a visitor.
 """
@@ -55,6 +59,24 @@ def _api_mem_limit_mb() -> int:
     return value * 1024 if limit.group(2).lower() == "g" else value
 
 
+def _data_tmpfs_mb() -> int:
+    """The declared size of every API tmpfs besides /tmp (which BASE_MB covers), in MB."""
+    text = ENVELOPE.read_text(encoding="utf-8")
+    service = re.search(r"^  demo-instance-api:\n(.*?)(?=^  [a-z])", text, re.M | re.S)
+    assert service, "the demo-instance-api service disappeared from the envelope"
+    block = re.search(r"^    tmpfs:\n((?:      (?:- |#).*\n)+)", service.group(1), re.M)
+    total = 0
+    for entry in re.findall(r"^      - (\S+)", block.group(1) if block else "", re.M):
+        target, _, options = entry.partition(":")
+        if target == "/tmp":
+            continue
+        size = re.search(r"(?:^|,)size=(\d+)([mMgG])", options)
+        assert size, f"the API tmpfs {target} declares no size: an unbounded memory charge"
+        value = int(size.group(1))
+        total += value * 1024 if size.group(2).lower() == "g" else value
+    return total
+
+
 def _declared_workers(template) -> int:
     match = re.search(r"^WEB_CONCURRENCY=(\d+)", template.read_text(encoding="utf-8"), re.M)
     assert match, f"{template.name} declares no WEB_CONCURRENCY"
@@ -65,13 +87,15 @@ class TestTheCeilingFitsTheWorkers:
     @pytest.mark.parametrize("template", TEMPLATES, ids=lambda p: p.suffixes[-2])
     def test_the_limit_covers_every_worker_it_asks_for(self, template) -> None:
         workers = _declared_workers(template)
-        needed = workers * PER_WORKER_MB + BASE_MB
+        data_tmpfs = _data_tmpfs_mb()
+        needed = workers * PER_WORKER_MB + BASE_MB + data_tmpfs
 
         limit = _api_mem_limit_mb()
 
         assert limit >= needed, (
             f"{template.name} asks for {workers} workers "
-            f"({needed} MB needed at {PER_WORKER_MB} MB each plus {BASE_MB} MB base) "
+            f"({needed} MB needed at {PER_WORKER_MB} MB each plus {BASE_MB} MB base "
+            f"and {data_tmpfs} MB of data tmpfs) "
             f"but the envelope caps the API at {limit} MB. Raise the ceiling or "
             "lower the worker count — the instance reached 99.24 % of a 2 GB cap "
             "in thirteen minutes with four workers."
@@ -96,7 +120,7 @@ class TestTheCeilingFitsTheWorkers:
 
         limit = _api_mem_limit_mb()
 
-        assert limit <= workers * PER_WORKER_MB + BASE_MB + 2048, (
+        assert limit <= workers * PER_WORKER_MB + BASE_MB + _data_tmpfs_mb() + 2048, (
             f"the API may take {limit} MB for {workers} workers — that is no "
             "longer a ceiling, and the production stack shares this machine"
         )

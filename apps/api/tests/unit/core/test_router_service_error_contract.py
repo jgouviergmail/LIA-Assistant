@@ -50,7 +50,7 @@ from src.core.constants import (
 )
 from src.core.exceptions import (
     AuthenticationError,
-    BadGatewayError,
+    BaseAPIException,
     ForbiddenError,
     GoneError,
     InternalServerError,
@@ -692,14 +692,21 @@ class TestHitlRateLimitContract:
 
 
 # =============================================================================
-# 8. user_mcp/router.py — 1 site (502 OAuth initiate)
+# 8. user_mcp/router.py — 1 site (OAuth initiate: a coded refusal, never a 502)
 # =============================================================================
 
 
 class TestUserMcpOAuthContract:
     @pytest.mark.asyncio
-    async def test_oauth_initiate_failure_maps_to_502(self):
-        """Site: any initiate_flow failure -> 502 with the fixed detail."""
+    async def test_oauth_initiate_failure_answers_a_coded_refusal(self):
+        """Site: an initiate_flow failure the flow did not name -> its code, sanitized.
+
+        Until 2026-11-18 this site answered 502 with one English sentence. A proxy on the
+        path replaces an origin 502 (measured in production: the page read a network
+        error), so the door answers a code the web app translates
+        (``user_mcp/authorization_errors``); the named reasons are held by
+        ``tests/unit/domains/user_mcp/test_authorization_owner.py``.
+        """
         from src.domains.user_mcp.models import UserMCPAuthType
         from src.domains.user_mcp.router import oauth_authorize
 
@@ -725,17 +732,15 @@ class TestUserMcpOAuthContract:
             service = service_cls.return_value
             service.get_with_ownership_check = AsyncMock(return_value=server)
             service.get_decrypted_credentials = Mock(return_value=None)
-            with pytest.raises(BadGatewayError) as exc_info:
+            with pytest.raises(BaseAPIException) as exc_info:
                 await oauth_authorize(
                     server_id=server.id,
                     user=SimpleNamespace(id=uuid4()),
                     db=AsyncMock(),
                 )
 
-        assert exc_info.value.status_code == 502
-        assert exc_info.value.detail == (
-            "Failed to initiate OAuth flow. The MCP server may be unreachable " "or misconfigured."
-        )
+        assert exc_info.value.status_code == 500
+        assert exc_info.value.detail == {"code": "mcp_oauth_failed"}
 
 
 # =============================================================================
@@ -931,14 +936,6 @@ def _build_parity_app() -> FastAPI:
     async def legacy_gone():
         raise HTTPException(status_code=410, detail=gone_detail)
 
-    @app.get("/typed/bad-gateway")
-    async def typed_bad_gateway():
-        raise BadGatewayError(detail="Failed to initiate OAuth flow.")
-
-    @app.get("/legacy/bad-gateway")
-    async def legacy_bad_gateway():
-        raise HTTPException(status_code=502, detail="Failed to initiate OAuth flow.")
-
     @app.get("/typed/conflict-dict")
     async def typed_conflict():
         raise_run_in_progress(conflict_detail["active_run"])
@@ -986,7 +983,6 @@ class TestEdgeContractParity:
             ("unprocessable", 422, {}),
             ("too-large", 413, {}),
             ("gone", 410, {}),
-            ("bad-gateway", 502, {}),
             ("conflict-dict", 409, {}),
             ("rate-dict", 429, {"Retry-After": "60"}),
             ("bearer-401", 401, {"WWW-Authenticate": "Bearer"}),

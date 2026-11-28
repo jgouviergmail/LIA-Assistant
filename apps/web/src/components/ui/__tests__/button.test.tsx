@@ -135,6 +135,69 @@ describe('Button — disabled', () => {
     await user.click(screen.getByRole('button'));
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  /** A form whose Send its own act empties, and a control after it. */
+  function Form({ empty, onSend }: { empty: boolean; onSend: () => void }) {
+    return (
+      <>
+        <Button disabled={empty} onClick={onSend}>
+          Send
+        </Button>
+        <button type="button">After</button>
+      </>
+    );
+  }
+
+  it('keeps the keyboard when disabled while it holds it, refusing, until the focus moves on', async () => {
+    const onSend = vi.fn();
+    const { rerender, user } = renderWithProviders(<Form empty={false} onSend={onSend} />);
+    const send = screen.getByRole('button', { name: 'Send' });
+    send.focus();
+
+    // Its own act emptied the form (owner rule 2026-11-26: the keyboard never lands on <body>).
+    rerender(<Form empty onSend={onSend} />);
+
+    expect(send).toHaveFocus();
+    expect(send).not.toBeDisabled();
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    await user.click(send);
+    await user.keyboard('{Enter}');
+    expect(onSend).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+    expect(send).toBeDisabled();
+  });
+
+  it('is plainly disabled when it does not hold the keyboard', () => {
+    renderWithProviders(<Form empty onSend={vi.fn()} />);
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    expect(send).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('opens no menu while it refuses, by pointer or by key', async () => {
+    const opened = vi.fn();
+    const { user } = renderWithProviders(
+      <Button
+        isLoading
+        aria-haspopup="menu"
+        onPointerDown={opened}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') opened();
+        }}
+      >
+        Choose
+      </Button>
+    );
+    const trigger = screen.getByRole('button', { name: 'Choose' });
+
+    await user.click(trigger);
+    trigger.focus();
+    await user.keyboard('{Enter}{ArrowDown} ');
+
+    expect(opened).not.toHaveBeenCalled();
+  });
 });
 
 describe('Button — interaction & polymorphism', () => {

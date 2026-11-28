@@ -19,6 +19,7 @@ Test Structure:
 
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -34,6 +35,24 @@ from src.infrastructure.database.registry import import_all_models
 
 # Ensure all SQLAlchemy models are loaded so relationship() references resolve
 import_all_models()
+
+
+@pytest.fixture(autouse=True)
+def account_lifecycles(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
+    """Focus and training settle a deactivated account through their ports: recorded here.
+
+    The ports are installed by their domains at import and run real SQL; a unit session is a
+    mock, so each port is replaced by a fake whose calls the tests read.
+    """
+    focus, training = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(
+        "src.domains.users.service.focus_lifecycle", lambda: SimpleNamespace(account=focus)
+    )
+    monkeypatch.setattr(
+        "src.domains.users.service.training_lifecycle", lambda: SimpleNamespace(account=training)
+    )
+    return focus, training
+
 
 # ==============================================================================
 # FACTORY FUNCTIONS

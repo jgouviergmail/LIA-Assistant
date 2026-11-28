@@ -18,6 +18,40 @@ beforeEach(() => {
 });
 
 describe('application account queries', () => {
+  it('accepts ordered server patches, cancels an older read and ignores an obsolete owner', async () => {
+    get.mockResolvedValueOnce({ count: 1, note: 'first' });
+    const { result, rerender } = renderHook(() =>
+      useApplicationAccountQuery<{ count: number; note: string }>('/weather-alerts', 'test')
+    );
+    await waitFor(() => expect(result.current.data?.count).toBe(1));
+    const pending = Promise.withResolvers<{ count: number; note: string }>();
+    get.mockReturnValueOnce(pending.promise);
+    let reading: Promise<boolean> | undefined;
+    try {
+      act(() => {
+        reading = result.current.refetchVerified();
+      });
+      act(() => {
+        result.current.acceptUpdate(current => current && { ...current, count: 2 });
+        result.current.acceptUpdate(current => current && { ...current, note: 'saved' });
+      });
+      expect(result.current.data).toEqual({ count: 2, note: 'saved' });
+      expect(result.current.loading).toBe(false);
+      const obsolete = result.current.acceptUpdate;
+      get.mockResolvedValueOnce({ count: 10, note: 'other account' });
+      useAuth.mockReturnValue({ user: { id: 'two' } });
+      rerender();
+      await waitFor(() => expect(result.current.data?.count).toBe(10));
+      act(() => expect(obsolete(() => ({ count: 9, note: 'late patch' }))).toBe(false));
+    } finally {
+      await act(async () => {
+        pending.resolve({ count: 0, note: 'old read' });
+        if (reading) expect(await reading).toBe(false);
+      });
+    }
+    expect(result.current.data).toEqual({ count: 10, note: 'other account' });
+  });
+
   it('hides the old account value while the new account is loading', async () => {
     get.mockResolvedValueOnce({ value: 'private-one' });
     let resolve: ((value: { value: string }) => void) | undefined;
@@ -167,5 +201,55 @@ describe('application account queries', () => {
     expect(result.current.data?.value).toBe('two POST');
     expect(result.current.error).toBeNull();
     expect(result.current.loading).toBe(false);
+  });
+
+  it("re-reads this account's answer as a refresh, never as a load", async () => {
+    get.mockResolvedValueOnce({ value: 'shown' });
+    const { result } = renderHook(() =>
+      useApplicationAccountQuery<{ value: string }>('/weather-alerts', 'test')
+    );
+    await waitFor(() => expect(result.current.data?.value).toBe('shown'));
+    const held = Promise.withResolvers<{ value: string }>();
+    get.mockReturnValueOnce(held.promise);
+    let reading!: Promise<void>;
+    act(() => {
+      reading = result.current.refetch();
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.data?.value).toBe('shown');
+    await act(async () => {
+      held.resolve({ value: 'fresh' });
+      await reading;
+    });
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.data?.value).toBe('fresh');
+  });
+
+  it('reads a returning account as a load while its earlier answer stays hidden', async () => {
+    get.mockResolvedValueOnce({ value: 'one' });
+    const { result, rerender } = renderHook(() =>
+      useApplicationAccountQuery<{ value: string }>('/weather-alerts', 'test')
+    );
+    await waitFor(() => expect(result.current.data?.value).toBe('one'));
+    const second = Promise.withResolvers<{ value: string }>();
+    get.mockReturnValueOnce(second.promise);
+    useAuth.mockReturnValue({ user: { id: 'two' } });
+    rerender();
+    // The second account's read leaves before the first account comes back.
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    const back = Promise.withResolvers<{ value: string }>();
+    get.mockReturnValueOnce(back.promise);
+    useAuth.mockReturnValue({ user: { id: 'one' } });
+    rerender();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.loading).toBe(true);
+    expect(result.current.refreshing).toBe(false);
+    await act(async () => {
+      second.resolve({ value: 'two' });
+      back.resolve({ value: 'one again' });
+    });
+    expect(result.current.data?.value).toBe('one again');
   });
 });

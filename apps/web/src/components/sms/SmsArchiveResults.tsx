@@ -2,6 +2,9 @@
 import { useTranslation } from 'react-i18next';
 import { smsReadErrorKey } from '@/lib/sms/read-error';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { MessageSquare } from '@/lib/icons';
+import { ListSkeleton } from '@/components/ui/skeleton';
 import { SmsMessageList } from './SmsMessageList';
 import { SmsSearchGroups, SmsSenderThreads } from './SmsSenderThreads';
 import type { SmsPage, SmsSenderPage } from '@/types/sms';
@@ -27,16 +30,19 @@ export function SmsArchiveResults({
   const current = messages ?? senders;
   return (
     <>
-      {loading && !current && <p role="status">{t('common.loading')}</p>}
+      {loading && !current && <ListSkeleton rows={3} label={t('common.loading')} />}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {t(smsReadErrorKey(error))}
         </p>
       )}
       {current?.total === 0 && (
-        <p className="rounded-lg border bg-background p-5 text-sm text-muted-foreground">
-          {t('sms.empty')}
-        </p>
+        // What the archive holds stands on the page's ground (grounds alternate).
+        <EmptyState
+          icon={MessageSquare}
+          description={t('sms.empty')}
+          className="rounded-lg border bg-background"
+        />
       )}
       {messages &&
         (mode === 'sender' ? (

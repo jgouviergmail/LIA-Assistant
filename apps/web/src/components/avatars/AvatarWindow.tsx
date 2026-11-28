@@ -140,7 +140,7 @@ export function AvatarWindow() {
           aria-label={t('settings.avatar.window_cycle_size')}
           title={t(`settings.avatar.window_${size}`)}
           onClick={() => setSize(NEXT_SIZE[size])}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-muted-foreground shadow ring-1 ring-border transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:none)]:h-8 [@media(hover:none)]:w-8"
+          className="flex h-6 w-6 items-center justify-center rounded-lg bg-muted text-muted-foreground shadow ring-1 ring-border transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:none)]:h-8 [@media(hover:none)]:w-8"
         >
           <Scaling aria-hidden className="h-3.5 w-3.5" />
         </button>

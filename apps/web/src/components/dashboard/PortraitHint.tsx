@@ -90,7 +90,7 @@ export function PortraitHint() {
         type="button"
         onClick={markSeen}
         aria-label={t('dashboard.portrait_hint.dismiss')}
-        className="p-1 rounded-full hover:bg-muted"
+        className="p-1 rounded-lg hover:bg-muted"
       >
         <X className="h-3.5 w-3.5" />
       </button>

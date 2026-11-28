@@ -307,6 +307,21 @@ describe('MailTool — the list and the reader', () => {
     });
   });
 
+  it('says plainly a mail no longer in the mailbox, with nothing to try again', async () => {
+    // An old link, or a source followed late (owner, 2026-11-25): never « try again » on it.
+    const answer = api.get.getMockImplementation();
+    api.get.mockImplementation((path: string, options?: { params?: { id?: string } }) =>
+      path === '/workbench/mail/message' && options?.params?.id === 'm-gone'
+        ? Promise.reject(new ApiError('gone', 404, { detail: { code: 'item_gone' } }))
+        : answer?.(path, options)
+    );
+    nav.search = 'id=m-gone';
+    screenOf();
+
+    expect(await screen.findByText('workbench.mail.message_gone')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'workbench.states.retry' })).toBeNull();
+  });
+
   it('re-reads what it shows when the person asks', async () => {
     const { user } = screenOf();
     await screen.findByRole('button', { name: 'workbench.states.refresh' });
@@ -452,6 +467,21 @@ describe('MailTool — the person’s folders', () => {
     expect(nested.style.paddingInlineStart).not.toBe('');
     expect(within(own).getByRole('option', { name: 'Work' }).style.paddingInlineStart).toBe('');
     expect(within(own).queryByRole('option', { name: /inbox/ })).toBeNull();
+  });
+
+  it('carries a nested folder’s whole name for the closed list, its last part for the tree', async () => {
+    foldersAnswer(NESTED);
+    await phoneList();
+
+    const nested = screen.getByRole('option', { name: 'Work/Clients/Acme' });
+    // The tree reads the last part at its place; the closed list, which has the width
+    // and no tree around it, draws the whole name (the sheet shows one or the other).
+    expect(nested.querySelector('[data-folder-leaf]')).toHaveTextContent(/^Acme$/);
+    expect(nested.querySelector('[data-folder-whole]')).toHaveTextContent(/^Work\/Clients\/Acme$/);
+    // A folder that is not nested has one name, drawn everywhere.
+    const top = screen.getByRole('option', { name: 'Work' });
+    expect(top.querySelector('[data-folder-leaf]')).toHaveTextContent(/^Work$/);
+    expect(top.querySelector('[data-folder-whole]')).toBeNull();
   });
 
   it('shows the phone what a folder leaves unread, and tells it whole', async () => {
@@ -1659,23 +1689,24 @@ describe('MailTool — from a message to the other tools', () => {
     return rendered;
   };
 
-  afterEach(() => {
+  afterEach(async () => {
     act(() => {
       takeHandoff('task', 'owner');
     });
-    takeHandoff('event', 'owner');
-    takeHandoff('contact', 'owner');
+    await act(async () => takeHandoff('event', 'owner'));
+    await act(async () => takeHandoff('contact', 'owner'));
   });
 
-  it('turns the message into a task, pointing back at it', async () => {
+  it('turns the message into a task, the message its source, never a link', async () => {
     const { user } = await opened(['tasks']);
 
     await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.to_task' }));
 
     expect(nav.push).toHaveBeenCalledWith('/en/dashboard/tools/tasks');
-    const handed = takeHandoff('task', 'owner');
+    const handed = await act(async () => takeHandoff('task', 'owner'));
     expect(handed?.title).toBe('Subject m1');
-    expect(handed?.notes).toContain('/en/dashboard/tools/mail?id=m1');
+    expect(handed?.notes).toBe('');
+    expect(handed?.source).toEqual({ message_id: 'm1' });
   });
 
   it('turns the message into an event', async () => {
@@ -1684,7 +1715,7 @@ describe('MailTool — from a message to the other tools', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.to_event' }));
 
     expect(nav.push).toHaveBeenCalledWith('/en/dashboard/tools/calendar');
-    expect(takeHandoff('event', 'owner')?.summary).toBe('Subject m1');
+    expect((await act(async () => takeHandoff('event', 'owner')))?.summary).toBe('Subject m1');
   });
 
   it('saves the sender as a contact', async () => {
@@ -1693,7 +1724,7 @@ describe('MailTool — from a message to the other tools', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.to_contact' }));
 
     expect(nav.push).toHaveBeenCalledWith('/en/dashboard/tools/contacts');
-    expect(takeHandoff('contact', 'owner')).toEqual({
+    expect(await act(async () => takeHandoff('contact', 'owner'))).toEqual({
       kind: 'contact',
       name: 'Sender m1',
       email: 'm1@example.org',
@@ -1799,10 +1830,30 @@ describe('MailTool — the bar of a message', () => {
     ]);
   });
 
-  it('holds archiving, moving and reporting spam behind « … », at every width', async () => {
+  it('lays out moving and reporting spam in the bar of a large screen, archiving behind « … »', async () => {
     const { user } = await opened();
 
     expect(acts()).not.toContain('workbench.mail.archive');
+    const bar = acts();
+    expect(bar.indexOf('workbench.mail.move_to')).toBeLessThan(
+      bar.indexOf('workbench.mail.report_spam')
+    );
+    expect(bar.indexOf('workbench.mail.report_spam')).toBeLessThan(
+      bar.indexOf('workbench.mail.more_actions')
+    );
+    await user.click(await more());
+
+    const items = (await screen.findAllByRole('menuitem')).map(item => item.textContent);
+    expect(items[0]).toBe('workbench.mail.archive');
+    expect(items).not.toContain('workbench.mail.move_to');
+    expect(items).not.toContain('workbench.mail.report_spam');
+    expect(items).not.toContain('workbench.ask.label');
+  });
+
+  it('holds archiving, moving and reporting spam behind « … » below a large screen', async () => {
+    media.desktop = false;
+    const { user } = await opened();
+
     expect(acts()).not.toContain('workbench.mail.move_to');
     expect(acts()).not.toContain('workbench.mail.report_spam');
     await user.click(await more());
@@ -1813,8 +1864,6 @@ describe('MailTool — the bar of a message', () => {
       'workbench.mail.move_to',
       'workbench.mail.report_spam',
     ]);
-    expect(items.map(item => item.textContent)).not.toContain('workbench.ask.label');
-    items.forEach(item => expect(item).not.toHaveClass('sm:hidden'));
   });
 
   it('archives from « … »', async () => {
@@ -1833,7 +1882,20 @@ describe('MailTool — the bar of a message', () => {
     );
   });
 
-  it('asks for a folder from « … »', async () => {
+  it('asks for a folder from the bar of a large screen', async () => {
+    const { user } = await opened();
+
+    await user.click(
+      within(await screen.findByTestId('reader-acts')).getByRole('button', {
+        name: 'workbench.mail.move_to',
+      })
+    );
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('asks for a folder from « … » below a large screen', async () => {
+    media.desktop = false;
     const { user } = await opened();
 
     await user.click(await more());
@@ -1842,7 +1904,30 @@ describe('MailTool — the bar of a message', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('reports spam from « … »', async () => {
+  it('reports spam from the bar of a large screen, its own icon saying it is on its way', async () => {
+    const running = deferred<typeof MOVED>();
+    api.post.mockReturnValue(running.promise);
+    const { user } = await opened();
+    const spam = within(await screen.findByTestId('reader-acts')).getByRole('button', {
+      name: 'workbench.mail.report_spam',
+    });
+
+    await user.click(spam);
+
+    await waitFor(() => expect(spam).toHaveAttribute('aria-busy', 'true'));
+    expect(await more()).not.toHaveAttribute('aria-busy', 'true');
+    running.answer(MOVED);
+    await waitFor(() =>
+      expect(posted('/workbench/mail/move')).toEqual({
+        message_ids: ['m1'],
+        to: 'system:spam',
+        origin: 'system:inbox',
+      })
+    );
+  });
+
+  it('reports spam from « … » below a large screen', async () => {
+    media.desktop = false;
     api.post.mockResolvedValue(MOVED);
     const { user } = await opened();
 
@@ -1880,15 +1965,18 @@ describe('MailTool — the bar of a message', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.archive' }));
 
     await waitFor(async () => expect(await more()).toHaveAttribute('aria-busy', 'true'));
-    await user.click(await more());
-    await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.report_spam' }));
+    await user.click(
+      within(await screen.findByTestId('reader-acts')).getByRole('button', {
+        name: 'workbench.mail.report_spam',
+      })
+    );
     expect(postsTo('/workbench/mail/move')).toBe(1);
     running.answer(MOVED);
     await waitFor(async () => expect(await more()).not.toHaveAttribute('aria-busy', 'true'));
   });
 });
 
-describe('MailTool — a large screen opens on the newest message', () => {
+describe('MailTool — a large screen always shows a message, the list’s first unless one is asked', () => {
   const follow = (href: string) => {
     nav.search = href.split('?')[1] ?? '';
   };
@@ -1917,6 +2005,22 @@ describe('MailTool — a large screen opens on the newest message', () => {
     expect(postsTo('/workbench/mail/read-state')).toBe(0);
   });
 
+  it('gives the place of a message it showed by itself to the new first, which stays unread', async () => {
+    page = { items: [row('m1'), row('m2', { is_read: false })], next_page_token: null, skipped: 0 };
+    api.post.mockResolvedValue(MOVED);
+    const { user } = screenOf();
+    const reader = await screen.findByRole('article', { name: 'Subject m1' });
+
+    await user.click(within(reader).getByRole('button', { name: /workbench\.mail\.trash/ }));
+
+    expect(await screen.findByRole('article', { name: 'Subject m2' })).toBeInTheDocument();
+    await new Promise(resolve => setTimeout(resolve, MAIL_READ_DWELL_MS + 300));
+    // Nobody asked for either: no address was written, nothing was marked read.
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(postsTo('/workbench/mail/read-state')).toBe(0);
+  });
+
   it('marks it read once the person opens it themselves', async () => {
     page = { items: [row('m2', { is_read: false }), row('m1')], next_page_token: null, skipped: 0 };
     api.post.mockResolvedValue({ done: ['m2'], failed: [] });
@@ -1931,26 +2035,31 @@ describe('MailTool — a large screen opens on the newest message', () => {
     expect(posted('/workbench/mail/read-state')).toEqual({ message_ids: ['m2'], read: true });
   });
 
-  it('stays closed once the person closes it', async () => {
-    const { user, rerender } = screenOf();
+  it('has nothing to close it to: Escape gives its row the keyboard, the message stays', async () => {
+    screenOf();
     const reader = await screen.findByRole('article', { name: 'Subject m1' });
 
-    await user.click(within(reader).getByRole('button', { name: 'workbench.mail.close_message' }));
+    expect(within(reader).queryByRole('button', { name: /close/i })).toBeNull();
+    fireEvent.keyDown(reader, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
-    rerender(tool());
-    expect(screen.queryByRole('article')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('link', { name: /Subject m1/ })).toHaveFocus());
+    expect(screen.getByRole('article', { name: 'Subject m1' })).toBeInTheDocument();
     expect(nav.replace).not.toHaveBeenCalled();
   });
 
-  it('gives its row the focus back when it closes', async () => {
-    const { user } = screenOf();
-    await screen.findByRole('article', { name: 'Subject m1' });
+  it('shows the first again when the message the person opened closes, its row taking the keyboard', async () => {
+    nav.search = 'id=m2';
+    nav.replace.mockImplementation((href: string) => {
+      nav.search = href.split('?')[1] ?? '';
+    });
+    const { rerender } = screenOf();
+    const opened = await screen.findByRole('article', { name: 'Subject m2' });
 
-    await user.keyboard('{Escape}');
-    fireEvent.keyDown(screen.getByRole('article', { name: 'Subject m1' }), { key: 'Escape' });
+    fireEvent.keyDown(opened, { key: 'Escape' });
+    rerender(tool());
 
-    await waitFor(() => expect(screen.getByRole('link', { name: /Subject m1/ })).toHaveFocus());
+    expect(await screen.findByRole('article', { name: 'Subject m1' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: /Subject m2/ })).toHaveFocus());
   });
 
   it('opens nothing over the message the address names', async () => {
@@ -1965,13 +2074,12 @@ describe('MailTool — a large screen opens on the newest message', () => {
     });
   });
 
-  it('opens nothing in another folder', async () => {
+  it('shows the first message of another folder too', async () => {
     nav.search = 'folder=system:sent';
     screenOf();
 
-    await screen.findByRole('link', { name: /Subject m1/ });
-
-    expect(screen.queryByRole('article')).toBeNull();
+    expect(await screen.findByRole('article', { name: 'Subject m1' })).toBeInTheDocument();
+    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it('opens nothing below the width that holds the list and the reader side by side', async () => {
@@ -2065,6 +2173,47 @@ describe('MailTool — its keys', () => {
   });
 });
 
+describe('MailTool — the sort chip of the inbox', () => {
+  const TRIAGE_PATH = '/tool-assists/mail/triage';
+
+  it('weighs the page with LIA where the deployment mounts no inbox analysis', async () => {
+    // The configuration publishes no `mail_analysis_enabled`: the analysis' routes are absent,
+    // and asking them for marks would answer 404 and refuse every sort.
+    instance.assists = true;
+    api.post.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === TRIAGE_PATH
+          ? {
+              items: [
+                { id: 'm1', importance: 'normal', category: 'work' },
+                { id: 'm2', importance: 'low', category: 'newsletter' },
+                { id: 'm3', importance: 'high', category: 'work' },
+              ],
+              skipped: 0,
+              usage: null,
+            }
+          : MOVED
+      )
+    );
+    const { user } = screenOf();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'workbench.assist.triage.label' })
+    );
+    await user.click(
+      await screen.findByRole('menuitemradio', { name: 'workbench.assist.triage.important' })
+    );
+
+    await waitFor(() => expect(posted(TRIAGE_PATH)).toEqual({ message_ids: ['m1', 'm2', 'm3'] }));
+    expect(api.get).not.toHaveBeenCalledWith('/mail-analysis/marks', expect.anything());
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /Subject m/ })[0]).toHaveAccessibleName(
+        /Subject m3/
+      )
+    );
+  });
+});
+
 describe('MailTool — what LIA does on a message', () => {
   const SUMMARY_PATH = '/tool-assists/mail/summary';
   const REPLY_PATH = '/tool-assists/mail/reply';
@@ -2147,7 +2296,7 @@ describe('MailTool — what LIA does on a message', () => {
     expect(screen.queryByText('Ana asks for the budget.')).toBeNull();
   });
 
-  it('makes a whole task of an action it found, read for that action, pointing back at the message', async () => {
+  it('makes a whole task of an action it found, read for that action, the message its source', async () => {
     const { user } = await opened(['tasks']);
     const read = {
       task: {
@@ -2171,16 +2320,17 @@ describe('MailTool — what LIA does on a message', () => {
       lists: ['Home', 'Work'],
       focus: 'Send the budget',
     });
-    const handed = takeHandoff('task', 'owner');
+    const handed = await act(async () => takeHandoff('task', 'owner'));
     expect(handed?.title).toBe('Send the Q1 budget to Ana');
-    expect(handed?.notes).toContain('Ana needs the Q1 budget for the board.');
-    expect(handed?.notes).toContain('/en/dashboard/tools/mail?id=m1');
+    // What LIA read is the description; the message is the task's source, never a link.
+    expect(handed?.notes).toBe('Ana needs the Q1 budget for the board.');
+    expect(handed?.source).toEqual({ message_id: 'm1' });
     expect(handed?.due).toBe('2026-11-06');
     expect(handed?.list_name).toBe('Work');
     expect(handed?.importance).toBe('high');
   });
 
-  it('opens the calendar on the event it read, the message linked: nothing is created', async () => {
+  it('opens the calendar on the event it read, the message its source: nothing is created', async () => {
     const { user } = await opened(['calendar']);
     const proposal = {
       summary: 'Lunch with Ana',
@@ -2199,11 +2349,11 @@ describe('MailTool — what LIA does on a message', () => {
     await user.click(await line('workbench.assist.mail.to_event'));
 
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/en/dashboard/tools/calendar'));
-    const handed = takeHandoff('event', 'owner');
+    const handed = await act(async () => takeHandoff('event', 'owner'));
     expect(handed?.summary).toBe('Lunch with Ana');
     expect(handed?.proposal?.start_date).toBe('2026-11-05');
-    expect(handed?.description).toContain('At the usual place');
-    expect(handed?.description).toContain('/en/dashboard/tools/mail?id=m1');
+    expect(handed?.description).toBe('At the usual place');
+    expect(handed?.source).toEqual({ message_id: 'm1' });
     expect(posted('/tool-assists/mail/event')).toEqual({ message_id: 'm1' });
   });
 
@@ -2227,7 +2377,7 @@ describe('MailTool — what LIA does on a message', () => {
       message_id: 'm1',
       lists: ['Home', 'Work'],
     });
-    const handed = takeHandoff('task', 'owner');
+    const handed = await act(async () => takeHandoff('task', 'owner'));
     expect(handed?.title).toBe('Send the budget');
     expect(handed?.due).toBe('2026-11-06');
     expect(handed?.list_name).toBe('Work');
@@ -2248,7 +2398,7 @@ describe('MailTool — what LIA does on a message', () => {
     await user.click(await line('workbench.assist.mail.to_task_line'));
     await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
     expect(posted('/tool-assists/mail/task')).toEqual({ message_id: 'm1', lists: [] });
-    takeHandoff('task', 'owner');
+    await act(async () => takeHandoff('task', 'owner'));
     await user.click(await screen.findByRole('button', { name: 'workbench.ask.label' }));
     await user.click(await line('workbench.assist.mail.to_task_line'));
     await waitFor(() => expect(postsTo('/tool-assists/mail/task')).toBe(2));

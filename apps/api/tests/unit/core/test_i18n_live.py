@@ -9,6 +9,7 @@ import pytest
 from src.core.config import settings
 from src.core.i18n import SUPPORTED_LANGUAGES
 from src.core.i18n_live import LIVE_PHRASES, get_live_phrases
+from src.domains.live.providers.protocol import LiveAgentNotReadyReason
 from src.domains.live.schemas import LiveOutcome
 from src.infrastructure.scheduler.voice_relay import RelayOutcome
 from src.infrastructure.scheduler.voice_session_closing import RELAY_SCHEDULED
@@ -32,6 +33,13 @@ KEYS = {
     "thinking_level_unknown",
     "model_unpriced",
     "mode_unsupported",
+    # ADR-393: an agent that runs its last PUBLISHED version cannot always be
+    # prepared for the person — READ from the reasons the provider seam names,
+    # so a third reason without its six sentences fails here, not on a start.
+    *(f"agent_{reason}" for reason in get_args(LiveAgentNotReadyReason)),
+    # What the provider's portal shows under the empty agent LIA builds for a
+    # private rehearsal: the person found one there and nothing said what it was.
+    "rehearsal_agent_description",
     "summary_title",
     "summary_body",
     "summary_body_direct",

@@ -26,8 +26,10 @@ from src.core.config import settings
 from src.core.conversation_target import ConversationOrigin
 from src.core.exceptions import ForbiddenError, ResourceNotFoundError
 from src.domains.agents.telephony.live_tools import LiveToolSpec, result_lines
+from src.domains.connectors.models import ConnectorType
 from src.domains.conversations.return_target import ReturnTarget
-from src.domains.telephony.live_tools import LIVE_TOOL_HEADER, LiveToolAuth, LiveToolAuthOutcome
+from src.domains.telephony.live_tools import LiveToolAuth, LiveToolAuthOutcome
+from src.domains.telephony.tool_wire import LIVE_TOOL_HEADER
 from src.infrastructure.scheduler.out_of_turn_run import RunContext
 from src.infrastructure.scheduler.voice_delegation import DelegationRequest, DelegationResult
 
@@ -103,7 +105,11 @@ def _call() -> SimpleNamespace:
 @pytest.fixture
 def _wired(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     state: dict[str, Any] = {
-        "auth": LiveToolAuth(LiveToolAuthOutcome.OK, call=_call()),
+        "auth": LiveToolAuth(
+            LiveToolAuthOutcome.OK,
+            call=_call(),
+            connector_type=ConnectorType.ELEVENLABS_TELEPHONY,
+        ),
         "budget": True,
         "ran": [],
         "available": SPECS,

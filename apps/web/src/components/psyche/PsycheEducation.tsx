@@ -72,22 +72,22 @@ export function PsycheEducation({ lng }: PsycheEducationProps) {
 
               {/* 5-layer diagram */}
               <div className="space-y-1 rounded-lg border bg-background p-3 font-mono text-px-10">
-                <div className="border border-border rounded bg-card px-2 py-1 text-center">
+                <div className="border border-border rounded-lg bg-card px-2 py-1 text-center">
                   {t(
                     'psyche.education.overview.layer5',
                     'Layer 5 — Drives & Self-Efficacy (per session)'
                   )}
                 </div>
-                <div className="border border-border rounded bg-card px-2 py-1 text-center">
+                <div className="border border-border rounded-lg bg-card px-2 py-1 text-center">
                   {t('psyche.education.overview.layer4', 'Layer 4 — Relationship (weeks/months)')}
                 </div>
-                <div className="border border-border rounded bg-card px-2 py-1 text-center">
+                <div className="border border-border rounded-lg bg-card px-2 py-1 text-center">
                   {t('psyche.education.overview.layer3', 'Layer 3 — 22 Emotions (minutes)')}
                 </div>
-                <div className="border border-border rounded bg-card px-2 py-1 text-center">
+                <div className="border border-border rounded-lg bg-card px-2 py-1 text-center">
                   {t('psyche.education.overview.layer2', 'Layer 2 — Mood in PAD space (hours)')}
                 </div>
-                <div className="border border-border rounded px-2 py-1 text-center bg-primary/10">
+                <div className="border border-border rounded-lg px-2 py-1 text-center bg-primary/10">
                   {t(
                     'psyche.education.overview.layer1',
                     'Layer 1 — Personality / Big Five (permanent)'
@@ -240,7 +240,7 @@ export function PsycheEducation({ lng }: PsycheEducationProps) {
 
               {/* PAD axes explanation */}
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-md border border-sky-500/20 bg-sky-500/10 p-2 text-center">
+                <div className="rounded-lg border border-sky-500/20 bg-sky-500/10 p-2 text-center">
                   <div className="font-bold text-sky-500 text-sm">P</div>
                   <div className="text-px-10">
                     {t('psyche.education.mood.pleasure', 'Pleasure')}
@@ -252,7 +252,7 @@ export function PsycheEducation({ lng }: PsycheEducationProps) {
                     +1 = {t('psyche.education.mood.pleasure_pos', 'happy')}
                   </div>
                 </div>
-                <div className="rounded-md border border-amber-500/20 bg-amber-500/10 p-2 text-center">
+                <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-center">
                   <div className="font-bold text-amber-500 text-sm">A</div>
                   <div className="text-px-10">{t('psyche.education.mood.arousal', 'Arousal')}</div>
                   <div className="text-px-9 mt-1">
@@ -262,7 +262,7 @@ export function PsycheEducation({ lng }: PsycheEducationProps) {
                     +1 = {t('psyche.education.mood.arousal_pos', 'energized')}
                   </div>
                 </div>
-                <div className="rounded-md border border-violet-500/20 bg-violet-500/10 p-2 text-center">
+                <div className="rounded-lg border border-violet-500/20 bg-violet-500/10 p-2 text-center">
                   <div className="font-bold text-violet-500 text-sm">D</div>
                   <div className="text-px-10">
                     {t('psyche.education.mood.dominance', 'Dominance')}
@@ -551,7 +551,7 @@ export function PsycheEducation({ lng }: PsycheEducationProps) {
               <div className="flex items-center gap-1 text-px-10 font-mono overflow-x-auto py-1">
                 {['ORIENTATION', 'EXPLORATORY', 'AFFECTIVE', 'STABLE'].map((stage, i) => (
                   <React.Fragment key={stage}>
-                    <div className="whitespace-nowrap rounded-md border bg-background px-2 py-1 text-center">
+                    <div className="whitespace-nowrap rounded-lg border bg-background px-2 py-1 text-center">
                       <div className="font-medium text-foreground">
                         {t(`psyche.stages.${stage}`, stage)}
                       </div>

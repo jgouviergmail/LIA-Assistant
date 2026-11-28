@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, Tag } from '@/lib/icons';
 
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import {
   Dialog,
   DialogContent,
@@ -41,7 +42,7 @@ export function MailLabelPickerDialog({
   onSelect,
 }: MailLabelPickerDialogProps) {
   const { t } = useTranslation();
-  const { labels, loading, error, refetch } = useGmailLabels(spaceId, open);
+  const { labels, loading, refreshing, error, refetch } = useGmailLabels(spaceId, open);
   const [selected, setSelected] = useState<string | null>(null);
   const groupId = useId();
 
@@ -74,7 +75,7 @@ export function MailLabelPickerDialog({
           <DialogDescription>{t('spaces.mail.picker_description')}</DialogDescription>
         </DialogHeader>
 
-        <p className="rounded-md border bg-card p-3 text-xs text-muted-foreground">
+        <p className="rounded-lg border bg-card p-3 text-xs text-muted-foreground">
           {t('spaces.mail.privacy_note')}
         </p>
 
@@ -86,9 +87,9 @@ export function MailLabelPickerDialog({
         ) : error ? (
           <div className="py-6 text-center">
             <p className="text-sm text-destructive">{t('spaces.mail.picker_error')}</p>
-            <Button variant="outline" size="sm" className="mt-3" onClick={refetch}>
+            <RetryButton size="sm" className="mt-3" busy={refreshing} onRetry={refetch}>
               {t('errors.try_again')}
-            </Button>
+            </RetryButton>
           </div>
         ) : available.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
@@ -103,7 +104,7 @@ export function MailLabelPickerDialog({
             {available.map(label => (
               <label
                 key={label.id}
-                className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/60"
+                className="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-muted/60"
               >
                 <input
                   type="radio"

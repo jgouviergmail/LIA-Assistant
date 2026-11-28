@@ -6,21 +6,36 @@
  * the page composes them and owns the draft.
  */
 
+import { useState } from 'react';
 import {
+  AudioLines,
+  CalendarDays,
+  CircleAlert,
   ClipboardList,
+  Clock3,
+  Coins,
   Download,
   FileText,
+  Hourglass,
   Mail,
+  MapPin,
   Pencil,
   RefreshCw,
   Replace,
   RotateCcw,
   Save,
+  ScrollText,
   Trash2,
   X,
+  type LucideIcon,
 } from '@/lib/icons';
 
-import { MeetingFormatFact } from '@/components/meetings/MeetingDetailLinks';
+import {
+  FACT_ROW,
+  FACT_VALUE,
+  FactTitle,
+  MeetingFormatFact,
+} from '@/components/meetings/MeetingDetailLinks';
 import { MeetingProgress } from '@/components/meetings/MeetingProgress';
 import { MeetingReportEditor } from '@/components/meetings/MeetingReportEditor';
 import { MeetingReportView } from '@/components/meetings/MeetingReportView';
@@ -29,6 +44,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { type MeetingActions, meetingErrorLabel } from '@/components/meetings/useMeetingActions';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { apiEndpointUrl } from '@/lib/api-client';
@@ -36,15 +52,24 @@ import { formatEuro } from '@/lib/format';
 import { meetingPdfEndpoint } from '@/lib/meetings/api';
 import { isLiveFormat } from '@/lib/meetings/audio-format';
 import { formatElapsed } from '@/lib/meetings/format';
-import { costLabel } from '@/components/meetings/MeetingMinutesCard';
 import type { MeetingDetail, MeetingReport, TranscriptTurn } from '@/types/meetings';
 
-function Fact({ label, value }: { label: string; value: string | null | undefined }) {
+function Fact({
+  icon,
+  label,
+  value,
+  lng,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string | null | undefined;
+  lng: Language;
+}) {
   if (!value) return null;
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{value}</dd>
+    <div className={FACT_ROW}>
+      <FactTitle icon={icon} label={label} lng={lng} />
+      <dd className={FACT_VALUE}>{value}</dd>
     </div>
   );
 }
@@ -64,40 +89,40 @@ export function MeetingFacts({ lng, meeting }: { lng: Language; meeting: Meeting
     dateStyle: 'full',
     timeZone: meeting.client_timezone,
   }).format(new Date(meeting.started_at));
-  // Each paid unit and their sum; a side with no administered price reads
-  // « not priced » rather than zero (ADR-185: exact or absent).
-  const unknown = t('meetings.detail.cost_unknown');
-  const nativeCost = meeting.template_selection_usage.reduce((sum, item) => sum + item.cost_eur, 0);
+  // The total alone (owner request 2026-11-25): what each paid unit cost, and a unit with
+  // no administered price, stay said on the minutes' card of the chat.
   const costValue =
-    meeting.total_cost_eur === null
-      ? null
-      : t(
-          meeting.template_selection_usage.length
-            ? 'meetings.detail.cost_breakdown_native'
-            : 'meetings.detail.cost_breakdown',
-          {
-            total: formatEuro(meeting.total_cost_eur, 4, lng),
-            stt: costLabel(meeting.stt_cost_eur, lng, unknown),
-            minutes: costLabel(meeting.synthesis_cost_eur, lng, unknown),
-            selection: costLabel(nativeCost, lng, unknown),
-          }
-        );
+    meeting.total_cost_eur === null ? null : formatEuro(meeting.total_cost_eur, 4, lng);
   return (
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <Fact label={t('meetings.detail.date')} value={date} />
-      <Fact label={t('meetings.detail.time')} value={timeRange(lng, meeting)} />
+      <Fact lng={lng} icon={CalendarDays} label={t('meetings.detail.date')} value={date} />
       <Fact
+        lng={lng}
+        icon={Clock3}
+        label={t('meetings.detail.time')}
+        value={timeRange(lng, meeting)}
+      />
+      <Fact
+        lng={lng}
+        icon={Hourglass}
         label={t('meetings.detail.duration')}
         value={
           meeting.audio_duration_seconds ? formatElapsed(meeting.audio_duration_seconds) : null
         }
       />
-      <Fact label={t('meetings.detail.location')} value={meeting.location_label} />
       <Fact
+        lng={lng}
+        icon={MapPin}
+        label={t('meetings.detail.location')}
+        value={meeting.location_label}
+      />
+      <Fact
+        lng={lng}
+        icon={AudioLines}
         label={t('meetings.detail.engine')}
         value={meeting.stt_provider ? t(`meetings.banner.engine.${meeting.stt_provider}`) : null}
       />
-      <Fact label={t('meetings.detail.cost')} value={costValue} />
+      <Fact lng={lng} icon={Coins} label={t('meetings.detail.cost')} value={costValue} />
       <MeetingFormatFact lng={lng} meeting={meeting} />
     </dl>
   );
@@ -173,9 +198,21 @@ export function FailedPanel({
   actions: MeetingActions;
 }) {
   const { t } = useTranslation(lng);
+  // The processing asked again is on its way: its Retry says so and refuses another. Once
+  // queued, the panel leaves, and the keyboard its Retry held goes on.
+  const [retrying, setRetrying] = useState(false);
+  async function retry() {
+    setRetrying(true);
+    try {
+      await actions.retry();
+    } finally {
+      setRetrying(false);
+    }
+  }
   return (
     <section className="rounded-lg border border-destructive/40 bg-destructive/10 p-4">
-      <h2 className="text-sm font-semibold text-destructive">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-destructive">
+        <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
         {t('meetings.detail.failed_title')}
       </h2>
       {meeting.last_error_code && (
@@ -183,10 +220,16 @@ export function FailedPanel({
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {meeting.audio_purged_at === null && (
-          <Button type="button" size="sm" onClick={() => void actions.retry()}>
+          <RetryButton
+            type="button"
+            size="sm"
+            variant="default"
+            busy={retrying}
+            onRetry={() => void retry()}
+          >
             <RefreshCw className="mr-1 h-4 w-4" aria-hidden="true" />
             {t('meetings.detail.retry')}
-          </Button>
+          </RetryButton>
         )}
         <Button type="button" size="sm" variant="destructive" onClick={() => void actions.remove()}>
           <Trash2 className="mr-1 h-4 w-4" aria-hidden="true" />
@@ -254,8 +297,14 @@ function MinutesToolbar({
         <Pencil className="mr-1 h-4 w-4" aria-hidden="true" />
         {t('meetings.detail.edit')}
       </Button>
+      {/* Short words on the bar (owner request 2026-11-24); the sentence stays on hover. */}
       <Button type="button" size="sm" variant="outline" asChild>
-        <a href={apiEndpointUrl(meetingPdfEndpoint(meeting.id))} target="_blank" rel="noopener">
+        <a
+          href={apiEndpointUrl(meetingPdfEndpoint(meeting.id))}
+          target="_blank"
+          rel="noopener"
+          title={t('meetings.detail.pdf_hint')}
+        >
           <Download className="mr-1 h-4 w-4" aria-hidden="true" />
           {t('meetings.detail.pdf')}
         </a>
@@ -266,6 +315,7 @@ function MinutesToolbar({
         variant="outline"
         onClick={() => !isActing && void actions.email()}
         aria-disabled={isActing}
+        title={t('meetings.detail.email_hint')}
       >
         <Mail className="mr-1 h-4 w-4" aria-hidden="true" />
         {t('meetings.detail.email')}
@@ -276,6 +326,7 @@ function MinutesToolbar({
         variant="outline"
         aria-disabled={!canRebuild}
         onClick={() => canRebuild && void actions.regenerate()}
+        title={t('meetings.detail.regenerate_hint')}
       >
         <RefreshCw className="mr-1 h-4 w-4" aria-hidden="true" />
         {t('meetings.detail.regenerate')}
@@ -286,6 +337,7 @@ function MinutesToolbar({
         variant="outline"
         aria-disabled={!canRebuild}
         onClick={() => canRebuild && onChangeFormat()}
+        title={t('meetings.detail.change_format_hint')}
       >
         <Replace className="mr-1 h-4 w-4" aria-hidden="true" />
         {t('meetings.detail.change_format')}
@@ -309,7 +361,7 @@ export function MinutesPanel(props: MinutesPanelProps) {
   const { lng, meeting, report, draft, onDraftChange } = props;
   const { t } = useTranslation(lng);
   return (
-    <section className="space-y-4 rounded-lg border border-border bg-card p-4">
+    <section className="space-y-4 rounded-surface border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -345,7 +397,7 @@ export function MinutesPanel(props: MinutesPanelProps) {
 function TranscriptList({ lng, turns }: { lng: Language; turns: TranscriptTurn[] }) {
   const { t } = useTranslation(lng);
   return (
-    <ol className="max-h-96 space-y-2 overflow-y-auto rounded-md border border-border bg-background p-3 text-sm">
+    <ol className="max-h-96 space-y-2 overflow-y-auto rounded-lg border border-border bg-background p-3 text-sm">
       {turns.map((turn, index) => (
         <li key={`${turn.start}-${index}`} className="grid grid-cols-[3.5rem_4rem_1fr] gap-2">
           <span className="tabular-nums text-muted-foreground">{formatElapsed(turn.start)}</span>
@@ -375,9 +427,12 @@ export function TranscriptPanel({
 }) {
   const { t } = useTranslation(lng);
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+    <section className="space-y-3 rounded-surface border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{t('meetings.detail.transcript_title')}</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <ScrollText className="h-4 w-4 text-primary" aria-hidden="true" />
+          {t('meetings.detail.transcript_title')}
+        </h2>
         {meeting.has_transcript && (
           <span className="ml-auto flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" onClick={onToggle}>
@@ -438,12 +493,10 @@ export function MeetingHeader({
         />
         {/* A file the person imported, not a recording LIA heard (2026-10-24). */}
         {!isLiveFormat(meeting.audio_format) && (
-          <Badge variant="secondary" size="sm">
-            {t('meetings.detail.imported_badge')}
-          </Badge>
+          <Badge size="sm">{t('meetings.detail.imported_badge')}</Badge>
         )}
         {report && (
-          <Badge variant={meeting.report_is_edited ? 'default' : 'secondary'} size="sm">
+          <Badge size="sm">
             {t(
               meeting.report_is_edited
                 ? 'meetings.detail.edited_badge'
@@ -452,7 +505,11 @@ export function MeetingHeader({
           </Badge>
         )}
       </div>
-      <MeetingFacts lng={lng} meeting={meeting} />
+      {/* A rule parts the title from what is known of the meeting (owner request
+          2026-11-25). */}
+      <div className="border-t pt-3">
+        <MeetingFacts lng={lng} meeting={meeting} />
+      </div>
       {meeting.audio_gaps > 0 && (
         <p className="text-sm text-warning">
           {t('meetings.detail.gaps_notice', { count: meeting.audio_gaps })}

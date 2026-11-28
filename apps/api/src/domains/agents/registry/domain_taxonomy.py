@@ -211,12 +211,7 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         related_domains=[
             "event"
         ],  # Weather for events; place adjacency via reverse (place→weather)
-        metadata={
-            "provider": "openweathermap",
-            "requires_oauth": False,
-            "requires_api_key": True,
-            "api_key_env": "OPENWEATHERMAP_API_KEY",
-        },
+        metadata={**_GOOGLE_API_KEY},
     ),
     # Query domain: Cross-domain data analysis (INTELLIA LocalQueryEngine)
     # NOT ROUTABLE: Technical/internal domain for post-retrieval analysis

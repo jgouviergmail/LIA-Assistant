@@ -181,6 +181,13 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'radio',
     declaredIn: 'components/radio/settings/RadioSettings.tsx',
   },
+  // The Media section (2026-11-26): the country of its guide and cinema, the views its
+  // tabs open on, the favourite channels — beside the radio, the same family.
+  media: {
+    tab: 'preferences',
+    accordionValue: 'media',
+    declaredIn: 'components/media/settings/MediaSettings.tsx',
+  },
   'image-generation': {
     tab: 'preferences',
     accordionValue: 'image-generation',
@@ -292,6 +299,21 @@ export const SETTINGS_SECTIONS = {
     tab: 'features',
     accordionValue: 'heartbeat',
     declaredIn: 'components/settings/HeartbeatSettings.tsx',
+  },
+  // Weather alerts (2026-11-20): a record readable whatever the operator's switch
+  // says (the acts close under it); absent where the deployment mounts none.
+  'weather-alerts': {
+    tab: 'features',
+    accordionValue: 'weather-alerts',
+    declaredIn: 'components/settings/WeatherAlertsSettings.tsx',
+  },
+  // The inbox analysis (L10c, 2026-11-25): the switches of the panel above the Tools'
+  // mailbox, one form behind two doors; a record readable whatever the operator's switch
+  // says, absent where the deployment mounts no analysis.
+  'mail-analysis': {
+    tab: 'features',
+    accordionValue: 'mail-analysis',
+    declaredIn: 'components/settings/MailAnalysisSettings.tsx',
   },
   'proactive-discussions': {
     tab: 'features',
@@ -512,11 +534,32 @@ export function isSettingsSectionToken(token: string): token is SettingsSectionT
 }
 
 /**
+ * The route of a settings section, before localization.
+ *
+ * For a renderer that localizes routes itself — the header's menus go through
+ * the layout's builder, which leaves the default language unprefixed.
+ *
+ * Args:
+ *   token: A key of `SETTINGS_SECTIONS`.
+ *   tab: The section's tab to enter on, if any.
+ *
+ * Returns:
+ *   `/dashboard/settings?section=<token>`, `&tab=` included when given.
+ */
+export function settingsSectionRoute(token: SettingsSectionToken, tab?: string | null): string {
+  const route = `/dashboard/settings?section=${String(token)}`;
+  // A section with tabs may be entered on one of them (the kept answers,
+  // ADR-282); the section reads `tab` once, on arrival.
+  return tab ? `${route}&tab=${encodeURIComponent(tab)}` : route;
+}
+
+/**
  * Build a deep link to a settings section.
  *
  * Args:
  *   lng: Short locale segment, e.g. `fr`.
  *   token: A key of `SETTINGS_SECTIONS`.
+ *   tab: The section's tab to enter on, if any.
  *
  * Returns:
  *   The localized href, `?section=` included.
@@ -526,8 +569,5 @@ export function settingsSectionHref(
   token: SettingsSectionToken,
   tab?: string | null
 ): string {
-  const href = `/${lng}/dashboard/settings?section=${String(token)}`;
-  // A section with tabs may be entered on one of them (the kept answers,
-  // ADR-282); the section reads `tab` once, on arrival.
-  return tab ? `${href}&tab=${encodeURIComponent(tab)}` : href;
+  return `/${lng}${settingsSectionRoute(token, tab)}`;
 }

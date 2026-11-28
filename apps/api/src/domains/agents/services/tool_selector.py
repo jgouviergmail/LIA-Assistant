@@ -53,6 +53,7 @@ from src.domains.agents.services.tool_vectors import (
     cosine_rows,
 )
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.observability.metrics_tool_selector import semantic_tool_selector_ready
 
 logger = get_logger(__name__)
 
@@ -195,8 +196,9 @@ class SemanticToolSelector:
 
     @classmethod
     def reset_instance(cls) -> None:
-        """Reset singleton (for testing)."""
+        """Reset the singleton (tests, shutdown): no selector holds the embeddings any more."""
         cls._instance = None
+        semantic_tool_selector_ready.set(0)
 
     def _extract_semantic_description(self, description: str) -> str:
         """Extract semantic-relevant portion of tool description for embedding.
@@ -260,8 +262,9 @@ class SemanticToolSelector:
         """
         Initialize the selector with tool manifests.
 
-        Computes and caches embeddings for all tool descriptions.
-        Should be called once at application startup.
+        Computes and caches embeddings for all tool descriptions. Called at
+        startup, and again by the background recovery when that attempt failed
+        (``tool_selector_recovery``, ADR-163 amendment 2026-11-26).
 
         Args:
             tool_manifests: List of all available tool manifests
@@ -304,7 +307,7 @@ class SemanticToolSelector:
         if calibrated_primary_min is not None:
             self._calibrated_primary_min = calibrated_primary_min
 
-        # Initialize embeddings model (OpenAI via shared singleton)
+        # The embeddings model: the shared memory-embeddings singleton.
         from src.core.config import settings as app_settings
         from src.infrastructure.llm.memory_embeddings import get_memory_embeddings
 
@@ -429,6 +432,7 @@ class SemanticToolSelector:
                 self._tool_keyword_embeddings[tool_name] = as_matrix(rows)
 
             self._initialized = True
+            semantic_tool_selector_ready.set(1)
 
             logger.info(
                 "semantic_tool_selector_initialized",

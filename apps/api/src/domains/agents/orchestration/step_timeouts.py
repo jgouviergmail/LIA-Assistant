@@ -84,12 +84,18 @@ TOOL_LLM_SLOTS: Mapping[str, tuple[str, ...]] = {
     "generate_document": ("document_generation", "image_generation"),
     "generate_interactive_page": ("interactive_page",),
     "get_emails_tool": ("email_digest",),
-    "get_email_attachment_tool": ("vision_analysis",),
+    # A picture by sight, a scan's pages by OCR (2026-11-26).
+    "get_email_attachment_tool": ("vision_analysis", "document_ocr"),
+    # A drive's file its drive does not open: a scan's pages by OCR (2026-11-26).
+    "read_document_tool": ("document_ocr",),
     "send_email_tool": ("emails_agent",),
     "send_email_to_me_tool": ("emails_agent",),
     "create_mailbox_draft_tool": ("emails_agent",),
     "create_mailbox_reply_draft_tool": ("emails_agent",),
     "reply_email_tool": ("emails_agent",),
+    # The SMS writer shares the mail writing slot (spec 2026-11-18, § 5.8: no new slot).
+    "send_sms_tool": ("emails_agent",),
+    "reply_sms_tool": ("emails_agent",),
     # A new text the agent wrote is written by LIA's writer, then an instruction applied
     # (ADR-383 amendment 2026-11-16).
     "update_mailbox_draft_tool": ("emails_agent", "hitl_question_generator"),

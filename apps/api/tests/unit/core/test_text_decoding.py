@@ -13,7 +13,7 @@ import codecs
 
 import pytest
 
-from src.core.text_decoding import decode_text
+from src.core.text_decoding import decode_text, misencoding_marks
 
 pytestmark = pytest.mark.unit
 
@@ -101,3 +101,61 @@ class TestABeginningCutAtAByteBound:
 
     def test_a_cut_windows_text_is_still_read(self) -> None:
         assert decode_text("déjà vu".encode("cp1252"), cut=True) == "déjà vu"
+
+
+class TestMisencodingMarks:
+    """A text whose letters were read in the wrong encoding, told by its marks.
+
+    Measured 2026-11-24 on a dev account: a model wrote a whole summary as if its UTF-8 had
+    been read in a Central-European code page — the input it read was clean. Each mark is a
+    pair: the first byte of a UTF-8 letter, and what its next byte became.
+    """
+
+    def test_the_summary_measured_holds_marks(self) -> None:
+        written = (
+            "Ce n'est pas l'adresse enregistr" + chr(0x0102) + chr(0x00A9) + "e pour LIA : "
+            "quelqu'un " + chr(0x0102) + chr(0x00A9) + "crivant sous son nom. Cela touche ta "
+            "t"
+            + chr(0x0102)
+            + chr(0x0105)
+            + "che en retard "
+            + chr(0x00C2)
+            + chr(0x00AB)
+            + " LIA "
+            + chr(0x2014)
+            + " num"
+            + chr(0x0102)
+            + chr(0x00A9)
+            + "ro "
+            + chr(0x00C2)
+            + chr(0x00BB)
+            + "."
+        )
+
+        marks = misencoding_marks(written)
+
+        assert chr(0x0102) + chr(0x00A9) in marks
+        assert chr(0x00C2) + chr(0x00AB) in marks
+
+    @pytest.mark.parametrize("letters", ["cp1252", "cp1250", "latin-1"])
+    def test_utf8_read_in_a_legacy_code_page_holds_marks(self, letters: str) -> None:
+        text = "Déjà vu : « été » à Noël, l’œuvre coûte 3 €."
+
+        assert misencoding_marks(text.encode().decode(letters, errors="replace"))
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Déjà vu : « été » à Noël — l’œuvre coûte 3 € ; À bientôt !",
+            "Grüße aus Köln: ÄRGER, Öl, Übung, Straße.",
+            "¿Qué tal? ¡Señor Muñoz! Perché è così.",
+            "您好，请于周五前确认。",
+            "Ångström, Åsa, ŁÓDŹ, Ăn, Ţară, Ärzte.",
+            "",
+        ],
+    )
+    def test_a_well_written_text_holds_none(self, text: str) -> None:
+        assert misencoding_marks(text) == frozenset()
+
+    def test_a_replacement_character_is_a_mark(self) -> None:
+        assert misencoding_marks("caf" + REPLACEMENT) == frozenset({REPLACEMENT})

@@ -45,6 +45,7 @@ export const GEMINI_LIVE_AUDIO: LiveTransportAudio = {
 };
 
 const INPUT_MIME = `audio/pcm;rate=${GEMINI_LIVE_AUDIO.inputRate}`;
+export const GEMINI_CLOSE_WAIT_MS = 3000;
 
 /** The provider's word for each delivery mode of a function response. */
 const SCHEDULING: Record<LiveDelivery, 'INTERRUPT' | 'WHEN_IDLE' | 'SILENT'> = {
@@ -141,6 +142,7 @@ export class GeminiLiveTransport implements LiveTransport {
   /** The function name of each pending call: the response must carry it back. */
   private readonly callNames = new Map<string, string>();
   private schedulingAccepted = true;
+  private closing: Promise<void> | null = null;
 
   get isOpen(): boolean {
     return this.socket?.readyState === WebSocket.OPEN;
@@ -224,7 +226,7 @@ export class GeminiLiveTransport implements LiveTransport {
   private dispatchSignals(content: Json): void {
     if (content.interrupted === true) this.events.onInterrupted?.();
     if (content.generationComplete === true) this.events.onGenerationComplete?.();
-    if (content.turnComplete === true) this.events.onTurnComplete?.();
+    if (content.turnComplete === true) this.events.onTurnComplete?.('provider_turn_complete');
     const status = interactionStatus(content.interactionStatus);
     if (status) this.events.onInteractionStatus?.(status);
   }
@@ -295,9 +297,28 @@ export class GeminiLiveTransport implements LiveTransport {
   }
 
   async close(): Promise<void> {
+    if (this.closing) return this.closing;
     const socket = this.socket;
-    this.socket = null;
     this.callNames.clear();
-    if (socket && socket.readyState !== WebSocket.CLOSED) socket.close(1000, '');
+    if (!socket || socket.readyState === WebSocket.CLOSED) return;
+    const previous = socket.onclose;
+    this.closing = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.onclose = previous;
+        reject(new Error('live_socket_close_unconfirmed'));
+      }, GEMINI_CLOSE_WAIT_MS);
+      socket.onclose = event => {
+        clearTimeout(timer);
+        socket.onclose = previous;
+        previous?.call(socket, event);
+        resolve();
+      };
+      socket.close(1000, '');
+    });
+    try {
+      await this.closing;
+    } finally {
+      this.closing = null;
+    }
   }
 }

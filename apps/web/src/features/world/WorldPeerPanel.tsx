@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Send } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
+import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
@@ -93,13 +94,14 @@ export function WorldPeerPanel({
       {current?.failed && (
         <div role="status" className="space-y-3 text-sm">
           {t('world.functions.unavailable')}
-          <Button
+          {/* The failure stays said while the page is read again: the Retry says so. */}
+          <RetryButton
             className="min-h-11"
-            variant="outline"
-            onClick={() => setAttempt(value => value + 1)}
+            busy={pending}
+            onRetry={() => setAttempt(value => value + 1)}
           >
             {t('common.retry')}
-          </Button>
+          </RetryButton>
         </div>
       )}
       {page?.peers.length === 0 && (

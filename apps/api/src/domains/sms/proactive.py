@@ -10,7 +10,8 @@ from src.core.config import settings
 from src.core.exceptions import AuthorizationError
 from src.domains.ingestion.authority import lock_active_owner
 from src.domains.sms.models import SmsMessage
-from src.domains.sms.reads import require_read
+from src.domains.sms.read_authority import require_read
+from src.domains.sms.repository import received_only
 from src.domains.sms.summary import SmsSignal
 
 
@@ -32,6 +33,7 @@ async def mark_sms_mentioned(db: AsyncSession, signal: SmsSignal, chosen: list[U
             SmsMessage.user_id == signal.owner,
             SmsMessage.id.in_(selected),
             SmsMessage.proactive_mentioned_at.is_(None),
+            received_only(),
         )
         .values(proactive_mentioned_at=datetime.now(UTC))
     )

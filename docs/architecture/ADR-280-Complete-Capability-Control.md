@@ -609,3 +609,31 @@ exercée contre le fournisseur.
 **Reste ouvert.** Les 64 couples, à décider famille par famille ; le retrait de
 la clé qui appelle le fournisseur session ouverte (ADR-304) ; drapeau de
 déploiement coupé, rien de la téléphonie n'est montré.
+
+## Amendment 2026-11-16 — administrative permission revisions
+
+Two fresh boolean reads cannot distinguish uninterrupted permission from an
+off/on cycle. The native `SystemSetting` now carries a positive revision, with
+absence interpreted as generation zero. `write_setting` increments it only on
+an actual serialized-value change; re-saving an unchanged value is an audit,
+not a revocation. Existing rows receive their baseline through migration
+`a7d43e9b6c12`.
+
+The [key fence](../../apps/api/src/domains/system_settings/fence.py) uses the
+native transaction-scoped advisory lock, including when the row is absent.
+The administrative writer acquires it before loading/refreshing the row, writes
+the revision and audit atomically, commits, then invalidates the cache. A future
+consumer claiming work under several settings takes these fences in canonical
+key order before account/resource locks and releases them before external waits.
+
+This is metadata for consumers to compare, not automatic cancellation of work.
+The Focus consumer, lifecycle callbacks and publication checks remain pending;
+their completion is tracked in the
+[implementation ledger](../superpowers/plans/2026-11-16-world-focus-lounge-progress.md).
+Direct initial demonstrator defaults and seed markers are not capability
+transitions and retain their existing provisioning semantics.
+
+Evidence: the native settings/capability/provisioning unit suite, actual
+PostgreSQL concurrent first writers, absent/present fence conflicts, off/on and
+rollback, plus virgin migration replay and explicit parent downgrade/upgrade.
+No deployed database or provider behavior was changed or qualified by these tests.

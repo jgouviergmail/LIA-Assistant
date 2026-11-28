@@ -78,6 +78,21 @@ pas.
 défaut clavier, conserve la divergence des trois grammaires — et un contrôle
 invisible au repos reste un contrôle que l'œil ne découvre jamais.
 
+## Amendement 2026-11-27 — une action épinglée
+
+Une action déclarée `pinned` reste une icône à côté du « ⋮ » là où les autres se replient, et
+n'entre jamais dans son menu : un seul nœud à toutes les largeurs, si bien que le focus qu'elle
+tient survit à un changement de largeur. Première utilisation : la suppression d'un e-mail
+(demande du propriétaire), toujours à un geste dans la liste des Outils. Une action peut aussi
+ouvrir une page de l'application (`to`, lien Next qui garde le défilement), comme « ouvrir
+l'e-mail » des cartes de l'analyse de la boîte.
+
+Le « ⋮ » dit lui-même qu'un de ses actes est en cours (`aria-busy` et la roue à la place des trois
+points), comme l'icône de l'acte le dit là où les actes sont posés : le menu s'est fermé sur le
+geste, rien d'autre ne le dirait. Et un élément du menu désactivé ou en cours est enfin annoncé
+comme tel : Radix écrit `aria-disabled` sur un élément désactivé puis étale nos propriétés
+par-dessus, et la seule mention de `blocked` l'effaçait (défaut mesuré par le test de la primitive).
+
 ## Références
 
 - ADR-205 — un statut nomme un ton ; ADR-206 — une primitive porte son

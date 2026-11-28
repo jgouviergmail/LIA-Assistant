@@ -38,12 +38,14 @@ export interface WorkbenchLightsState {
   /** The bridge, once read for the current account. */
   bridge: WorkbenchLights | undefined;
   loading: boolean;
+  /** A re-read of the bridge, or of its stated failure, is on its way. */
+  refreshing: boolean;
   error: unknown;
   refresh: () => Promise<void>;
   setLight: (lightId: string, change: LightChangeBody) => Promise<void>;
   setRoom: (roomId: string, change: RoomChangeBody) => Promise<void>;
-  /** `play` starts its motion or holds it still; left out, it is shown as it stands. */
-  recallScene: (sceneId: string, play?: boolean) => Promise<void>;
+  /** Shows a scene as it stands. */
+  recallScene: (sceneId: string) => Promise<void>;
   /** @returns How many stayed on. */
   switchAll: (
     on: boolean,
@@ -88,11 +90,7 @@ export function useWorkbenchLights(enabled: boolean): WorkbenchLightsState {
     [send]
   );
   const recallScene = useCallback(
-    (sceneId: string, play?: boolean) =>
-      send('/workbench/lights/scene', {
-        scene_id: sceneId,
-        ...(play === undefined ? {} : { play }),
-      }),
+    (sceneId: string) => send('/workbench/lights/scene', { scene_id: sceneId }),
     [send]
   );
 
@@ -118,6 +116,7 @@ export function useWorkbenchLights(enabled: boolean): WorkbenchLightsState {
   return {
     bridge: query.data,
     loading: query.loading,
+    refreshing: query.refreshing,
     error: query.error,
     refresh: refetch,
     setLight,

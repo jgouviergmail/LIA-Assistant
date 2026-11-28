@@ -16,49 +16,45 @@ from src.domains.agents.tools import weather_tools
 from src.domains.agents.tools.weather_dates import forecast_window_days
 from src.domains.agents.tools.weather_tools import _get_weather_forecast_tool_impl
 from src.domains.agents.weather.catalogue_manifests import _DAYS_PARAM, FORECAST_DAYS_DESCRIPTION
+from src.domains.connectors.clients.google_weather_alerts import not_covered
 
 pytestmark = pytest.mark.unit
 
 
 def _day(day: str) -> dict[str, object]:
+    """One provider day, as ``GoogleWeatherClient.get_daily_summaries`` returns it."""
     return {
         "date": day,
         "temp_min": 10.0,
         "temp_max": 15.0,
-        "temp_avg": 12.0,
-        "condition": "cloudy",
-        "icon": "04d",
-        "weather_main": "Clouds",
-        "humidity_avg": 70,
-        "wind_speed_avg": 2.0,
+        "conditions": ["Clouds"],
+        "day": {"main": "Clouds", "description": "cloudy", "icon": "04d", "wind_speed": 2.0},
     }
 
 
 def _client(start: date, count: int) -> AsyncMock:
     client = AsyncMock()
     daily = [_day((start + timedelta(days=i)).isoformat()) for i in range(count)]
-    client.get_daily_forecast = AsyncMock(
-        return_value={"daily": daily, "city": {"name": "Montbéliard", "country": "FR"}}
-    )
+    client.get_daily_summaries = AsyncMock(return_value=daily)
+    client.get_public_alerts = AsyncMock(return_value=not_covered())
     return client
 
 
 async def _run(client: AsyncMock, **kwargs: object) -> dict[str, object]:
     with (
-        patch.object(
-            weather_tools,
-            "_geocode_with_city_fallback",
+        patch(
+            "src.domains.agents.tools.weather_location.forward_geocode",
             new=AsyncMock(return_value=(47.51, 6.80, "Montbéliard", "FR")),
         ),
         patch.object(weather_tools, "attach_environment_extras", new=AsyncMock()),
         patch.object(
             weather_tools,
-            "_person_timezone_and_language",
+            "person_timezone_and_language",
             new=AsyncMock(return_value=("UTC", "en")),
         ),
     ):
         return await _get_weather_forecast_tool_impl.execute_api_call(
-            client, uuid4(), location="Montbéliard", runtime=None, units="metric", **kwargs
+            client, uuid4(), location="Montbéliard", units="metric", **kwargs
         )
 
 
@@ -88,7 +84,7 @@ class TestExecute:
         assert isinstance(data, dict)
         assert data["forecast_days"] == window
         assert data["requested_days"] == window
-        assert client.get_daily_forecast.await_args.kwargs["days"] == window
+        assert client.get_daily_summaries.await_args.kwargs["days"] == window
 
     async def test_a_specific_date_without_count_returns_that_day(self) -> None:
         today = datetime.now(UTC).date()
@@ -126,7 +122,7 @@ class TestExecute:
         result = await _run(client, date=past.isoformat())
         assert result["success"] is False
         assert result["error"] == "date_beyond_forecast"
-        client.get_daily_forecast.assert_not_awaited()
+        client.get_daily_summaries.assert_not_awaited()
 
     async def test_a_date_the_provider_did_not_cover_is_refused_not_replaced(self) -> None:
         today = datetime.now(UTC).date()

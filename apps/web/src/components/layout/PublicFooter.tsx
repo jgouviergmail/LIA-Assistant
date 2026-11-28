@@ -41,7 +41,7 @@ export async function PublicFooter({ lng }: PublicFooterProps) {
 
   return (
     <footer className="border-t border-border/40 bg-background py-8 mt-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto gutter-page">
         {/* Logo */}
         <div className="flex justify-center mb-6">
           <Link href={buildLocalizedPath('/', lang)} className="flex items-center gap-2">

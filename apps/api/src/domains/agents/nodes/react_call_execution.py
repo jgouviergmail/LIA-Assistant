@@ -28,6 +28,7 @@ from src.domains.agents.effects.preapproval import is_preapproved
 from src.domains.agents.effects.runtime import record_loop_refusal
 from src.domains.agents.effects.scope import current_turn_source, effect_scope, react_call_scope
 from src.domains.agents.models import MessagesState
+from src.domains.agents.nodes.react_final_message import scratchpad_repairs
 from src.domains.agents.nodes.react_observed_gaps import requested_requirements
 from src.domains.agents.nodes.react_read_reuse import read_evidence
 from src.domains.agents.nodes.react_result_reading import (
@@ -409,6 +410,13 @@ def _draft_update(outcome: Executed, state: MessagesState) -> dict[str, object]:
             "iteration_count": state.get("react_iteration", 0),
             "mode": "react",
         }
+        # The loop ends here, never through its finalize node: its messages leave it
+        # without their reasoning (ADR-310 amendment 2026-11-24). This key replaces
+        # the booked one, so the call's own result comes first again.
+        result["messages"] = [
+            outcome.message,
+            *scratchpad_repairs(state.get("messages") or []).values(),
+        ]
     return result
 
 

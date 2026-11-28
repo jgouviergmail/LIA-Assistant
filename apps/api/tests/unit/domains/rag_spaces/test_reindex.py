@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 
 from src.domains.rag_spaces import reindex
+from src.domains.rag_spaces.generations import SpaceRebuild, configured_generation
 
 
 @pytest.fixture
@@ -20,6 +21,11 @@ def fake_document():
     """Return a single fake RAG document to reindex."""
     doc = MagicMock()
     doc.id = uuid4()
+    doc.space_id = uuid4()
+    doc.user_id = uuid4()
+    doc.filename = "stored.txt"
+    doc.original_filename = "original.txt"
+    doc.content_type = "text/plain"
     doc.status = "ready"
     doc.embedding_model = "text-embedding-old"
     return doc
@@ -36,6 +42,11 @@ async def _drive_start_reindexation(run_in_background, document, events=None):
     """Run start_reindexation with every I/O dependency mocked out."""
     repo = MagicMock()
     repo.get_all_for_reindex = AsyncMock(return_value=[document])
+    generations = AsyncMock()
+    generations.prepare.return_value = {
+        document.space_id: SpaceRebuild(id=uuid4(), target=configured_generation(), serving=())
+    }
+    generations.incomplete_documents.return_value = [document.id]
 
     async def _record_requeue(ids):
         if events is not None:
@@ -64,12 +75,11 @@ async def _drive_start_reindexation(run_in_background, document, events=None):
         patch.object(reindex, "RAGDocumentRepository", return_value=repo),
         patch.object(reindex, "RAGJobsRepository", return_value=jobs),
         patch.object(reindex, "reset_rag_embeddings"),
-        patch.object(reindex, "_alter_vector_dimensions_if_needed", AsyncMock()),
-        # Isolate the run_in_background orchestration from AC-001 continuity
-        # detection: None dims => no generational split (pin/flip covered by the
-        # real-PostgreSQL integration tests, not these pure orchestration mocks).
-        patch.object(reindex, "_current_vector_dims", AsyncMock(return_value=None)),
-        patch.object(reindex, "_reindex_all_documents", AsyncMock()) as reindex_all,
+        patch.object(reindex, "RAGGenerationRepository", return_value=generations),
+        patch.object(reindex, "ensure_generation_index", AsyncMock()),
+        patch.object(
+            reindex, "_reindex_all_documents", AsyncMock(return_value=True)
+        ) as reindex_all,
         patch.object(
             reindex, "safe_fire_and_forget", side_effect=_record_launch
         ) as fire_and_forget,
@@ -87,6 +97,7 @@ async def test_cli_mode_awaits_reindex_to_completion(fake_document):
     reindex_all.assert_awaited_once()
     fire_and_forget.assert_not_called()
     assert result["total_documents"] == 1
+    assert result["completed"] is True
 
 
 async def test_http_mode_detaches_reindex(fake_document):
@@ -106,8 +117,8 @@ async def test_documents_are_durably_requeued_and_committed_before_launch(fake_d
     The committed requeue is the persistent reindex job state (audit F001):
     if the process dies right after the launch, the reaper recovers every
     remaining document. The V8 hardening pins the commit itself in the order —
-    the destructive DDL and the requeue share that single commit, so no crash
-    point can separate destroyed chunks from recorded work.
+    the immutable target and the requeue share that single commit, while every
+    serving passage survives. Native PostgreSQL tests prove rollback and reads.
     """
     events: list = []
     _result, _reindex_all, _faf, jobs = await _drive_start_reindexation(

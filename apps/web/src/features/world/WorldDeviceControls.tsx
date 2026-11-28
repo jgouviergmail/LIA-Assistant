@@ -1,15 +1,7 @@
 'use client';
 import { WorldSoundWidget } from './WorldSoundWidget';
 import type { WorldSoundControl } from './useWorldSound';
-import {
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type Ref,
-  type RefObject,
-  type ReactNode,
-} from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Bell,
@@ -19,11 +11,9 @@ import {
   RadioSet,
   Smartphone,
   ArrowLeft,
-  PanelsTopLeft,
 } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 import { Button } from '@/components/ui/button';
-import { ThemeToggle } from '@/components/theme-toggle';
 import {
   Dialog,
   DialogContent,
@@ -103,13 +93,11 @@ function OwnedWorldDeviceControls({
   const { entries, smsEnabled } = signals;
   const [open, setOpen] = useState(false);
   const [forecast, setForecast] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   useImperativeHandle(deviceRef, () => ({
     openNotice(key) {
       if (!authorized || !interactive || !signals.read(key)) return false;
       setSelected(key);
-      setExpanded(false);
       setOpen(true);
       return true;
     },
@@ -126,7 +114,6 @@ function OwnedWorldDeviceControls({
   const activate = (activity: SceneActivity) => {
     setOpen(false);
     setForecast(false);
-    setExpanded(false);
     onActivity(activity);
   };
   if (!authorized) return null;
@@ -141,17 +128,11 @@ function OwnedWorldDeviceControls({
         interactive={interactive}
         sms={sms}
         reminders={reminders}
-        expanded={expanded}
-        onExpanded={setExpanded}
         onPhone={() => {
           setSelected(null);
-          setExpanded(false);
           setOpen(true);
         }}
-        onWeather={() => {
-          setExpanded(false);
-          setForecast(true);
-        }}
+        onWeather={() => setForecast(true)}
       />
 
       <WorldPrivateActivity>
@@ -245,8 +226,6 @@ function DeviceToolbar({
   reminders,
   onPhone,
   onWeather,
-  expanded,
-  onExpanded,
 }: {
   extras?: ReactNode;
   connected: boolean;
@@ -258,139 +237,80 @@ function DeviceToolbar({
   reminders: number;
   onPhone(): void;
   onWeather(): void;
-  expanded: boolean;
-  onExpanded(value: boolean): void;
 }) {
   const { t } = useTranslation(lng);
-  const shell = useRef<HTMLDivElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  useToolDismissal(expanded, onExpanded, shell, toggle);
   return (
-    <div ref={shell} className="world-device-shell" data-expanded={expanded}>
-      <Button
-        ref={toggle}
-        className="world-device-toggle min-h-11 min-w-11"
-        size="icon"
-        variant="outline"
-        disabled={!interactive}
-        aria-expanded={expanded}
-        aria-label={t('world.device.tools')}
-        onClick={() => onExpanded(!expanded)}
-      >
-        <PanelsTopLeft className="size-5" aria-hidden="true" />
-      </Button>
-      <div
-        className="world-device-controls rounded-xl border bg-background/95 p-1 shadow-lg"
-        data-notifications-connected={connected}
-        role="group"
-        aria-label={t('world.device.tools')}
-      >
-        {radio && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="min-h-11 min-w-11"
-            disabled={!interactive || radio.busy}
-            aria-pressed={radio.onAir}
-            aria-label={t(radio.onAir ? 'radio.header.stop' : 'radio.header.start')}
-            title={t(radio.onAir ? 'radio.header.stop' : 'radio.header.start')}
-            onClick={radio.run}
-          >
-            <span className="world-device-icon world-radio-icon">
-              <RadioSet aria-hidden="true" />
-            </span>
-            <span className="world-device-label">{t('world.device.radio_short')}</span>
-          </Button>
-        )}
-        <Button
-          size="icon"
-          variant="ghost"
-          className="relative min-h-11 min-w-11"
-          disabled={!interactive}
-          aria-label={t('world.device.phone', { sms, reminders })}
-          title={t('world.device.phone_short')}
-          onClick={onPhone}
-        >
-          <span className="world-device-icon world-phone-icon">
-            <Smartphone aria-hidden="true" />
-          </span>
-          <span className="world-device-label">{t('world.device.phone_short')}</span>
-          {sms > 0 && (
-            <span
-              className="absolute -left-1 -top-1 flex items-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground motion-safe:animate-pulse"
-              aria-hidden="true"
-            >
-              <MonochromeIcons>
-                <MessageSquareText className="size-3" />
-              </MonochromeIcons>
-              {sms}
-            </span>
-          )}
-          {reminders > 0 && (
-            <span
-              className="absolute -right-1 -top-1 flex items-center rounded-full bg-amber-600 px-1 text-[10px] text-white motion-safe:animate-pulse"
-              aria-hidden="true"
-            >
-              <Bell className="size-3" />
-              {reminders}
-            </span>
-          )}
-        </Button>
+    <div className="world-device-controls" data-notifications-connected={connected}>
+      {radio && (
         <Button
           size="icon"
           variant="ghost"
           className="min-h-11 min-w-11"
           disabled={!interactive}
-          aria-label={t('world.device.forecast')}
-          title={t('world.device.forecast')}
-          onClick={onWeather}
+          isLoading={radio.busy}
+          aria-pressed={radio.onAir}
+          aria-label={t(radio.onAir ? 'radio.header.stop' : 'radio.header.start')}
+          title={t(radio.onAir ? 'radio.header.stop' : 'radio.header.start')}
+          onClick={radio.run}
         >
-          <span className="world-device-icon world-weather-icon">
-            <CloudSun aria-hidden="true" />
+          <span className="world-device-icon world-radio-icon">
+            <RadioSet aria-hidden="true" />
           </span>
-          <span className="world-device-label">{t('world.device.weather_short')}</span>
+          <span className="world-device-label">{t('world.device.radio_short')}</span>
         </Button>
-        {sound && <WorldSoundWidget lng={lng} sound={sound} />}
-        {extras}
-        <ThemeToggle />
-      </div>
+      )}
+      <Button
+        size="icon"
+        variant="ghost"
+        className="relative min-h-11 min-w-11"
+        disabled={!interactive}
+        aria-label={t('world.device.phone', { sms, reminders })}
+        title={t('world.device.phone_short')}
+        onClick={onPhone}
+      >
+        <span className="world-device-icon world-phone-icon">
+          <Smartphone aria-hidden="true" />
+        </span>
+        <span className="world-device-label">{t('world.device.phone_short')}</span>
+        {sms > 0 && (
+          <span
+            className="absolute left-0 top-0 flex items-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground motion-safe:animate-pulse"
+            aria-hidden="true"
+          >
+            <MonochromeIcons>
+              <MessageSquareText className="size-3" />
+            </MonochromeIcons>
+            {sms}
+          </span>
+        )}
+        {reminders > 0 && (
+          <span
+            className="absolute right-0 top-0 flex items-center rounded-full bg-amber-600 px-1 text-[10px] text-white motion-safe:animate-pulse"
+            aria-hidden="true"
+          >
+            <Bell className="size-3" />
+            {reminders}
+          </span>
+        )}
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="min-h-11 min-w-11"
+        disabled={!interactive}
+        aria-label={t('world.device.forecast')}
+        title={t('world.device.forecast')}
+        onClick={onWeather}
+      >
+        <span className="world-device-icon world-weather-icon">
+          <CloudSun aria-hidden="true" />
+        </span>
+        <span className="world-device-label">{t('world.device.weather_short')}</span>
+      </Button>
+      {sound && <WorldSoundWidget lng={lng} sound={sound} />}
+      {extras}
     </div>
   );
-}
-function useToolDismissal(
-  expanded: boolean,
-  onExpanded: (value: boolean) => void,
-  shell: RefObject<HTMLDivElement | null>,
-  toggle: RefObject<HTMLButtonElement | null>
-) {
-  useEffect(() => {
-    if (!expanded) return;
-    const dismiss = (event: PointerEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[data-world-sound-panel], [data-world-native-panel]')
-      )
-        return;
-      if (event.target instanceof Node && !shell.current?.contains(event.target)) onExpanded(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        !(event.target instanceof Node) ||
-        !shell.current?.contains(event.target)
-      )
-        return;
-      event.stopPropagation();
-      onExpanded(false);
-      toggle.current?.focus();
-    };
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [expanded, onExpanded, shell, toggle]);
 }
 function DeviceInboxContent({
   lng,

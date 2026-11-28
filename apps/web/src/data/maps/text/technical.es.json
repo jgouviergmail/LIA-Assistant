@@ -244,6 +244,12 @@
       "stack": ["Google", "Microsoft 365", "Apple iCloud", "Brave", "Perplexity", "Wikipedia"],
       "src": "aabad59a9764"
     },
+    "t.media": {
+      "name": "Medios: guía de TV y cine",
+      "role": "La guía de TV de cada país procede de una fuente XMLTV declarada y cualificada: sus horarios se comprueban con informativos que se emiten a hora fija. Se guarda por generaciones: una actualización construye la nueva parrilla aparte y la activa de una vez, mientras la anterior sigue sirviendo. El cine viene de TMDB, un conector que no necesita clave personal y usa la de la instancia; sus listas regionales se leen enteras y se guardan en caché para toda la instancia, y la ficha de una película solo conserva lo que muestra. Una película de la guía se vincula a una película de TMDB mediante una decisión exacta (título, año, duración del espacio) o a ninguna. Las imágenes pasan por un relé que solo trae lo que el propio servidor ha nombrado.",
+      "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
+      "src": "26972c0f2602"
+    },
     "t.mcp": {
       "name": "Cliente MCP",
       "role": "Un pool de clientes por persona, esquemas del estándar y las mismas guardas que las herramientas nativas; fuente y método acompañan todas las formas de salida. El catálogo de un servidor personal es una instantánea servida mientras se revalida y verificada en la llamada; Redis comparte las pausas declaradas por los servidores.",
@@ -283,15 +289,16 @@
         "AudioWorklet",
         "Gemini Live",
         "GPT-Live",
-        "ElevenLabs Agents"
+        "ElevenLabs Agents",
+        "Fish Audio Agents"
       ],
-      "src": "b145ce9d3202"
+      "src": "e7ff6a0b6c39"
     },
     "t.phone": {
       "name": "Telefonía",
       "role": "Llamar a la persona o a un tercero, prestar a la voz herramientas de solo lectura y transmitir la conversación al chat mediante un único cierre.",
-      "stack": ["Agente de voz de ElevenLabs", "Webhooks", "Número verificado"],
-      "src": "0fd8eabc3515"
+      "stack": ["Agente de voz de ElevenLabs o Fish Audio", "Webhooks", "Número verificado"],
+      "src": "5c80d949266a"
     },
     "t.push": {
       "name": "Notificaciones push",
@@ -453,6 +460,30 @@
       "role": "El navegador dibuja una escena Canvas acotada; Redis arbitra la entrada, la cola, los movimientos, los gestos y las partidas de arcade, y su caída suspende las órdenes. Los paneles nativos conservan permisos y aprobaciones. Los textos efímeros quedan en Redis; PostgreSQL delimita los intentos facturables sin guardar su contenido. Una foto es una proyección autorizada, nunca una captura de pantalla.",
       "stack": ["Canvas 2D", "WebSocket", "Redis CAS", "PostgreSQL", "LIA"],
       "src": "b2d40a86066c"
+    },
+    "t.focus": {
+      "name": "Tiempo privado y ejecución bajo responsabilidad",
+      "role": "Órdenes privadas e invitaciones consentidas bajo bloqueos SQL; una llamada nativa al modelo controlada por su petición, consumo durable recuperable sin generar, contenido que caduca y copias guardadas aparte.",
+      "stack": ["FastAPI", "PostgreSQL", "Native LLM", "React"],
+      "src": "8bef951b6f10"
+    },
+    "t.writing": {
+      "name": "Versiones y revisión documental",
+      "role": "Versiones cifradas, cambios confirmados y recibos duraderos para solicitudes y exportaciones.",
+      "stack": ["FastAPI", "PostgreSQL", "React", "OOXML"],
+      "src": "c81d4a7ea993"
+    },
+    "t.languages": {
+      "name": "Aprendizaje de idiomas",
+      "role": "Perfiles por idioma, un catálogo de situaciones, un cuaderno cifrado y repasos espaciados; el progreso procede de las sesiones y los repasos registrados. Las conversaciones utilizan el dominio de ensayos.",
+      "stack": ["FastAPI", "PostgreSQL", "FSRS", "React"],
+      "src": "c38c9cb4d7d1"
+    },
+    "t.training": {
+      "name": "Ensayos privados",
+      "role": "Un interlocutor escrito y un orientador separado, documentos e investigación consentidos, autoridad SQL por ensayo, costes nativos y selecciones conservadas de forma independiente. Live sigue pendiente de validación.",
+      "stack": ["FastAPI", "PostgreSQL", "React"],
+      "src": "9109d3542798"
     }
   },
   "flows": {

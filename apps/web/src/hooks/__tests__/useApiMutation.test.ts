@@ -94,6 +94,23 @@ describe('useApiMutation — method routing', () => {
 });
 
 describe('useApiMutation — error handling', () => {
+  it('logs only bounded facts when the URL and provider refusal contain private text', async () => {
+    const refusal = new ApiError('private provider content', 422);
+    mockApi.post.mockRejectedValueOnce(refusal);
+    const { result } = renderHook(() =>
+      useApiMutation({ method: 'POST', componentName: 'Settings' })
+    );
+    await act(async () => {
+      await expect(result.current.mutate('/settings?name=private-person')).rejects.toBe(refusal);
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('api_mutation_failed', undefined, {
+      component: 'Settings',
+      method: 'POST',
+      status: 422,
+    });
+    expect(result.current.error).toBe(refusal);
+  });
+
   it('keeps private addresses and credential payloads out of mutation diagnostics', async () => {
     mockApi.put.mockRejectedValueOnce(new ApiError('unavailable', 503));
     const { result } = renderHook(() =>

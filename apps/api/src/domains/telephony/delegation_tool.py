@@ -28,7 +28,6 @@ of the tool registry: one fixed tool, one fixed schema.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, Final
 
 import structlog
@@ -39,19 +38,11 @@ from src.core.constants import (
     LIVE_DELEGATION_TOOL_NAME,
     TELEPHONY_LIVE_TOOL_INNER_MARGIN_SECONDS,
 )
-from src.domains.telephony.client import ElevenLabsAgentsClient
-from src.domains.telephony.live_tools import (
-    LiveToolParameter,
-    live_tool_token,
-    live_tool_url,
-    live_tools_fingerprint,
-    webhook_tool_body,
-)
-from src.domains.telephony.workspace_tools import (
-    VENDOR_FAILURES,
-    read_workspace_tools,
-    repair_set,
-)
+from src.core.vendor_refusal import VOICE_VENDOR_FAILURES
+from src.domains.telephony.live_tools import live_tool_token, live_tool_url
+from src.domains.telephony.tool_wire import LiveToolParameter
+from src.domains.telephony.vendor import TelephonyVendor
+from src.domains.telephony.vendors import VendorResolver, telephony_vendor
 from src.domains.voice_sessions.mandate import (
     REQUEST_PARAMETER,
     delegation_request_schema,
@@ -66,33 +57,40 @@ METADATA_DELEGATION_ID: Final = "delegation_tool_id"
 METADATA_DELEGATION_HASH: Final = "delegation_tool_hash"
 
 
-def _request_parameter() -> LiveToolParameter:
-    """The one parameter, copied from the shared schema of the browser's declaration."""
+def delegation_parameters() -> tuple[LiveToolParameter, ...]:
+    """The one parameter, copied from the shared schema of the browser's declaration.
+
+    Read by the tool body AND by the call-back door, which hands it to the
+    vendor to read the request off its wire.
+    """
     request = delegation_request_schema()["properties"][REQUEST_PARAMETER]
-    return LiveToolParameter(
-        name=REQUEST_PARAMETER,
-        type=str(request["type"]),
-        description=str(request["description"]),
-        required=True,
+    return (
+        LiveToolParameter(
+            name=REQUEST_PARAMETER,
+            type=str(request["type"]),
+            description=str(request["description"]),
+            required=True,
+        ),
     )
 
 
-def delegation_tool_body(*, token: str, user_name: str) -> dict[str, Any]:
+def delegation_tool_body(*, token: str, user_name: str, vendor: TelephonyVendor) -> dict[str, Any]:
     """The vendor body of the delegation tool for one connector.
 
     Args:
         token: The derived call-back token.
         user_name: What the voice calls the person (in the description).
+        vendor: The vendor whose workspace holds the tool.
 
     Returns:
-        The ``POST /convai/tools`` body, asynchronous.
+        The vendor's creation body, asynchronous.
     """
-    return webhook_tool_body(
+    return vendor.tool_body(
         name=LIVE_DELEGATION_TOOL_NAME,
         description=delegation_tool_description(user_name),
         url=live_tool_url(LIVE_DELEGATION_TOOL_NAME),
         token=token,
-        parameters=(_request_parameter(),),
+        parameters=delegation_parameters(),
         timeout_seconds=settings.telephony_delegation_timeout_seconds,
         asynchronous=True,
     )
@@ -116,7 +114,7 @@ async def ensure_vendor_delegation_tool(
     api_key: str,
     api_secret: str,
     user_name: str,
-    client_factory: Callable[[str], ElevenLabsAgentsClient] | None = None,
+    vendor_of: VendorResolver | None = None,
 ) -> str | None:
     """Make sure the vendor holds the delegation tool of this connector, exactly.
 
@@ -134,21 +132,22 @@ async def ensure_vendor_delegation_tool(
         api_key: The person's vendor key.
         api_secret: The connector's webhook secret, which the token derives from.
         user_name: What the voice calls the person.
-        client_factory: Test seam for the vendor client.
+        vendor_of: Finds the vendor of a connector type (tests).
 
     Returns:
         The vendor id of the tool, or None when it could not be provisioned or verified.
     """
-    body = delegation_tool_body(token=live_tool_token(api_secret), user_name=user_name)
-    fingerprint = live_tools_fingerprint([body])
+    vendor = (vendor_of or telephony_vendor)(connector.connector_type)
+    body = delegation_tool_body(
+        token=live_tool_token(api_secret), user_name=user_name, vendor=vendor
+    )
+    fingerprint = vendor.tools_fingerprint([body])
     metadata: dict[str, Any] = dict(connector.connector_metadata or {})
     stored = metadata.get(METADATA_DELEGATION_ID)
-    client = (client_factory or ElevenLabsAgentsClient)(api_key)
     if stored and metadata.get(METADATA_DELEGATION_HASH) == fingerprint:
         try:
-            served = await read_workspace_tools(client, "webhook")
-            repair = await repair_set(client, [str(stored)], [body], served, surface="phone")
-        except VENDOR_FAILURES as exc:
+            repair = await vendor.hold_tools(api_key, [str(stored)], [body])
+        except VOICE_VENDOR_FAILURES as exc:
             logger.warning("telephony_delegation_tool_unverified", error_type=type(exc).__name__)
             return None
         (tool_id,) = repair.ids
@@ -158,14 +157,14 @@ async def ensure_vendor_delegation_tool(
         return tool_id
 
     try:
-        created = await client.create_tool(body)
-    except VENDOR_FAILURES as exc:
+        (created,) = await vendor.create_tools(api_key, [body])
+    except VOICE_VENDOR_FAILURES as exc:
         logger.warning(
             "telephony_delegation_tool_provisioning_failed", error_type=type(exc).__name__
         )
         return None
     if stored:
-        await client.delete_tool(str(stored))
+        await vendor.delete_tool(api_key, str(stored))
     connector.connector_metadata = {
         **metadata,
         METADATA_DELEGATION_ID: created,
@@ -179,6 +178,7 @@ async def ensure_vendor_delegation_tool(
 __all__ = [
     "METADATA_DELEGATION_HASH",
     "METADATA_DELEGATION_ID",
+    "delegation_parameters",
     "delegation_tool_body",
     "delegation_wait_seconds",
     "ensure_vendor_delegation_tool",

@@ -53,7 +53,7 @@ export async function BlogPreviewSection({ lng }: BlogPreviewSectionProps) {
       id="blog"
       className="landing-section py-20 sm:py-24 bg-gradient-to-b from-muted/30 to-background"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto gutter-page">
         <FadeInOnScroll>
           <div className="text-center mb-12">
             <h2 className="text-3xl mobile:text-4xl font-bold tracking-tight mb-4">

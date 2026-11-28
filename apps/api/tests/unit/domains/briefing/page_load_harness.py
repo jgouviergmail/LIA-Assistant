@@ -42,6 +42,7 @@ from src.domains.briefing.schemas import (
     HealthSummaryItem,
     MailItem,
     MailsData,
+    MediaData,
     ReminderItem,
     RemindersData,
     TaskItem,
@@ -52,6 +53,7 @@ from src.domains.briefing.schemas import (
 from src.domains.briefing.section_outcomes import BUMP_GENERATION_SCRIPT, FENCED_WRITE_SCRIPT
 from src.domains.briefing.service import BriefingService
 from src.domains.connectors.birthdays import BirthdayItem
+from src.domains.media.schemas import CinemaFilmResponse, GuideState
 from src.infrastructure.locks.redis_claim import REFRESH_SCRIPT
 from tests.helpers.briefing_cache_double import briefing_eval
 
@@ -67,6 +69,7 @@ SECTION_NAMES: tuple[str, ...] = (
     "tasks",
     "documents",
     "workboard",
+    "media",
 )
 
 #: What a real connector costs. Far below a real round trip, far above zero:
@@ -254,6 +257,14 @@ def full_payloads() -> dict[str, Any]:
         "tasks": TasksData(items=[TaskItem(title="Tache", overdue=False)], overdue_count=0),
         "documents": DocumentsData(items=[DocumentItem(name="Note", modified_local="10:00")]),
         "workboard": WorkboardData(needs_me=1, held_by_lia=0, overdue=0, open_total=2),
+        "media": MediaData(
+            country="FR",
+            zone="Europe/Paris",
+            guide_state=GuideState.READY,
+            cinema_state="used",
+            film=CinemaFilmResponse(tmdb_id=9, title="Le Film"),
+            kept_state="nothing_kept",
+        ),
     }
 
 

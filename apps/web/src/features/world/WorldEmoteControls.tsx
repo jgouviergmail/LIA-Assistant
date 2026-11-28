@@ -1,8 +1,7 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { Hand } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
-import { WorldWidgetButton } from './WorldWidgetButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,22 +20,20 @@ export function WorldEmoteControls({
   lng,
   canvasRef,
   disabled,
-  presentation = 'menu',
+  open,
+  onOpenChange,
   onSelect,
   onReturnFocus,
 }: {
   lng: Language;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   disabled: boolean;
-  presentation?: 'menu' | 'direct';
+  open: boolean;
+  onOpenChange(open: boolean): void;
   onSelect(kind: EmoteKind): void;
   onReturnFocus(): void;
 }) {
   const { t } = useTranslation(lng);
-  const selected = useRef(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // A pause closes the menu for good: it must not reappear when the pause ends.
-  if (disabled && menuOpen) setMenuOpen(false);
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (
       disabled ||
@@ -58,48 +55,36 @@ export function WorldEmoteControls({
     document.addEventListener('keydown', shortcut);
     return () => document.removeEventListener('keydown', shortcut);
   }, []);
-  if (presentation === 'direct')
-    return (
-      <div className="world-emote-buttons" role="group" aria-label={t('world.emotes.title')}>
-        {EMOTES.map((kind, index) => (
-          <Button
-            key={kind}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="world-touch-button text-xl aria-disabled:opacity-50"
-            aria-disabled={disabled}
-            aria-label={t('world.emotes.' + kind)}
-            aria-keyshortcuts={String(index + 1)}
-            title={t('world.emotes.' + kind)}
-            onClick={() => {
-              if (disabled || document.hidden) return;
-              onSelect(kind);
-              onReturnFocus();
-            }}
-          >
-            <span aria-hidden="true">{EMOTE_SYMBOLS[kind]}</span>
-          </Button>
-        ))}
-      </div>
-    );
   return (
-    <DropdownMenu open={menuOpen} onOpenChange={open => setMenuOpen(open && !disabled)}>
+    <DropdownMenu
+      open={open && !disabled}
+      onOpenChange={next => {
+        if (!disabled) onOpenChange(next);
+      }}
+    >
       <DropdownMenuTrigger asChild>
-        <WorldWidgetButton
-          icon={Hand}
-          label={t('world.emotes.title')}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="world-hud-button world-touch-button aria-disabled:opacity-50"
           aria-disabled={disabled}
           aria-label={t('world.emotes.title')}
-        />
+          title={t('world.emotes.title')}
+        >
+          <Hand className="size-5" aria-hidden="true" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        side="right"
+        sideOffset={8}
         align="start"
+        onInteractOutside={event => event.preventDefault()}
         onCloseAutoFocus={event => {
-          if (!selected.current) return;
-          selected.current = false;
-          event.preventDefault();
-          onReturnFocus();
+          const anotherMenuFocused = document.activeElement?.matches(
+            '.world-hud-button[aria-expanded="true"]'
+          );
+          if (disabled || anotherMenuFocused) event.preventDefault();
         }}
       >
         {EMOTES.map((kind, index) => (
@@ -107,10 +92,11 @@ export function WorldEmoteControls({
             key={kind}
             className="min-h-11 gap-2"
             aria-keyshortcuts={String(index + 1)}
-            onSelect={() => {
+            onSelect={event => {
+              event.preventDefault();
               if (disabled || document.hidden) return;
-              selected.current = true;
               onSelect(kind);
+              onReturnFocus();
             }}
           >
             <span aria-hidden="true">{EMOTE_SYMBOLS[kind]}</span>

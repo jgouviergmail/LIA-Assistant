@@ -1,9 +1,10 @@
-"""One private, accounted translator call; malformed/cut answers never repair/retry."""
+"""One private, accounted World model call; malformed/cut answers never repair/retry."""
 
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Final
 from uuid import UUID
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
@@ -12,10 +13,12 @@ from pydantic import Field, field_validator
 
 from src.core.config import settings
 from src.core.i18n_types import Language
+from src.core.llm_agent_config import LLMAgentConfig
 from src.core.llm_config_helper import (
     get_effective_context_window_for_slot,
     get_llm_config_for_agent,
     llm_call_timeout_seconds,
+    short_answer_config,
 )
 from src.core.prompt_store import read_prompt_file
 from src.domains.agents.effects.models import DecisionOutcome
@@ -29,7 +32,7 @@ from src.domains.world.messages import (
     literal_text,
 )
 from src.domains.world.translation_register import file_translation
-from src.infrastructure.llm.factory import get_llm
+from src.infrastructure.llm.factory import LLMType, get_llm
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.single_attempt import single_async_attempt
@@ -85,20 +88,51 @@ class TranslatedMessage:
     usage: TokenSummaryDTO
 
 
+@dataclass(frozen=True)
+class AccountedCall:
+    """What tells one paid World call from another.
+
+    Every paid call of the World enters :func:`accounted_translation`: one attempt,
+    both usage ceilings, native accounting and a content-free decision row. Its slot,
+    the names it is filed under and the bound of its answer are all that differ.
+    """
+
+    slot: LLMType = SLOT
+    layer: str = "world_translation"
+    route: str = "world_translation"
+    run_prefix: str = "world_message_"
+    #: A cap laid over the slot's own. ``None`` asks for a SHORT answer instead: no
+    #: reasoning where the slot's model can honour it, under the slot's own cap.
+    max_tokens: int | None = 2048
+
+
+TRANSLATION: Final = AccountedCall()
+
+
+def _call_config(call: AccountedCall) -> LLMAgentConfig:
+    """The slot's configuration under the answer bound this call declares."""
+    if call.max_tokens is None:
+        return short_answer_config(call.slot)
+    config = get_llm_config_for_agent(settings, call.slot)
+    return config.model_copy(update={"max_tokens": min(config.max_tokens, call.max_tokens)})
+
+
 async def accounted_translation[T](
     messages: list[BaseMessage],
     parse: Callable[[str], T],
     *,
     user_id: UUID,
     request_id: UUID,
+    call: AccountedCall = TRANSLATION,
 ) -> tuple[T, TokenSummaryDTO]:
-    """Translate once through the native payer budget and accounting path.
+    """Call the model once through the native payer budget and accounting path.
 
     Args:
-        messages: System instructions and literal untrusted correspondence only.
+        messages: System instructions and the data record of the call only.
         parse: Strict result validator; malformed output is never repaired or retried.
-        user_id: Account paying for this explicitly consented request.
+        user_id: Account paying for this request.
         request_id: Stable owned attempt identifier used for content-free accounting.
+        call: The slot, the ledger names and the answer bound; a translation by default.
 
     Returns:
         Validated result and the native actual-token/cost receipt.
@@ -108,34 +142,33 @@ async def accounted_translation[T](
             prevent a usable translation.
         TimeoutError: The bounded provider attempt expires; accounting still closes.
     """
-    await enforce_usage_limit(user_id, layer="world_translation")
-    config = get_llm_config_for_agent(settings, SLOT)
-    config = config.model_copy(update={"max_tokens": min(config.max_tokens, 2048)})
+    await enforce_usage_limit(user_id, layer=call.layer)
+    config = _call_config(call)
     # A conservative byte upper bound avoids an extra remote token-count request.
     # Actual billed tokens, including reasoning/cache tokens, use the native callback.
     prompt_bound = sum(len(str(message.content).encode("utf-8")) for message in messages) * 2 + 512
-    if prompt_bound + config.max_tokens > get_effective_context_window_for_slot(SLOT):
+    if prompt_bound + config.max_tokens > get_effective_context_window_for_slot(call.slot):
         raise ValueError("world_translation_context_limit")
-    run_id = "world_message_" + request_id.hex
+    run_id = call.run_prefix + request_id.hex
     started_at = datetime.now(UTC)
     called = False
     outcome = DecisionOutcome.INTERRUPTED
     try:
         async with (
-            single_async_attempt(get_llm(SLOT, config_override=config)) as llm,
+            single_async_attempt(get_llm(call.slot, config_override=config)) as llm,
             TrackingContext(run_id, user_id, run_id, None) as tracker,
         ):
             # No content tracer, including an implicitly environment-enabled
             # LangSmith tracer. The native usage callback alone records spend.
             with tracing_context(enabled=False):
-                async with asyncio.timeout(llm_call_timeout_seconds(SLOT)):
+                async with asyncio.timeout(llm_call_timeout_seconds(call.slot)):
                     called = True
                     response = await llm.ainvoke(
                         messages,
                         config={
                             "callbacks": [TokenTrackingCallback(tracker, run_id)],
                             "metadata": {
-                                "langgraph_node": SLOT,
+                                "langgraph_node": call.slot,
                                 "user_id": str(user_id),
                             },
                         },
@@ -159,6 +192,7 @@ async def accounted_translation[T](
                     run_id=run_id,
                     started_at=started_at,
                     outcome=outcome,
+                    route=call.route,
                 )
         finally:
             TrackingContext.cleanup_run_records(run_id)

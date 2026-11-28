@@ -1,9 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
 import { makeUser } from '@/__tests__/factories';
 import apiClient from '@/lib/api-client';
+import type { User } from '@/lib/auth';
 import type { IconStyleUpdate } from '@/lib/icon-style';
+import { logger } from '@/lib/logger';
 import type { Language } from '@/i18n/settings';
 import { Calendar } from '@/lib/icons';
 import en from '../../../../locales/en/translation.json';
@@ -24,6 +27,7 @@ vi.mock('@/i18n/client', () => ({
   }),
 }));
 
+let restoreBlur: () => void = () => {};
 beforeEach(() => {
   vi.restoreAllMocks();
   auth.mockReturnValue({
@@ -31,6 +35,7 @@ beforeEach(() => {
     applyUserUpdate: () => false,
   });
 });
+afterEach(() => restoreBlur());
 
 function renderAccountSelector(lng: Language) {
   const content = () => (
@@ -103,5 +108,38 @@ describe('Appearance icon selector', () => {
       </IconStyleProvider>
     );
     expect(screen.getByRole('radio', { name: 'Streamline Flex' })).toBeChecked();
+  });
+
+  it('keeps a failed save said, its Retry busy under the keyboard, until the retry is answered', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const refused = Promise.withResolvers<User>();
+    const patch = vi
+      .spyOn(apiClient, 'patch')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(refused.promise)
+      .mockResolvedValue(makeUser({ icon_style: 'flex' }));
+    const user = userEvent.setup();
+    renderAccountSelector('en');
+    await user.click(screen.getByRole('radio', { name: 'Streamline Flex' }));
+    const retry = await screen.findByRole('button', { name: 'common.retry' });
+
+    // Chrome blurs a focused node React removes: a Retry gone under the press would show it.
+    restoreBlur = emulateChromeBlur();
+    await user.click(retry);
+    expect(screen.getByRole('alert')).toHaveTextContent(en.settings.theme.icons.save_failed);
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(retry).toHaveFocus();
+
+    // Refused again: still said, the keyboard still on the Retry, ready.
+    await act(async () => refused.reject(new Error('offline')));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(retry).not.toHaveAttribute('aria-busy');
+    expect(retry).toHaveFocus();
+
+    // Answered: the failure leaves with its Retry, the choice saved.
+    await user.click(retry);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('radio', { name: 'Streamline Flex' })).toBeChecked();
+    expect(patch).toHaveBeenCalledTimes(3);
   });
 });

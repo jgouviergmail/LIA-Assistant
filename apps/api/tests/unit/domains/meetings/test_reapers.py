@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -26,6 +27,9 @@ def _install_db(monkeypatch: pytest.MonkeyPatch, repo_cls: type) -> dict:
 
     monkeypatch.setattr(rp, "MeetingRepository", repo_cls)
     monkeypatch.setattr(rp, "get_db_context", _ctx)
+    # Index recovery has its own real-PostgreSQL projection journey. These
+    # tests isolate recording/import lifecycle decisions at their boundary.
+    monkeypatch.setattr(rp, "recover_pending_indexes", AsyncMock())
     return captured
 
 

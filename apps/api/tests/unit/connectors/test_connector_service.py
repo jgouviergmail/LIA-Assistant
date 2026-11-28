@@ -32,6 +32,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 
+from src.core.constants import GOOGLE_CONTACTS_SCOPES, GOOGLE_GMAIL_SCOPES
 from src.core.exceptions import AuthorizationError
 from src.core.field_names import FIELD_STATUS
 from src.domains.connectors.errors import ConnectorRevokedError
@@ -43,7 +44,6 @@ from src.domains.connectors.models import (
 )
 from src.domains.connectors.oauth_refresh_exchange import RefreshRefusal, RefreshRefused
 from src.domains.connectors.schemas import (
-    GOOGLE_CONTACTS_SCOPES,
     ConnectorCredentials,
     ConnectorGlobalConfigResponse,
     ConnectorGlobalConfigUpdate,
@@ -583,7 +583,15 @@ class TestAPIKeyConnectors:
             credentials_encrypted="old_encrypted",
         )
         service.repository.get_global_config_by_type = AsyncMock(return_value=None)
-        service.repository.get_by_user_and_type = AsyncMock(return_value=existing_connector)
+
+        # The repository answers by TYPE: the account holds this one connector,
+        # and none of the category's other providers (asked for the exclusivity
+        # switch — a double answering the same row for every type would hand
+        # the activated connector back as its own conflict).
+        async def _row_of(_user_id: uuid.UUID, asked: ConnectorType) -> object | None:
+            return existing_connector if asked == connector_type else None
+
+        service.repository.get_by_user_and_type = AsyncMock(side_effect=_row_of)
         service._invalidate_user_connectors_cache = AsyncMock()
 
         mock_encrypt.return_value = "new_encrypted_credentials"
@@ -972,7 +980,7 @@ class TestGmailStateless:
             state=state,
             connector_type=ConnectorType.GOOGLE_GMAIL,
             provider_factory_method=GoogleOAuthProvider.for_gmail,
-            default_scopes=None,
+            default_scopes=GOOGLE_GMAIL_SCOPES,
             metadata={"last_synced": None, "created_via": "oauth_flow_stateless"},
         )
 

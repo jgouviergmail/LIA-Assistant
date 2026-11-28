@@ -143,6 +143,43 @@ test('receives exact binary multipart bytes and fields on the owned origin only'
   assert.deepEqual(requests, []);
 });
 
+test('receives an explicitly declared PUT and responds from the actual uploaded bytes', async t => {
+  const { guard, appOrigin, requests } = await fixture(t);
+  let revision = 1;
+  const capture = guard.captureMultipartUpload({
+    upstream: appOrigin,
+    pathname: UPLOAD,
+    method: 'PUT',
+    respond: async upload => {
+      const file = upload.parts.find(part => part.kind === 'file');
+      return { revision: ++revision, bytes: file.bytes.toString('base64') };
+    },
+  });
+  const payload = await multipart(Buffer.from([0, 255, 80, 75, 3, 4]));
+  assert.equal(
+    (await throughProxy(guard, 'POST', capture.origin + UPLOAD, payload.body, payload.headers))
+      .status,
+    501
+  );
+  for (const expectedRevision of [2, 3]) {
+    const response = await throughProxy(
+      guard,
+      'PUT',
+      capture.origin + UPLOAD,
+      payload.body,
+      payload.headers
+    );
+    assert.equal(response.status, 201);
+    assert.deepEqual(JSON.parse(response.body), {
+      revision: expectedRevision,
+      bytes: Buffer.from([0, 255, 80, 75, 3, 4]).toString('base64'),
+    });
+  }
+  assert.equal(capture.uploads.length, 2);
+  assert.deepEqual(capture.errors, []);
+  assert.deepEqual(requests, []);
+});
+
 test('serves actual app bytes and unchanged CSP for same-origin SSR and assets', async t => {
   const { guard, appOrigin, requests } = await fixture(t);
   const capture = register(guard, appOrigin);

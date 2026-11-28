@@ -120,3 +120,35 @@ sections de la landing en portaient déjà un).
   et trois surfaces continuent de mentir sur leur propre comportement — ce que
   la doctrine du repo qualifie de bug (« un docstring qui décrit un
   comportement que le code n'a pas est un bug »).
+
+## Amendement 2026-11-26 : une liste ouverte ne rétablit plus le défaut
+
+Le correctif de cet ADR tenait tant que rien ne redonnait un `overflow` à `body`.
+Une liste Radix (`ui/select.tsx`, lue par 38 écrans) le faisait à chaque
+ouverture : son verrou de défilement (`react-remove-scroll`) pose
+`overflow: hidden` sur `body[data-scroll-locked]`, `body` redevient un conteneur
+de défilement, et chaque `position: sticky` s'ancre de nouveau sur un scrollport
+immobile.
+
+Mesuré dans l'atelier de rédaction, page défilée de 1 680 px, à l'ouverture de la
+liste « Proposition à consulter » : l'en-tête collant passe de `top: 0` à
+`-1680`, le panneau de l'assistant de `65` à `-1439`. La personne voyait l'écran
+réagir « comme si la page était en haut ».
+
+**Décision.** Tant qu'une liste Radix est ouverte et qu'aucune boîte de dialogue
+ne l'est, `body` garde `overflow-x: clip` et `overflow-y: visible`
+(`styles/globals.css`, `@layer base`, une règle `:has()` plus spécifique que
+celle du verrou). Le verrou reste entier : il retient la molette et le toucher
+par ses propres écouteurs, pas par `overflow`.
+
+Mesuré après correctif, même page, même défilement : `body` en `clip` /
+`visible`, en-tête à `0`, panneau à `65`, la liste ancrée sous son champ, et la
+page ne défile toujours pas derrière la liste ouverte.
+
+**Ce qui reste hors de la règle.** Une boîte de dialogue garde son verrou
+complet : la règle l'exclut, parce que son voile couvre la page et que le
+défilement doit y rester fermé à tous les moteurs. Les barres collantes y
+bougent donc encore sous le voile ; ce cas n'a pas été mesuré ici.
+
+**Preuve.** `apps/web/e2e/smoke/writing-proposal.spec.ts`, « keeps the header
+and the assistant’s panel in place while the proposal list is open ».

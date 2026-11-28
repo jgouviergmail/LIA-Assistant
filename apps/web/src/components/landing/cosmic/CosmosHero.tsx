@@ -76,7 +76,7 @@ export async function CosmosHero({ lng }: CosmosHeroProps) {
 
   return (
     <section className="relative min-h-screen flex items-center overflow-clip">
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pt-24 pb-24 sm:px-6 lg:px-8 lg:pt-28">
+      <div className="relative z-10 mx-auto w-full max-w-7xl gutter-page pt-24 pb-24 lg:pt-28">
         <div className="flex min-w-0 flex-col items-center gap-6">
           <div className="w-full min-w-0 text-center">
             <div

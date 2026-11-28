@@ -39,9 +39,14 @@ class TestLLMDefaults:
     def test_default_count(self) -> None:
         """A newly exposed configuration slot must be an intentional addition."""
         assert (
-            len(LLM_DEFAULTS) == 72
+            len(LLM_DEFAULTS) == 86
         )  # Includes discussion stages and the private World translator; ADR-374 retired 9;
-        # ADR-390 added the automatic execution engine's decision slot.
+        # ADR-390 added the automatic execution engine's decision slot. Since then: the
+        # focus coach, the Theatre's research, actor and feedback slots, and the World
+        # companion's remarks and the Language Quarter's partner and coach, the inbox
+        # analysis' sort and brief (2026-11-24), a ticket's contract check (lot 29b), the
+        # transcription of a document's pictures, one page per call (ADR-400), and the Media
+        # section's curator and translation (2026-11-27).
 
     @pytest.mark.parametrize(
         "llm_type,expected_provider,expected_model",

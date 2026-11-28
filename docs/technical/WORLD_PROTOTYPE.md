@@ -169,9 +169,11 @@ network aliases satisfy the fixture host guards without connecting to the
 interactive preview infrastructure. It is separate from the
 hermetic PR suite; both retain their transport guards. The authored collision
 catalogue is compiled by `node scripts/world-catalogue.cjs`; frontend lint checks
-its freshness. Increment the scene version and rotate `WORLD_NAMESPACE` for an
-incompatible map rollout; do not preserve old actor coordinates on a new floor.
-The server rejects a stale browser's scene before admission.
+its freshness. Increment the scene version for an incompatible map rollout: the
+authority key carries the scene and its version (`store.py::AuthorityStore`,
+`collision.py::SCENE`), so old actor coordinates are never read on a new floor, and
+lifecycle cleanup removes the older scene. `WORLD_NAMESPACE` separates instances, not
+map revisions. The server rejects a stale browser's scene before admission.
 
 The qualified world combines private home colour preview and
 revision-checked persistence. It no longer reads memories or
@@ -188,7 +190,8 @@ resources; their qualification screenshots remain in the execution ledger.
 - Wheel, pinch or the native zoom buttons change camera magnification.
 - The upper-right minimap moves the camera. Keyboard activation recenters it.
 - Recenter restores character following; walking also returns to follow mode.
-  LIA's button toggles patrol/follow. At rest after a call, LIA faces the user.
+  LIA's button toggles between its own day and following. At rest after a call,
+  LIA faces the user.
 - The optional mobile joystick supports held contact, release and cancellation.
 - Help pauses motion, traps focus through the existing dialog and returns focus
   to the scene. Reduced motion removes walking/bobbing decoration and camera easing.
@@ -198,8 +201,9 @@ resources; their qualification screenshots remain in the execution ledger.
 
 The authored places group native functions in one shared map. Personal home
 colours, atmosphere and assistant panels remain private.
-LIA movement is deterministic and calls no model. The world introduces its own
-bounded domain, persistence and translator slot without adding LangGraph state.
+LIA's own day is seeded and local; only its remarks may be written by a model slot of
+their own (see g33). The world introduces its own bounded domain, persistence,
+translator slot and remarks slot without adding LangGraph state.
 Shared authority and private LIA operations retain existing ownership, HITL and
 accounting contracts. Shared furniture physics, timed home visits, peer voice and
 federation remain outside the accepted V1.
@@ -220,7 +224,7 @@ Source is in `apps/web/src/features/world/`:
 
 | Module                     | Responsibility / extension seam                                                                                                    |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `types`, `definition`      | Typed dimensions, zones, ground patches, props, spawn and patrol. Extend authored data before adding behaviour.                    |
+| `types`, `definition`      | Typed dimensions, zones, ground patches, props and spawns. Extend authored data before adding behaviour.                    |
 | `geometry`                 | Projection, inverse projection and anchored camera zoom, independent of React.                                                     |
 | `navigation`, `simulation` | Compiled collision grid, bounded route search, fixed-step actors and BIP state. No graphics or application data.                   |
 | `art/`                     | Original reusable cuboid/prop/tile painters; closed prop-kind registry checked by TypeScript.                                      |
@@ -385,8 +389,8 @@ unbilled. Native callback/SQL tests establish accounting ownership and exactly-o
 records, not linguistic fidelity. Real supplier fidelity and mixed physical
 hardware load still require their own qualification.
 
-Phone actions now use a compact dock; wide touch viewports retain the direction
-pad. Short landscape layouts keep camera controls and the minimap separate.
+The World menus use the same layout on phones and desktops. Wide touch viewports
+retain the direction pad. The menu keeps camera controls beside the minimap.
 Unread counts have an owner-localized accessible description and stay within
 the action on phones. World controls preserve their full target area while held.
 The [touch follow-up review](../superpowers/qualification/2026-10-24-world-touch-cold-review.md)
@@ -426,23 +430,27 @@ device measurement and owner art acceptance remain separate.
 
 ## Compact widgets and private conversations
 
-The quick tools reuse native Radio, weather, phone, voice and display controls.
+Three stacked icon buttons open the World menu, Actions and Gestures. Opening one
+closes the previous panel. The World menu holds the minimap and zoom. Actions
+includes the camera follow control, LIA's follow command and World settings
+with the exploration help. It also lists Radio, weather, phone, sound, route
+and photo in one scrollable column. People learning several languages can also
+choose which language the Quarter speaks from Actions anywhere in the World.
+Theme and voice controls are available in the application header.
+
 The phone opens a deliberate choice between a call draft and the SMS archive;
 session arrivals retain separate SMS and reminder badges. Spoken comments,
 delegated Live and direct Live follow the native account capabilities, connector
 availability and microphone ownership. Live opens the embedded native conversation,
-with its pending request bound to the requesting account. Theme controls stay
-synchronized with the application header, including OLED.
+with its pending request bound to the requesting account.
 
-A single lower action row keeps the scene visible. Detailed discovery is in the
-Functions menu; settings stay separate. Widgets follow the heading's actual height
-instead of a fixed portrait offset. Short landscape folds the quick tools into
-one labelled action, preserving touch targets and keyboard dismissal.
+The lower row provides conversation and session controls. Detailed discovery is
+in the Functions menu. A click on the scene leaves World menus open. Use the
+menu button or Escape in the menu to close it.
 
-Route (footprints), Gestures (open hand) and Photo (camera) share the device widget
-group. Folded controls expose the authored [gesture catalogue](../../apps/web/src/features/world/emote-catalogue.ts)
-directly beside the joystick, with one keyboard controller shared by both
-presentations. The separate Discover, introduction/replay and decorative-actions controls
+Gestures lists the authored [gesture catalogue](../../apps/web/src/features/world/emote-catalogue.ts)
+vertically. After choosing a gesture, focus returns to the scene, where the number
+keys still select gestures. The separate Discover, introduction/replay and decorative-actions controls
 are retired. The Functions catalogue includes SMS in the atrium. News belongs to
 the small table beside the meeting-room sofa; the cafeteria news desk is removed.
 The civil clock/phase badge appends the effective localized season. Sheltered
@@ -457,10 +465,12 @@ availability. The expanded panel uses a list/detail flow on phones; desktop keep
 the directory beside the conversation.
 
 The quick social bar shares that mailbox, addressed drafts and translation
-consent. It starts hidden on phone and short landscape layouts: Chat folds any
-expanded world controls and opens the bar. Its header can hide recent history,
-open the full panel or close the bar without discarding the draft. On desktop,
-the bar starts visible and Chat retains access to the full panel.
+consent. It is docked at the bottom right and follows the visible area above a
+phone keyboard. It starts hidden on phones and in short landscape layouts.
+Chat folds any expanded world controls and opens the bar. The history toggle
+appears when the current discussion has messages. The header also offers the
+full panel and, on compact layouts, a close button that preserves the draft.
+On desktop, the bar starts visible and Chat retains access to the full panel.
 
 The [nearby recipient projection](../../apps/web/src/features/world/nearby-conversations.ts)
 orders authoritative, reachable participants by distance; otherwise the bar
@@ -469,8 +479,20 @@ pending delivery keeps its destination. Explicit selection can override the
 automatic choice, and ambiguous names retain their identifier suffix. Proximity
 creates no send or translation operation and changes no server permission.
 Hidden history is never marked read. The viewport dock handles the keyboard and
-the scene boundary; short landscape reserves separate spaces for the joystick,
-gestures, contextual action and conversation.
+the scene boundary. Short landscape reserves separate spaces for the joystick,
+contextual action and conversation.
+
+The [dock](../../apps/web/src/features/world/useCompactConversationDock.ts)
+compares the scene's client rectangle with the visible viewport in that same
+frame (`clientViewport` in
+[selection-position.ts](../../apps/web/src/lib/selection-position.ts)). WebKit's
+client rectangles follow the iOS keyboard pan while `visualViewport` offsets
+describe the layout viewport: mixed, they counted the pan twice. A small pan sank
+the bar under the keyboard by the pan itself; a larger one hid the keyboard from
+the dock, and every pixel of pan took two from the bar, which collapsed to a
+sliver when iOS revealed the caret again after a send (owner report, 2026-11-20).
+The bar's place no longer depends on how far iOS pans
+(`apps/web/e2e/smoke/world-compact-keyboard.spec.ts` replays that boundary).
 
 The [compact social plan](../superpowers/plans/2026-10-28-world-compact-social.md)
 and its [qualification](../superpowers/qualification/2026-10-28-world-compact-social.md)
@@ -620,17 +642,34 @@ language quality and physical-device performance remain separate measurements.
 
 ### Night and garden finishing pass (g29)
 
-The authored scene now has denser perimeter groves, four tree silhouettes (broadleaf,
-birch, conifer and blossom), an unobstructed vegetable garden, the reversed meeting
+The authored scene has irregular groves and clearings, with broadleaf, birch,
+conifer, flowering, willow and maple trees, an unobstructed vegetable garden, the reversed meeting
 lounge and a curved free-standing jukebox. The artificial tall wall behind the jukebox
 was removed. The generated collision and pose catalogue follows the authored map;
 its scene revision is read from `definition.ts`, never duplicated in this guide.
 
 Night rendering keeps separate outdoor and gentle interior ambient levels. Ground
 light pools precede furniture; bulb halos follow it. Lamp halos reuse one cached radial
-texture with viewport culling. A fixed bounded field of differently sized stars is
+texture with viewport culling. Every string of lights (the terrace's festoons, the language
+quarter's) is one module, `art/festoon.ts`: hooks, spans sagging between them, a bulb about
+every so often in four colours in turn, positions in the carrying prop's frame, so that its
+artwork, drawn once on the prop's cached sprite, and its halos at night read the same bulbs. A fixed bounded field of differently sized stars is
 painted behind the opaque plateau, without per-frame randomness or a new timer.
 Tree details are baked into existing bounded style families, not regenerated each frame.
+
+The [garden refinement](../superpowers/specs/2026-11-17-world-garden-and-games-design.md)
+uses explicit species, maturity and variant metadata from `tree-catalogue.ts`.
+Curved branching, continuous leafy crowns, bark and seasonal colours are baked
+into sprites by `art/trees.ts` and `art/tree-canopy.ts`. The compiler preserves
+this metadata in the shared catalogue. Lanterns sit beside routes and stopping
+places, with their rooted stone base and glasswork baked separately from the
+existing lighting effect. Tree metadata does not change trunk collision rules.
+
+Garden visitors use authored outdoor perches and paired flower patches. Birds
+land and look around, butterflies settle, reeds flex from their roots, and pond
+fish pause under lilies. The cat alternates movement, stretching and rest.
+These vignettes use the existing scene clock, reduced-motion setting and quality
+budgets; they create no shared actors, network traffic or independent timer.
 
 Verification entry points: `night-sky.test.ts`, `world-night-details.spec.ts`,
 the existing complete-silhouette / lighting pixel oracles, and the opt-in
@@ -658,18 +697,25 @@ Original sound design lives in `apps/web/public/world/audio/v1/`, with prompts,
 source/output hashes and provider creation receipts in `provenance.json`. These
 are static original assets; playback performs no provider request, has no model
 prompt and incurs no recurring tokens or credits. The gym uses an original
-training instrumental. No existing song recording or melody is included.
+training instrumental. The street musician's melodies and their offline rendering
+are declared in `scripts/world-quarter-audio.py` and the asset provenance.
 
 The compact Sounds control starts disabled and remembers an owner-local mute choice
 and independent world-volume value. A deliberate gesture activates Web Audio. The room follows the avatar,
 not a camera inspection on the minimap. Outside, rain replaces wildlife; daylight
-has garden birds or terrace cicadas. The library is silent. A telephone rings
+has garden birds, or on the terrace a soft summer tune by the sea with waves and, now and
+then, clinking glasses (`scripts/world-terrace-audio.py`; it replaced the cicadas on
+2026-11-18). The library is silent. A telephone rings
 occasionally instead of continuously.
 
 `audio/soundscape.ts` bounds decoding/cache and concurrent voices; interrupted
 loads cannot start in a later room. Fades join room changes. Hidden tabs, lost
 account/control authority, native radio, Live, microphone use and LIA's spoken
 output suspend world sound. Muting and leaving stop pending work and release audio.
+Activation results belong to their originating gesture: an older refusal cannot
+mute a newer activation or persist a temporary speech interruption as the person's
+preference. The browser decoder and soundscape share their duration bound, so every
+catalogued street tune passes the same admission check before playback.
 
 The private-message cue retains IDs only. Initial history and reconnection are
 silent; outgoing messages and public broadcasts never ring it. Incoming messages
@@ -723,6 +769,389 @@ Verification includes owner-isolated storage, mute/volume independence, final-ou
 audio measurement at zero and nonzero gain, desktop/mobile controls, keyboard focus
 return and native geometry/pose checks. Browser viewport emulation is not physical
 phone audio-routing qualification.
+
+### A living garden and LIA's own day (g33)
+
+The owner asked for finer trees, natural planting with groves and flowers, tended
+places (pond, walks, garden), lanterns beside the ways instead of on them, a
+companion that lives its own life and says a word now and then, and more small
+detailed motion. This pass answers within the same Canvas renderer, cached
+sprites, scene clock, quality budgets and reduced-motion contract.
+
+**One allocation per prop.** `art/prop-frame.ts` (`propFrame`, `propBounds`) is the
+single door for a prop's sprite surface: the painter, the culling test, the spatial
+index, actor occlusion and pixel picking all read it, where four formulas used to
+agree by convention. Only a crown overhangs its footprint (`propSpread`).
+
+**Trees.** `tree-catalogue.ts` declares the species (poplar and pine joined the
+first six) and three statures (`young`, `mature`, `grand`). `treeStature` derives the
+painting scale, the authored prop height and the sideways spread from one silhouette
+table, so a sprite, its bounds and its cast shade cannot disagree. `plantTree` roots
+every trunk in one walkable-grid cell (`TREE_FOOTPRINT`), whatever the crown above.
+`art/trees.ts` paints a tapered trunk with a root flare, limbs, and a crown of
+overlapping masses lit from the upper left (`art/tree-canopy.ts::paintCrown`);
+blossom, cherries, autumn palettes, frosted evergreens and bare winter twigs are
+seasonal variants of the same anatomy. A tree's shade is a separate ground sprite
+(`paintTreeShade`), drawn before every object and faded with the night, never part
+of the foreground mask. A crown that hides the person behind it thins to a third and
+stops cutting actors (`WorldRenderer.crownAlpha`); a decorative breeze shears each
+crown about its collar (`art/wind.ts`), never moving the foot or the shade.
+
+**Composition.** `garden-planting.ts` plants by place: a wooded belt north and west,
+an orchard, a meadow with one great oak, a birch stand, pines on the east rim, a
+willow leaning over the pond, a poplar screen behind the theatre. Tall crowns stand
+behind what a person looks at; the near sides of the walks keep flowers and low
+lights. `house-garden.ts` adds a boardwalk and a moored boat on the pond, a parterre
+of flower beds around a birdbath, a kitchen garden with a scarecrow, a pinwheel and
+hives, flower borders, shrubs along the walls that face the garden, a
+stepping-stone trail, boulders, logs and mushrooms. The boardwalk is walkable:
+ground patches are layered and the last one wins in `compileNavigation`, as it does
+when painted; the compiled server catalogue carries the same cells.
+
+**Light.** Lanterns stand on turf beside a walk, a seat or a threshold, never on a
+walk or the terrace; low path lights mark the near edge of each walk; festoons run
+along the lawn edge of the terrace and leave the garden gate open. Two spans of a run
+meet on ONE post, the second starting on the post the first ends on (`garden-places`
+refuses a post planted beside another). A span is far longer than it is deep, so the
+far-corner depth key cannot place it: `prop-sort.ts` ties to a span (`SPANS`) whatever
+stands along it and can meet it on screen, behind it or in front, as it already ties
+long furniture to wall tiles. No walk is laid over the terrace: the one from the
+theatre starts at the deck's edge. `art/atmosphere.ts`
+derives every warm source from one `Fixture` description (pool, halo, resting
+surface) with the shared cached glow. Only lanterns and table lamps follow the
+owner's local switch.
+
+**Ground.** `art/lawn.ts` dresses each grass cell with a smooth drifting tone and
+sparse wild flowers, on exactly the tile's opaque outline so that no seam appears
+between two cells. The garden walk has flagstones and a turf verge that creeps over
+the stone. `art/plateau.ts` paints the two near faces of the plateau (turf lip,
+strata, stones, roots) fading into the void; night and the shaded face are baked
+through the band's own alpha, never painted on the void.
+
+**Small lives** (`art/garden-life.ts`, hosted through `art/object-motion.ts`): a duck
+and three ducklings round the pond and rest, the mother upending to feed; a frog
+sits on its lily, calls, leaps and climbs back; dragonflies hold station over two
+reed beds; bees work around the hives; moths circle lit lanterns; fireflies drift in
+a few glades after dusk; a squirrel runs an errand on the veteran trunks; the
+pinwheel turns with the breeze; the moored boat rocks. A bird hops between the
+scarecrow's arm and hat, another bathes. Every position is a pure function of the
+scene clock, keyed to an authored host (`LIFE_HOSTS`); day creatures rest at night
+and in the rain, and none moves under reduced motion. The garden gnome
+(`world-life.ts::gnomeAt`) changes station every `GNOME_SECONDS`, but only while
+neither place is on screen (`CosmeticScene.placeGnome`). Its eight stations are in
+the garden proper and in the open, beside a walk, a seat or something it seems busy
+with: `garden-places` projects each one and refuses a station that a tree standing
+nearer the viewer would cover.
+
+**The little theatre** (`theatre-pavilion.ts`, `art/theatre.ts`). The pavilion is
+furnished as a small playhouse around its three unchanged cues (stage, coach bench,
+sign): a gilded proscenium with its pelmet, the two masks, gathered velvet and a
+painted backcloth whose cardboard moon hangs from a visible string; a stage with a
+panelled apron, footlights, a prompter's hood, a trapdoor, a forgotten bouquet and
+the ghost light; four rows of red seats, two on each side of a carpeted centre aisle;
+rope posts at the door; a costume rack, an open property trunk and two spotlights
+in the wings. The rows are real seats (`theatreSeats` joins the pose-slot kinds,
+three to a row, facing the stage), so the server catalogue carries twelve more
+poses. At night the stage lights itself (`stageFixture`): one halo per footlight,
+the ghost light and two pools on the boards, painted after the furniture like any
+raised pool. The two far walls stand at full height and make the room's corner, as
+everywhere in the house; the two near ones stay low, so that the house is seen into.
+Everything is a baked sprite; `theatre-house` holds the seats reachable, the aisle
+open, the room connected and its far walls standing.
+
+**Small jokes** (`art/whimsy.ts`). A plastic flamingo on the pond's bank dresses for
+the season; three molehills sit on the best lawn under a round sign that forbids
+moles, and a mole comes up beside it for a look; a rubber duck drifts among the
+real ones; a snail with a racing number crosses the garden walk and starts again;
+one span of the festoon carries a sock; a tumbleweed crosses the empty stage; some
+nights a shooting star streaks the sky. Each is a baked sprite or a pure function of
+the scene clock drawn over a keyed host (`LIFE_HOSTS`): no timer, no state, no
+authority, and nothing moves under reduced motion. `whimsy` holds the schedules
+bounded and each joke where it can be seen (the duck over water, the snail beside a
+walk, the hills on open turf).
+
+**LIA's own day** (`lia-life.ts`). The four-point patrol is gone. `LIA_HAUNTS`
+declares its places (rooms, terrace, boardwalk, garden, orchard, stage, the
+plateau's edge, the cat and the gnome wherever they are). A seeded generator picks
+the next one: nearer places are likelier, the most recent ones are excluded, rain sends
+LIA indoors, the telescope and the lanterns belong to the night. LIA strolls there,
+turns to what it came for, lingers, glances around, and may set off the object's own
+decorative response (a coin in the fountain, a line cast from the boardwalk, a
+billiard shot). It stops where it stands while it really works for its person
+(`Simulation.bipBusy`, from the acting state) and resumes afterwards; following and
+a held conversation interrupt the day (`interruptLiaLife`). Nothing is stored, sent
+or shared; the seed is drawn per visit. Called from afar, LIA runs and slows down for
+the last steps (`bipSpeed`).
+
+**Rest.** Some haunts are places to rest (`Haunt.rest`): LIA sits on a free seat of a
+bench or a sofa, lies on a sun lounger, or stretches out on the bare ground to watch
+the clouds by day and the stars at night. A seat belongs to whoever sits there: LIA
+is only offered a pose slot nobody holds, gives its place up the moment its person or
+a visitor takes it, and gets up when it is called or held in conversation; it keeps
+its seat while it works. The atlas has standing views only, so
+`art/lia-stance.ts::liaStance` places them: hips on the seat with the legs hanging in
+front, or the body turned onto the isometric axis of what it lies on, head to the far
+end. The name plate, the acting mark and the bubble follow (`liaHeadroom`). That
+module is pure geometry, with no rig and no image: the speech painter reads it, and
+the speech painter is part of the browser art oracle, which loads the world source
+alone. `__tests__/art-oracle-graph.test.ts` walks the oracle's own entry list and
+names any run-time import from outside the feature, before Playwright does.
+
+**Body.** LIA's four views are stills, and a still slid across the floor does not
+walk. `art/lia-cutout.ts` articulates each view as a paper doll: `LIA_CUTOUTS` declares
+the polygons of its two legs and two arms, which never overlap and stay inside the
+frame; the pieces are cut once per view and counted in the texture envelope; and
+`liaGait`, a pure function of the stride, the pose and the scene clock, says where each
+foot is and how far off the floor, how the arms swing against the legs, how the trunk
+rises and rolls. A step plants: the foot behind stays on its line while the one in
+front lifts. Seated, the legs fold forward and dangle; lying, they are still. A change
+of pose is eased with a small hop (`lia-atlas.ts::shapeAt`, `SETTLE_SECONDS`), never
+cut, and reduced motion places the pose at once. The figure stands ON its floor point:
+each view is painted from above, its bottom edge being the toe of the near foot, so
+the picture is set down by `LIA_SINK` until the soles meet the ground, and each sole
+casts a small shadow of its own that stays on the floor and thins while the foot is
+lifted. Hung by its bottom edge, the figure stood above its shadow and seemed to float.
+
+**Texture envelope.** A prop sprite kept for the visit is cropped to what it paints
+(`art/sprite-trim.ts`). A sprite is allocated on its prop's conservative frame (the
+footprint, a headroom of at least 2.5 tiles, margins), and most of that frame stays
+transparent: measured on the art tour of `smoke/world-art.spec.ts` at night, 93 MiB
+of prop sprites were allocated for 37 MiB painted, and the richer garden had taken
+the tour to 145 MiB against its 128 MiB ceiling. Cropped, the same tour reads 80.5 MiB
+at night and 67.3 MiB by day, the little theatre and the small jokes included. The anchor moves with the crop and the scale is kept, so
+drawing, masks and picking, all anchor-relative, are unchanged: four reference views
+(day and night, zoom 0.55 to 1.8, balanced and high quality) compare pixel for pixel
+before and after. A two-pixel transparent margin is kept so that filtering reads at the edge
+what it read on the full frame. The frames of a reaction are not cropped: they pass
+through their own bounded cache. A surface that cannot be read back is kept whole.
+
+**Texture lifetime.** Low and balanced quality share the same baked density.
+The display resolution and animation policy follow the selected quality, while
+the fixed density avatar and inhabitants' caches survive all quality changes.
+Static textures declare whether they take the ambient tint. A change of baked
+light releases the previous colours, including daylight colours, and keeps
+masks and baked ground shadow shapes. Weather and the unlit parts of the day can
+change without churning textures.
+
+Static colour props reuse the measured crop and column coverage when the same
+authored object is painted under a different light. The renderer keeps this
+geometry under a byte and entry budget. The actual density, season and sign
+text must match, and the new source frame must fit the layout. Tint leaves the
+painted alpha footprint intact, so the daylight paint can reuse the crop even
+when the same artwork was first measured at night. It can copy directly with
+a compatible layout and a live context. Tinted art and the garland retain the
+one-pixel read before copying. Chromium's accelerated rasterizer otherwise
+changes the garland's thin strokes. The full trim handles missing or incompatible
+layouts and context loss. Reactions, masks and one-shot photos keep their own
+paint paths.
+
+The renderer protects the entire visible floor. An offscreen chunk can wait in
+a reserve capped by `FLOOR_RESERVE_BYTES` in the renderer and counted towards
+the existing texture budget.
+Returning chunks rejoin the visible set before the oldest offscreen chunks are
+released. Closing the renderer releases both sets and clears its layout cache.
+The first view of an undiscovered painting or floor still pays for its creation.
+
+**Remarks.** On arrival LIA may say one short line about the place, the hour or the
+sky (`world.lia_life.*`, six languages, informal register; a test holds every
+declared line present in each locale). The scene owns the bubble
+(`WorldSpeech.muse`): one at a time, never two in quick succession, only while
+LIA is on screen and no private panel or conversation is open. A remark is
+`ambient`: it yields to every real notice, never brings LIA to its person and is
+not announced to assistive technology, since it carries no information. Bubbles
+now take the width of their text.
+
+**Written remarks** (`WORLD_REMARKS_ENABLED`, on by default; ADR-365 amendment). The
+slot `world_companion_remarks` may write LIA's lines in the personality the account
+chose and in its language. The economy is in what is asked: LIA draws its itinerary
+`LIA_PLAN_AHEAD` stops ahead (`lia-life.ts::replenish`, redrawn when the weather or the
+night turns), and a lot is asked for every other of its next stops, up to
+`WORLD_REMARKS_LOT_SIZE` (`lia-remarks.ts::WrittenRemarks`): only while a remark could
+be shown (a connected account, LIA on screen, bubbles on, no panel or conversation,
+LIA not at work), and only when no written line waits anywhere ahead. Where lines were
+written LIA speaks there, once; a line the bubble could not show is kept for the visit.
+Local exploration is never offered a source. The browser sends identifiers of closed
+vocabularies only (`POST /world/companion/remarks`: the stops, and the scene as
+`time_of_day`, `weather`, `season`); every sentence the model reads is the server's
+(the versioned prompt, `world_companion_places.txt`, the personality instruction), and a
+test holds the places file equal to `LIA_HAUNTS`. The call enters the World's one
+accounted door (`translation.py::accounted_translation` with `remarks.REMARKS`): a short
+answer on the slot's own cap, both usage ceilings, billed to the account, a content-free
+decision row filed as `world_remarks`. `WORLD_REMARKS_LOTS_PER_DAY` bounds an account
+besides them. A cut, malformed or late answer is a failure, never repaired: the route
+answers 503, the browser stays quiet for a while (an hour after a ceiling) and the
+authored lines speak, as they do when the switch is off. Nothing is stored.
+
+A line is held to what the bubble shows whole (`remarks.py::line_bound`): 130 characters,
+64 in Chinese, whose glyphs are twice as wide; a longer line refuses the lot, it is never
+cut to fit. The prompt keeps the companion free of grammatical gender. Measured on
+2026-11-18 on the proof account (six lots, three languages, five scenes): every line
+written, 2.3 to 3.5 s a lot, about 1,100 prompt and 400 completion tokens a lot (twice
+the first estimate: the personality instruction and the record weigh more than
+expected), 0.0003 EUR a lot on the dev slot. With the former bound of 160, three lines in
+thirty came back cut by the bubble, and French lines agreed with a masculine companion;
+the bound and the prompt were corrected, and one gendered slip in eight remained on the
+verification lot before the prompt's last precision.
+
+The scene revision moved with the map; regenerate with `node
+scripts/world-catalogue.cjs` after any authored change. Verification entry points:
+`garden-trees`, `garden-places`, `garden-life`, `lia-life`, `garden-art-bounds`,
+`seasonal-trees`, `world-life`, `theatre-house`, `whimsy`, `sprite-trim`,
+`art-oracle-graph`, `lia-stance`, `lia-cutout`, `prop-sort`, `lia-remarks` and
+`useWorldRemarks` unit suites, with
+`tests/unit/domains/world/test_remarks.py` on the server. Day and night pictures were
+reviewed on a throwaway bench over the real renderer; that bench is not part of the
+repository, and desktop pictures qualify neither a phone nor a Raspberry Pi.
+
+### A world that answers, and LIA's living face (g34)
+
+The owner asked for the small animations to be polished, for new ones that are funny,
+offbeat and cheeky, at random or on an action, for the person and LIA alike to set off
+as much of the scene as possible, and for LIA's face, which stood frozen, to come alive.
+Everything below stays inside the same Canvas renderer, baked sprites, scene clock and
+reduced-motion contract, calls no model, sends nothing and stores nothing.
+
+**Why the face was frozen.** The atlas built the face rig with no entropy and never
+played a blink: the rig then moves on a change of state and on nothing else. The face
+now has four lives, all on the scene clock (`art/lia-atlas.ts::enliven`, no timer):
+
+- the rig's own (`lifeRandom`, seeded): mimics of the mouth and, now and then, a whole
+  small scene;
+- its eyes (`art/lia-face-life.ts`): a blink every few seconds, sometimes two, and a
+  glance aside; a clock that jumped (LIA was out of sight) restarts the schedule, so
+  nothing is ever owed and no blink bursts on re-entry;
+- its gaze (`gazeToward`): where real work sends it first, else what was just set off
+  beside it (`LiaLife.attention`), else its person within `LIA_WATCHES` tiles, else its
+  own glances;
+- its mouth: it speaks while one of its bubbles is being said (`renderer.liaPresence`,
+  `SPEAKING_MS`), with the rig's own speaking pose.
+
+**The visor is a screen.** `art/lia-face.ts` paints what a face cannot do: for a passing
+feeling (`lia-feelings.ts`) the eyes become hearts, notes, spirals, chevrons, arcs,
+stars or the flat lines of a doze. `LIA_FACES` gives each feeling the rig expression
+that acts it and, for some, a glyph; `LiaVisor` changes feeling behind a blink of its
+own (shut on the old one, open on the new) and lets it lapse. Real work and what it
+expresses always show instead (`LiaAtlas.working`). A photograph is a still
+(`alive: false`): no blink to be caught in. Under reduced motion nothing blinks or
+wanders and a glyph holds one frame.
+
+A feeling comes from where LIA is (`Haunt.feels`, on arrival: five seconds, or the whole
+rest), from a greeting, or from a prank played in its sight (below). Like `play` and
+`quip`, it is a one-shot of LIA's day (`LiaLife.feel`) that the runtime serves
+(`renderer.feelLia`).
+
+**Everything answers.** `cosmetic-interactions.ts` now gives a response to some
+thirty-five kinds of object, in three families:
+
+- an object with a turn of its own (`flamingo`, `mole`, `hive`, `scarecrow`,
+  `pinwheel`, `birdbath`, `boat`, `gnome`, `frog`, `tree`, `vegetable`, `garland`,
+  `trunk`, `spotlight`);
+- plain scenery that only answers a poke (`nudge`): `prop-antics.ts::NUDGES` says how
+  each kind moves (hop, shake, squash, sway, spin, tip, bob) and what flies off it
+  (`art/antic-bursts.ts`: dust, leaves, sparkles, drops, a ladybird, a pair of eyes in
+  a shrub);
+- what bends as somebody walks through it (`BRUSHES`: tall grass, flowers, shrubs,
+  mushrooms). The person, LIA and visitors all bend it (`CosmeticScene.brush`,
+  `BRUSH_REACH`), in a pool of effects of its own so that a meadow in motion never
+  keeps a poked object from answering.
+
+An object never gets a new texture to move: `reactionMotion` and `brushMotion` return a
+`Motion` (offset, turn, lean, scale) that `renderer.drawMoved` applies to the baked
+sprite about its foot, and to the mask that cuts the actors standing behind it. A
+response is painted in three places (`art/antics.ts`): on the floor under the scene, in
+the object's own depth layer, and in the air over everybody. Under reduced motion a
+turn holds one telling frame or shows nothing (`heldFrame`).
+
+The turns, each a pure function of its phase with a unit test:
+
+- the flamingo spins a whole number of turns on its wire leg; after dark the same poke
+  calls a saucer instead (`CosmeticScene.answering`, response `saucer`): it lights its
+  beam, takes the flamingo up and puts it back. On clear nights it also comes by itself
+  every `SAUCER_EVERY` seconds (`art/sky-visitors.ts`);
+- the mole never comes up where it was called: another hill answers, and whoever reads
+  the sign is answered from the hill beside it, with a long raspberry;
+- the bees leave the hive and harry whoever poked it for a few seconds
+  (`CosmeticTarget.by`, `AnticScene.quarry`: the person, or LIA);
+- a crow lands on the scarecrow's hat, caws twice and leaves; the pinwheel races
+  (`pinwheelFlick`, whole turns, so nothing jumps afterwards); the birdbath splashes; a
+  fish jumps the boat and a smaller one jumps back;
+- the gnome plays dead: it tips over stiffly, lies perfectly still, and springs up. The
+  roaming gnome is now pickable (`renderer.pickProp` inserts every roaming prop);
+- the startled frog leaps at once; a shaken tree drops leaves of the season and one
+  windfall by species, and its squirrel comes down to scold; the mole helps itself to a
+  carrot in the vegetable patch; the festoon runs its lights;
+- in the theatre a jack-in-the-box springs out of the property trunk
+  (`art/antics-stage.ts::jackAt`, with the overshoot of a real spring), and a spotlight
+  follows whoever asked for it within `LIMELIGHT_REACH`.
+
+Two things happen with no poke at all: a paper plane is thrown from the roof by day and
+lands on the lawn (`paperPlaneAt`), and the snail race has a rival that leads all the
+way and stops short of the pennant (`rivalSnailAt`). The rubber duck now rides the
+ripples of a cast when somebody fishes (`duckRocked`).
+
+Rules that kept the scene usable: a click on something that cannot be reached is still a
+place to walk to (`runtime.ts`); a tree is shaken by the lower part of its picture only
+(`onTreeTrunk`, `TRUNK_SHARE`), so a click on a crown stays a walk behind it, as before;
+idle, LIA's face rests on its mood's expression and a feeling only passes over it (only
+the acting state, never the expression, says LIA is at work); the interaction key never prefers scenery to a person,
+a seat or an activity (`SceneInteractions.idle`); flowers still take no click and only
+bend; an authored activity is never a decorative target, as before.
+
+**Sounds.** Each turn a person sets off is heard on the moment the picture shows it
+(`cosmetic-controller.ts::TIMED_CUES`: the mole's raspberry once it is out, the gnome's
+thud as it meets the lawn, the latch as the jack springs), through the same player,
+preference, volume and one-cue budget as before (`audio/cosmetic-cues.ts`). Twelve short
+cues were generated once (`scripts/world-decor-audio.py`, which now pays only for what the
+manifest lacks; 223 credits), and the tree, the birdbath, the boat and the frog reuse the
+leaves and the splash. After dark the flamingo's poke sounds as the saucer that answers
+it (`runtime.ts` asks the renderer for the response, not the object). LIA's own taps and
+its haunts' turns stay silent: a companion fiddling all day would never stop making
+noise. The terrace ambience changed the same day (`scripts/world-terrace-audio.py`): a soft
+original bossa-tinged tune, small waves and, twice a loop, clinking glasses in the
+background, three generated layers each set to its own loudness, then mixed into one
+seamless thirty-second loop mastered like every ambience; the cicadas were retired.
+
+**LIA sets things off, and has an opinion.** More of its haunts set off the object they
+are about (`play`), and a place may name another kind nearby, of which the nearest
+answers (`Where.plays`: the stage calls the spotlight, the kitchen garden the carrot
+thief). On its way somewhere it gives a tap to the plain scenery it passes within
+`TAP_REACH` (`tapInPassing`: a rock, a lamp post, a side table; never what already bends
+under its feet, and not more often than `TAP_EVERY`), and standing at a place it now and
+then fiddles with what is within `FIDGET_REACH`, looking at it (`fidget`). Neither draws
+on LIA's seed: the same seed lives the same day, stop for stop (a test holds it). Over
+twenty simulated minutes that is about a dozen taps, a fidget or two and a dozen turns
+set off at its haunts. When the person sets something off within `LIA_NOTICES_WITHIN` tiles and LIA is
+not at work, `lia-life.ts::noticeLia` sends its eyes there, crosses its face with the
+feeling the prank calls for (`LIA_REACTIONS`), turns it round if it stands idle, and
+may have it say a line (`world.lia_life.reactions.*`, thirteen groups, six languages,
+held by the same test as its other lines).
+
+**Three objects were not in sight.** The bench showed the scarecrow wholly behind a
+fruit tree, one molehill behind a shrub and the pinwheel half behind the willow. They
+moved into the open (scene 22), and `garden-places` now holds every object that gives a
+turn clear of the crowns in front of it, with the scarecrow's former place as the
+fixture that proves the guard sees a hidden object.
+
+**What it costs.** No texture was added: an object moves as the sprite it already has,
+and every turn is a handful of shapes drawn live for the seconds it lasts. An idle
+frame pays for none of it: the scene hands back the same two empty maps while nothing
+answers and nothing bends (`CosmeticScene.playing`, a test holds their identity), the
+renderer then asks no object for a motion (`WorldRenderer.stirring`), the two response
+passes are skipped, and who is walking is asked four times a second, when the brush is
+due. LIA's face is compared, never serialised, on the frames nothing changed, and its
+glow is one pale shape behind each eye, never a canvas shadow blur. Measured on
+2026-11-18 on the throwaway bench (1280×720, `balanced`, garden view, the installed
+Chrome): 1.0 to 1.4 ms a frame on a desktop with or without the lot's motion, and the
+same 31.7 to 33.3 MiB of textures in every case; on a software canvas with the
+processor throttled four times, a median of 16.5 ms with LIA and the person in view,
+16.9 ms under reduced motion, and 20.2 ms while eight responses play at once. A bench
+on one machine qualifies no phone: the figures say where the cost is, not what a device
+will show.
+
+Verification entry points: `lia-face`, `prop-antics`, `antics`, `antics-paint`, and the additions to
+`lia-atlas`, `lia-life`, `cosmetic-scene`, `cosmetic-catalogue`, `scene-interactions` and
+`garden-places`. Every turn was reviewed as a film strip (one canvas per instant) on the
+throwaway bench; as before, that is a drawing tool and qualifies no device.
 
 ### Authoritative cabinet games
 
@@ -806,8 +1235,27 @@ The native activity host opens the [arcade panel](../../apps/web/src/features/wo
 from the authored cabinet binding and its canonical front approach. Keyboard
 grids expose coordinates and piece names, four-in-row exposes gravity columns,
 and a Reversi pass is an explicit server-authorized choice. Piece transitions
-respect reduced motion. Countdown text follows server time and does not announce
+respect reduced motion. Ivory, wood and felt board surfaces have distinct piece
+shapes; lobby previews and game objectives share the same translated vocabulary.
+Only contiguous confirmed board revisions animate: initial snapshots, reconnection
+and new rounds render their current position directly. Countdown text follows server time and does not announce
 every second to assistive technology.
+
+The boards are read at a glance. `games/board-insight.ts` holds reading aids over the
+confirmed board only: nothing there decides a move or a result, and nothing is sent.
+In four-in-row a column is ONE control laid over the whole column: under the pointer
+or the keyboard focus the piece waits above it and the cell it would land in is
+ringed, both read by the sheet from the button's own state, so they cannot disagree.
+A cell a move may be played on previews the piece faintly, and a legal Reversi cell
+carries a ring; a preview is `aria-hidden` and is never a `data-world-piece`. Reversi
+shows each side's count in its player chip, said in words for assistive technology.
+The line that won is lit from the server's verdict alone (`wonCells`: a finished
+round, a named winner, that winner's own line), and the status states how the round
+stands (`gameOutcome`, `isYourTurn`). What the last confirmed move changed stays
+marked until the next one. On a wide screen the board gives up size before the dialog
+scrolls, result and rematch included (`arcade.css`, `--arcade-board`); a phone keeps
+its width and scrolls. Entry points: `board-insight`, `game-boards`, `game-status`
+and `arcade-panel` unit suites, `smoke/world-arcade*.spec.ts` in the browser.
 
 The [game client](../../apps/web/src/features/world/game-client.ts) retains one
 pending command and the exact rendered round, revision and transport generation.
@@ -866,7 +1314,9 @@ precedes reaction and sound. Moving fauna can update the bounded approach intent
 Manual input, pause, ownership withdrawal and disposal fence pending sounds.
 Pure decor shows a pointer/footprint without action text; native features retain
 their labels and binding priority. Flowers and birds have no click interaction;
-birds remain part of ambient artwork.
+birds remain part of ambient artwork. The responses added since (a turn of its own for
+the garden's and the theatre's objects, a nudge for plain scenery, grass that bends) are
+described in « A world that answers, and LIA's living face (g34) ».
 
 Lamps toggle locally and screens cycle finite authored illustrations. Three
 machines have distinct moving mechanisms. The fountain has one avatar toss,
@@ -894,3 +1344,36 @@ the one-time ElevenLabs generations and measured charges. Superseded local/CC0
 receipts remain historical; every active decor cue is a generated ElevenLabs asset. Physical
 platform limits and the refinement evidence are in the
 [refinement ledger](../superpowers/qualification/2026-10-27-world-feedback-refinement.md).
+
+## Language Quarter
+
+The public station and café east of the Theatre open the [private Language Quarter](LANGUAGE_QUARTER.md) with the chosen venue. Both counters and the return lane use the shared campus catalogue and authoritative navigation.
+
+The quarter's town hangs strings of lights along its roofs, round the bandstand's eaves, down the
+tourist office's dome and between the gate's pennants (owner's request, 21 Nov). A house's roof is
+declared once, in `art/quarter-roofs.ts` (eave, ridge, overhang, parapet, and the edge the street
+sees: a fascia, a gable's rakes, flared eaves, a parapet's top, a mansard's lip, a wall's top):
+its recipe builds the roof from it and its string hangs from that edge, on the sprite as in the
+night glow (`atmosphere.ts`), which never paints a house. Measured with the whole quarter in view
+at night: about 190 more halos, a frame rendered in 1.5 ms instead of 0.8 at the median (2.9 ms
+instead of 1.8 at p95), textures unchanged (the strings are painted on sprites already cached).
+
+A keeper no longer stands still at its door (owner's request, 24 Nov): its post is a `round` in
+`quarter-folk.ts`, a long while at its door turned to the street, then a few steps to stops along
+its own front (before its window, out in the street looking up and down it, at the other end) and
+back, within `KEEPER_ROUND_RADIUS` of its door; a stop a lamp or a table stands on slides along
+the front, reached in a few straight steps or dropped. Its clock stops while it attends to the
+person, as a stroller's does, and its hands leave the counter while it walks. The market's and
+the tourist office's keepers walk rounds of their own about the stall and the kiosk.
+
+When it rains, the quarter's people and LIA open a small umbrella out under the sky (owner's
+request, 24 Nov), never the person's avatar nor a visitor's: `art/umbrella.ts` holds the rule
+(`underRain`: raining, outside every covered zone, not seated under a roof — the bandstand,
+`shelter.ts::keepsDry`), the hand that holds it (the one the work leaves free; the musician, both
+hands playing, wears his on his hat), the canopy and the raised arm baked into the character's own
+sprite, LIA's painted over its cut-out body (near arm raised, shaft behind the head, canopy leaning
+toward the hand, let go when lying down), and the name plates and bubbles raised over it. Each
+character's colour stands apart from its hair and its hat (owner, 25 Nov), the town's colours
+shared out evenly (`umbrellaColours`). Measured on the grand-rue in steady state: about 1 ms a
+frame at the median, rain or not; the quarter's sprites take 3.7 MiB dry and 5.0 MiB in the rain,
+inside their 6 MiB bound; the whole quarter at the smallest zoom, 114 MiB of textures in the rain.

@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 from langchain_core.messages import HumanMessage
-from pydantic import BaseModel
 
 from src.infrastructure.llm import structured_output as so
+from src.infrastructure.llm.output_schema import OutputSchema
 
 
-class _Schema(BaseModel):
+class _Schema(OutputSchema):
     x: str
 
 

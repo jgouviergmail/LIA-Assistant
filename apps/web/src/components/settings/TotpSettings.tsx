@@ -223,7 +223,11 @@ export function TotpSettings() {
             <Button variant="outline" onClick={() => setEnrollment(null)} disabled={busy}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleConfirm} disabled={busy || confirmCode.trim().length < 6}>
+            <Button
+              onClick={handleConfirm}
+              disabled={confirmCode.trim().length < 6}
+              isLoading={busy}
+            >
               {t('settings.security.totp.enroll_confirm')}
             </Button>
           </DialogFooter>
@@ -239,7 +243,7 @@ export function TotpSettings() {
           </DialogHeader>
           <ul data-selection-assist="off" className="grid grid-cols-2 gap-2 font-mono text-sm">
             {(backupCodes ?? []).map(code => (
-              <li key={code} className="select-all rounded bg-muted px-2 py-1 text-center">
+              <li key={code} className="select-all rounded-lg bg-muted px-2 py-1 text-center">
                 {code}
               </li>
             ))}
@@ -267,7 +271,18 @@ export function TotpSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDisable} disabled={busy} variant="destructive">
+            <AlertDialogAction
+              // Busy, never disabled: the focused confirm keeps the keyboard, the guard refuses.
+              aria-disabled={busy || undefined}
+              onClick={event => {
+                if (busy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleDisable();
+              }}
+              variant="destructive"
+            >
               {t('settings.security.totp.disable_confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -287,7 +302,16 @@ export function TotpSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRegenerate} disabled={busy}>
+            <AlertDialogAction
+              aria-disabled={busy || undefined}
+              onClick={event => {
+                if (busy) {
+                  event.preventDefault();
+                  return;
+                }
+                void handleRegenerate();
+              }}
+            >
               {t('settings.security.totp.regenerate')}
             </AlertDialogAction>
           </AlertDialogFooter>

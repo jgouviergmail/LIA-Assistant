@@ -97,6 +97,41 @@ et [l'atelier](technical/WORKBENCH.md). Ce qu'un clic demande à LIA depuis ces 
 autre porte, un contexte borné à part : un appel, une proposition, rien d'écrit chez le fournisseur
 ([ADR-372](architecture/ADR-372-What-LIA-Does-From-The-Tools-A-Click-A-Call-A-Proposal.md), [TOOL_ASSISTS](technical/TOOL_ASSISTS.md)).
 
+## Ateliers et espaces privés
+
+Cinq espaces vivent à côté de la conversation, chacun dans un contexte borné qui ne passe
+pas par le graphe LangGraph : leurs appels de modèle partent de créneaux natifs, sont
+réservés avant l'envoi et comptés dans les deux plafonds de dépense
+([ADR-272](architecture/ADR-272-Every-Platform-Paid-Token-Answers-To-Both-Ceilings.md)),
+et chaque capacité s'éteint sans effacer ce qui a été gardé
+([ADR-280](architecture/ADR-280-Complete-Capability-Control.md)).
+
+- **Rédaction** (`domains/writing/`) : le contenu est chiffré et versionné ; une proposition
+  de LIA porte sur la révision qu'elle a lue et ne s'écrit qu'à l'acceptation, lue en
+  modifications suivies ; l'édition Word passe par le moteur natif auto-hébergé
+  ([ADR-398](architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md),
+  [WRITING_WORKSPACE](technical/WRITING_WORKSPACE.md)).
+- **Média** (`domains/media/`) : un programme TV lu à des sources XMLTV déclarées par pays et
+  stocké par génération (un rafraîchissement raté garde la dernière bonne), le cinéma lu chez
+  TMDB, une alerte « film de ma liste » revendiquée une fois par journée TV
+  ([ADR-401](architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md),
+  [MEDIA](technical/MEDIA.md)).
+- **Théâtre et Quartier des langues** (`domains/training/`, `domains/language_learning/`) : une
+  séance n'est pas une discussion et ne nourrit ni mémoire ni journal ; le carnet planifie ses
+  révisions par FSRS sans modèle ; la voix passe par la clé Live de la personne, sur un agent de
+  répétition vide ([ADR-396](architecture/ADR-396-Private-Practice-The-Theatre-And-The-Language-Quarter.md),
+  [THEATRE](technical/THEATRE.md), [LANGUAGE_QUARTER](technical/LANGUAGE_QUARTER.md)).
+- **Concentration** (`domains/focus/`) : des intervalles déterministes, sans modèle ni exécution
+  de conversation, partagés entre pairs connectés sans rien révéler du travail de chacun
+  ([ADR-392](architecture/ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md),
+  [FOCUS](technical/FOCUS.md)).
+
+Deux balayages hors tour complètent ces espaces : l'analyse de la boîte de réception juge
+chaque mail une seule fois (un tri, puis un brief sur deux créneaux dédiés) et tout écran lit
+ce jugement ([ADR-399](architecture/ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md)) ;
+les alertes météo évaluent les seuils de la personne sans aucun modèle
+([ADR-397](architecture/ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md)).
+
 ## 📋 Table des Matières
 
 - [Vue d'Ensemble](#-vue-densemble)
@@ -384,7 +419,7 @@ apps/api/src/
 │   │   ├── security.py          #    SecuritySettings (OAuth, JWT, cookies)
 │   │   ├── database.py          #    DatabaseSettings (PostgreSQL, Redis)
 │   │   ├── observability.py     #    ObservabilitySettings (OTEL, Prometheus)
-│   │   ├── llm.py               #    LLMSettings (8 providers configs)
+│   │   ├── llm.py               #    LLMSettings (LLM defaults; provider keys live in the database)
 │   │   ├── agents.py            #    AgentsSettings (SSE, HITL, Router)
 │   │   ├── connectors.py        #    ConnectorsSettings (Google APIs, rate limiting)
 │   │   └── advanced.py          #    AdvancedSettings (pricing, i18n, features)
@@ -645,7 +680,7 @@ class AgentService:
 
 **Problème résolu** : Le fichier monolithique `config.py` (1782 lignes) était devenu difficile à maintenir, tester et naviguer.
 
-**Solution** : Split en **9 modules thématiques** via multiple inheritance pattern.
+**Solution** : Split en modules thématiques via multiple inheritance pattern (9 au découpage ; **64** mesurés le 2026-11-28, une classe de réglages chacun).
 
 #### Structure
 
@@ -655,14 +690,14 @@ src/core/config/
 ├── security.py           # SecuritySettings (OAuth, JWT, session cookies)
 ├── database.py           # DatabaseSettings (PostgreSQL, Redis, pool config)
 ├── observability.py      # ObservabilitySettings (OTEL, Prometheus, Langfuse)
-├── llm.py                # LLMSettings (7 LLM providers configs)
+├── llm.py                # LLMSettings (LLM defaults; provider keys live in the database)
 ├── agents.py             # AgentsSettings (SSE, HITL, Router, Planner, Memory)
 ├── connectors.py         # ConnectorsSettings (Google APIs, rate limiting)
 ├── voice.py              # VoiceSettings (Edge TTS, voice comments)
 ├── usage_limits.py       # UsageLimitsSettings (per-user quotas + instance daily budget, ADR-216)
 ├── demo.py               # DemoSettings (demonstrator mode: signup ceiling, purge, capabilities)
 └── advanced.py           # AdvancedSettings (pricing, i18n, feature flags)
-# (extract — the package composes ~30 domain settings modules into one Settings class)
+# (extract — the package composes 64 domain settings modules into one Settings class)
 ```
 
 #### Multiple Inheritance Composition
@@ -703,14 +738,13 @@ class Settings(
 from src.core.config import settings
 
 # Accès direct à tous les fields (identique)
-settings.openai_api_key
-settings.postgres_url
+settings.database_url
 settings.redis_url
 settings.router_confidence_high
 ```
 
 **Bénéfices** :
-- ✅ **Maintenabilité** : 9×~200 lignes vs 1782 lignes
+- ✅ **Maintenabilité** : 9×~200 lignes au découpage vs 1782 lignes (aujourd'hui 64 modules, le plus gros `agents.py` à 3 566 lignes — voir [GUIDE_CONFIG_ARCHITECTURE](guides/GUIDE_CONFIG_ARCHITECTURE.md))
 - ✅ **Testabilité** : Tests unitaires par module
 - ✅ **Performance IDE** : Autocomplétion 3× plus rapide
 - ✅ **SRP respecté** : 1 module = 1 préoccupation
@@ -882,12 +916,12 @@ class BaseGoogleClient:
 │                    SEMANTIC ROUTER PIPELINE                          │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                      │
-│  Query → OpenAI Embeddings (1536D)                                   │
+│  Query → Embeddings (1536D)                                          │
 │                  │                                                   │
 │                  ▼                                                   │
 │  ┌──────────────────────────────────────────────────────────────┐   │
 │  │ NIVEAU 1: SemanticDomainSelector                              │   │
-│  │ 11 domaines → Filtrage → 1-3 domaines pertinents             │   │
+│  │ 27 domaines → Filtrage → 1-3 domaines pertinents             │   │
 │  │ Seuils: PRIMARY=0.75, SECONDARY=0.65                         │   │
 │  └──────────────────────────────────────────────────────────────┘   │
 │                  │                                                   │
@@ -899,7 +933,7 @@ class BaseGoogleClient:
 │  └──────────────────────────────────────────────────────────────┘   │
 │                  │                                                   │
 │                  ▼                                                   │
-│  RÉSULTAT: 45+ tools → 3-8 tools (réduction 80-90%)                 │
+│  RÉSULTAT: 356 tools → 8 tools au plus (réduction ~98%)             │
 │                                                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -3711,7 +3745,7 @@ async with TrackingContext(user_id, run_id) as tracker:
 - **Vision LLM configurable** : type `vision_analysis` (35ème type LLM), modifiable via Admin UI
 - **Sécurité stricte** : isolation par `user_id`, MIME par magic bytes, anti-traversal UUID
 - **Cleanup dual** : reset conversation + scheduler TTL 24h (filet de sécurité orphelins)
-- **Un document d'un espace, joint comme copie** ([ADR-295](./architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md)) : `POST /attachments/from-knowledge-document` (`knowledge_copy.py`, la seule arête `attachments → rag_spaces`) copie le fichier stocké sous un UUID neuf, extrait le texte par le pipeline des espaces (quinze formats) et crée une ligne `origin = upload` — l'espace n'est jamais touché, la réinitialisation retire la copie ; seul un document `ready` est proposé, les deux gardes de capacité portent la route, et une coupe du texte est ÉNONCÉE au modèle. `GET /rag-spaces/documents` liste les documents de chaque espace, actif ou non, page et total exact
+- **Un document d'un espace, joint comme copie** ([ADR-295](./architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md)) : `POST /attachments/from-knowledge-document` (`knowledge_copy.py`, la seule arête `attachments → rag_spaces`) copie le fichier stocké sous un UUID neuf, extrait le texte par le pipeline des espaces (quinze formats) et crée une ligne `origin = upload` — l'espace n'est jamais touché, la réinitialisation retire la copie ; seul un document `ready` est proposé, les deux gardes de capacité portent la route, et une coupe du texte est ÉNONCÉE au modèle. le sélecteur s'ouvre sur les espaces, puis `GET /rag-spaces/documents` liste les documents de l'espace choisi (`space_id`) ou, pour un nom tapé d'emblée, de chaque espace, actif ou non, page et total exact
 - **Une pièce jointe de mail se lit** ([ADR-296](./architecture/ADR-296-Mail-Attachments-Read-By-Text-Or-Vision.md)) : `EmailClientProtocol.download_attachment(max_bytes=)` sur les trois clients, une sélection partagée (identifiant, sinon nom ; un identifiant Gmail expire entre deux lectures), `agents/emails/attachment_content.py` (texte par `extract_text`, image ou scan par le slot `vision_analysis` en pages PNG bornées, coupe de pages énoncée), `get_email_attachment_tool` (borne appliquée AVANT téléchargement sur la taille listée, texte en parties, contenu externe, refus nommés, métrique `email_attachment_reads_total`)
 - **HEIC décodé côté serveur** : `pillow-heif` enregistré paresseusement (`infrastructure/media/heif.py`) aux trois sites qui ouvrent l'image d'un tiers
 
@@ -3796,7 +3830,7 @@ async with TrackingContext(user_id, run_id) as tracker:
 - **Table dédiée `rag_chunks`** : colonne pgvector `Vector(1536)` avec index HNSW — séparée de `store_vectors` pour isolation des espaces vectoriels
 - **Recherche hybride** : `final_score = alpha * semantic + (1 - alpha) * bm25`, BM25 via `BM25IndexManager` existant
 - **Tracking coûts** : intégré dans `TokenUsageLog`, `MessageTokenSummary`, `UserStatistics` via `EmbeddingTrackingContext`
-- **Ré-indexation admin** : `POST /rag-spaces/admin/reindex` avec Redis mutex, ALTER TABLE dynamique des dimensions, flag `rag_reindex_in_progress`
+- **Ré-indexation admin** : `POST /rag-spaces/admin/reindex`, cible durable par espace (modèle et dimension), générations coexistantes et bascule atomique après validation ; Redis coordonne les workers sans remplacer l'autorité SQL. La découverte des générations utilise un index compact, sans relire chaque vecteur ([ADR-150](architecture/ADR-150-RAG-Generational-Continuity.md)).
 - **Feature flag** : `RAG_SPACES_ENABLED=true` (default: true)
 - **Un dossier Drive est un arbre, et le compte est exact** ([ADR-297](./architecture/ADR-297-Drive-Folder-Is-A-Tree-And-The-Count-Is-Exact.md)) : `drive_walk.walk_drive_tree` (largeur, borné par `RAG_DRIVE_MAX_FILES_PER_SYNC` et `RAG_DRIVE_MAX_FOLDERS_PER_WALK`, coupe déclarée, raccourcis ignorés) partagé par la synchronisation et par `GET …/drive-sources/{id}/preflight` (classement avec les prédicats de l'ingestion, seuil `RAG_DRIVE_SYNC_CONFIRM_THRESHOLD` publié) ; `rag_drive_sources.folder_ids` route le push sur l'arbre ; un lien imbriqué est refusé (409 `drive_folder_nested`) ; chaque synchronisation dépose sa consultation (`space_read` publie son propre run hors de tout collecteur — `consultation_sink.collector_is_active`)
 - **System RAG Spaces** : espaces pré-chargés (FAQ built-in) avec `is_system=True`, lazy loading au premier accès, détection automatique des questions app-help via `is_app_help_query()`, et injection du App Identity Prompt pour les réponses self-descriptives (voir ADR-058)
@@ -3901,6 +3935,8 @@ Carnets de bord introspectifs donnant à l'assistant une personnalité vivante e
 | Enregistrement de réunion → compte rendu structuré : segments par fichier, la ligne `meetings` comme job durable, chaîne de moteurs reparcourue au traitement, modèle utilisateur comme contrat, un sérialiseur pour l'espace RAG / le PDF / l'e-mail, chaque unité payante comptée | [ADR-258](./architecture/ADR-258-Meeting-Recording-And-Structured-Minutes.md) | [MEETINGS.md](./technical/MEETINGS.md) |
 | Bibliothèque de formats de compte rendu : une référence (`builtin:`/`user:`) plutôt qu'une ligne, une seule précédence pour le choix (réunion → préférence → modèle → intégré), section `transcript` réécrite par parties sous la fenêtre de sortie effective, reformatage en place ou en compte rendu dérivé ; documents d'espaces téléchargeables, archivables, déplaçables avec leurs morceaux et leur fichier | [ADR-259](./architecture/ADR-259-Meeting-Template-Library-And-Reformatting.md) | [MEETINGS.md](./technical/MEETINGS.md), [GUIDE_RAG_SPACES.md](./guides/GUIDE_RAG_SPACES.md) |
 | Workboard : une ligne par ticket partagée par son propriétaire et son détenteur, sept colonnes, `SET NULL` sur le porteur (aucun `CHECK` croisant deux colonnes qu'une cascade touche), un balayage qui revendique UN ticket et solde depuis un résultat explicite, HITL hors du chat (le ticket porte le brouillon, un commentaire répond, rejeu sous verrou d'empreinte), source heartbeat rétrécie en SQL, des catégories du propriétaire et un couloir par catégorie (`SET NULL`, comptes exacts par case) | [ADR-276](./architecture/ADR-276-Workboard.md) | [WORKBOARD.md](./technical/WORKBOARD.md) |
+| Concentration : temps personnel déterministe, partage consenti, requête propriétaire de son unique appel natif, contenu effaçable distinct de la clôture et de la comptabilité | [ADR-392](./architecture/ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md) | [FOCUS.md](./technical/FOCUS.md) |
+| Rédaction privée, versions immuables, contrôle d’application des propositions LIA, copies liées à une version | [ADR-398](./architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md) | [WRITING_WORKSPACE.md](./technical/WRITING_WORKSPACE.md) |
 | Mes favoris : les sections de réglages épinglées appartiennent au COMPTE, la position du dock à l'APPAREIL ; le backend garde la forme d'un jeton et jamais la liste ; une seule mécanique flottante partagée avec le widget des yeux | [ADR-277](./architecture/ADR-277-Settings-Shortcuts-Dock.md) | — |
 | Yeux expressifs : un moteur pur sur les signaux existants (aucun appel LLM, aucun endpoint), le mouvement dans un rig qui publie `--rig-*` et une feuille de style qui ne fait que lire, le registre de chaque réponse déclaré par le modèle qui l'écrit, des sourcils et une bouche vivants (une respiration pour tout le visage, couplages écrits en valeurs absolues, mimiques et saynètes tirées d'un flux d'aléa séparé), un visage qui ne joue jamais deux fois la même chose (sourcils ancrés sur l'œil et pesés par leur mouvement, parole générée, performances déformées par canal, relâchés propres, saynètes comptées en temps de repos sur une horloge que l'hôte garde), le même widget sur la page d'accueil avec une position par surface | [ADR-240](./architecture/ADR-240-expressive-eyes-widget.md), [ADR-252](./architecture/ADR-252-Expressive-Eyes-Animation-Rig.md), [ADR-253](./architecture/ADR-253-Per-Turn-Expressivity-Annotation.md), [ADR-264](./architecture/ADR-264-Living-Brows-And-Mouth.md), [ADR-294](./architecture/ADR-294-A-Face-That-Never-Plays-The-Same-Twice.md) | [LANDING_PAGE.md](./technical/LANDING_PAGE.md), [apps/web/CLAUDE.md](../apps/web/CLAUDE.md) |
 | Boucles silencieuses : une famille de clés Redis déclare sa portée (une remise à zéro purge par famille, jamais par motif), un push traité met en file un réveil servi sous l'éligibilité COMPLÈTE, une source RAG qui suit un LIBELLÉ Gmail plutôt qu'une boîte | [ADR-260](./architecture/ADR-260-Redis-Key-Families-Scope-And-Reset-Purge.md), [ADR-261](./architecture/ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md), [ADR-262](./architecture/ADR-262-Opt-In-Mail-Label-RAG-Source.md) | [AI_ACT_TRACEABILITY.md](./technical/AI_ACT_TRACEABILITY.md) |
@@ -3924,7 +3960,7 @@ Carnets de bord introspectifs donnant à l'assistant une personnalité vivante e
 | Chaque euro que la plateforme paie pour une personne est tracé, affiché, attribué et compté, quelle que soit la modalité : un prédicat de persistance couvrant chaque famille du traceur, un compteur Google qui échoue fermé dans une alerte, chaque surface hors tour sous sa propre comptabilité, la route déclarée dans `google_api/spend_roads.py`, les images comptées au proxy sous un run id signé, `billed_cost_eur` | [ADR-272 (amendement)](./architecture/ADR-272-Every-Platform-Paid-Token-Answers-To-Both-Ceilings.md) | [USAGE_LIMITS.md](./technical/USAGE_LIMITS.md) |
 | Un échec d'outil est DIT, jamais deviné : un vocabulaire de statut dont chaque membre est produit et lu, un agrégat binaire dont `failed_steps` porte le partiel, un fait sur un canal (la directive d'honnêteté, plus conditionnée au diagnostic), un verdict STRUCTUREL en ReAct (`ToolMessage.status`), un prédicat de succès unique pour le registre, les métriques et la boucle, un ratchet contre la classification par les mots d'un message | [ADR-303](./architecture/ADR-303-Tool-Failure-Restitution.md) | [RESPONSE.md](./technical/RESPONSE.md) |
 | Aucune transaction ouverte pendant un appel réseau : un client connecteur jamais construit sur la session de son appelant (garde exacte), une porte unique vers le client actif d'une catégorie, des jobs qui committent avant chaque attente, les opérations de connecteur du tour qui terminent leur transaction, le tampon de clé API en fusion atomique à part, le flux Drive poussé borné et repris par comparer-et-échanger, les réveils servis un par un sous plafond (`PushWakeSweepStalled`), les rappels réclamés un par un, le webhook Telegram posé par le leader seul, WebSockets sans E/S, tas V8 borné | [ADR-304](./architecture/ADR-304-No-Transaction-Across-A-Network-Call.md) | [CONNECTORS_PATTERNS.md](./technical/CONNECTORS_PATTERNS.md) |
-| Un modèle d'image déclare son offre, un client par fournisseur la sert : des familles (OpenAI GPT Image, Qwen Image 3.0) qui déclarent qualités, tailles, paliers et facturation de l'image de référence, rien d'inservable ni tarifé ni proposé ni choisi, la retouche OpenAI sur le modèle configuré, une préférence résolue comme intention, le format de la personne appliqué une fois pour tous | [ADR-305](./architecture/ADR-305-Image-Model-Declares-Its-Offer.md) | [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) |
+| Un modèle d'image déclare son offre, un client par fournisseur la sert : des familles (OpenAI GPT Image, Qwen Image 3.0, Gemini Nano Banana 2.1) qui déclarent qualités, tailles, paliers et facturation de l'image de référence, rien d'inservable ni tarifé ni proposé ni choisi, la retouche OpenAI sur le modèle configuré, une préférence résolue comme intention, le format de la personne appliqué une fois pour tous | [ADR-305](./architecture/ADR-305-Image-Model-Declares-Its-Offer.md) | [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) |
 | La surface de requête Claude déclarée une fois et le cache de prompt façonné et facturé comme le fournisseur le mesure : huit modèles, une table mesurée (`core/claude_surface.py`), le point d'arrêt sur le préfixe statique quelle que soit la forme du système, l'écriture de cache facturée à son prix sur chaque porte, la même règle pour GPT-5.6/GPT-6 | [ADR-306](./architecture/ADR-306-Claude-Request-Surface-And-Billed-Prompt-Cache.md) | [LLM_PROVIDERS.md](./technical/LLM_PROVIDERS.md) |
 | Un connecteur qui ne demande rien à la personne appartient à l'instance : aucune ligne par compte, un prédicat unique (`connectors/keyless.py`), le fournisseur météo de la personne gagne et Google Weather est le défaut | [ADR-307](./architecture/ADR-307-Keyless-Connectors-Belong-To-The-Instance.md) | [CONNECTORS_PATTERNS.md](./technical/CONNECTORS_PATTERNS.md) |
 | Un drapeau fait du préfixe d'un tour ReAct celui du tour précédent : tous les outils liés et le contexte du tour après la question, une forme par fournisseur déclarée et vérifiée au démarrage, un repli compté ; jugé sur la moyenne des mécanismes de cache, puis confié au choix de chacun (ADR-311) | [ADR-308](./architecture/ADR-308-ReAct-Cross-Turn-Prompt-Cache.md) | [REACT_EXECUTION_MODE.md](./technical/REACT_EXECUTION_MODE.md) |

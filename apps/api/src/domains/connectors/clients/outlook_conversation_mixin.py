@@ -17,6 +17,9 @@ on a message it answered the verb of the answer (``PidTagLastVerbExecuted``: 102
 103 reply to all, 104 forward) with its instant — observed on a real mailbox right
 after a reply sent through Graph (2026-11-11). A reply filed under another subject
 leaves the conversation; that mark is then the only evidence left of it.
+
+A message moved to another folder has another id on Graph: it is found again by its
+``Message-ID`` (``find_by_message_id``), across every folder, the deleted items included.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ import structlog
 from src.core.mail_vocabulary import DRAFT_LABEL, SENT_LABEL, labels_of
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 from src.domains.connectors.clients.mail_conversation import Conversation, conversation_answer
+from src.domains.connectors.clients.message_id_header import plain_message_id
 from src.domains.connectors.clients.normalizers.microsoft_email_normalizer import (
     GRAPH_ANSWERED_MARK_EXPAND,
     normalize_graph_message,
@@ -67,7 +71,7 @@ class _ConversationHost(Protocol):
 
 
 def _quoted(conversation_id: str) -> str:
-    """A conversation id inside an OData string literal."""
+    """A conversation id, or a header, inside an OData string literal."""
     return conversation_id.replace("'", "''")
 
 
@@ -134,7 +138,45 @@ def _answered_body(answer: Mapping[str, Any] | None) -> Mapping[str, Any]:
 
 
 class OutlookConversationMixin:
-    """Conversations, read by their id."""
+    """Conversations, read by their id; a message, found again by its header."""
+
+    async def find_by_message_id(self: _ConversationHost, rfc_message_id: str) -> str | None:
+        """The id of a message carrying this ``Message-ID`` (``EmailClientProtocol``).
+
+        Args:
+            rfc_message_id: The header, as a mailbox handed it over.
+
+        Returns:
+            The id it has now, whatever its folder, or None (none carries it, or the header
+            is not plain).
+        """
+        plain = plain_message_id(rfc_message_id)
+        if plain is None:
+            return None
+        found = await self._make_request(
+            "GET",
+            "/me/messages",
+            params={
+                "$filter": f"internetMessageId eq '{_quoted(plain)}'",
+                "$select": "id",
+                # One message is asked for; the size still goes through the global cap.
+                "$top": str(apply_max_items_limit(1)),
+            },
+        )
+        ids = [str(item["id"]) for item in found.get("value") or [] if item.get("id")]
+        return ids[0] if ids else None
+
+    async def in_trash(self: _ConversationHost, message_id: str) -> bool:
+        """Whether the message's folder is the deleted items (``EmailClientProtocol``)."""
+        message = path_segment(message_id, connector_type=ConnectorType.MICROSOFT_OUTLOOK)
+        held = await self._make_request(
+            "GET", f"/me/messages/{message}", params={"$select": "parentFolderId"}
+        )
+        trash = await self._make_request(
+            "GET", "/me/mailFolders/deleteditems", params={"$select": "id"}
+        )
+        folder = str(held.get("parentFolderId") or "")
+        return bool(folder) and folder == str(trash.get("id") or "")
 
     async def get_conversation(
         self: _ConversationHost, message_id: str, max_messages: int

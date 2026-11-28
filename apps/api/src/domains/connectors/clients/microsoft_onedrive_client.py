@@ -592,6 +592,56 @@ class MicrosoftOneDriveClient(OneDriveChangesMixin, BaseMicrosoftClient):
             )
         return normalize_drive_item(raw)
 
+    async def upload_new_document(
+        self, name: str, data: bytes, parent_id: str = _ROOT
+    ) -> dict[str, Any]:
+        """Create a distinct document with Graph's explicit collision policy.
+
+        The pre-authorized upload URL carries its own short-lived authority.
+        Send no Graph credentials to it and never repeat an ambiguous commit.
+        """
+        _name_must_be_accepted(name)
+        if not data:
+            raise ValueError("The upload session needs a nonempty file")
+        segment = path_segment(name, connector_type=ConnectorType.MICROSOFT_ONEDRIVE)
+        with _name_must_be_free():
+            raw = await self._make_request(
+                "POST",
+                f"{_item_path(parent_id)}:/{segment}:/createUploadSession",
+                json_data={"item": {"@microsoft.graph.conflictBehavior": "fail", "name": name}},
+                max_retries=1,
+            )
+        upload_url = raw.get("uploadUrl")
+        if not isinstance(upload_url, str):
+            raise ValueError("Graph did not issue an upload session")
+        target = urlsplit(upload_url)
+        host = target.hostname or ""
+        if (
+            target.scheme != "https"
+            or target.username
+            or target.password
+            or target.port not in (None, 443)
+            or not host.endswith((".1drv.com", ".onedrive.com", ".sharepoint.com"))
+        ):
+            raise ValueError("Graph issued an unsupported upload endpoint")
+        size = len(data)
+        async with httpx.AsyncClient(
+            follow_redirects=False, timeout=WORKBENCH_UPLOAD_TIMEOUT_SECONDS
+        ) as client:
+            answer = await client.put(
+                upload_url,
+                content=data,
+                headers={
+                    "Content-Length": str(size),
+                    "Content-Range": f"bytes 0-{size - 1}/{size}",
+                },
+            )
+        if answer.status_code == status.HTTP_409_CONFLICT:
+            raise FileNameTakenError
+        if answer.status_code not in (200, 201):
+            raise ValueError("Graph did not confirm the new file")
+        return normalize_drive_item(answer.json())
+
     async def copy_file(
         self, file_id: str, parent_id: str | None = None, name: str | None = None
     ) -> dict[str, Any] | None:

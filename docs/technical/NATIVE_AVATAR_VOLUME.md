@@ -156,7 +156,10 @@ existing spring state.
 source-alpha sole landmarks independently for both variants. The
 [`body-stage writer`](../../apps/web/src/components/eyes/rig/body-stage-writer.ts)
 compensates stage rotation and scale about the selected support before applying
-the existing viewport constraint. Scenes release that support during flight.
+the existing viewport constraint. That constraint reads the visible viewport in
+the frame of the face's client rectangle (`clientViewport`, 2026-11-20): WebKit's
+follows the iOS keyboard pan, and the layout offsets left the body under the
+keyboard. Scenes release that support during flight.
 The rig also keeps contact withdrawn while the actual spring orientation is
 outside the grounded lean envelope, including interruption or replacement by
 another scene; its existing spring restores support as the body becomes upright.

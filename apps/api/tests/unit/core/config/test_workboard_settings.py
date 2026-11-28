@@ -45,6 +45,16 @@ class TestDefaults:
                 "workboard_max_children_per_ticket",
                 "WORKBOARD_MAX_CHILDREN_PER_TICKET_DEFAULT",
             ),
+            (
+                "workboard_max_predecessors_per_ticket",
+                "WORKBOARD_MAX_PREDECESSORS_PER_TICKET_DEFAULT",
+            ),
+            ("workboard_done_when_max_chars", "WORKBOARD_DONE_WHEN_MAX_CHARS_DEFAULT"),
+            (
+                "workboard_contract_max_criteria",
+                "WORKBOARD_CONTRACT_MAX_CRITERIA_DEFAULT",
+            ),
+            ("workboard_contract_max_passes", "WORKBOARD_CONTRACT_MAX_PASSES_DEFAULT"),
             ("workboard_max_runs_per_ticket", "WORKBOARD_MAX_RUNS_PER_TICKET_DEFAULT"),
             (
                 "workboard_hidden_rows_retention_days",
@@ -88,6 +98,15 @@ class TestOverrides:
             ("WORKBOARD_RUN_SWEEP_SECONDS", "5"),
             ("WORKBOARD_MAX_TICKETS_PER_USER", "0"),
             ("WORKBOARD_TITLE_MAX_CHARS", "1"),
+            # A ticket that may come after nothing makes the order unusable; one
+            # that may come after hundreds makes the brief unbounded (lot 29a).
+            ("WORKBOARD_MAX_PREDECESSORS_PER_TICKET", "0"),
+            ("WORKBOARD_MAX_PREDECESSORS_PER_TICKET", "51"),
+            # A contract the check could never read in one call, or no pass at all left as
+            # a setting an operator may choose: -1 is not "off", 0 is.
+            ("WORKBOARD_DONE_WHEN_MAX_CHARS", "99"),
+            ("WORKBOARD_CONTRACT_MAX_CRITERIA", "0"),
+            ("WORKBOARD_CONTRACT_MAX_PASSES", "-1"),
         ],
     )
     def test_out_of_range_values_are_refused_at_boot(

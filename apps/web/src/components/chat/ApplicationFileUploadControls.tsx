@@ -27,7 +27,7 @@ export function ApplicationFileUploadControls({
   copyPrefix: 'document_upload' | 'skill_file_upload' | 'plugin_file_upload';
   onAccepted: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const inputId = useId();
   const confirmButton = useRef<HTMLButtonElement>(null);
   const oversize = !!action.file && action.file.size > maxBytes;
@@ -53,7 +53,7 @@ export function ApplicationFileUploadControls({
       />
       {action.file && (
         <p className="break-all text-sm">
-          {action.file.name} — {formatFileSize(action.file.size)}
+          {action.file.name} — {formatFileSize(action.file.size, i18n.language)}
         </p>
       )}
       {oversize && (

@@ -233,6 +233,12 @@
       "goal": "Pasar de una búsqueda a un entregable limpio.",
       "src": "f712529a36af"
     },
+    "f.writing": {
+      "name": "Espacio de redacción",
+      "role": "Redactar documentos con ayuda opcional de LIA y revisar cada propuesta.",
+      "goal": "Controlar el texto guardado y elegir el destino de una copia.",
+      "src": "d98c2bbb56fc"
+    },
     "f.images": {
       "name": "Imágenes generadas",
       "role": "Crear o retocar una imagen con varios proveedores, cada uno con sus formatos y su precio a la vista; enriquecer la descripción si se pide, volver a encontrar una imagen pidiéndola, compartirla con una conexión.",
@@ -289,9 +295,9 @@
     },
     "f.workboard": {
       "name": "Tablero de trabajo",
-      "role": "Tickets confiados a LIA o a un par: ciclo de vida, preguntas planteadas en el ticket, resultado y coste.",
+      "role": "Tickets confiados a LIA o a un par: ciclo de vida, encadenamiento, contrato «Terminado cuando…» comprobado con lo realmente hecho, preguntas planteadas en el ticket, resultado y coste.",
       "goal": "Confiar un trabajo que va más allá de una conversación.",
-      "src": "b6502c335d28"
+      "src": "6c3199a9dcdd"
     },
     "f.notifications": {
       "name": "Notificaciones y canales",
@@ -383,6 +389,12 @@
       "goal": "Gestionar LIA sin buscar cada pantalla, manteniendo el control del cambio y de su resultado.",
       "src": "c02744de2ba8"
     },
+    "f.media": {
+      "name": "Medios",
+      "role": "La programación de TV de tu país y las películas en cartelera, en tu idioma: esta noche, la parrilla, una emisión completa, una película y su tráiler. Recibir un recordatorio, añadirla a tu agenda, guardarla en tu lista; LIA te avisa cuando una película de tu lista se emite en la tele.",
+      "goal": "Elegir qué ver esta noche o en el cine, sin una hora errónea ni un dato inventado.",
+      "src": "b9bf52ea077c"
+    },
     "f.nativeavatar": {
       "name": "Compañeros nativos animados",
       "role": "Eliges un estilo y sus variantes disponibles en el catálogo nativo. Las emociones, la mirada y los accesorios siguen la actividad y el contexto disponible. El volumen es un relieve aproximado del dibujo frontal; el dibujo fijo toma el relevo cuando la presentación o los recursos no permiten animación.",
@@ -391,15 +403,33 @@
     },
     "f.sms": {
       "name": "Mis SMS",
-      "role": "Archiva los textos enviados por el teléfono, resuelve remitentes y los muestra en chat, relaciones e inicio con acceso explícito del asistente.",
-      "goal": "Mantener un archivo personal consultable con permisos separados de recepción, push y modelo.",
-      "src": "4972a13608d3"
+      "role": "Archiva los textos que recibe el teléfono y los que envías a través de tu iPhone, resuelve los remitentes y los muestra como conversaciones en el chat, las relaciones y el inicio, con acceso explícito del asistente.",
+      "goal": "Mantener un archivo personal consultable y responder desde LIA sin proveedor de SMS, sin mezclar recepción, envío, push y acceso del modelo.",
+      "src": "75f5eb0bbcc1"
     },
     "f.world": {
       "name": "El mundo LIA",
       "role": "Un campus isométrico compartido con movimiento, mapa, LIA, conversaciones escritas públicas o directas, gestos, máquinas recreativas y fotos privadas. Tu nombre de cuenta y tu apariencia son visibles con tu consentimiento; las funciones y el hogar siguen siendo privados, y las traducciones consentidas respetan las cuotas habituales.",
       "goal": "Encontrar a otras personas y usar tu propio LIA en un lugar agradable sin compartir datos personales.",
       "src": "96725650a718"
+    },
+    "f.focus": {
+      "name": "Concentración",
+      "role": "Una tarea, un tiempo elegido y un balance privado; ayuda de LIA y sesiones con contactos bajo petición.",
+      "goal": "Avanzar a tu ritmo sin equiparar tiempo transcurrido y trabajo terminado.",
+      "src": "6c94397e9d15"
+    },
+    "f.languages": {
+      "name": "Barrio de los idiomas",
+      "role": "Practicar situaciones elegidas, guardar palabras en un cuaderno privado y repasarlas siguiendo un calendario.",
+      "goal": "Practicar un idioma a tu nivel y seguir el progreso a partir de las sesiones y los repasos.",
+      "src": "165aaac3b6c4"
+    },
+    "f.theatre": {
+      "name": "Teatro",
+      "role": "Ensayar una conversación difícil, leer una valoración global y observaciones concretas y elegir qué conservar.",
+      "goal": "Preparar las palabras y el siguiente paso antes de una conversación real.",
+      "src": "7ab091d76731"
     }
   },
   "flows": {

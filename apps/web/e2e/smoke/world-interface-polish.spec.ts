@@ -3,7 +3,7 @@ import { installApiCatchAll, registerRoutes } from '../fixtures/api-mock';
 import { dashboardShellMocks } from '../fixtures/dashboard-shell';
 import { makeTestUser } from '../fixtures/test-user';
 import { installInertWorldAdmission } from '../fixtures/world-session';
-import { enterWorld } from '../fixtures/world-admission';
+import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
 import { WORLD } from '../../src/features/world/definition';
 
 for (const theme of ['light', 'dark'] as const)
@@ -20,8 +20,8 @@ for (const theme of ['light', 'dark'] as const)
     const trigger = page.getByRole('button', { name: 'Explorer les lieux', exact: true });
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      if (width === 390)
-        await page.getByRole('button', { name: 'Commandes du monde', exact: true }).click();
+      // The places' directory lives in the world's commands menu at every width.
+      await revealWorldControls(page);
       await trigger.focus();
       await page.keyboard.press('Enter');
       const menu = page.getByRole('menu', { name: 'Explorer les lieux', exact: true });

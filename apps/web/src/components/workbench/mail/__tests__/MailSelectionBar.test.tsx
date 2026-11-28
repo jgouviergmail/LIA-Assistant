@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 /**
  * MailSelectionBar — what selected messages can become, on one line (ADR-369 amendment
  * 2026-11-11): marking read and the folder's own way out as icons, the rest behind « … », the
@@ -170,13 +171,13 @@ describe('MailSelectionBar', () => {
     });
 
     await listed(user);
-    screen.getByRole('menuitem', { name: mail('labels_title') }).focus();
+    act(() => screen.getByRole('menuitem', { name: mail('labels_title') }).focus());
     await user.keyboard('{ArrowRight}');
     const work = await screen.findByRole('menuitemcheckbox', { name: 'Work' });
     const travel = screen.getByRole('menuitemcheckbox', { name: 'Travel' });
     expect(work).toHaveAttribute('aria-checked', 'true');
     expect(travel).toHaveAttribute('aria-checked', 'mixed');
-    travel.focus();
+    act(() => travel.focus());
     await user.keyboard('{Enter}');
 
     expect(props.onLabels).toHaveBeenCalledWith(['L2'], []);

@@ -10,6 +10,7 @@ from src.core.config import settings
 from src.core.exceptions import AuthorizationError
 from src.core.security.utils import encrypt_data
 from src.infrastructure.mcp.oauth_flow import MCPOAuthFlowHandler
+from src.infrastructure.mcp.oauth_scopes import RESOURCE_SCOPES_KEY
 
 
 def stored(command):
@@ -75,6 +76,7 @@ async def test_late_initiation_refusal_never_publishes_state_or_authorization_ur
                 "authorization_endpoint": "https://example.org/authorize",
                 "token_endpoint": "https://example.org/token",
                 "code_challenge_methods_supported": ["S256"],
+                RESOURCE_SCOPES_KEY: None,
             },
             application_command_id=uuid4(),
             application_check=check,

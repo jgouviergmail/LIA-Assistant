@@ -35,7 +35,7 @@ class TokenUsageRecord(NamedTuple):
     # Duration tracking for debug panel (v3.2)
     duration_ms: float = 0.0
     # Call type for debug panel pipeline reconciliation (v3.3)
-    call_type: str = "chat"  # "chat" | "embedding"
+    call_type: str = "chat"  # "chat" | "embedding" | "decision" | "image_generation"
     # Monotonic sequence counter for chronological ordering (v3.3)
     sequence: int = 0
     # Start position on the RUN timeline in ms (v3.4 debug-panel waterfall).

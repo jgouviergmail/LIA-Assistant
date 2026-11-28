@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clockDeadline, gameStatus } from '../games/game-status';
+import { clockDeadline, gameOutcome, gameStatus, isYourTurn } from '../games/game-status';
 import { arcadeFixture } from './fixtures/arcade';
 import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
@@ -60,4 +60,45 @@ it('runs the clock to a reconnection window first, then the waiting or turn dead
   expect(clockDeadline(game)).toBe(140);
   game.phase = 'waiting';
   expect(clockDeadline(game)).toBe(140);
+});
+
+it('says how a round ended for the person looking at it, from the server verdict alone', () => {
+  const game = arcadeFixture();
+  expect(gameOutcome(game)).toBeNull();
+  game.position.board = [1, 1, 1, 2, 2, 0, 0, 0, 0];
+  // A line on the board is no verdict while the round is played.
+  expect(gameOutcome(game)).toBeNull();
+  game.phase = 'finished';
+  game.reason = 'win';
+  game.winner = 1;
+  expect(gameOutcome(game)).toBe('won');
+  game.winner = 2;
+  expect(gameOutcome(game)).toBe('lost');
+  game.winner = null;
+  game.reason = 'draw';
+  expect(gameOutcome(game)).toBe('draw');
+  for (const reason of ['abandoned', 'resigned', 'unavailable'] as const) {
+    game.reason = reason;
+    expect(gameOutcome(game), reason).toBe('ended');
+  }
+});
+
+it('marks a turn as theirs only while the board really waits for the person', () => {
+  const game = arcadeFixture();
+  expect(isYourTurn(game)).toBe(true);
+  game.position.turn = 2;
+  expect(isYourTurn(game)).toBe(false);
+  game.position.turn = 1;
+  game.paused = true;
+  expect(isYourTurn(game)).toBe(false);
+  game.paused = false;
+  game.needs_rejoin = true;
+  expect(isYourTurn(game)).toBe(false);
+  game.needs_rejoin = false;
+  for (const phase of ['waiting', 'empty', 'finished'] as const) {
+    game.phase = phase;
+    expect(isYourTurn(game), phase).toBe(false);
+  }
+  game.phase = 'playing_computer';
+  expect(isYourTurn(game)).toBe(true);
 });

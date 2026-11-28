@@ -15,13 +15,12 @@ import httpx
 import structlog
 
 from src.core.constants import ELEVENLABS_TOOLS_LIST_MAX_PAGES, ELEVENLABS_TOOLS_PAGE_SIZE
+from src.core.vendor_refusal import VoiceVendorRefusal
 from src.domains.telephony.schemas import OutboundCallResult, PhoneNumberInfo
+from src.domains.voice_sessions.tool_sets import ToolRelease
 
 logger = structlog.get_logger(__name__)
 
-#: What a workspace tool became once released without force (ADR-373): deleted,
-#: kept because another agent still uses it, or kept on any other answer.
-ToolRelease = Literal["freed", "in_use", "refused"]
 #: The two kinds of workspace tools LIA creates: the live session's CLIENT tools
 #: (the browser answers them) and the phone's WEBHOOK tools (this API answers them).
 ToolKind = Literal["client", "webhook"]
@@ -132,7 +131,7 @@ def override_permissions() -> dict[str, Any]:
     }
 
 
-class ElevenLabsAgentsError(RuntimeError):
+class ElevenLabsAgentsError(VoiceVendorRefusal):
     """Raised when the ElevenLabs API returns a non-success response.
 
     ``is_auth_error`` distinguishes a credential rejection (the stored key no
@@ -318,6 +317,10 @@ class ElevenLabsAgentsClient:
             first_message=first_message,
             data_collection=data_collection,
         )
+        return await self.create_configured_agent(body)
+
+    async def create_configured_agent(self, body: dict[str, Any]) -> str:
+        """Create exactly one explicitly configured agent, without adding telephony defaults."""
         resp = await self._request("POST", "/agents/create", json=body)
         agent_id: str = resp.json()["agent_id"]
         logger.info("elevenlabs_agent_created", agent_id=agent_id)

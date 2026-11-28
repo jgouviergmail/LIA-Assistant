@@ -25,12 +25,14 @@ no Redis cache, no log line carrying a subject or an address.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 from uuid import UUID
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -43,10 +45,13 @@ from src.core.exceptions import ConnectorAPIError
 from src.domains.connectors.clients.gmail_history import read_history
 from src.domains.rag_spaces.consultations import SECTION_MAIL, space_read
 from src.domains.rag_spaces.drive_ingest import (
+    DocumentProcessingArgs,
     IngestResult,
-    create_pending_document,
     discard_document,
+    is_current,
     process_queued,
+    store_synced,
+    synced_standing,
 )
 from src.domains.rag_spaces.jobs_repository import MAIL_SOURCE_TABLE, RAGJobsRepository
 from src.domains.rag_spaces.mail_render import document_name, render_thread, thread_carries
@@ -56,7 +61,6 @@ from src.domains.rag_spaces.mail_source_service import (
 )
 from src.domains.rag_spaces.models import (
     RAGDocumentSourceType,
-    RAGDocumentStatus,
     RAGMailSource,
     RAGSourceSyncStatus,
 )
@@ -64,20 +68,21 @@ from src.domains.rag_spaces.native_job_abandonment import record_source_failure
 from src.domains.rag_spaces.repository import RAGDocumentRepository, RAGMailSourceRepository
 from src.domains.rag_spaces.source_worker_lease import (
     SourceLeaseLost,
+    background_source_lease,
     current_source_worker,
+    is_native_source_worker,
     native_source_limit,
     require_source_worker,
 )
-from src.domains.rag_spaces.source_worker_runtime import source_worker_external
+from src.domains.rag_spaces.source_worker_runtime import run_source_worker, source_worker_external
 from src.infrastructure.database.session import get_db_context
-from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_rag_spaces import (
     rag_mail_push_index_total,
     rag_mail_sync_runs_total,
     rag_mail_sync_threads_total,
 )
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
 
 # Hard page bound for the incremental history sweep. Full label listings use
 # their configured thread budget, including when a provider returns sparse pages.
@@ -102,7 +107,7 @@ async def ingest_thread(
     """Render one thread and create its PENDING document.
 
     An unchanged thread (same newest message) is skipped; a changed one
-    replaces its previous document, chunks and stored file.
+    stages a revision while its previous original and chunks remain usable.
 
     Args:
         db: Caller-owned session (committed after each durable step).
@@ -115,7 +120,11 @@ async def ingest_thread(
 
     Returns:
         ``queued`` (with the processing kwargs), ``skipped`` or ``failed``;
-        a failure is logged with its exception and never raises.
+        background ingestion failures are logged and returned explicitly.
+
+    Raises:
+        SourceLeaseLost: This worker no longer owns its source.
+        Exception: A native application ingestion failed and must stop its job.
     """
     doc_repo = RAGDocumentRepository(db)
     try:
@@ -129,28 +138,27 @@ async def ingest_thread(
             render_thread, thread, max_chars=settings.rag_mail_max_thread_chars
         )
         existing = await doc_repo.get_by_mail_thread_id(space_id, thread_id)
-        if existing is not None:
-            unchanged = (
-                existing.status == RAGDocumentStatus.READY
-                and existing.mail_last_message_at is not None
-                and rendered.last_message_at is not None
-                and existing.mail_last_message_at >= rendered.last_message_at
-            )
-            if unchanged:
-                rag_mail_sync_threads_total.labels(result="skipped").inc()
-                return IngestResult("skipped")
-            if current_source_worker() is None:
-                await discard_document(db, existing, user_id=user_id, space_id=space_id)
+        standing = await synced_standing(
+            existing,
+            lambda doc: is_current(
+                doc,
+                stored_stamp=doc.mail_last_message_at,
+                source_stamp=rendered.last_message_at,
+            ),
+        )
+        if standing == "whole":
+            rag_mail_sync_threads_total.labels(result="skipped").inc()
+            return IngestResult("skipped")
         if (
-            existing is None
+            standing == "absent"
             and await doc_repo.count_for_space(space_id) >= settings.rag_spaces_max_docs_per_space
         ):
             logger.warning("rag_mail_sync_doc_limit", space_id=str(space_id))
             return IngestResult("skipped")
-        kwargs = await create_pending_document(
+        return await store_synced(
             db,
-            space_id=space_id,
-            user_id=user_id,
+            existing,
+            lost_only=standing == "lost",
             content=rendered.markdown.encode("utf-8"),
             extension=RAG_MAIL_DOCUMENT_EXTENSION,
             original_name=document_name(rendered, thread_id),
@@ -161,11 +169,14 @@ async def ingest_thread(
                 "mail_thread_id": thread_id,
                 "mail_last_message_at": rendered.last_message_at,
             },
-            replaces=existing if current_source_worker() is not None else None,
+            user_id=user_id,
+            space_id=space_id,
+            counter=rag_mail_sync_threads_total,
         )
-        return IngestResult("queued", kwargs)
+    except SourceLeaseLost:
+        raise
     except Exception:
-        if current_source_worker() is not None:
+        if is_native_source_worker():
             raise
         rag_mail_sync_threads_total.labels(result="failed").inc()
         logger.exception("rag_mail_sync_thread_error", thread_id=thread_id)
@@ -188,11 +199,11 @@ async def remove_thread_document(
         await discard_document(db, doc, user_id=user_id, space_id=space_id)
         rag_mail_sync_threads_total.labels(result="deleted").inc()
         return True
+    except SourceLeaseLost:
+        raise
     except Exception:
-        if current_source_worker() is not None:
-            raise
         logger.exception("rag_mail_sync_delete_error", thread_id=thread_id)
-        return False
+        raise
 
 
 # ============================================================================
@@ -211,6 +222,7 @@ async def _complete_source(
     db: AsyncSession, source: RAGMailSource, *, ready_count: int | None = None, **fields: Any
 ) -> None:
     """COMPLETED with the lease released; ``fields`` carry the run's counts."""
+    await require_source_worker(db)
     ready = (
         ready_count
         if ready_count is not None
@@ -235,6 +247,10 @@ async def _complete_source(
 
 async def _fail_source(db: AsyncSession, source: RAGMailSource, message: str) -> None:
     """ERROR with the lease released — a failed source never stays locked."""
+    await require_source_worker(db)
+    # Rollback expires ORM fields. Refresh explicitly before repository.update
+    # reads them; an implicit refresh would fail outside SQLAlchemy's await.
+    await db.refresh(source)
     await RAGMailSourceRepository(db).update(
         source,
         {
@@ -242,6 +258,7 @@ async def _fail_source(db: AsyncSession, source: RAGMailSource, message: str) ->
             "error_message": message[:500],
             "lease_expires_at": None,
             "worker_id": None,
+            "heartbeat_at": None,
         },
     )
     await db.commit()
@@ -321,7 +338,7 @@ async def sync_source(
         logger.warning(
             "rag_mail_sync_pagination_cap", source_id=str(source.id), thread_count=len(thread_ids)
         )
-    queued: list[dict[str, Any]] = []
+    queued: list[DocumentProcessingArgs] = []
     failed = skipped = 0
     for thread_id in thread_ids:
         # Renew the lease before each (slow) thread read so a live sync is
@@ -362,7 +379,9 @@ async def sync_source(
         source_table=MAIL_SOURCE_TABLE,
         counter=rag_mail_sync_threads_total,
     )
-    completed = await _finish_full_sync(db, source, len(thread_ids), listing.complete, anchor)
+    completed = await _finish_full_sync(
+        db, source, len(thread_ids), listing.complete, anchor, failed=failed + embed_failed
+    )
     logger.info(
         "rag_mail_sync_complete" if completed else "rag_mail_sync_partial",
         source_id=str(source.id),
@@ -382,12 +401,16 @@ async def _finish_full_sync(
     thread_count: int,
     complete_listing: bool,
     anchor: int | None,
+    *,
+    failed: int = 0,
 ) -> bool:
     ready_count: int | None = None
     if current_source_worker() is not None:
         await require_source_worker(db)
         ready_count = await RAGDocumentRepository(db).count_ready_mail_documents(source.id)
-    completed = complete_listing and (ready_count is None or ready_count == thread_count)
+    completed = (
+        complete_listing and failed == 0 and (ready_count is None or ready_count == thread_count)
+    )
     if completed:
         await _complete_source(
             db,
@@ -476,12 +499,15 @@ async def _history_pages(
     # mailbox's id, a cut one AFTER its last record — never past what it did not
     # see. Keeping the old anchor on a cut re-read the same pages every pass, and
     # a backlog larger than the bound never drained (ADR-185 amendment 2026-11-15).
-    read = await read_history(
-        client,
-        str(source.last_history_id),
-        pages_max=_MAX_PAGES,
-        history_types=RAG_MAIL_HISTORY_TYPES,
-        label_id=source.label_id,
+    read = await source_worker_external(
+        partial(
+            read_history,
+            client,
+            str(source.last_history_id),
+            pages_max=_MAX_PAGES,
+            history_types=RAG_MAIL_HISTORY_TYPES,
+            label_id=source.label_id,
+        )
     )
     if not read.complete:
         logger.warning("rag_mail_history_pages_capped", source_id=str(source.id))
@@ -510,39 +536,52 @@ def threads_to_revisit(records: list[dict[str, Any]], label_id: str, indexed: se
     return ids
 
 
-async def apply_history(
-    db: AsyncSession, client: Any, source: RAGMailSource, *, user_id: UUID
-) -> str:
-    """Apply what changed since the source's anchor; advance the anchor.
+async def revisit_threads(
+    db: AsyncSession,
+    client: Any,
+    source: RAGMailSource,
+    *,
+    user_id: UUID,
+    thread_ids: Iterable[str],
+) -> tuple[list[DocumentProcessingArgs], int, int]:
+    """Bring each named thread's document in line with Gmail, by its id.
+
+    Shared by the incremental pass and the restoration of lost originals
+    (ADR-395 §7): a thread that still carries the label is ingested — rendered
+    again when it changed or when its original is gone —, one that left the
+    label is removed. The lease is renewed (and its transaction ended) before
+    each read of Gmail; a thread that cannot be read never stops the pass.
+
+    Args:
+        db: The caller's session; the caller commits after the pass.
+        client: A Gmail client bound to the owner.
+        source: The label source, its lease held by the caller.
+        user_id: The owner.
+        thread_ids: The Gmail threads to revisit.
 
     Returns:
-        ``indexed`` (at least one document changed), ``nothing``, ``no_anchor``
-        (never fully synced — the caller runs a full sync) or ``expired``
-        (Gmail no longer serves the anchor — same fallback).
+        Processing kwargs, changed threads and failed reads/ingestions. A
+        failed thread keeps the caller's history anchor at its previous value.
     """
-    if source.last_history_id is None:
-        return "no_anchor"
-    try:
-        records, new_id = await _history_pages(client, source)
-    except ConnectorAPIError as exc:
-        logger.info(
-            "rag_mail_history_expired", source_id=str(source.id), upstream_status=exc.status_code
-        )
-        return "expired"
-    doc_repo = RAGDocumentRepository(db)
     jobs = RAGJobsRepository(db)
-    indexed = await doc_repo.get_mail_thread_ids_for_source(source.id)
-    queued: list[dict[str, Any]] = []
-    changed = 0
-    for thread_id in sorted(threads_to_revisit(records, source.label_id, indexed)):
+    queued: list[DocumentProcessingArgs] = []
+    changed = failed = 0
+    for thread_id in thread_ids:
         await jobs.heartbeat_source(
             source.id, settings.rag_job_lease_ttl_seconds, table=MAIL_SOURCE_TABLE
         )
         try:
-            thread = await client.get_thread(thread_id)
+            thread = await source_worker_external(partial(client.get_thread, thread_id))
+        except SourceLeaseLost:
+            raise
         except Exception as exc:  # noqa: BLE001 — one thread must not stop the pass
             rag_mail_sync_threads_total.labels(result="failed").inc()
-            logger.warning("rag_mail_history_thread_failed", thread_id=thread_id, error=str(exc))
+            logger.warning(
+                "rag_mail_history_thread_failed",
+                thread_id=thread_id,
+                error_type=type(exc).__name__,
+            )
+            failed += 1
             continue
         if thread_carries(thread, source.label_id):
             result = await ingest_thread(
@@ -557,6 +596,8 @@ async def apply_history(
             if result.outcome == "queued" and result.process_kwargs:
                 queued.append(result.process_kwargs)
                 changed += 1
+            elif result.outcome == "failed":
+                failed += 1
         elif await remove_thread_document(
             db,
             space_id=source.space_id,
@@ -565,13 +606,106 @@ async def apply_history(
             thread_id=thread_id,
         ):
             changed += 1
-    await db.commit()  # nothing held while the threads embed (ADR-304)
-    await process_queued(
+    return queued, changed, failed
+
+
+async def _index_revisited(
+    db: AsyncSession, source: RAGMailSource, queued: list[DocumentProcessingArgs], failed: int
+) -> bool:
+    """Keep successful documents, but never advance past a missing one."""
+    await db.commit()
+    _synced, embed_failed = await process_queued(
         queued,
         source_id=source.id,
         source_table=MAIL_SOURCE_TABLE,
         counter=rag_mail_sync_threads_total,
     )
+    if failed or embed_failed:
+        await _fail_source(
+            db, source, "Synchronization incomplete; the previous history anchor was retained."
+        )
+        return False
+    return True
+
+
+async def restore_threads(source_id: UUID, user_id: UUID, thread_ids: Sequence[str]) -> bool:
+    """Render again, by id, the threads whose originals were lost (ADR-395 §7).
+
+    A full sync is no way back: it lists the label's newest
+    ``rag_mail_max_threads_per_sync`` threads, from the first page every time,
+    and an older lost thread is never among them. This pass reads each one by
+    the id its document stored, under the lease the caller took, and releases
+    the source as the incremental pass does — its history anchor untouched.
+
+    Args:
+        source_id: The label source, already locked SYNCING by the caller.
+        user_id: The owner.
+        thread_ids: The threads whose originals were lost.
+
+    Returns:
+        True only when every requested thread was reconciled and indexed;
+        False on partial work, a missing source or an inactive connector.
+    """
+    async with get_db_context() as db:
+        source = await RAGMailSourceRepository(db).get_by_id(source_id)
+        if source is None:
+            return False
+        await db.commit()
+        client = await gmail_client_or_none(db, user_id)
+        if client is None:
+            await _fail_source(db, source, "Gmail connector not active")
+            return False
+        try:
+            async with space_read(user_id=user_id, section=SECTION_MAIL):
+                queued, _changed, failed = await revisit_threads(
+                    db, client, source, user_id=user_id, thread_ids=thread_ids
+                )
+                if not await _index_revisited(db, source, queued, failed):
+                    return False
+            await _complete_source(db, source)
+        except SourceLeaseLost:
+            raise
+        except Exception as exc:
+            await db.rollback()
+            await record_source_failure(db, source, exc)
+            raise
+        finally:
+            await client.close()
+    return True
+
+
+async def apply_history(
+    db: AsyncSession, client: Any, source: RAGMailSource, *, user_id: UUID
+) -> str:
+    """Apply what changed since the source's anchor; advance the anchor.
+
+    Returns:
+        ``indexed`` (at least one document changed), ``nothing``, ``no_anchor``
+        (never fully synced — the caller runs a full sync) or ``expired``
+        (Gmail no longer serves the anchor — same fallback), or ``error``
+        (partial work; the previous anchor is retained).
+    """
+    if source.last_history_id is None:
+        return "no_anchor"
+    try:
+        records, new_id = await _history_pages(client, source)
+    except ConnectorAPIError as exc:
+        if exc.upstream_status_code != 404:
+            raise
+        logger.info(
+            "rag_mail_history_expired", source_id=str(source.id), upstream_status=exc.status_code
+        )
+        return "expired"
+    indexed = await RAGDocumentRepository(db).get_mail_thread_ids_for_source(source.id)
+    queued, changed, failed = await revisit_threads(
+        db,
+        client,
+        source,
+        user_id=user_id,
+        thread_ids=sorted(threads_to_revisit(records, source.label_id, indexed)),
+    )
+    if not await _index_revisited(db, source, queued, failed):
+        return "error"
     await _complete_source(db, source, last_history_id=new_id or source.last_history_id)
     return "indexed" if changed else "nothing"
 
@@ -586,8 +720,19 @@ def _aggregate(outcomes: list[str]) -> str:
 async def _serve_source(
     db: AsyncSession, client: Any, service: RAGMailSyncService, source: RAGMailSource, user_id: UUID
 ) -> str:
-    if not await service.try_acquire_sync_lock(source.id):
+    lease = background_source_lease("mail", source.id, source.space_id, user_id)
+    if not await service.try_acquire_sync_lock(source.id, worker_id=lease.worker_id):
         return "locked"
+    return await run_source_worker(
+        lease, partial(_serve_claimed_source, db, client, source, user_id)
+    )
+
+
+async def _serve_claimed_source(
+    db: AsyncSession, client: Any, source: RAGMailSource, user_id: UUID
+) -> str:
+    """Replay a push under the exact claim acquired by its caller."""
+    source_id = source.id
     try:
         # The lease was written by SQL the session never saw, on a row loaded
         # before it. Read the row we now own: the release only writes what
@@ -596,14 +741,19 @@ async def _serve_source(
         # after every push. It is also the anchor to resume from, should
         # another worker have advanced it. Inside the try: the lease is held.
         await db.refresh(source)
+        await db.commit()
         result = await apply_history(db, client, source, user_id=user_id)
         if result in {"no_anchor", "expired"}:
             completed = await sync_source(db, client, source, user_id=user_id)
             return "resynced" if completed else "error"
         return result
-    except Exception as exc:  # noqa: BLE001 — the source must not stay locked
+    except SourceLeaseLost:
+        logger.warning("rag_mail_push_source_lease_lost", source_id=str(source_id))
+        return "error"
+    except Exception as exc:  # noqa: BLE001 — settle only this still-live owner
+        await db.rollback()
         await _fail_source(db, source, str(exc))
-        logger.exception("rag_mail_push_index_source_failed", source_id=str(source.id))
+        logger.exception("rag_mail_push_index_source_failed", source_id=str(source_id))
         return "error"
 
 
@@ -633,6 +783,8 @@ async def index_mail_sources_from_push(user_id: UUID) -> str:
                 # unrecorded read leaves the person no way to learn it was opened.
                 async with space_read(user_id=user_id, section=SECTION_MAIL):
                     for source in sources:
+                        # A previous source's rollback expires every loaded row.
+                        await db.refresh(source)
                         outcomes.append(await _serve_source(db, client, service, source, user_id))
             finally:
                 await client.close()

@@ -3,10 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import { useFontFamily, type FontFamilyName } from '@/lib/font-context';
 import { FONT_DEFINITIONS } from '@/constants/fonts';
-import { Check, Type } from '@/lib/icons';
-import { MonochromeIcons } from '@/lib/icon-style-context';
+import { Type } from '@/lib/icons';
 import { InfoBox } from '@/components/ui/info-box';
-import { Label } from '@/components/ui/label';
+import { ListSkeleton } from '@/components/ui/skeleton';
+import { OptionCard } from '@/components/ui/option-card';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -54,7 +54,7 @@ export function FontSettings({ lng }: FontSettingsProps) {
   const content = (
     <div className="space-y-4">
       {!mounted ? (
-        <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+        <ListSkeleton rows={4} label={t('common.loading')} />
       ) : (
         <>
           <div className="grid gap-3">
@@ -62,66 +62,30 @@ export function FontSettings({ lng }: FontSettingsProps) {
               const isSelected = fontFamily === fontOption.name;
 
               return (
-                <button
+                <OptionCard
                   key={fontOption.name}
-                  type="button"
+                  selected={isSelected}
                   onClick={() => handleFontChange(fontOption.name)}
-                  aria-pressed={isSelected}
-                  className={`
-                    relative flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-all
-                    hover:bg-accent hover:shadow-sm
-                    ${isSelected ? 'border-primary bg-primary/5 shadow-sm' : 'border-border bg-background'}
-                  `}
                   aria-label={t(`settings.font.fonts.${fontOption.name}.label`)}
-                >
-                  {/* Selection indicator */}
-                  <div
-                    className={`
-                      mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors
-                      ${
-                        isSelected
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-muted-foreground/30'
-                      }
-                    `}
-                  >
-                    {isSelected && (
-                      <MonochromeIcons>
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </MonochromeIcons>
-                    )}
-                  </div>
-
-                  {/* Font preview "Aa" */}
-                  <div
-                    className="mt-0.5 flex h-6 w-8 shrink-0 items-center justify-center text-base font-medium text-foreground"
-                    style={{ fontFamily: fontOption.fontFamily }}
-                    aria-hidden="true"
-                  >
-                    Aa
-                  </div>
-
-                  {/* Font details */}
-                  <div className="flex-1 space-y-1">
-                    <Label
-                      className={`cursor-pointer text-sm font-medium ${
-                        isSelected ? 'text-primary' : 'text-foreground'
-                      }`}
+                  icon={
+                    <span
+                      className="w-8 text-center text-base font-medium"
+                      style={{ fontFamily: fontOption.fontFamily }}
                     >
-                      {t(`settings.font.fonts.${fontOption.name}.label`)}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      {t(`settings.font.fonts.${fontOption.name}.description`)}
-                    </p>
-                    {/* Sample text in the font */}
-                    <p
+                      Aa
+                    </span>
+                  }
+                  title={t(`settings.font.fonts.${fontOption.name}.label`)}
+                  description={t(`settings.font.fonts.${fontOption.name}.description`)}
+                  detail={
+                    <span
                       className="text-sm text-foreground/80"
                       style={{ fontFamily: fontOption.fontFamily }}
                     >
                       {t('settings.font.sample_text')}
-                    </p>
-                  </div>
-                </button>
+                    </span>
+                  }
+                />
               );
             })}
           </div>

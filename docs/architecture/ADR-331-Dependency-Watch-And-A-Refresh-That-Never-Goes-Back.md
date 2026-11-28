@@ -71,8 +71,10 @@ each now a test fixture: an open range
 the fix » when the fix is in the patched field — a version at or past the fix
 of its OWN release line is no hit, the line being its major and minor, else its
 major (`v16.0.7, v15.5.7, v15.4.8` lists one fix per line); `||` separates
-alternatives, `11.0.x` is a line; an npm prerelease (`14.3.0-canary.77`) is
-read by its release; a fix announced but not released (`16.3.?`) patches
+alternatives, `11.0.x` is a line; an npm prerelease (`14.3.0-canary.77`)
+sorts before its release (amendment of 23 November); `^4.0.0`, `~1.2`,
+`~=1.4.2` and `1.0.0 - 1.2.3` are written out as the bounds they mean (second
+cold review of 24 November); a fix announced but not released (`16.3.?`) patches
 nothing on its line; a local build (`torch 2.14.1+cpu`) is its public release.
 What still cannot be read is kept, for a person.
 
@@ -81,9 +83,10 @@ It is read **where the owner already looks**: weekly in
 `dependency-watch` (opened or rewritten while something is left to decide,
 closed by the first clean run), and at every release (`lia-release`, the gates
 `ci:fast` does not run). **Never inside a pull-request gate** (ADR-112: a
-network answer must never turn a pull request red). One run: about 80 seconds,
-2,500 requests; GitHub's API needs a token (`GITHUB_TOKEN`, `GH_TOKEN` or
-`gh auth token` — anonymously it answers sixty requests an hour).
+network answer must never turn a pull request red). One run: about ten
+minutes and 2,950 requests, 1,083 of them to GitHub's API, spaced half a second
+apart (measured 24 November 2026); that API needs a token (`GITHUB_TOKEN`,
+`GH_TOKEN` or `gh auth token` — anonymously it answers sixty requests an hour).
 
 ### 2. `task deps:refresh` moves Python under the cooldown, never backwards
 
@@ -206,7 +209,8 @@ check is relaxed. The old end-of-life and deprecation acceptances are removed.
 The earlier workaround bypassed React version auto-detection; it did not adapt
 the complete rule API. The official adapter does, and metadata alone remains
 insufficient. Native plugin support will retire each temporary compatibility
-entry; review the remaining entries by 2026-11-30. The implementation and the
+entry; review the remaining entries by 2026-11-30 (a date the register holds since
+the amendment of 23 November). The implementation and the
 upstream migration reference live in `docs/technical/CI_CD.md`.
 
 ## Alternatives rejected
@@ -278,3 +282,152 @@ scan retains its severity threshold, failure exit code and treatment of unfixed
 findings. A module appearing in a binary's build metadata is not proof that every
 package in it was compiled; package and symbol analysis supplements the image
 report, without creating an implicit exception.
+
+## Amendment — 23 November 2026: what the repository mutes is read too
+
+**Measured.** On 23 November `pnpm.auditConfig.ignoreGhsas` held two advisories that muted
+nothing: GHSA-vfj7-8cjw-p6xm (`braces`) had been withdrawn on 23 October, and
+GHSA-g3hv-75wg-m249 (`minimatch`) had seen its range corrected on 4 November to one the
+lockfile had left. The weekly run of 16 November was green: the watch did not read the list.
+Their review dates, 14 and 30 November, stood in a table cell of `docs/technical/CI_CD.md`. So
+did the 31 October review date of nineteen advisories accepted for the wake-word GPU toolbox
+from GitHub's global catalogue, three weeks past, and the 30 November one of three peer rules.
+The twentieth advisory of that group sat in the watch's register, with a date of its own.
+Read that day, the condition those nineteen waited for had arrived eleven days earlier (Gradio
+6.32.0 accepts Pillow 13), and above a Dependabot hold a comment still said « ESLint 10 crashes
+the eslint-config-next 16.2.x plugin chain at config load » while the workspace ran ESLint 10. A muted gate never reports again, so
+nothing says when its reason ends; and a date nothing reads is not a review.
+
+**Decision.** A muted gate is a dated acceptance of the watch, and the watch asks at the source
+whether it still mutes anything.
+
+- **A fifth source, what the repository itself mutes**: the advisories `pnpm audit` is told to
+  skip, the peer ranges `pnpm.peerDependencyRules.allowedVersions` allows, the updates
+  `.github/dependabot.yml` holds back, the Dependabot alerts dismissed on GitHub — by a person
+  or by a triage rule, which has a state of its own — and the advisories accepted in writing
+  that no repository source reported. Each advisory is read in GitHub's global database
+  (`GET /advisories/<ghsa>`), through the one range reader.
+- **What mutes nothing is removed, never accepted.** An ignored advisory that is withdrawn,
+  unknown to the database or left with no version of `pnpm-lock.yaml` inside its range, a peer
+  rule naming no exact locked version and a hold naming no package of its ecosystem's
+  lockfiles are findings of a kind no acceptance can carry (`unused-exception`).
+- **What still mutes is dated, on a key that holds what can change.** Every locked version an
+  ignored, dismissed or accepted advisory still names is an `advisory` finding like any other;
+  a peer rule is a `peer-rule` one referenced by the range it allows, a hold an `update-hold`
+  one referenced by everything it holds back, an engine a `browser-engine` one referenced by
+  the Debian release it is installed on. A rule widened, a hold extended, a second image on
+  another release: each is another decision, which the old acceptance does not cover.
+- **A hold is written for the major it holds at** (`npm:eslint@10`), the one its lockfile
+  resolved in the directory the hold is written for — a specifier names none (`>=9 <11`). The
+  day the workspace crosses that major the written reason no longer names what is held, and is
+  read again; a package on two majors is two holds.
+- **The offline half is a pull-request gate** (`undated` and the inventory, read by
+  `test_dependency_watch.py`). It refuses a mute with no dated acceptance — for an ignored
+  advisory, an acceptance naming a version `pnpm-lock.yaml` holds — and a gate muted where the
+  watch does not read: a setting (`ignoreCves`, `allowAny`, `ignoreMissing`), the same settings
+  written in `pnpm-workspace.yaml` (pnpm reads them there and lets that file win), a package
+  extension that rewrites a peer range, a hold in an ecosystem the inventory does not hold
+  (npm and pip are read). And it refuses a tracked dependency file the inventory does not
+  read (`READ_FILES`).
+- **Doubt never removes**: an advisory the database does not answer for, a list of alerts the
+  token cannot read or whose rows are not alerts, and an alert dismissed on a file the
+  inventory does not hold are named unread and fail the run; none becomes « to remove » or
+  « nothing dismissed ». An acceptance no finding matched is « to delete » only in a run that
+  read everything: in a partial one its finding may sit behind the source that did not answer.
+- **A review coming due is announced** (`Reviews due within 14 days`): fourteen days ahead the
+  report names it, without failing. It is read where the report is printed — every release, and
+  the weekly issue whenever the run is red for another reason.
+- **The prose registers are gone**: the « Accepted advisories » table of `CI_CD.md`, the
+  review date of the peer rules, the review date of the GPU toolbox's global advisories, the
+  reasons that lived in comments of `dependabot.yml` alone.
+
+**Defects of the browser-engine source, found by the same reading.** The engine was judged on
+the first Debian line of the inventory — the wake-word toolbox's bookworm base, which installs
+no browser — instead of the release of the image that installs it (`chromium_bases`); and on
+the stable channel alone, where a major ends the day its successor ships, while one milestone
+in four keeps receiving security builds on Chrome's Extended Stable channel (`extended_majors`,
+read from chromiumdash: 152, then 156). On 23 November Debian 13 shipped 156.0.8078.108 that
+very day and the watch called the engine twenty days out of support. A major that channel
+leaves is supported until its last build there (`extended_left`): Debian's days to follow are
+counted from that day, and the report prints it. An install the reader does not recognise
+would have left no engine to judge — « 0 of 0 read », a complete run. An inventory with no
+engine now names chromium unread, and the run fails.
+
+**The cold review of 24 November.** An independent adversarial reading of the change, each
+suspicion confirmed by experiment before it was reported, found thirteen defects in it; every
+item above that says « referenced by », « where the watch does not read », « in a run that read
+everything » or « named unread » for a file answers one of them. Two more were older than the
+change and now decided what it removes: an npm prerelease was read as its release
+(`2.0.0-next.7` stood outside `< 2.0.0`; `1.2.3-0` was PEP 440's POST-release), and a 404 on a
+later page of a listing filed its repository as gone. Two lockfiles were tracked and read by
+none of the repository's gates — `tools/lia-motion/package-lock.json` (302 packages at the
+time) and the wake-word toolbox's
+pinned reference: both are in the inventory, and the first reading of the first one named an
+advisory no gate had shown (`postcss-selector-parser` 7.1.6 under css-loader,
+GHSA-67xj-gfww-g738), fixed that day. The wiring of the new sources into the run had no test:
+twenty-five mutants of the script, written outside the repository, are each killed by a
+failing test of the suite (`scan` handing the alerts over, the run failing on an unread
+source, the day a review date ends).
+
+**The second cold review of 24 November.** A second independent reading of the whole script
+found four defects of behaviour, and nine mutants the suite let live.
+
+- **A repository GitHub no longer serves counted as read.** An advisory accepted from it alone
+  was filed « delete them » in a complete run. It is now kept (`Verdict.unverifiable`), and
+  the report tells a repository that answers 404 from none published.
+- **A short comparator was read as one exact version.** `^4.0.0` was « exactly 4.0.0 » and
+  missed 4.2.0, and `!=` was skipped in silence. `^`, `~`, `~=` and `A - B` are written out as
+  the bounds they mean; any other sign is kept for a person.
+- **A package's key named no file.** An acceptance written « development tooling only » kept
+  matching the day its version entered the application's lock. A package finding now names the
+  files that hold its version (`where`, in its key), every advisory acceptance carries them,
+  and a pull request fails when they move (`test_every_advisory_acceptance_names_the_files_that_hold_its_version`).
+- **What the images install and are built on was half read.** The pip every API image
+  bootstraps reached no lockfile and was read by nothing. A Debian release was read from
+  `python` images alone, so the database's and the sandbox's bookworm were judged through a
+  development toolbox, and the sandbox's Node 26 not at all. Each is now read
+  (`dockerfile_pip`, `_IMAGE_LINES`), and a guard holds the lists of Dockerfiles and compose
+  files complete.
+
+The same reading found smaller defects, each fixed with its test:
+
+- an acceptance past its review date was hidden among « not judged » in a partial run;
+- a hold was « known » by any lockfile of its ecosystem, a wildcard always, and a dependency of
+  a dependency was held at no major. A hold is now read in its own directory and ecosystem;
+- a peer rule every locked peer already satisfies muted nothing and stayed a decision. It is
+  now removed, read against the range the package declares in `pnpm-lock.yaml`;
+- a `|` in a reference broke its table row;
+- an unlisted Debian codename was reported « StopIteration: » and nothing else.
+
+Measured the same day on a real run: about ten minutes, 2,950 requests, 1,083 of them to
+GitHub — above the 1,000 an hour the workflow's token is granted, so the weekly run would have
+left its last ones unread. GitHub's quota, once spent, is now waited out (at most 65 minutes;
+the workflow allows 90), every worker with the one that hit it. A transient 401 (3 of the
+1,083) is asked once more.
+
+**The third cold review of 25 November** read the fixes above and proved, by experiment, what
+no test held. The quota's two waits added up: a worker slept holding the pacer's lock, and the
+next hold, taken after it, added its whole wait to the first, past the workflow's 90 minutes.
+A pacer now reserves its start under the lock and sleeps outside it, and a hold reads its
+deadline before taking the lock. A comparator before a wildcard was dropped (`< 3.x` read « the
+3 line »); it now compares with the line, as node-semver reads it. A prerelease after `^` or
+`~` landed on the upper bound (`^5.0.0-rc.0` read `<6.0.0-rc.0`); it now stays on the lower
+one, and an upper bound excludes the next line's prereleases (`<6.0.0-0`). A package's two
+spellings (`Pillow`, `pillow`) are one, and the Debian image's own tag and a fully qualified
+reference (`docker.io/library/python`) name their lines. Each fix carries its test; twelve
+mutants of the night's code, written outside the repository, each fail one.
+
+**Not verified.** The weekly workflow reads the dismissed alerts with `vulnerability-alerts:
+read`. GitHub's workflow syntax documents the key (« For Dependabot alerts, use the
+vulnerability-alerts permission », read 24 November); what only its next run exercises is the
+read itself, and the wait for the quota: a token that cannot read them answers 403, which the
+report names. The listing was read on 23 and 24
+November with a personal token (46 alerts dismissed by a person, all on the GPU toolbox's
+lock; none by a rule).
+
+**Not covered.** `pnpm.overrides` keeps its register of reasons in `CI_CD.md`: an override pins
+or floors a version, it mutes no gate. Scanner flags written in the Taskfile (`--audit-level`,
+a Trivy severity) and settings of `.npmrc` are not exceptions of a list and are not read. A
+hold in an ecosystem other than npm and pip is refused, not read. Between two labels PEP 440
+does not know (`canary`, `next`), prereleases of one release are ordered by label, then by
+number: close to semver, not semver.

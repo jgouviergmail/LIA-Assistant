@@ -70,6 +70,8 @@ class ClaudeSurface:
         accepts_sampling: Whether a non-default ``temperature``/``top_p`` is
             accepted.
         accepts_forced_tool_choice: Whether ``tool_choice`` may force a tool.
+        accepts_json_schema: Whether native JSON output is available. Structured
+            extraction can then retain thinking without optional tool use.
         binds_thinking_to_conversation: Whether a thinking block is refused
             once the history that produced it changed (« preserved thinking »).
         preserves_prior_turn_thinking: Whether the API keeps a previous turn's
@@ -82,6 +84,7 @@ class ClaudeSurface:
     implicit_effort: str | None
     accepts_sampling: bool
     accepts_forced_tool_choice: bool
+    accepts_json_schema: bool
     binds_thinking_to_conversation: bool
     preserves_prior_turn_thinking: bool
 
@@ -97,6 +100,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort=None,
         accepts_sampling=True,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=False,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=False,
     ),
@@ -116,6 +120,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="high",
         accepts_sampling=False,
         accepts_forced_tool_choice=False,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=True,
         preserves_prior_turn_thinking=True,
     ),
@@ -125,6 +130,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="medium",
         accepts_sampling=False,
         accepts_forced_tool_choice=False,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=True,
         preserves_prior_turn_thinking=True,
     ),
@@ -137,6 +143,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="high",
         accepts_sampling=False,
         accepts_forced_tool_choice=False,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=True,
         preserves_prior_turn_thinking=True,
     ),
@@ -148,6 +155,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="medium",
         accepts_sampling=False,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=True,
         preserves_prior_turn_thinking=True,
     ),
@@ -157,6 +165,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="high",
         accepts_sampling=False,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=True,
     ),
@@ -166,6 +175,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort="high",
         accepts_sampling=False,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=True,
     ),
@@ -175,6 +185,7 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort=None,
         accepts_sampling=False,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=True,
     ),
@@ -184,34 +195,42 @@ CLAUDE_SURFACES: tuple[ClaudeSurface, ...] = (
         implicit_effort=None,
         accepts_sampling=True,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=True,
     ),
     # The 4.5 generation, plus the retired 4.0/4.1 names still found in the
     # registries (``claude-opus-4-20250514``, ``claude-sonnet-4-0``...). One
-    # request surface, two thinking retentions: Opus 4.5 keeps a prior turn's
-    # thinking, the others strip it -- so Opus 4.5 comes first, before the
-    # ``claude-opus-4`` prefix that starts its name.
+    # thinking shape, different JSON availability and thinking retention:
+    # Opus 4.5 keeps a prior turn's thinking, the others strip it. The 4.5
+    # rows precede the legacy prefixes and alone admit native JSON.
     ClaudeSurface(
         prefixes=("claude-opus-4-5",),
         thinking="budget",
         implicit_effort=None,
         accepts_sampling=True,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=True,
     ),
     ClaudeSurface(
-        prefixes=(
-            "claude-haiku-4-5",
-            "claude-sonnet-4-5",
-            "claude-opus-4",
-            "claude-sonnet-4",
-        ),
+        prefixes=("claude-haiku-4-5", "claude-sonnet-4-5"),
         thinking="budget",
         implicit_effort=None,
         accepts_sampling=True,
         accepts_forced_tool_choice=True,
+        accepts_json_schema=True,
+        binds_thinking_to_conversation=False,
+        preserves_prior_turn_thinking=False,
+    ),
+    ClaudeSurface(
+        prefixes=("claude-opus-4", "claude-sonnet-4"),
+        thinking="budget",
+        implicit_effort=None,
+        accepts_sampling=True,
+        accepts_forced_tool_choice=True,
+        accepts_json_schema=False,
         binds_thinking_to_conversation=False,
         preserves_prior_turn_thinking=False,
     ),
@@ -228,6 +247,7 @@ UNDECLARED_CLAUDE = ClaudeSurface(
     implicit_effort=None,
     accepts_sampling=False,
     accepts_forced_tool_choice=False,
+    accepts_json_schema=False,
     binds_thinking_to_conversation=False,
     preserves_prior_turn_thinking=False,
 )

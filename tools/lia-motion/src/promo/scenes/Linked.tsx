@@ -35,14 +35,14 @@ const INNER: Node[] = [
 
 const OUTER: Node[] = [
   { label: 'Habitudes', icon: 'event_repeat', tone: 'teal' },
-  { label: 'Engagements', icon: 'handshake', tone: 'amber' },
-  { label: 'Intérêts', icon: 'interests', tone: 'sky' },
+  { label: 'Théâtre', icon: 'theater_comedy', tone: 'amber' },
+  { label: 'Média', icon: 'live_tv', tone: 'sky' },
   { label: 'Psyché', icon: 'psychology', tone: 'fuchsia' },
   { label: 'Routines', icon: 'schedule', tone: 'violet' },
   { label: 'Notifications', icon: 'notifications_active', tone: 'indigo' },
   { label: 'Live', icon: 'mic', tone: 'violet' },
   { label: 'Appels', icon: 'call', tone: 'emerald' },
-  { label: 'Telegram', icon: 'send', tone: 'sky' },
+  { label: 'Rédaction', icon: 'edit_note', tone: 'blue' },
   { label: 'Images', icon: 'image', tone: 'fuchsia' },
   { label: 'Skills', icon: 'auto_awesome', tone: 'indigo' },
   { label: 'MCP', icon: 'extension', tone: 'cyan' },

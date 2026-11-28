@@ -14,6 +14,7 @@ import socket
 import httpx
 import pytest
 
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.utils.url_validation import (
     UrlValidationResult,
     _resolve_dns_sync,
@@ -75,7 +76,7 @@ class TestUnreachableAddress:
                 raise httpx.ConnectError("[Errno 101] Network is unreachable", request=request)
             return httpx.Response(200, content=b"ok")
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             async with pinned_stream(client, "GET", _verdict(V6, V4)) as response:
                 assert response.status_code == 200
                 assert await response.aread() == b"ok"
@@ -96,7 +97,7 @@ class TestUnreachableAddress:
             bodies.append((request.method, request.content))
             return httpx.Response(200)
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             async with pinned_stream(
                 client, "POST", _verdict(V6, V4), content=b"List-Unsubscribe=One-Click"
             ) as response:
@@ -111,7 +112,7 @@ class TestUnreachableAddress:
             seen.append(request.url.host)
             raise httpx.ConnectError(f"refused by {request.url.host}", request=request)
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             with pytest.raises(httpx.ConnectError, match=f"refused by {V4}"):
                 async with pinned_stream(client, "GET", _verdict(V6, V4)):
                     pytest.fail("no address answered, the body must not run")
@@ -125,7 +126,7 @@ class TestUnreachableAddress:
             seen.append(request.url.host)
             raise httpx.ConnectTimeout("timed out", request=request)
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             with pytest.raises(httpx.ConnectTimeout):
                 async with pinned_stream(client, "GET", _verdict(V6, V4)):
                     pytest.fail("the body must not run")
@@ -138,7 +139,7 @@ class TestUnreachableAddress:
             seen.append(request.url.host)
             return httpx.Response(503)
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             async with pinned_stream(client, "GET", _verdict(V6, V4)) as response:
                 assert response.status_code == 503
         assert seen == [V6]
@@ -150,7 +151,7 @@ class TestUnreachableAddress:
             seen.append(request.url.host)
             return httpx.Response(200, content=b"ok")
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        async with PinnedAsyncClient(transport=httpx.MockTransport(handler)) as client:
             with pytest.raises(RuntimeError, match="caller"):
                 async with pinned_stream(client, "GET", _verdict(V6, V4)):
                     raise RuntimeError("caller")

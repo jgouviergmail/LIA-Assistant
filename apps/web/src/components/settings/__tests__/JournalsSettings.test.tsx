@@ -16,7 +16,11 @@ const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() 
 vi.mock('sonner', () => ({ toast }));
 
 import { JournalsSettings } from '../JournalsSettings';
-import type { JournalEntry, useJournals as useJournalsFn } from '@/hooks/useJournals';
+import type {
+  JournalEntry,
+  JournalSettings,
+  useJournals as useJournalsFn,
+} from '@/hooks/useJournals';
 
 type JournalsHook = ReturnType<typeof useJournalsFn>;
 
@@ -245,6 +249,136 @@ describe('JournalsSettings — portrait feedback outcome', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('journals.portraitFeedbackError'));
     expect(toast.success).not.toHaveBeenCalled();
     expect(correction).toHaveValue('This passage is outdated.');
+  });
+
+  it('holds the correction read-only while it is sent, its Submit alone saying so', async () => {
+    const submitPortraitFeedback = vi.fn(() => new Promise<never>(() => {}));
+    const portrait = {
+      full: '[user_observations] Current source passage',
+      brief: 'Current source passage',
+      compiled_at: '2026-10-06T12:00:00Z',
+      sources: null,
+    };
+    useJournals.mockReturnValue(hook({ submitPortraitFeedback, portrait }));
+    const { user, rerender } = render();
+    await user.click(
+      await screen.findByRole('button', { name: 'journals.portraitFeedbackButton' })
+    );
+    const correction = await screen.findByLabelText('journals.portraitFeedbackCommentLabel');
+    await user.type(correction, 'This passage is outdated.');
+    const submit = screen.getByRole('button', { name: 'journals.portraitFeedbackSubmit' });
+
+    await user.click(submit);
+    // The hook says the correction is on its way (a re-consolidation of ~10-15 s).
+    useJournals.mockReturnValue(
+      hook({ submitPortraitFeedback, portrait, isSubmittingFeedback: true })
+    );
+    rerender(<JournalsSettings lng="en" />);
+
+    expect(submit).toHaveAttribute('aria-busy', 'true');
+    expect(submit).toHaveFocus();
+    expect(submit).not.toBeDisabled();
+    expect(correction).toHaveAttribute('readonly');
+    await user.type(correction, ' And more.');
+    expect(correction).toHaveValue('This passage is outdated.');
+    await user.click(submit);
+    expect(submitPortraitFeedback).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('JournalsSettings — a journal limit field', () => {
+  const FIELD = 'journals.contextMaxChars';
+
+  function settings(over: Partial<JournalSettings> = {}): JournalSettings {
+    return {
+      journals_enabled: true,
+      journal_consolidation_enabled: true,
+      journal_consolidation_with_history: false,
+      journal_max_total_chars: 50_000,
+      journal_context_max_chars: 1_500,
+      journal_max_entry_chars: 800,
+      journal_context_max_results: 5,
+      size_info: { total_chars: 1_000, max_total_chars: 50_000, usage_pct: 2 },
+      last_cost: {
+        tokens_in: null,
+        tokens_cache: null,
+        tokens_out: null,
+        cost_eur: null,
+        timestamp: null,
+        source: null,
+      },
+      ...over,
+    };
+  }
+
+  /** Renders the section with these settings and opens the folded configuration. */
+  async function openLimits(over: Partial<JournalsHook> = {}) {
+    useJournals.mockReturnValue(hook({ settings: settings(), ...over }));
+    const rendered = render();
+    await rendered.user.click(await screen.findByText('journals.configuration'));
+    return rendered;
+  }
+
+  it('saves the typed limit when the field is left', async () => {
+    const updateSettings = vi.fn().mockResolvedValue(undefined);
+    const { user } = await openLimits({ updateSettings });
+    const field = await screen.findByLabelText(FIELD);
+
+    await user.clear(field);
+    await user.type(field, '2000');
+    await user.tab();
+
+    expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ journal_context_max_chars: 2000 });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('journals.settingsUpdated'));
+  });
+
+  it('gives the stored value back when the save fails', async () => {
+    const updateSettings = vi.fn().mockRejectedValue(new Error('refused'));
+    const { user } = await openLimits({ updateSettings });
+    const field = await screen.findByLabelText(FIELD);
+
+    await user.clear(field);
+    await user.type(field, '2000');
+    await user.tab();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('refused'));
+    expect(field).toHaveValue(1500);
+  });
+
+  it('turns read-only, never disabled, while a save runs: the focus stays', async () => {
+    const { user, rerender } = await openLimits();
+    const field = await screen.findByLabelText(FIELD);
+    await user.click(field);
+
+    useJournals.mockReturnValue(hook({ settings: settings(), isUpdatingSettings: true }));
+    rerender(<JournalsSettings lng="en" />);
+
+    expect(field).toHaveAttribute('readonly');
+    expect(field).toHaveAttribute('aria-busy', 'true');
+    expect(field).not.toBeDisabled();
+    expect(field).toHaveFocus();
+    await user.type(field, '9');
+    expect(field).toHaveValue(1500);
+  });
+
+  it('takes a re-read value while untouched, and keeps what the person is typing', async () => {
+    const { user, rerender } = await openLimits();
+    const untouched = await screen.findByLabelText(FIELD);
+    const typed = screen.getByLabelText('journals.maxEntryChars');
+    await user.clear(typed);
+    await user.type(typed, '1200');
+
+    // A change made elsewhere is re-read while the person is still in the second field.
+    useJournals.mockReturnValue(
+      hook({
+        settings: settings({ journal_context_max_chars: 1_800, journal_max_entry_chars: 900 }),
+      })
+    );
+    rerender(<JournalsSettings lng="en" />);
+
+    expect(untouched).toHaveValue(1800);
+    expect(typed).toHaveValue(1200);
+    expect(typed).toHaveFocus();
   });
 });
 

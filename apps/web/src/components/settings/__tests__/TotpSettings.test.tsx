@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import userEvent from '@testing-library/user-event';
 
 const { useTotp } = vi.hoisted(() => ({ useTotp: vi.fn() }));
@@ -74,6 +74,36 @@ describe('TotpSettings — inactive state', () => {
     expect(await screen.findByText('aaaa111111')).toBeInTheDocument();
     expect(screen.getByText('bbbb222222')).toBeInTheDocument();
     expect(toast.success).toHaveBeenCalledWith('settings.security.totp.activated');
+  });
+
+  it('keeps the confirm button focused while the code is checked: busy, never disabled', async () => {
+    let settle: (codes: string[]) => void = () => {};
+    const confirm = vi.fn(
+      () =>
+        new Promise<string[]>(resolve => {
+          settle = resolve;
+        })
+    );
+    useTotp.mockReturnValue(totpHook({ confirm }));
+    const user = userEvent.setup();
+    renderWithProviders(<TotpSettings />);
+
+    await user.click(screen.getByRole('switch', { name: 'settings.security.totp.title' }));
+    await user.type(
+      await screen.findByLabelText('settings.security.totp.enroll_code_label'),
+      '123456'
+    );
+    const button = screen.getByRole('button', { name: 'settings.security.totp.enroll_confirm' });
+    await user.click(button);
+
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveFocus();
+    await user.click(button);
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle(['aaaa111111']));
+    expect(await screen.findByText('aaaa111111')).toBeInTheDocument();
   });
 
   it('keeps the enrollment dialog open and toasts on an invalid code', async () => {
@@ -147,6 +177,46 @@ describe('TotpSettings — active state', () => {
     await user.click(actions[actions.length - 1]);
 
     await waitFor(() => expect(hook.regenerateBackupCodes).toHaveBeenCalled());
+    expect(await screen.findByText('cccc333333')).toBeInTheDocument();
+  });
+
+  it('refuses a second regeneration while the first runs, its confirm kept focusable', async () => {
+    let settle: (codes: string[]) => void = () => {};
+    const regenerateBackupCodes = vi.fn(
+      () =>
+        new Promise<string[]>(resolve => {
+          settle = resolve;
+        })
+    );
+    useTotp.mockReturnValue(
+      totpHook({
+        status: { active: true, confirmed_at: '2026-07-01T00:00:00Z', backup_codes_remaining: 2 },
+        regenerateBackupCodes,
+      })
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<TotpSettings />);
+    const opener = screen.getByRole('button', { name: 'settings.security.totp.regenerate' });
+    const action = async () => {
+      const buttons = await screen.findAllByRole('button', {
+        name: 'settings.security.totp.regenerate',
+      });
+      return buttons[buttons.length - 1];
+    };
+
+    await user.click(opener);
+    await user.click(await action());
+    // The confirmation closed on that click; opened again while the request runs:
+    await user.click(opener);
+    const confirm = await action();
+
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(confirm).not.toBeDisabled();
+    await user.click(confirm);
+    expect(confirm).toHaveFocus();
+    expect(regenerateBackupCodes).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle(['cccc333333']));
     expect(await screen.findByText('cccc333333')).toBeInTheDocument();
   });
 });

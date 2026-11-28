@@ -32,9 +32,11 @@ import { CheckCircle2, PhoneCall, Smartphone } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useAuth } from '@/hooks/useAuth';
+import { usePressedButton, type PressedButtonProps } from '@/hooks/usePressedButton';
 import { capabilityAvailable } from '@/lib/capability-availability';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LeavingButton } from '@/components/ui/leaving-button';
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Switch } from '@/components/ui/switch';
@@ -53,6 +55,12 @@ type Refusal = string | null;
 
 const DEFAULT_CODE_LIFETIME_SECONDS = 600;
 
+/** A form's submit is the press of its submit button: one door for a click and for Enter. */
+function submitThrough(event: FormEvent, submit: PressedButtonProps): void {
+  event.preventDefault();
+  submit.onClick();
+}
+
 // ---------------------------------------------------------------------------
 // 1. The number, whole
 // ---------------------------------------------------------------------------
@@ -67,6 +75,8 @@ interface NumberPanelProps {
 
 function NumberPanel({ lng, identity, busy, onSave, onClear }: NumberPanelProps) {
   const { t } = useTranslation(lng);
+  // Every change of the section raises `busy`: only the button pressed says it is on its way.
+  const press = usePressedButton<'save' | 'remove'>(busy);
   // `null` = untouched: the field then shows the server's normalised form
   // (« 06 12… » typed comes back as E.164), and a save that succeeds returns
   // to it — no effect needed to mirror a prop into state.
@@ -74,8 +84,7 @@ function NumberPanel({ lng, identity, busy, onSave, onClear }: NumberPanelProps)
   const [error, setError] = useState<Refusal>(null);
   const value = draft ?? identity.phone_number ?? '';
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const save = async () => {
     const refusal = await onSave(value.trim());
     setError(refusal);
     if (!refusal) setDraft(null);
@@ -87,8 +96,14 @@ function NumberPanel({ lng, identity, busy, onSave, onClear }: NumberPanelProps)
     if (!refusal) setDraft(null);
   };
 
+  // A click on Save and Enter in the field reach the form alike, which presses Save. The busy
+  // Save cancels its own click, Enter's implicit one included; the press refuses a submit that
+  // reaches the form otherwise while the section is busy, or with no number to save — said,
+  // never disabled: removing the number empties the field and hands the keyboard to Save.
+  const saving = press('save', save, !value.trim());
+
   return (
-    <form onSubmit={save} className="space-y-2" noValidate>
+    <form onSubmit={event => submitThrough(event, saving)} className="space-y-2" noValidate>
       <Input
         id="telephony-identity-number"
         label={t('settings.telephony.identity.number_label')}
@@ -102,19 +117,25 @@ function NumberPanel({ lng, identity, busy, onSave, onClear }: NumberPanelProps)
           setError(null);
         }}
         error={error ?? undefined}
-        disabled={busy}
+        // Read-only, never disabled, while busy: the focused field keeps the keyboard.
+        readOnly={busy}
       />
       <p className="text-xs text-muted-foreground">
         {t('settings.telephony.identity.number_help')}
       </p>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="submit" size="sm" disabled={busy || !value.trim()}>
+        <Button
+          type="submit"
+          size="sm"
+          isLoading={saving.isLoading}
+          aria-disabled={saving['aria-disabled']}
+        >
           {t('common.save')}
         </Button>
         {identity.phone_number && (
-          <Button type="button" size="sm" variant="destructive" onClick={clear} disabled={busy}>
+          <LeavingButton type="button" size="sm" variant="destructive" {...press('remove', clear)}>
             {t('settings.telephony.identity.remove')}
-          </Button>
+          </LeavingButton>
         )}
       </div>
     </form>
@@ -144,7 +165,7 @@ function StoredNumber({
         type="button"
         size="sm"
         variant="destructive"
-        disabled={busy}
+        isLoading={busy}
         onClick={() => void onClear().then(setError)}
       >
         {t('settings.telephony.identity.remove')}
@@ -187,6 +208,8 @@ function CodeForm({
   onConfirm,
 }: Omit<VerificationPanelProps, 'identity'>) {
   const { t } = useTranslation(lng);
+  // Every change of the section raises `busy`: only the button pressed says it is on its way.
+  const press = usePressedButton<'confirm' | 'again'>(busy);
   const [code, setCode] = useState('');
   const [error, setError] = useState<Refusal>(null);
   const minutes = Math.max(
@@ -194,15 +217,17 @@ function CodeForm({
     Math.round((codeExpiresInSeconds ?? DEFAULT_CODE_LIFETIME_SECONDS) / 60)
   );
 
-  const confirm = async (event: FormEvent) => {
-    event.preventDefault();
+  const confirm = async () => {
     const refusal = await onConfirm(code.trim());
     setError(refusal);
     if (!refusal) setCode('');
   };
 
+  // As for the number: the form presses Confirm, which refuses while the section is busy.
+  const confirming = press('confirm', confirm);
+
   return (
-    <form onSubmit={confirm} className="space-y-2" noValidate>
+    <form onSubmit={event => submitThrough(event, confirming)} className="space-y-2" noValidate>
       <p className="text-sm">{t('settings.telephony.identity.code_pending', { minutes })}</p>
       <Input
         id="telephony-identity-code"
@@ -215,19 +240,20 @@ function CodeForm({
           setError(null);
         }}
         error={error ?? undefined}
-        disabled={busy}
+        // Read-only, never disabled, while busy: the focused field keeps the keyboard.
+        readOnly={busy}
       />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="submit" size="sm" disabled={busy || !code.trim()}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!code.trim()}
+          isLoading={confirming.isLoading}
+          aria-disabled={confirming['aria-disabled']}
+        >
           {t('settings.telephony.identity.confirm_code')}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => void onStart()}
-          disabled={busy}
-        >
+        <Button type="button" size="sm" variant="ghost" {...press('again', onStart)}>
           {t('settings.telephony.identity.call_again')}
         </Button>
       </div>
@@ -258,6 +284,9 @@ function VerificationBadge({ lng, verified }: { lng: Language; verified: boolean
 function UnverifiedSteps(props: VerificationPanelProps) {
   const { lng, identity, busy, onStart } = props;
   const { t } = useTranslation(lng);
+  // The domain switches, the context switch and the call mode raise `busy` too: the call
+  // button says it is on its way only once pressed.
+  const call = usePressedButton<'verify'>(busy);
   const [startError, setStartError] = useState<Refusal>(null);
 
   const start = async (): Promise<Refusal> => {
@@ -272,16 +301,16 @@ function UnverifiedSteps(props: VerificationPanelProps) {
         {t('settings.telephony.identity.verification_help')}
       </p>
       {!identity.verification_pending && (
-        <Button
+        <LeavingButton
           type="button"
           size="sm"
           variant="outline"
-          onClick={start}
-          disabled={busy || !identity.phone_number}
+          disabled={!identity.phone_number}
+          {...call('verify', start)}
         >
           <PhoneCall className="mr-2 h-4 w-4" aria-hidden="true" />
           {t('settings.telephony.identity.verify_by_call')}
-        </Button>
+        </LeavingButton>
       )}
       {startError && (
         <p role="alert" className="text-sm text-destructive">

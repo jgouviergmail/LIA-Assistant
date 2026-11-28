@@ -68,6 +68,11 @@
 .lia-route-map__toolbar button[aria-disabled='true'] {
   cursor: default;
 }
+/* The map loads by itself once it is on screen: a word says so meanwhile. */
+.lia-route-map__status {
+  font-size: 0.8rem;
+  color: var(--color-muted-foreground);
+}
 .lia-route-map__facts,
 .lia-route-map__cost,
 .lia-route-map__notice {

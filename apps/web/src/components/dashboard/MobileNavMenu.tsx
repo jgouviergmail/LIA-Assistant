@@ -28,26 +28,40 @@
  * trigger itself pulses red while a recording is live (`live`). ADR-324 added
  * the radio's « Start / Stop the radio » beside it: the actions are a list, in
  * the order the header shows its controls.
+ *
+ * A group of the row (owner, 2026-11-21: « Dévelop. personnel ») is ONE entry
+ * here, at the place the row gives it, opening its members as a sub-menu: the
+ * group exists so that the menu stays short. The sub-menu unfolds IN PLACE,
+ * under its entry, never beside it: a side sub-menu has no room on a phone,
+ * where this menu already holds the screen's left edge. It opens by itself
+ * while one of its pages is on screen, so the current page is never folded away.
  */
 
-import Link from 'next/link';
-import { Menu, type LucideIcon } from '@/lib/icons';
+import { useId, useState } from 'react';
+import { ChevronDown, Menu, type LucideIcon } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  DASHBOARD_DESTINATIONS,
-  destinationPath,
-  type DashboardDestination,
-} from '@/lib/dashboard-nav';
-import { DESTINATION_ICONS } from '@/lib/dashboard-nav-icons';
+import { DASHBOARD_DESTINATIONS, navEntries, type DashboardNavEntry } from '@/lib/dashboard-nav';
+import { NAV_GROUP_ICONS } from '@/lib/dashboard-nav-icons';
 import { cn } from '@/lib/utils';
+
+import {
+  DestinationMenuLink,
+  NavGroupMembers,
+  type NavGroupEntry,
+  type NavMenuLinking,
+} from './NavMenuItems';
+
+/** The whole table, every group with all its members: the menu with no instance to ask. */
+const EVERY_ENTRY = navEntries(DASHBOARD_DESTINATIONS, () => true);
 
 /** One action the menu offers after the destinations (already translated). */
 export interface MobileNavAction {
@@ -59,27 +73,16 @@ export interface MobileNavAction {
   onSelect: () => void;
 }
 
-export interface MobileNavMenuProps {
-  /** Builds the localized href of a route (the layout's own builder). */
-  buildHref: (route: string) => string;
-  /** Translates a label key (the layout's `t`). */
-  translate: (key: string) => string;
-  /** The layout's active-route predicate — single source of truth (no copy). */
-  isActiveRoute: (segment: string) => boolean;
+export interface MobileNavMenuProps extends NavMenuLinking {
   /** Accessible name of the trigger, e.g. "Menu". */
   triggerLabel: string;
   /**
-   * The destinations this instance offers (`offeredDestinations`); defaults
-   * to the whole table. The layout passes the same list to the desktop nav.
+   * The row this instance offers (`offeredNavEntries`); defaults to the whole
+   * table with every group member. The layout passes the same entries to the
+   * desktop nav, and the same `linkTo`, so a link that carries the screen the
+   * reader is leaving (`?from=`, `lib/back-origin.ts`) does so from here too.
    */
-  destinations?: readonly DashboardDestination[];
-  /**
-   * Route of one destination, before localization. The layout passes the same
-   * builder to both renderers, so a link that carries the screen the reader is
-   * leaving (`?from=`, `lib/back-origin.ts`) does so from the phone menu too.
-   * Absent, a destination is linked plainly.
-   */
-  linkTo?: (destination: DashboardDestination) => string;
+  entries?: readonly DashboardNavEntry[];
   /** The actions rendered after the destinations, behind one separator, in order. */
   actions?: readonly MobileNavAction[];
   /**
@@ -90,14 +93,11 @@ export interface MobileNavMenuProps {
 }
 
 export function MobileNavMenu({
-  buildHref,
-  translate,
-  isActiveRoute,
   triggerLabel,
-  destinations = DASHBOARD_DESTINATIONS,
-  linkTo,
+  entries = EVERY_ENTRY,
   actions = [],
   live,
+  ...linking
 }: MobileNavMenuProps) {
   return (
     <DropdownMenu>
@@ -128,30 +128,17 @@ export function MobileNavMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-48">
-        {destinations.map(destination => {
-          const { segment, labelKey } = destination;
-          const DestinationIcon = DESTINATION_ICONS[segment];
-          return (
-            <DropdownMenuItem key={segment || 'home'} asChild>
-              <Link
-                href={buildHref(linkTo ? linkTo(destination) : destinationPath(segment))}
-                // `aria-current` states the active page; the tint alone would
-                // convey it to sighted users only.
-                aria-current={isActiveRoute(segment) ? 'page' : undefined}
-                className={cn(
-                  'w-full cursor-pointer',
-                  isActiveRoute(segment) && 'bg-primary/15 font-medium text-primary'
-                )}
-              >
-                <DestinationIcon
-                  className="mr-2 h-4 w-4 shrink-0 [&.app-icon]:size-[18px]"
-                  aria-hidden="true"
-                />
-                {translate(labelKey)}
-              </Link>
-            </DropdownMenuItem>
-          );
-        })}
+        {entries.map(entry =>
+          entry.kind === 'group' ? (
+            <NavGroupSubmenu key={entry.group.id} entry={entry} {...linking} />
+          ) : (
+            <DestinationMenuLink
+              key={entry.destination.segment || 'home'}
+              destination={entry.destination}
+              {...linking}
+            />
+          )
+        )}
         {actions.length > 0 && <DropdownMenuSeparator />}
         {actions.map(action => {
           const ActionIcon = action.icon;
@@ -172,5 +159,49 @@ export function MobileNavMenu({
         })}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * A group as a sub-menu that unfolds in place: one entry naming the group, and
+ * its members under it, set in on a line. Unfolding is not choosing, so the
+ * entry keeps the menu open, and it says whether it is unfolded.
+ */
+function NavGroupSubmenu({ entry, ...linking }: NavMenuLinking & { entry: NavGroupEntry }) {
+  const holdsCurrent = entry.destinations.some(destination =>
+    linking.isActiveRoute(destination.segment)
+  );
+  // The menu's content mounts at each opening, so the fold starts over each
+  // time: folded, unless the page on screen is one of the group's.
+  const [open, setOpen] = useState(holdsCurrent);
+  const membersId = useId();
+  const label = linking.translate(entry.group.labelKey);
+  const GroupIcon = NAV_GROUP_ICONS[entry.group.id];
+  return (
+    <>
+      <DropdownMenuItem
+        aria-expanded={open}
+        aria-controls={open ? membersId : undefined}
+        onSelect={event => {
+          event.preventDefault();
+          setOpen(current => !current);
+        }}
+        className={cn('cursor-pointer', holdsCurrent && 'font-medium text-primary')}
+      >
+        <GroupIcon className="mr-2 h-4 w-4 shrink-0 [&.app-icon]:size-[18px]" aria-hidden="true" />
+        {label}
+        <MonochromeIcons>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('ml-auto h-4 w-4 transition-transform', open && 'rotate-180')}
+          />
+        </MonochromeIcons>
+      </DropdownMenuItem>
+      {open && (
+        <DropdownMenuGroup id={membersId} aria-label={label} className="ml-4 border-l pl-1">
+          <NavGroupMembers entry={entry} {...linking} />
+        </DropdownMenuGroup>
+      )}
+    </>
   );
 }

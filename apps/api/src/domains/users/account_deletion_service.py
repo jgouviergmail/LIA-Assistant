@@ -25,7 +25,6 @@ from sqlalchemy import Delete, Update, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.client_ip import resolve_client_ip
-from src.core.config import settings
 from src.core.constants import CONVERSATION_OWNER_LOCK_SCOPE
 from src.core.exceptions import ResourceConflictError, raise_user_not_found
 from src.domains.connectors.models import (
@@ -33,6 +32,8 @@ from src.domains.connectors.models import (
     ConnectorStatus,
     ConnectorType,
 )
+from src.domains.shared.focus_lifecycle import focus_lifecycle
+from src.domains.shared.training_lifecycle import training_lifecycle
 from src.domains.shared.world_cleanup import cleanup_world_presence
 from src.domains.users.account_cleanup import (
     clean_account_runtime_page,
@@ -40,7 +41,7 @@ from src.domains.users.account_cleanup import (
     stage_account_cleanup,
 )
 from src.domains.users.account_cleanup_port import account_cleanup
-from src.domains.users.account_files import remove_account_tree
+from src.domains.users.account_files import purge_account_files
 from src.domains.users.models import User
 from src.domains.users.resource_release import (
     build_capability_origin_scrub,
@@ -147,6 +148,28 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
     )
 
     return [
+        by_user("training_payloads"),
+        by_user("training_mail_payloads"),
+        by_user("training_mail_handoffs"),
+        by_user("training_live_usage"),
+        by_user("training_saved_outcomes"),
+        by_user("training_checkpoints"),
+        by_user("training_lineage"),
+        by_user("training_command_receipts"),
+        by_user("language_review_log"),
+        by_user("language_session_metrics"),
+        by_user("language_notebook_entries"),
+        by_user("training_attempts"),
+        by_user("language_learners"),
+        by_user("focus_attempts"),
+        by_user("focus_outcomes"),
+        by_user("writing_receipts"),
+        by_user("writing_assist_jobs"),
+        by_user("writing_exports"),
+        by_user("writing_documents"),
+        by_user("focus_memberships"),
+        by_user("focus_command_receipts"),
+        by_user("focus_intervals"),
         # Group 1 — Child tables (FK to other user-scoped tables)
         by_user("discussion_outbox"),
         by_user("discussion_openings"),
@@ -232,12 +255,30 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         # deleting it, so no FK action ever fires — the same trap open_loops
         # and the peers tables are named for.
         by_user("proactive_moments"),
+        # The mails the Tools' records came from (the « Source » badge, 2026-11-25).
+        # Explicit: the users row is scrubbed, never deleted, so its CASCADE never
+        # fires; BEFORE the reminders, whose CASCADE would only take rows this takes.
+        by_user("record_sources"),
         # BEFORE its reminders, for the same reason as the references above: its
         # reminder_id is SET NULL, so deleting the reminders first would only
         # rewrite rows this statement then deletes.
         by_user("reminder_firings"),
         by_user("reminders"),
         by_user("scheduled_actions"),
+        # Weather alerts (2026-11-20): what was notified before the rules it may
+        # name (``SET NULL`` would rewrite rows about to go), then the preferences.
+        by_user("weather_alert_firings"),
+        by_user("weather_alert_rules"),
+        by_user("weather_alert_preferences"),
+        # The inbox analysis (2026-11-24): three tables of the person's own, none naming
+        # another, so no order is owed between them.
+        by_user("mail_analysis_items"),
+        by_user("mail_analysis_sender_rules"),
+        by_user("mail_analysis_preferences"),
+        # The Media section's choices (2026-11-26) and the films they keep to watch:
+        # rows of the person's own, none naming another.
+        by_user("media_preferences"),
+        by_user("media_watchlist"),
         # Workboard (ADR-276): the tickets the account OWNS. Comments and the
         # event log follow by FK CASCADE. Tickets it merely HELD are released
         # by ``release_assignments_statement`` in _purge_user_data_tables —
@@ -269,7 +310,9 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         # off any device still pushing samples (its next write is a 401).
         by_user("sms_search_terms"),
         by_user("ingestion_deliveries"),
+        by_user("sms_outgoing"),
         by_user("sms_messages"),
+        by_user("sms_sending_settings"),
         by_user("sms_sender_identities"),
         by_user("sms_identity_states"),
         by_user("sms_sender_blocks"),
@@ -389,17 +432,10 @@ class AccountDeletionService:
         await self._cleanup_redis_caches(user_id)
 
         # =====================================================================
-        # STEP 1b — Physical file cleanup (before DB row deletion)
+        # STEP 1b — Physical file cleanup (before DB row deletion): every
+        # per-account storage root the registry declares (core/storage_roots).
         # =====================================================================
-        counts["attachment_directories"] = await remove_account_tree(
-            user_id, settings.attachments_storage_path
-        )
-        counts["rag_files"] = await remove_account_tree(user_id, settings.rag_spaces_storage_path)
-        counts["skill_files"] = await remove_account_tree(user_id, settings.skills_users_path)
-        counts["plugin_files"] = await remove_account_tree(user_id, settings.plugins_users_path)
-        counts["meeting_audio_files"] = await remove_account_tree(
-            user_id, settings.meetings_storage_path
-        )
+        counts.update(await purge_account_files(user_id))
 
         # =====================================================================
         # STEP 2 — PostgreSQL data purge (single transaction)
@@ -751,6 +787,8 @@ class AccountDeletionService:
         # releases a ticket on every hard-delete path never fires here. Without
         # this statement a departing account would stay named as the assignee
         # of somebody else's ticket, for good.
+        await focus_lifecycle().account(self.db, user_id)
+        await training_lifecycle().account(self.db, user_id)
         released = await self.db.execute(build_workboard_release(user_id))
         await self.db.execute(build_capability_origin_scrub(user_id))
         released_rows = int(released.rowcount or 0)  # type: ignore[attr-defined]

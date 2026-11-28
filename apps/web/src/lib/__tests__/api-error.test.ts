@@ -19,6 +19,7 @@ import { describe, it, expect } from 'vitest';
 
 import { ApiError, ApiStepUpError } from '@/lib/api-client';
 import {
+  getApiCommandErrorCode,
   getApiErrorCode,
   getApiErrorDetail,
   getApiErrorFields,
@@ -214,5 +215,26 @@ describe('getApiErrorStatus — the status a refusal carries', () => {
     expect(getApiErrorStatus(apiErrorWithDetail('slow down', 429))).toBe(429);
     expect(getApiErrorStatus(new Error('offline'))).toBeUndefined();
     expect(getApiErrorStatus(undefined)).toBeUndefined();
+  });
+});
+
+describe('getApiCommandErrorCode', () => {
+  it('reads the code of a refusal written in the command envelope', () => {
+    const refusal = apiErrorWithDetail({ error_code: 'training_revision_conflict' }, 409);
+    expect(getApiCommandErrorCode(refusal)).toBe('training_revision_conflict');
+    // The two envelopes are two families: neither reader answers for the other.
+    expect(getApiErrorCode(refusal)).toBeUndefined();
+    expect(getApiCommandErrorCode(apiErrorWithDetail({ code: 'provider_refused' }))).toBeUndefined();
+  });
+
+  it.each([
+    ['a plain string detail', apiErrorWithDetail('Conflict', 409)],
+    ['a blank code', apiErrorWithDetail({ error_code: '  ' }, 409)],
+    ['a code that is not text', apiErrorWithDetail({ error_code: 409 }, 409)],
+    ['a validation list', apiErrorWithDetail([{ loc: ['body'], msg: 'Field required' }])],
+    ['a transport failure', new TypeError('fetch failed')],
+    ['nothing', null],
+  ])('names no code for %s', (_label, error) => {
+    expect(getApiCommandErrorCode(error)).toBeUndefined();
   });
 });

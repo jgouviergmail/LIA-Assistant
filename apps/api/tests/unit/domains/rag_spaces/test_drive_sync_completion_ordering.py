@@ -19,14 +19,28 @@ from uuid import uuid4
 import pytest
 
 from src.core.constants import RAG_DRIVE_REGULAR_FILE_MAP
-from src.domains.rag_spaces import drive_ingest, drive_sync, storage_paths
-from tests.helpers.account_file_writes import account_writer_sql_stub as account_writer_sql_stub
+from src.domains.rag_spaces import document_access, drive_ingest, drive_sync
+from tests.helpers.account_file_writes import (
+    account_writer_sql_stub as account_writer_sql_stub,
+)
+from tests.helpers.source_ingestion_double import (
+    queued_ingestion_double as queued_ingestion_double,
+)
+from tests.helpers.source_worker_sql import (
+    source_batch_sql_stub as source_batch_sql_stub,
+)
 from tests.support.structlog_capture import fresh_module_logger
 from tests.unit.domains.rag_spaces.drive_fakes import FakeDetachedConnectors
 
 
 @pytest.fixture(autouse=True)
-def _writer_sql(account_writer_sql_stub: None) -> None:
+def _batch_sql(source_batch_sql_stub: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The listing/counter oracle runs with its SQL boundary substituted."""
+    monkeypatch.setattr(drive_sync, "RAGJobsRepository", MagicMock(return_value=AsyncMock()))
+
+
+@pytest.fixture(autouse=True)
+def _writer_sql(account_writer_sql_stub: None, queued_ingestion_double: None) -> None:
     """Only SQL is substituted; disk and task ownership stay real."""
 
 
@@ -102,19 +116,22 @@ async def test_source_completed_only_after_all_documents_processed(tmp_path):
     settings_mock.rag_spaces_max_docs_per_space = 100
     settings_mock.rag_spaces_max_file_size_mb = 10
 
-    @contextlib.asynccontextmanager
-    async def lease_kept(kept_source_id, *, table):
+    async def lease_kept(kept_source_id, *, table, factory):
         events.append(("lease held", (kept_source_id, table)))
-        yield
+        result = await factory()
         events.append(("lease released", None))
+        return result
 
     with (
         patch.object(drive_sync, "get_db_context", _fake_db_context),
         patch.object(drive_sync, "RAGDriveSourceRepository", return_value=source_repo),
+        patch(
+            "src.domains.rag_spaces.native_job_abandonment.RAGDriveSourceRepository",
+            return_value=source_repo,
+        ),
         patch.object(drive_sync, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGChunkRepository", return_value=AsyncMock()),
-        patch.object(drive_ingest, "source_lease_kept", lease_kept),
+        patch("tests.helpers.source_ingestion_double.RAGDocumentRepository", return_value=doc_repo),
+        patch.object(drive_ingest, "process_source_batch", lease_kept),
         patch.object(
             drive_sync,
             "DetachedConnectorService",
@@ -124,8 +141,8 @@ async def test_source_completed_only_after_all_documents_processed(tmp_path):
         patch.object(drive_sync, "process_document", side_effect=fake_process),
         patch.object(drive_sync, "settings", settings_mock),
         patch.object(drive_ingest, "settings", settings_mock),
-        # The stored path is built by storage_paths (ADR-326): patch where it is read.
-        patch.object(storage_paths, "settings", settings_mock),
+        # The stored path is built by document_access (ADR-326): patch where it is read.
+        patch.object(document_access, "settings", settings_mock),
     ):
         await drive_sync.sync_folder_background(space_id, source_id, user_id)
 
@@ -201,9 +218,12 @@ async def _run_sync(tmp_path, files: list[dict], fake_process) -> tuple[list[dic
     with (
         patch.object(drive_sync, "get_db_context", _fake_db_context),
         patch.object(drive_sync, "RAGDriveSourceRepository", return_value=source_repo),
+        patch(
+            "src.domains.rag_spaces.native_job_abandonment.RAGDriveSourceRepository",
+            return_value=source_repo,
+        ),
         patch.object(drive_sync, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGDocumentRepository", return_value=doc_repo),
-        patch.object(drive_ingest, "RAGChunkRepository", return_value=AsyncMock()),
+        patch("tests.helpers.source_ingestion_double.RAGDocumentRepository", return_value=doc_repo),
         patch.object(
             drive_sync,
             "DetachedConnectorService",
@@ -213,8 +233,8 @@ async def _run_sync(tmp_path, files: list[dict], fake_process) -> tuple[list[dic
         patch.object(drive_sync, "process_document", side_effect=fake_process),
         patch.object(drive_sync, "settings", settings_mock),
         patch.object(drive_ingest, "settings", settings_mock),
-        # The stored path is built by storage_paths (ADR-326): patch where it is read.
-        patch.object(storage_paths, "settings", settings_mock),
+        # The stored path is built by document_access (ADR-326): patch where it is read.
+        patch.object(document_access, "settings", settings_mock),
     ):
         await drive_sync.sync_folder_background(space_id, source_id, user_id)
 
@@ -254,13 +274,15 @@ async def test_failed_document_is_not_counted_as_synced(tmp_path):
     completed = [
         u for u in updates if u.get("sync_status") == drive_sync.RAGDriveSyncStatus.COMPLETED
     ]
-    assert completed, f"a completed update must exist, updates={updates}"
+    assert not completed
+    failed = [u for u in updates if u.get("sync_status") == drive_sync.RAGDriveSyncStatus.ERROR]
+    assert failed, f"a failed update must exist, updates={updates}"
     # 2 downloaded, 1 embed failed → only 1 truly synced (persisted counter).
-    assert completed[-1]["synced_file_count"] == 1
+    assert failed[-1]["synced_file_count"] == 1
 
     # Final log publishes the SAME counters as the base (F053).
-    final = [e for e in logs if e["event"] == "rag_drive_sync_complete"]
-    assert final, f"rag_drive_sync_complete must be logged, logs={logs}"
+    final = [e for e in logs if e["event"] == "rag_drive_sync_partial"]
+    assert final, f"rag_drive_sync_partial must be logged, logs={logs}"
     assert final[-1]["downloaded"] == 2
     assert final[-1]["synced"] == 1
     assert final[-1]["failed_embedding"] == 1
@@ -294,7 +316,9 @@ async def test_gather_exception_counts_as_failed_not_synced(tmp_path):
     completed = [
         u for u in updates if u.get("sync_status") == drive_sync.RAGDriveSyncStatus.COMPLETED
     ]
-    assert completed and completed[-1]["synced_file_count"] == 1
+    assert not completed
+    failed = [u for u in updates if u.get("sync_status") == drive_sync.RAGDriveSyncStatus.ERROR]
+    assert failed and failed[-1]["synced_file_count"] == 1
     assert _files_metric("synced") - synced_before == 1
     assert _files_metric("failed") - failed_before == 1
 
@@ -321,28 +345,6 @@ async def test_zero_documents_completes_with_zero_counters(tmp_path):
     assert final and final[-1]["synced"] == 0 and final[-1]["downloaded"] == 0
     assert _files_metric("synced") == synced_before
     assert _files_metric("failed") == failed_before
-
-
-async def test_drive_documents_are_created_pending_not_processing(tmp_path):
-    """Drive documents must be born PENDING (audit F001 residual).
-
-    A PROCESSING row without a lease is indistinguishable from a crashed job:
-    the reaper would immediately requeue it while the live sync still owns it
-    (double owner, duplicated chunks). PENDING routes Drive documents through
-    the same atomic claim as uploads.
-    """
-
-    async def fake_process(**_kwargs):
-        return True
-
-    mime = next(iter(RAG_DRIVE_REGULAR_FILE_MAP))
-    files = [{"id": "f1", "mimeType": mime, "name": "a.bin", "modifiedTime": None}]
-    _updates, created = await _run_sync(tmp_path, files, fake_process)
-
-    assert created, "the sync must create one document"
-    from src.domains.rag_spaces.models import RAGDocumentStatus
-
-    assert created[0]["status"] == RAGDocumentStatus.PENDING
 
 
 if __name__ == "__main__":  # pragma: no cover

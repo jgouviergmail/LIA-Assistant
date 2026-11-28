@@ -87,7 +87,7 @@ function LayerContent({ target, title, toolbar = false, children, restoreFocus }
       className={
         toolbar
           ? 'fixed z-[60] flex w-max flex-wrap items-center gap-0.5 overflow-auto overscroll-contain rounded-xl border border-border/60 bg-popover p-1 text-popover-foreground shadow-xl [--selection-max-width:40rem]'
-          : 'fixed z-[60] w-[min(24rem,calc(100vw-1rem))] overflow-auto overscroll-contain rounded-2xl border border-border/60 bg-popover p-3 text-popover-foreground shadow-xl [--selection-max-width:24rem]'
+          : 'fixed z-[60] w-[min(24rem,calc(100vw-1rem))] overflow-auto overscroll-contain rounded-xl border border-border/60 bg-popover p-3 text-popover-foreground shadow-xl [--selection-max-width:24rem]'
       }
     >
       <Dialog.Title className="sr-only">{title}</Dialog.Title>

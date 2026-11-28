@@ -122,7 +122,7 @@ function PreferencesForm({
   setDraft: React.Dispatch<React.SetStateAction<MeetingPreferencesUpdate | null>>;
 }) {
   const { t } = useTranslation(lng);
-  const { preferences, isLoading, isSaving, save } = preferencesState;
+  const { preferences, isLoading, isRefreshing, isSaving, save } = preferencesState;
 
   if (preferences === null) {
     return <Skeleton className="h-40 w-full" />;
@@ -145,7 +145,7 @@ function PreferencesForm({
   };
 
   return (
-    <div className="space-y-4" aria-busy={isSaving || isLoading}>
+    <div className="space-y-4" aria-busy={isSaving || isLoading || isRefreshing}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-3">
           <Label htmlFor="meeting-engine">{t('meetings.settings.engine_label')}</Label>
@@ -189,7 +189,7 @@ function PreferencesForm({
         value={value.default_template_ref}
         onChange={ref => edit({ default_template_ref: ref })}
       />
-      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
         <div>
           <Label htmlFor="meeting-auto-email">{t('meetings.settings.auto_email_label')}</Label>
           <p className="text-xs text-muted-foreground">{t('meetings.settings.auto_email_hint')}</p>

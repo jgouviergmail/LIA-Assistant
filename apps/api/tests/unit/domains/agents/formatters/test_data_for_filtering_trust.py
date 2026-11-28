@@ -85,7 +85,7 @@ class TestExternalMarking:
     def test_internal_item_is_not_marked(self) -> None:
         """Marking machine-generated data would be pure token cost."""
         out = generate_data_for_filtering(
-            {"weather_1": _item("WEATHER", {"name": "Paris", "temperature": 18})}
+            {"route_1": _item("ROUTE", {"origin": "Paris", "duration": "20 min"})}
         )
         assert REGISTRY_EXTERNAL_ITEM_MARKER not in out
         assert REGISTRY_EXTERNAL_LEGEND not in out
@@ -112,7 +112,7 @@ class TestExternalMarking:
         out = generate_data_for_filtering(
             {
                 "email_1": _item("EMAIL", {"subject": "Recap", "body": BENIGN}),
-                "weather_1": _item("WEATHER", {"name": "Paris", "temperature": 18}),
+                "route_1": _item("ROUTE", {"origin": "Paris", "duration": "20 min"}),
             },
         )
         marked = [ln for ln in _item_lines(out) if REGISTRY_EXTERNAL_ITEM_MARKER in ln]

@@ -1,10 +1,12 @@
 """Atomic receipt/content/outbox behavior against disposable PostgreSQL."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.domains.ingestion.key_material import initialize_owner_key, key_for_owner
@@ -20,11 +22,12 @@ from src.domains.sms.ingestion import SmsIngestionService
 from src.domains.sms.models import SmsMessage, SmsSearchTerm, SmsSenderBlock
 from src.domains.sms.search import blind_digest
 from src.domains.sms.sender_policy import normalize_sender
+from src.domains.users.models import User
 
 pytestmark = pytest.mark.integration
 
 
-async def authority(db, user):
+async def authority(db: AsyncSession, user: User) -> IngestionPrincipal:
     await initialize_owner_key(db, user)
     source = IngestionSource(
         user_id=user.id, resource="sms", label_encrypted=encrypt_data("iPhone")
@@ -45,7 +48,7 @@ async def authority(db, user):
     )
 
 
-def message(**overrides):
+def message(**overrides: Any) -> dict[str, Any]:
     return {
         "sender": "+33612345678",
         "date": datetime.now(UTC).isoformat(),

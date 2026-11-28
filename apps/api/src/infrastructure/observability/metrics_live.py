@@ -14,7 +14,7 @@ live_mint_total = Counter(
     "Ephemeral-credential mints, by outcome (a reconnection mints one too).",
     ["provider", "outcome"],
     # outcome: ok | connector_missing | session_in_progress | instance_busy |
-    #          rate_limited | provider_error
+    #          rate_limited | provider_error | agent_not_ready
 )
 
 live_sessions_total = Counter(
@@ -104,7 +104,8 @@ live_cue_palette_synced_total = Counter(
     "live_cue_palette_synced_total",
     "Cue palettes LIA wrote on a person's ElevenLabs agent (ADR-373), by surface (live: a "
     "session's start or wake; phone: before a dial) and outcome: written, refused (the vendor "
-    "refused the write; the agent keeps the palette it held).",
+    "refused the write; the agent keeps the palette it held), unanswered (the write got no "
+    "answer; what the agent holds is unknown).",
     ["surface", "outcome"],
 )
 

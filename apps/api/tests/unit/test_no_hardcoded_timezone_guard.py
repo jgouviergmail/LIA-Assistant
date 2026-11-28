@@ -52,10 +52,14 @@ LITERAL = "Europe/Paris"
 #     picker list (a valid option, not "the default").
 #   - domains/agents/semantic/core_types.py: an illustrative value in a Pydantic
 #     ``examples=[...]`` list.
+#   - domains/media/countries.py: the zone France's TV days and evenings are read
+#     in, one row of the declared country table — a country's fact, never a
+#     person's display zone (which stays the person's own).
 ALLOWED_FILES: set[str] = {
     "core/constants.py",
     "core/validators.py",
     "domains/agents/semantic/core_types.py",
+    "domains/media/countries.py",
 }
 
 

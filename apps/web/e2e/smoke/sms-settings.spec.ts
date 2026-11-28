@@ -3,6 +3,7 @@ import { test, expect, idleNotificationStream } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { scanPage } from '../a11y/scan';
 import { expectNoOverflow } from './overflow-report';
+import { smsSendingOff } from '../fixtures/sms-sending';
 
 for (const width of [390, 1280]) {
   test(`SMS settings folds and direct saves @ ${width}px`, async ({
@@ -28,6 +29,7 @@ for (const width of [390, 1280]) {
         json: { items: [], total: 0, as_of: stamp, revision: 1, next_cursor: null },
       },
       idleNotificationStream,
+      smsSendingOff,
       {
         url: '**/api/v1/config',
         json: { ...appConfig, features: { ...appConfig.features, sms_enabled: true } },
@@ -66,7 +68,7 @@ for (const width of [390, 1280]) {
         json: { blocks: [], total: 0, as_of: stamp, next_cursor: null },
       },
       {
-        url: '**/api/v1/sms/search',
+        url: '**/api/v1/sms/{search,display-search}',
         method: 'POST',
         json: { items: [], total: 0, revision: 1, as_of: stamp, next_cursor: null },
       },
@@ -98,7 +100,7 @@ for (const width of [390, 1280]) {
     ]);
     await page.goto('/fr/dashboard/settings?section=sms');
     const section = page.locator('#settings-section-sms');
-    await expect(section.getByText('2 SMS enregistrés')).toBeVisible();
+    await expect(section.getByText('2 SMS reçus', { exact: true })).toBeVisible();
     const assistantHeading = section.locator('summary').filter({ hasText: 'Accès de l’assistant' });
     for (const title of ['API d’ingestion', 'Accès de l’assistant']) {
       const heading = section.locator('summary').filter({ hasText: title });
@@ -139,7 +141,7 @@ for (const width of [390, 1280]) {
     await page.keyboard.press('Space');
     await expect(push).not.toBeChecked();
     await expect(section.getByRole('alert')).toHaveCount(0);
-    await expect(section.getByText('2 SMS enregistrés')).toBeVisible();
+    await expect(section.getByText('2 SMS reçus', { exact: true })).toBeVisible();
     expect(writes).toEqual([
       { field: 'assistant_enabled', value: true },
       { field: 'push_enabled', value: false },

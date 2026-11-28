@@ -27,6 +27,7 @@ from typing import Any, Final
 import httpx
 import structlog
 
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.utils.retry_after import delivery_retry_delay
 from src.infrastructure.utils.url_validation import pinned_stream, url_host, validate_url
 
@@ -151,7 +152,7 @@ class NtfyClient:
         self._resolver = resolver
 
     def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
+        return PinnedAsyncClient(
             timeout=self._timeout, transport=self._transport, follow_redirects=False
         )
 

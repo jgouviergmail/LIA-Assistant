@@ -1,4 +1,5 @@
 import type { Ground, WorldProp } from '../types';
+import { treeStyleOf } from '../tree-catalogue';
 
 /** Small authored texture families, independent of account/profile or message data. */
 function coordinateHash(x: number, y: number): number {
@@ -22,6 +23,11 @@ const VARIED = new Set<WorldProp['kind']>([
   'vegetable',
   'rock',
   'reeds',
+  'shrub',
+  'tallgrass',
+  'steppingstone',
+  'rowboat',
+  'mushrooms',
 ]);
 export function propStyleVariant(prop: WorldProp): number {
   return VARIED.has(prop.kind)
@@ -32,6 +38,7 @@ export function groundVariant(x: number, y: number): number {
   return coordinateHash(x, y) % 8;
 }
 export function propTextureKey(prop: WorldProp, privateAppearance: boolean, mask: boolean): string {
+  const tree = prop.kind === 'tree' && prop.tree ? treeStyleOf(prop) : null;
   return [
     privateAppearance ? 'private' : 'neutral',
     prop.kind,
@@ -44,7 +51,7 @@ export function propTextureKey(prop: WorldProp, privateAppearance: boolean, mask
     prop.facing ?? 1,
     prop.tone,
     prop.activity ?? '',
-    propStyleVariant(prop),
+    tree ? `${tree.species}-${tree.maturity}-${tree.variant}` : propStyleVariant(prop),
     mask ? 'mask' : 'color',
   ].join(':');
 }

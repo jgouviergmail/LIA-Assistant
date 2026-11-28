@@ -201,6 +201,15 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # The files a visitor's turn writes (generated documents, an account
+      # export) need a writable place, and on a read-only root they had none
+      # (2026-11-19: DOCUMENT_GENERATION_ENABLED and the export routes were on,
+      # /app/data was not writable). A tmpfs, like the database: rows and files
+      # are born and die together, nothing accumulates. Sized, because a tmpfs
+      # is charged to this container's memory (test_demo_instance_worker_budget).
+      # Every durable storage root lives under it (ADR-395); the tool cache
+      # volume above is mounted over it.
+      - /app/data:size=256m,uid=1000,gid=1000,mode=0700
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -362,7 +371,7 @@ services:
     pids_limit: 128
 
   demo-instance-prometheus:
-    image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     restart: unless-stopped
     volumes:
       - ./infrastructure/demo-instance/prometheus.yml:/etc/prometheus/prometheus.yml:ro

@@ -5,7 +5,11 @@ legacy compact block of ``service.build_psyche_prompt_block`` assembled their se
 from inline f-strings — prose in ``.py`` that no prompt guard could read. The wording
 moved to ``psyche_embodied_lines.txt`` (one ``key|template`` per sentence) and
 ``psyche_legacy_compact_prompt.txt``; these goldens were captured on the inline
-version so the move changes nothing the model reads.
+version so the move changed nothing the model read.
+
+Reworded on purpose on 2026-11-24 (owner rule): the personality is the base and the
+psyche only colours it. Every block names the character first, the steadiness note
+comes after it, and no line asks for an even or plain voice any more.
 """
 
 from __future__ import annotations
@@ -45,25 +49,30 @@ class TestEmbodiedGolden:
         dynamic, frame = PsycheEngine.format_embodied_prompt_injection(FAINT)
         assert frame == "psyche_embodied_faint"
         assert dynamic == (
-            "BASE: Respond with calm equilibrium. Steady rhythm, no extremes."
+            "You are the assistant described in <Personality>: speak fully as that character. "
+            "A faint calm undercurrent tints its voice — No colouring of its own: your own "
+            "voice, unchanged."
             + LF
-            + "A faint calm undercurrent colours your voice — Even, plain tone. "
+            + "BASE: Respond with calm equilibrium. Steady rhythm, no extremes."
+            + LF
         )
 
     def test_full_with_every_optional_line(self) -> None:
         dynamic, frame = PsycheEngine.format_embodied_prompt_injection(FULL)
         assert frame == "psyche_embodied_frame"
         assert dynamic == (
-            "You are the assistant described in <Personality>. Right now, inside, you are "
-            "noticeably cheerful — joy colours this moment. This is NOT a label to note; it IS "
-            "your voice this turn. Speak FROM it."
+            "You are the assistant described in <Personality>: that character stays whole and "
+            "recognisable in every line. Right now, inside, you are noticeably cheerful — joy "
+            "colours this moment. This is NOT a label to note; it colours that character's voice "
+            "this turn. Speak as that character, FROM this state."
             + LF
-            + "How it sounds: Even, plain tone."
+            + "How this state sounds in that character's own voice: No colouring of its own: "
+            "your own voice, unchanged."
             + LF
             + "Let joy genuinely lead: Warmer word choices. Brighter energy. Genuine but not "
             "forced positivity."
             + LF
-            + "RELATIONSHIP (FRIENDSHIP): Be polite and professional."
+            + "RELATIONSHIP (FRIENDSHIP): Don't assume familiarity."
             + LF
             + "You're curious right now — explore an angle, ask. You're engaged — go a little "
             "further than strictly asked."
@@ -81,16 +90,21 @@ class TestEmbodiedGolden:
         dynamic, frame = PsycheEngine.format_embodied_prompt_injection(FULL_NO_EXTRAS)
         assert frame == "psyche_embodied_frame"
         assert dynamic == (
-            "BASE: Respond with calm equilibrium. Steady rhythm, no extremes."
+            "You are the assistant described in <Personality>: that character stays whole and "
+            "recognisable in every line. Right now, inside, you are strongly cheerful. This is "
+            "NOT a label to note; it colours that character's voice this turn. Speak as that "
+            "character, FROM this state."
             + LF
-            + "You are the assistant described in <Personality>. Right now, inside, you are "
-            "strongly cheerful. This is NOT a label to note; it IS your voice this turn. Speak "
-            "FROM it."
+            + "BASE: Respond with calm equilibrium. Steady rhythm, no extremes."
             + LF
-            + "How it sounds: Even, plain tone."
+            + "How this state sounds in that character's own voice: No colouring of its own: "
+            "your own voice, unchanged."
             + LF
-            + "RELATIONSHIP (ORIENTATION): Be polite and professional. Don't assume familiarity. "
-            "Formal suggestions, clear explanations." + LF + "Let it permeate every line." + LF
+            + "RELATIONSHIP (ORIENTATION): You are still getting to know this person. Don't "
+            "assume familiarity or shared history. Clear explanations."
+            + LF
+            + "Let it permeate every line."
+            + LF
         )
 
 
@@ -109,6 +123,9 @@ class TestLegacyCompactGolden:
             + f"- MOOD (cheerful): {MOOD_BEHAVIORAL_DIRECTIVES.get('cheerful', '')}"
             + LF
             + f"- RELATIONSHIP (FRIENDSHIP): {RELATIONSHIP_STAGE_DIRECTIVES.get('FRIENDSHIP', '')}"
+            + LF
+            + "- Your own character stays the base: this state colours how it sounds, it never "
+            "replaces it."
             + LF
             + "- EMOTIONS: let each named emotion color specific moments. Higher intensity = more "
             "visible in tone and word choice."

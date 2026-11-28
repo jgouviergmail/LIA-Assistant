@@ -98,6 +98,11 @@ export interface ComposerAttachmentsControlProps {
   /** The annex this composer writes in; its imported meeting returns there. */
   discussionId?: string | null;
   disabled: boolean;
+  /**
+   * A file this control started is being sent: the trigger says so and refuses to open, never
+   * `disabled` — it holds the focus the menu or the file picker handed back.
+   */
+  busy?: boolean;
   onPickFile: () => void;
   onTakePhoto: () => void;
   /** Room left in the message: the pickers bound their selection by it. */
@@ -215,8 +220,11 @@ function ComposerPickers({
   );
 }
 
+/** The keys a menu trigger opens on (Radix's own: never ArrowUp). */
+const OPENING_KEYS: ReadonlySet<string> = new Set(['Enter', ' ', 'ArrowDown']);
+
 export function ComposerAttachmentsControl(props: ComposerAttachmentsControlProps) {
-  const { t, attachmentsEnabled, disabled } = props;
+  const { t, attachmentsEnabled, disabled, busy = false } = props;
   const inShell = useInAndroidShell();
   const [picker, setPicker] = useState<Picker | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -233,6 +241,14 @@ export function ComposerAttachmentsControl(props: ComposerAttachmentsControlProp
       size="lg"
       className={COMPOSER_ACTION_BUTTON}
       disabled={disabled}
+      isLoading={busy}
+      // The menu opens on a press and on a key, before any click: busy, both are refused.
+      onPointerDown={event => {
+        if (busy) event.preventDefault();
+      }}
+      onKeyDown={event => {
+        if (busy && OPENING_KEYS.has(event.key)) event.preventDefault();
+      }}
       onClick={single ? entries[0].open : undefined}
       aria-label={t('chat.attachments.add')}
     >
