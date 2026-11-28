@@ -1393,7 +1393,9 @@ Describe "prepare-prod.ps1 ships apps/web as git holds it" {
         # git's own failure, said as such: an empty listing read as an empty tree
         # would ship a bundle without its filters.
         $r.ExitCode | Should -Not -Be 0
-        $r.Output | Should -Match "git ls-files .* a echoue"
+        # pwsh frames an uncaught error at its console's width, narrower on a CI
+        # runner than on a workstation: the message is read with its frame removed.
+        ($r.Output -replace '\r?\n\s*\|\s*', ' ') | Should -Match "git ls-files .* a echoue"
         (Join-Path $proj "PROD/deploy.sh") | Should -Not -Exist
     }
 
