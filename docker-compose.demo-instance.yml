@@ -419,7 +419,7 @@ services:
       retries: 10
 
   demo-instance-redis:
-    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "no", "--save", ""]
     networks:
