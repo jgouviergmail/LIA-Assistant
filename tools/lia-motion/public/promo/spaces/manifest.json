@@ -1,0 +1,52 @@
+{
+  "purpose": "Illustrations of the five spaces in the promotional film's « Tes espaces à toi » (scenes/spaces/*.tsx), one beside each space's title. Every person and place is invented; no real person, venue or brand is depicted.",
+  "generator": {
+    "provider": "OpenAI",
+    "model": "gpt-image-2.5-flare",
+    "quality": "high",
+    "generated_on": "2026-11-29"
+  },
+  "processing": "Resized from 1536x1024 to 1200x800 (Lanczos), JPEG quality 86.",
+  "pictures": [
+    {
+      "file": "spaces-writing.jpg",
+      "sha256": "02e67ffe4aa3047dd7ad9da75c04e2ba63485c0efeae317415fd853893c54c84",
+      "width": 1200,
+      "height": 800,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic editorial photograph, 3:2 frame, natural light, believable skin texture, shallow depth of field, warm soft colour grade, 35mm lens, calm and optimistic mood. A woman in her forties sits at a wooden desk by a large window in the morning, reviewing a printed draft with a pencil in hand and a slight satisfied smile, a laptop open beside the pages, a cup of coffee, soft daylight, green plants in the background. Any screen, page or sign is blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "spaces-media.jpg",
+      "sha256": "418049b6f7d13854f83d71401b3b998d7761e7c2f786769345962932ac9c84a8",
+      "width": 1200,
+      "height": 800,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic editorial photograph, 3:2 frame, natural light, believable skin texture, shallow depth of field, warm soft colour grade, 35mm lens, calm and optimistic mood. Evening in a cosy living room: a couple in their thirties relaxes on a sofa under a knitted blanket, their faces lit by the soft glow of a television out of frame, a bowl of popcorn on the coffee table, warm lamp light, relaxed and happy. Any screen, page or sign is blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "spaces-theatre.jpg",
+      "sha256": "60319297c8e4da75c523306b6224c83b07e6968b6f74b3b377eb13b28dbd48b7",
+      "width": 1200,
+      "height": 800,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic editorial photograph, 3:2 frame, natural light, believable skin texture, shallow depth of field, warm soft colour grade, 35mm lens, calm and optimistic mood. In a quiet meeting room with soft window light, a man in his early thirties stands and rehearses a difficult conversation out loud, one hand open in a calm, assertive gesture, his phone propped on the table in front of him as if he were speaking to it, determined yet relaxed expression. Any screen, page or sign is blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "spaces-languages.jpg",
+      "sha256": "23523c2dd9346da6d17256a2f3c03800828e227a6b8e39cfbd59b0ab2524d7c7",
+      "width": 1200,
+      "height": 800,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic editorial photograph, 3:2 frame, natural light, believable skin texture, shallow depth of field, warm soft colour grade, 35mm lens, calm and optimistic mood. Morning at the counter of a small café in Rome: a smiling barista in a white shirt hands a cappuccino and a cornetto on a saucer to a young woman customer, the espresso machine and pastries in soft focus behind, warm sunlight through the open door, lively and friendly. Any screen, page or sign is blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "spaces-focus.jpg",
+      "sha256": "ca5d176a62ca23a859f259ec884d0af2175aee4e3ef66d8d22838add2e4fa9c2",
+      "width": 1200,
+      "height": 800,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic editorial photograph, 3:2 frame, natural light, believable skin texture, shallow depth of field, warm soft colour grade, 35mm lens, calm and optimistic mood. A calm home office at dawn: a young man wearing headphones writes with full concentration at a tidy desk with a laptop, a notebook and a cup of tea, a small round kitchen timer on the desk, soft blue morning light from the window, plant leaves in the foreground, serene. Any screen, page or sign is blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    }
+  ]
+}

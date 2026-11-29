@@ -1,5 +1,5 @@
 /**
- * Section « devices » (beats 256-263, 128-132 s, the fill into « Partout avec
+ * Section « devices » (beats 304-311, 152-156 s, the fill into « Partout avec
  * toi »): the same conversation on a computer and on a phone, then four
  * settings switched on in four clicks — « Quelques clics. Aucune commande à
  * retenir. »

@@ -15,7 +15,7 @@ A complete environment of 60+ building blocks under the free AGPL license, combi
 
 https://github.com/user-attachments/assets/dcd4f489-edf2-4d35-96ac-62ee993f2e36
 
-**[Watch the presentation film in 1080p](https://github.com/jgouviergmail/LIA-Assistant/releases/download/v3.0.0/lia-presentation-v3.0.0.mp4)** (2 min 50, French) · [About the film](#product-presentation)
+**[Watch the presentation film in 1080p](https://github.com/jgouviergmail/LIA-Assistant/releases/download/v3.0.0/lia-presentation-v3.0.0.mp4)** (3 min 14, French) · [About the film](#product-presentation)
 
 **Start the guided installer:**
 
@@ -1235,14 +1235,14 @@ Open any image at full resolution. The [home capture manifest](apps/web/public/s
 <details>
 <summary><strong>About the presentation film and its editable sources</strong></summary>
 
-The film at the [top of this page](#lia) runs 2 min 50 in French and follows six
+The film at the [top of this page](#lia) runs 3 min 14 in French and follows six
 chapters: what LIA knows about you, what it produces, how it anticipates, where it
 follows you, the circle it connects and the control you keep, before every
 capability links up around it. Between the second and the third, an inbox LIA has
 already sorted puts the urgent first and remembers a correction, then the five
-spaces of v6.0.0 play their own gesture: a proposal accepted in tracked changes,
-tonight's programmes, a rehearsal and its coach, an order in Italian, a shared
-focus session. Every screen is rebuilt from the product's own
+spaces of v6.0.0 play their own gesture, each beside a picture of the moment it
+serves: a proposal accepted in tracked changes, tonight's programmes, a rehearsal
+and its coach, an order in Italian, a shared focus session. Every screen is rebuilt from the product's own
 interface with fictional demonstration data, and the companions are played by
 their real animation rig. The landing's blue **Presentation** button opens the
 same film with sound and controls in an exclusive fullscreen player.

@@ -141,7 +141,16 @@ export function Focus() {
   const s = useCurrentFrame() - LEAD;
   const pointer = s >= DONE - 70 && s < DONE + 50 ? pointerAt(s, { x: 1260, y: 1120 }, [{ at: DONE, to: toScreen(16 + 330 + 130, 184 + 180 + 30 + 22 + 22) }]) : null;
   return (
-    <Stage s={s} length={SLOTS.focus.length} icon={Timer} name="Concentration" title={COPY.spaces.focus} clicks={[DONE]} pointer={pointer}>
+    <Stage
+      s={s}
+      length={SLOTS.focus.length}
+      icon={Timer}
+      name="Concentration"
+      title={COPY.spaces.focus}
+      picture={{ file: 'spaces-focus.jpg', focus: '62% 50%' }}
+      clicks={[DONE]}
+      pointer={pointer}
+    >
       <SpaceWindow active="growth">
         <PageHead icon={Timer} title="Concentration" intro="Choisis une chose à faire, accorde-lui un temps dédié, puis fais le point." />
         <Steps steps={['Préparer', 'Se concentrer', 'Faire le point']} current={1} top={112} s={s} advanceAt={DONE} />

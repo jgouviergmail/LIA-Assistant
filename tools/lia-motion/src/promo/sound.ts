@@ -133,6 +133,7 @@ export const SFX_CUES: SfxCue[] = [
   at(SPACES + OPENER.title, 'impact', 0.32),
   ...OPENER.tiles.map((frame) => at(SPACES + frame, 'pop', 0.74)),
   ...(['writing', 'media', 'theatre', 'languages', 'focus'] as const).map((id) => at(SPACES + SLOTS[id].at - 8, 'whoosh-long', 0.34)),
+  at(SPACES + SLOTS.writing.at + WRITING.typeFrom, 'typing', 0.4),
   at(SPACES + SLOTS.writing.at + WRITING.ask, 'click', 1.0),
   at(SPACES + SLOTS.writing.at + WRITING.marks, 'shimmer', 0.42),
   ...Array.from({ length: WRITING.markCount }, (_, i) =>

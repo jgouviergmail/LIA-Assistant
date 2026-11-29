@@ -1,12 +1,14 @@
 /**
- * Section « spaces » (beats 144-223, 72-112 s): « Tes espaces à toi. » The five spaces of v6.0.0,
- * each playing its own gesture on its own page: Writing (a proposal in tracked changes,
- * accepted), Media (tonight's programmes, a film kept and a reminder, the cinema), the Theatre
- * (a rehearsal and the coach's wording), the Language Quarter (an order in Italian, corrected,
- * and a word for the notebook) and Focus (a shared timer, then the recap).
+ * Section « spaces » (beats 144-271, 72-136 s): « Tes espaces à toi. » The five spaces of v6.0.0,
+ * twelve seconds each, each playing its own gesture on its own page beside a picture of the
+ * moment it serves: Writing (a proposal in tracked changes, accepted), Media (tonight's
+ * programmes, a film kept and a reminder, the cinema), the Theatre (a rehearsal and the coach's
+ * wording), the Language Quarter (an order in Italian, corrected, and a word for the notebook)
+ * and Focus (a shared timer, then the recap).
  *
- * The inbox's riser opens it on the full bars; the groove that follows ends on the riser into
- * the breakdown (`timing.ts`). Every frame comes from `spaces/timeline.ts`.
+ * The inbox's riser opens it on the full bars; the groove follows, a riser lifts the Theatre into
+ * the full bars, and the groove again ends on the riser into the breakdown (`timing.ts`). Every
+ * frame comes from `spaces/timeline.ts`.
  */
 import React from 'react';
 import { Sequence, useCurrentFrame } from 'remotion';

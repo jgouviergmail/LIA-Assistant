@@ -1,9 +1,11 @@
 /**
  * « Répète avant le vrai. » — the Theatre (ADR-396), after the product's page and its French
  * labels (`theatre.*`): the exercise « Protéger mon vendredi » (setting a boundary), LIA plays
- * Morgan, the person answers in their own words, asks « Demander le bilan », and the coach's
- * « Formulation proposée » and « Prochain objectif d'entraînement » arrive. A rehearsal is not a
- * conversation: it feeds neither memories nor journals. Every name and word is fictitious.
+ * Morgan, the person answers in their own words, asks « Demander le bilan », and the review sets
+ * « Tes mots » beside the « Formulation proposée », names the « Prochain objectif
+ * d'entraînement » and offers its two next steps (`theatre.review_details.your_words`,
+ * `theatre.saved.choose`, `theatre.saved.continue`). A rehearsal is not a conversation: it feeds
+ * neither memories nor journals. Every name and word is fictitious.
  */
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
@@ -18,7 +20,6 @@ const { asked: ASKED, typeFrom: TYPE_FROM, typeTo: TYPE_TO, send: SEND, pushback
 const ACTOR = 'Tu pourrais me boucler le rapport client pour vendredi ?';
 const REPLY = 'Vendredi est déjà pris par le rapport convenu.';
 const PUSH = 'C’est vraiment urgent, tu sais…';
-const OVERALL = 'Tu as tenu ta position en reconnaissant ce dont Morgan a besoin. Ta limite arrive encore après l’explication.';
 const SUGGESTED = '« Je vois que c’est important. Vendredi reste réservé au rapport convenu ; je peux t’aider lundi matin. »';
 
 function Bubble({ who, text, mine, s, at, top }: { who: string; text: string; mine?: boolean; s: number; at: number; top: number }) {
@@ -89,6 +90,8 @@ function Coach({ s }: { s: number }) {
   if (s < COACH) return null;
   const show = pop(s, COACH, SNAPPY);
   const goal = pop(s, COACH + 40, SNAPPY);
+  const next = pop(s, COACH + 64, SNAPPY);
+  const label = (color: string): React.CSSProperties => ({ fontSize: 15, fontWeight: 700, letterSpacing: '0.06em', color });
   return (
     <div
       className="card"
@@ -110,14 +113,23 @@ function Coach({ s }: { s: number }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 18, fontWeight: 700, color: '#1d2430' }}>
         <Sparkles size={20} color="#7c3aed" strokeWidth={2.2} /> Bilan écrit
       </div>
-      <div style={{ marginTop: 10, fontSize: 18, lineHeight: 1.45, color: '#4b5563' }}>{OVERALL}</div>
-      <div style={{ marginTop: 22, fontSize: 16, fontWeight: 700, letterSpacing: '0.06em', color: '#7c3aed' }}>FORMULATION PROPOSÉE</div>
-      <div style={{ marginTop: 8, fontSize: 23, lineHeight: 1.45, color: '#1d2430' }}>{typed(SUGGESTED, s, COACH + 10, COACH + 74)}</div>
+      <div style={{ marginTop: 18, ...label('#6b7480') }}>TES MOTS</div>
+      <div style={{ marginTop: 6, fontSize: 20, lineHeight: 1.45, color: '#4b5563' }}>« {REPLY} »</div>
+      <div style={{ marginTop: 20, ...label('#7c3aed') }}>FORMULATION PROPOSÉE</div>
+      <div style={{ marginTop: 8, paddingLeft: 16, borderLeft: '4px solid #a78bfa', fontSize: 26, lineHeight: 1.42, color: '#1d2430' }}>
+        {typed(SUGGESTED, s, COACH + 10, COACH + 130)}
+      </div>
       <div
         style={{ marginTop: 22, padding: '14px 16px', borderRadius: 12, background: 'rgba(0,97,155,0.08)', display: 'flex', alignItems: 'center', gap: 10, fontSize: 18, color: '#1d2430', opacity: clamp(goal * 1.4) }}
       >
         <Target size={20} color="#00619b" strokeWidth={2.2} />
         <b>Prochain objectif d’entraînement :</b> poser ta limite en une phrase.
+      </div>
+      <div style={{ position: 'absolute', left: 26, bottom: 22, display: 'flex', gap: 10, opacity: clamp(next * 1.4), transform: `translateY(${(1 - next) * 12}px)` }}>
+        <Button style={{ fontSize: 16, padding: '9px 16px' }}>Conserver une sélection</Button>
+        <Button kind="outline" style={{ fontSize: 16, padding: '9px 16px' }}>
+          Préparer un exercice sur cet objectif
+        </Button>
       </div>
     </div>
   );
@@ -133,7 +145,16 @@ export function Theatre() {
         ])
       : null;
   return (
-    <Stage s={s} length={SLOTS.theatre.length} icon={Drama} name="Théâtre" title={COPY.spaces.theatre} clicks={[SEND, REVIEW]} pointer={pointer}>
+    <Stage
+      s={s}
+      length={SLOTS.theatre.length}
+      icon={Drama}
+      name="Théâtre"
+      title={COPY.spaces.theatre}
+      picture={{ file: 'spaces-theatre.jpg', focus: '76% 30%' }}
+      clicks={[SEND, REVIEW]}
+      pointer={pointer}
+    >
       <SpaceWindow active="growth">
         <PageHead icon={Drama} title="Théâtre" intro="Répète une conversation difficile, puis travaille les mots que tu souhaites employer." />
         <Steps steps={['Préparer', 'Répéter', 'Faire le point']} current={1} top={112} s={s} advanceAt={REVIEW} />

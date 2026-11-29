@@ -139,9 +139,10 @@ documents are read by OCR, and every screen refreshes in place without losing yo
   Quarter and Focus, each opening on a real capture; every capture of the README and the landing
   gallery is retaken, and the gallery shows 58 views (the inbox analysis on a computer and a phone,
   the « Ask LIA » lists, the Weather page and its alerts, notifications, SMS, connections, registers,
-  habits, health and the cinema beside the five spaces); the presentation film runs 2 min 50: an
+  habits, health and the cinema beside the five spaces); the presentation film runs 3 min 14: an
   inbox LIA has already sorted, then Writing, Media, the Theatre, the Language Quarter and Focus,
-  each at work on its own page, and the new header; « How LIA works » gains one card for these
+  twelve seconds each at work on its own page beside a picture of the moment it serves, and the
+  new header; « How LIA works » gains one card for these
   spaces; /more adds the quiet refresh and the header that answers the mouse; the public counts are
   re-measured (39 agents, 356 native tools).
 
@@ -223,7 +224,11 @@ documents are read by OCR, and every screen refreshes in place without losing yo
   tests read the landing as text and hold the frozen film to features that are still public. The
   presentation film's master is joined only from chunks that tile it, its landing beat map is
   derived from the film's clock, and its renditions take their audio from the PCM mix: transcoded
-  from the master's AAC, a rendition peaked above full scale.
+  from the master's AAC, a rendition peaked above full scale. The film's seven shared components
+  had never been in the repository: the Python template's `parts/` ignore rule, unanchored,
+  matched their folder, so a fresh clone could not build the film. The rule is anchored like
+  `/lib/`, the components are versioned, and a guard reads every tracked module with the
+  TypeScript pre-processor and refuses a relative import git does not hold.
 - 🕰️ A TV guide test and the mail list's journeys freeze their clock: on the real one, a fixed
   evening broadcast read as late once that evening had passed, and a message of an hour ago read
   as yesterday's between midnight and one in Paris; CI went red on 28 November. The place

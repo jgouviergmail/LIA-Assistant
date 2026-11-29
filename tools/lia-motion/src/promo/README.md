@@ -1,6 +1,6 @@
 # LIA promotional film — « Ton quotidien. LIA garde le fil. »
 
-A 170-second motion-design film in French, 1920 × 1080 at 60 fps, cut to the
+A 194-second motion-design film in French, 1920 × 1080 at 60 fps, cut to the
 measured beat grid of an original soundtrack. Since 2026-11-14 it is the
 landing's presentation film and opens the repository's README (ADR-341
 amendment). Its thread speaks to everyone: six chapters, each a strong scene and then an illustrated
@@ -32,25 +32,28 @@ played by the product's rig runtime, stepped at 60 Hz from each script's origin
 | 64-95 | 32-48 | `Action` | One sentence, three specialists in parallel, one click on « Confirmer » |
 | 96-111 | 48-56 | `Chapter` 2 | « Elle fait le travail. » — documents, images, skills, MCP and plugins, knowledge spaces, writing with tracked suggestions, interactive pages |
 | 112-143 | 56-72 | `Inbox` | « Ta boîte, déjà triée. » — Tools › Mail's analysis: new mails classed once (Urgent, Action attendue, Important, Information, Facturation, Inutile), « À voir d'abord », the reply LIA prepared opened in one click, a promotion put back in its place « Toujours pour » its sender |
-| 144-223 | 72-112 | `Spaces` | « Tes espaces à toi. » — five spaces at work, each on its own page: Writing (« Demander à LIA », the proposal in tracked changes, « Accepter »), Media (tonight's programmes, a film kept « À voir », « Me le rappeler », the cinema), the Theatre (LIA plays the other person, the written review and its « Formulation proposée »), the Language Quarter (an order in Italian, its correction, a word for the « Carnet ») and Focus (a timer shared with two connections, then « Mon bilan ») |
-| 224-239 | 112-120 | `Anticipate` | On the phone, LIA writes first; one tap decides (the breakdown) |
-| 240-255 | 120-128 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, media (a listed film on the air), radio |
-| 256-263 | 128-132 | `Simple` | Computer and phone, four settings in four clicks |
-| 264-279 | 132-140 | `Chapter` 4 | « Partout avec toi. » — Live and Live direct, calls, Telegram, SMS, the mobile apps, the World, six languages |
-| 280-291 | 140-146 | `Chapter` 5 | « Ton cercle, connecté. » — relayed messages, connections, read-only sharing, shared capabilities, access log |
-| 292-307 | 146-154 | `Chapter` 6 | « Tout est tracé. » — registers, cost, human validation, export, security, dashboards, open source |
-| 308-327 | 154-164 | `Linked` | Twenty-four capabilities around LIA: « Tout est relié. » (riser and build) |
-| 328-339 | 164-170 | `Outro` | « Ton quotidien. LIA garde le fil. Tu gardes la main. » on the final hit |
+| 144-271 | 72-136 | `Spaces` | « Tes espaces à toi. » — five spaces at work, twelve seconds each, each on its own page beside a picture of the moment it serves: Writing (« Demander à LIA », the proposal in tracked changes, « Accepter »), Media (tonight's programmes, a film kept « À voir », « Me le rappeler », the cinema), the Theatre (LIA plays the other person, the written review and its « Formulation proposée »), the Language Quarter (an order in Italian, its correction, a word for the « Carnet ») and Focus (a timer shared with two connections, then « Mon bilan ») |
+| 272-287 | 136-144 | `Anticipate` | On the phone, LIA writes first; one tap decides (the breakdown) |
+| 288-303 | 144-152 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, media (a listed film on the air), radio |
+| 304-311 | 152-156 | `Simple` | Computer and phone, four settings in four clicks |
+| 312-327 | 156-164 | `Chapter` 4 | « Partout avec toi. » — Live and Live direct, calls, Telegram, SMS, the mobile apps, the World, six languages |
+| 328-339 | 164-170 | `Chapter` 5 | « Ton cercle, connecté. » — relayed messages, connections, read-only sharing, shared capabilities, access log |
+| 340-355 | 170-178 | `Chapter` 6 | « Tout est tracé. » — registers, cost, human validation, export, security, dashboards, open source |
+| 356-375 | 178-188 | `Linked` | Twenty-four capabilities around LIA: « Tout est relié. » (riser and build) |
+| 376-387 | 188-194 | `Outro` | « Ton quotidien. LIA garde le fil. Tu gardes la main. » on the final hit |
 
 The application windows wear the header of v6.0.0 (its sixteen destinations, `parts/Ui.tsx`)
 and a chat answer its composed form (a kicker, then the lead). The inbox scene plays on one
 more pass of the measured groove (`MUSIC_EDIT`), its riser opening the spaces on the full bars
-of the recording, whose groove then leads into the breakdown: every seam is measured
+of the recording; the groove follows, its riser lifts into the full bars once more, and the
+groove again leads into the breakdown: every seam is measured
 (`timing.ts`), and no new music was generated. The spaces' frames live in one module
 (`scenes/spaces/timeline.ts`) read by the scenes and by the sound plan alike. The Media
 space shows the stills generated for the public captures, copied by `npm run assets` from
 `apps/web/e2e/capture/media-stills` with their `manifest.json` (model, prompts and hashes);
-every title, channel and person is invented.
+every title, channel and person is invented. Each space stands beside a picture generated for
+the film (`public/promo/spaces`, whose `manifest.json` holds the model, the prompts and the
+hashes); every person and place there is invented too.
 
 Every word on screen lives in `copy.ts`; claims are the landing's own
 (`landing.*` in `apps/web/locales/fr/translation.json`). Another language is

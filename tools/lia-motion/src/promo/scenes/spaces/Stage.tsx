@@ -1,10 +1,12 @@
 /**
  * The stage every space of « Tes espaces à toi » plays on: its window flies in on the right as
- * the inbox's does, the space's name and a two-line title stand on the left, a pointer acts, and
- * the window leaves for the next space. Shared pieces of the product's pages (a page head, the
- * steps of a session, a chip, a toast) are drawn here once, after the product's own screens.
+ * the inbox's does, the space's name, a two-line title and a picture of the moment it serves
+ * stand on the left, a pointer acts, and the window leaves for the next space. Shared pieces of
+ * the product's pages (a page head, the steps of a session, a chip, a toast) are drawn here
+ * once, after the product's own screens.
  */
 import React, { type CSSProperties, type ReactNode } from 'react';
+import { Img, staticFile } from 'remotion';
 import type { LucideIcon } from 'lucide-react';
 import { Check } from 'lucide-react';
 import { clamp, easeIn, easeInOut, easeOut, lerp, pop, ramp, SNAPPY, SOFT } from '../../motion';
@@ -99,13 +101,55 @@ function SpaceLabel({ s, icon: Icon, name }: { s: number; icon: LucideIcon; name
   );
 }
 
-/** One space: its window, its name and title, and the person's pointer. */
+/**
+ * The picture that illustrates a space (`public/promo/spaces`, generated for the film: its
+ * `manifest.json` holds the model, the prompts and the hashes), and the point its slow push-in
+ * closes on.
+ */
+export type Picture = { file: string; focus: string };
+
+/** The picture under the title: it arrives after the title's first line and leaves with the name. */
+function Illustration({ s, length, picture }: { s: number; length: number; picture: Picture }) {
+  const show = pop(s, 34, SOFT);
+  const leave = ramp(s, length - 40, 22, easeIn);
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 96,
+        top: 612,
+        width: 560,
+        height: 373,
+        borderRadius: 22,
+        overflow: 'hidden',
+        boxShadow: '0 26px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.14)',
+        opacity: clamp(show * 1.3) * (1 - leave),
+        transform: `translateY(${(1 - show) * 40 + leave * 12}px) scale(${0.94 + 0.06 * show})`,
+        transformOrigin: 'left top',
+      }}
+    >
+      <Img
+        src={staticFile(`promo/spaces/${picture.file}`)}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          transformOrigin: picture.focus,
+          transform: `scale(${1.04 + 0.08 * ramp(s, 0, length, easeOut)})`,
+        }}
+      />
+    </div>
+  );
+}
+
+/** One space: its window, its name, title and picture, and the person's pointer. */
 export function Stage({
   s,
   length,
   icon,
   name,
   title,
+  picture,
   clicks,
   pointer,
   children,
@@ -117,6 +161,7 @@ export function Stage({
   icon: LucideIcon;
   name: string;
   title: readonly (readonly Segment[] | string)[];
+  picture: Picture;
   /** The frames the pointer presses at. */
   clicks: number[];
   /** Where the pointer stands, or null while it is away. */
@@ -148,6 +193,7 @@ export function Stage({
       <div style={{ opacity: leaving }}>
         <SpaceLabel s={s} icon={icon} name={name} />
       </div>
+      <Illustration s={s} length={length} picture={picture} />
       <KineticBlock frame={s} start={14} end={length - 30} lines={title} x={96} y={350} size={92} slam />
       {pointer && (
         <div style={{ opacity: leaving }}>

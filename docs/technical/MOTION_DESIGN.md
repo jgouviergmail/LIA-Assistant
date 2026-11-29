@@ -186,11 +186,15 @@ file (the host serves media as immutable for a year), the manifest is replaced
 last, and superseded files leave the host only after the public application
 resolves the new ones.
 
-The v6.0.0 delivery (2026-11-29) lengthens the film to 170 seconds: an inbox scene
+The v6.0.0 delivery (2026-11-29) lengthens the film to 194 seconds: an inbox scene
 (Tools › Mail's analysis), then « Tes espaces à toi », where Writing, Media, the
 Theatre, the Language Quarter and Focus each play their own gesture on their own
-page; every application window wears the v6.0.0 header and the agent count of the
-closing constellation is re-measured. Three rules came out of it:
+page for twelve seconds, beside a picture of the moment it serves (generated for the
+film, `tools/lia-motion/public/promo/spaces/manifest.json` holds the model, the prompts
+and the hashes); every application window wears the v6.0.0 header and the agent count
+of the closing constellation is re-measured. A first cut gave each space eight seconds
+and was refused as unreadable: a demonstration now holds each result at least two
+seconds and a half before it moves on. Four rules came out of it:
 
 - `mux` joins only chunks that tile the film exactly, from frame 0 to its last
   frame: a folder still holding another cut's chunks is refused by name, because
@@ -200,7 +204,12 @@ closing constellation is re-measured. Three rules came out of it:
   every edit), never reused from a previous cut;
 - every rendition's audio is encoded from the PCM mix, never transcoded from the
   master's AAC: measured on this film, AAC 128 kb/s from the master's AAC peaks at
-  +2.9 dBFS true peak, from the mix at -0.8.
+  +2.9 dBFS true peak, from the mix at -0.8;
+- the film's source is what git holds: the Python template's unanchored `parts/`
+  ignore rule had hidden the seven shared components (`src/promo/parts/`) since the
+  film was written, so a clone could not build it. The rule is anchored, and
+  `apps/web/src/__tests__/tracked-imports.guard.test.ts` reads every tracked module
+  with the TypeScript pre-processor and refuses a relative import git does not hold.
 
 Its renditions, poster and beat map are new hash-named files beside the previous
 ones; the README alias `lia-presentation-v3.0.0.mp4` carries the new film, and the

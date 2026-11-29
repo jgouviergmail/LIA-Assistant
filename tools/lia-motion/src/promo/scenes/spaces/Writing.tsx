@@ -14,7 +14,7 @@ import { clamp, easeOut, pop, ramp, SNAPPY, typed } from '../../motion';
 import { Button, Stage, SpaceWindow, Toast, pointerAt, pressedAt, toScreen } from './Stage';
 import { LEAD, SLOTS, WRITING } from './timeline';
 
-const { ask: ASK, marks: MARKS, markStep: MARK_STEP, accept: ACCEPT } = WRITING;
+const { typeFrom: TYPE_FROM, typeTo: TYPE_TO, ask: ASK, marks: MARKS, markStep: MARK_STEP, accept: ACCEPT } = WRITING;
 
 /** One run of the text: plain, struck by the proposal, or added by it (the n-th mark). */
 type Run = string | { del: string; n: number } | { add: string; n: number };
@@ -65,6 +65,7 @@ function Text({ runs, s }: { runs: Run[]; s: number }) {
                       textDecorationThickness: 2,
                       background: `rgba(220,38,38,${0.14 * land})`,
                       borderRadius: 4,
+                      padding: '0 3px',
                       opacity: 1 - accepted,
                     }
                   : undefined
@@ -84,6 +85,7 @@ function Text({ runs, s }: { runs: Run[]; s: number }) {
               textDecoration: accepted >= 1 ? 'none' : 'underline',
               textDecorationThickness: 2,
               borderRadius: 4,
+              padding: accepted >= 1 ? 0 : '0 3px',
               // An inline block drops a leading space (« ligne d’assistance dédiée ») unless told to keep it.
               display: 'inline-block',
               whiteSpace: 'pre-wrap',
@@ -143,7 +145,7 @@ function Select({ label, value, top }: { label: string; value: string; top: numb
 }
 
 function Panel({ s }: { s: number }) {
-  const instructions = typed('Plus direct, sans jargon.', s, 40, 92);
+  const instructions = typed('Plus direct, sans jargon.', s, TYPE_FROM, TYPE_TO);
   const proposal = pop(s, ASK + 10, SNAPPY);
   const waiting = s >= ASK && s < MARKS;
   const accepted = s >= ACCEPT;
@@ -155,7 +157,7 @@ function Panel({ s }: { s: number }) {
         <div style={{ fontSize: 16, fontWeight: 650, color: '#2f3741' }}>Consignes, ton ou langue</div>
         <div style={{ marginTop: 8, height: 58, borderRadius: 10, border: '1px solid #d9d4ca', background: '#fbfaf8', padding: '12px 14px', fontSize: 18, color: '#1d2430' }}>
           {instructions}
-          {s >= 40 && s < ASK && <span className="caret" style={{ opacity: Math.floor(s / 16) % 2 === 0 ? 1 : 0 }} />}
+          {s >= TYPE_FROM && s < ASK && <span className="caret" style={{ opacity: Math.floor(s / 16) % 2 === 0 ? 1 : 0 }} />}
         </div>
       </div>
       <div style={{ position: 'absolute', left: 722, top: 434 }}>
@@ -250,16 +252,27 @@ export function Writing() {
   const pointer = s >= ASK - 70 && s < ACCEPT + 60
     ? pointerAt(s, start, [
         { at: ASK, to: toScreen(722 + 92, 434 + 22) },
+        // Out of the text while the proposal lands: the empty foot of the document.
+        { at: ASK + 70, to: toScreen(430, 700) },
         { at: ACCEPT, to: toScreen(722 + 16 + 46, 667) },
       ])
     : null;
   return (
-    <Stage s={s} length={SLOTS.writing.length} icon={PenLine} name="Rédaction" title={COPY.spaces.writing} clicks={[ASK, ACCEPT]} pointer={pointer}>
+    <Stage
+      s={s}
+      length={SLOTS.writing.length}
+      icon={PenLine}
+      name="Rédaction"
+      title={COPY.spaces.writing}
+      picture={{ file: 'spaces-writing.jpg', focus: '38% 40%' }}
+      clicks={[ASK, ACCEPT]}
+      pointer={pointer}
+    >
       <SpaceWindow active="writing">
         <Header />
         <Document s={s} />
         <Panel s={s} />
-        <Toast s={s} at={ACCEPT + 16} hold={90}>
+        <Toast s={s} at={ACCEPT + 16} hold={130}>
           Proposition acceptée : la version 3 est enregistrée.
         </Toast>
       </SpaceWindow>

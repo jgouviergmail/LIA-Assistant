@@ -170,7 +170,16 @@ export function Languages() {
       ? pointerAt(s, { x: 1260, y: 1120 }, [{ at: SEND, to: toScreen(16 + 700 - 22 - 76, 54 + 236 + 470 - 14 - 24) }])
       : null;
   return (
-    <Stage s={s} length={SLOTS.languages.length} icon={LanguagesIcon} name="Quartier des langues" title={COPY.spaces.languages} clicks={[SEND]} pointer={pointer}>
+    <Stage
+      s={s}
+      length={SLOTS.languages.length}
+      icon={LanguagesIcon}
+      name="Quartier des langues"
+      title={COPY.spaces.languages}
+      picture={{ file: 'spaces-languages.jpg', focus: '38% 55%' }}
+      clicks={[SEND]}
+      pointer={pointer}
+    >
       <SpaceWindow active="growth">
         <PageHead icon={LanguagesIcon} title="Quartier des langues" intro="Pratique une langue dans des situations du quotidien, garde ce que tu apprends." />
         <Tabs s={s} />

@@ -212,7 +212,16 @@ export function Media() {
         ])
       : null;
   return (
-    <Stage s={s} length={SLOTS.media.length} icon={Clapperboard} name="Média" title={COPY.spaces.media} clicks={[STAR, REMIND, CINEMA]} pointer={pointer}>
+    <Stage
+      s={s}
+      length={SLOTS.media.length}
+      icon={Clapperboard}
+      name="Média"
+      title={COPY.spaces.media}
+      picture={{ file: 'spaces-media.jpg', focus: '58% 32%' }}
+      clicks={[STAR, REMIND, CINEMA]}
+      pointer={pointer}
+    >
       <SpaceWindow active="media">
         <PageHead
           icon={Clapperboard}
@@ -227,10 +236,10 @@ export function Media() {
             <Posters s={s} />
           </div>
         )}
-        <Toast s={s} at={STAR + 10} hold={60}>
+        <Toast s={s} at={STAR + 10} hold={100}>
           « Le long chemin du retour » est dans ta liste à voir.
         </Toast>
-        <Toast s={s} at={REMIND + 10} hold={70}>
+        <Toast s={s} at={REMIND + 10} hold={110}>
           Je te le rappelle à 20 h 45, cinq minutes avant.
         </Toast>
       </SpaceWindow>

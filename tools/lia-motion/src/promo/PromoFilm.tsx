@@ -1,7 +1,7 @@
 /**
  * LIA promotional film — « Ton quotidien. LIA garde le fil. »
  *
- * 170 seconds, 1920x1080, 60 fps, French, cut to the measured beat grid of
+ * 194 seconds, 1920x1080, 60 fps, French, cut to the measured beat grid of
  * its original soundtrack (see `timing.ts`, including the repeated bars).
  * Six chapters, each a strong scene then an illustrated enumeration: she
  * knows you, she acts, she anticipates, she follows you everywhere, your

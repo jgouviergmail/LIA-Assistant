@@ -217,6 +217,17 @@ propriétaire demande un travail autonome, exigeant, générique et robuste. D'o
   langues (commande en italien corrigée, mot au carnet), Concentration (minuteur partagé, bilan).
   Musique prolongée sur des raccords mesurés (40 -> 58 à 0,963, 66 -> 58 à 0,992, 66 -> 16 à 0,972) ;
   film de 170 s ; audit de mise en page sans constat sur la séquence.
+- 29/11, 12 h 15 : second reproche (« trop rapide, on n'a pas le temps de lire, et illustrer un
+  peu »). Chaque espace passe de 8 à 12 s et garde son résultat au moins 2,5 s ; l'ouverture dure
+  4 s et laisse lire les cinq noms ; chaque espace a, sous son titre, une image du moment qu'il
+  sert (cinq images générées avec la clé de production, gpt-image-2.5-flare, consignes et
+  empreintes dans `tools/lia-motion/public/promo/spaces/manifest.json`). Le bilan du Théâtre
+  montre « Tes mots » face à la formulation proposée ; les mots barrés et ajoutés de la Rédaction
+  ne se touchent plus ; le pointeur se range hors du texte entre deux clics. Musique : pleines
+  mesures, groove, pleines mesures, groove, sur les raccords déjà mesurés ; film de 194 s.
+  En chemin : les sept composants partagés du film (`src/promo/parts/`) n'avaient jamais été dans
+  le dépôt (règle `parts/` du modèle Python, non ancrée) ; règle ancrée, composants versionnés,
+  garde `tracked-imports.guard.test.ts`.
 - 29/11 : ménage. Fichiers de travail, rendus remplacés et anciens résultats de test déplacés dans
   `C:\Users\jgouv\LIA-sauvegardes\backupv600` (registre `MOVED.json`, rien de supprimé). Non
   touchés, à décider par le propriétaire : `.tmp/` à la racine (33 Go, partagé par d'autres
