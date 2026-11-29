@@ -13,7 +13,7 @@ LIA brings these two worlds together and creates her own category: a personal, f
 
 A complete environment of 60+ building blocks under the free AGPL license, combining an AI that can act for you, everyday tools that use no AI at all when you work them yourself, and professional-grade safeguards.
 
-https://github.com/user-attachments/assets/dcd4f489-edf2-4d35-96ac-62ee993f2e36
+https://github.com/user-attachments/assets/17da8a44-ef7f-4204-b8c2-af052dea0d34
 
 **[Watch the presentation film in 1080p](https://github.com/jgouviergmail/LIA-Assistant/releases/download/v3.0.0/lia-presentation-v3.0.0.mp4)** (3 min 14, French) · [About the film](#product-presentation)
 
@@ -1498,8 +1498,8 @@ task test:e2e                      # Playwright + axe journeys (hermetic, mocked
 
 | Metric                  | Value                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Backend tests           | 73,749 collected over `tests/`, across 4,765 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-11-28)    |
-| Frontend tests (vitest) | 25,390 across 1,842 files (`vitest list`, 2026-11-28), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
+| Backend tests           | 73,749 collected over `tests/`, across 4,765 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-11-29)    |
+| Frontend tests (vitest) | 25,399 across 1,843 files (`vitest list`, 2026-11-29), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
 | Coverage floor          | 88% enforced in CI on the backend — a shrink-only ratchet, never lowered; frontend thresholds per glob                       |
 | Technical audit         | Method, evidence and open findings — [full public report & protocol](docs/audit/README.md)                                   |
 
@@ -1628,7 +1628,7 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 |                                |                                          |                                        |                                                      |
 | ------------------------------ | ---------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
-| **72** backend domain packages | **1,409,638** source lines (excl. tests) | **99,139** inventoried automated tests | **399** ADRs                                         |
+| **72** backend domain packages | **1,409,638** source lines (excl. tests) | **99,148** inventoried automated tests | **399** ADRs                                         |
 | **299** versions shipped       | **6 languages**, parity enforced in CI   | **706** Prometheus metrics             | [Technical audit and protocol](docs/audit/README.md) |
 
 Source-line figure: 1,409,638 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-11-28). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.

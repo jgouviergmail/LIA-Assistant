@@ -132,9 +132,9 @@
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
  *   Measured for v6.0.0: backend 73,749 in 4,765 files
- *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-11-28)
- *   + frontend 25,390 in 1,842 files (vitest list, 2026-11-28)
- *   = 99,139; rounded strictly down to 99,100.
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-11-29)
+ *   + frontend 25,399 in 1,843 files (vitest list, 2026-11-29)
+ *   = 99,148; rounded strictly down to 99,100.
  *   Measured for v5.1.0: backend 67,008 in 4,343 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-11-16)
  *   + frontend 22,436 in 1,604 files (vitest list, 2026-11-16)

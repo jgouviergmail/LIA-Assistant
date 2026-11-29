@@ -237,8 +237,8 @@ documents are read by OCR, and every screen refreshes in place without losing yo
   journey waits for the route's refresh to offer itself again: a press on the busy button is
   ignored by design, and a slower runner made it fail once.
 - 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
-  pages, README, guides, FAQ, docs and the film): 99,139 inventoried tests (73,749 backend and
-  25,390 frontend), 1,409,638 source lines across 72 backend domain packages, 39 agents, 356 tools,
+  pages, README, guides, FAQ, docs and the film): 99,148 inventoried tests (73,749 backend and
+  25,399 frontend), 1,409,638 source lines across 72 backend domain packages, 39 agents, 356 tools,
   20+ document formats, 27 routable domains, and 1,000+ documentation files.
 - 🔁 The integration suite reads its disposable Redis on the IPv4 loopback: a `localhost` endpoint
   cost every connection a doomed IPv6 attempt on Windows (about five seconds per test).

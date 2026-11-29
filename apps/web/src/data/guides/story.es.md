@@ -19,7 +19,7 @@ Casi todo el código lo escribió una IA. Mi trabajo consistió en dirigirla: un
 | --- | --- |
 | Código escrito por una IA, dirigida, encuadrada y controlada | **≈ 100 %** |
 | Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.409.638** |
-| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **99.139** |
+| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **99.148** |
 | Decisiones de arquitectura documentadas (ADR) | **399** |
 | Versiones entregadas a ritmo regular | **299** |
 | Idiomas, con una paridad verificada automáticamente | **6** |
