@@ -756,9 +756,29 @@ for (const sample of [
 }
 
 /**
+ * A night in Paris, fixed: the label of a message depends on the day it is read, and the journey
+ * must not depend on the hour it runs at (CI read « 11:07 PM yesterday » at 00:07 in Paris).
+ */
+const PARIS_NIGHT = Date.parse('2026-11-28T23:30:00Z');
+/**
+ * Every row dated from that night: yesterday's late message (its longest English label, unread,
+ * a file and a star), one of today, and two of earlier days.
+ */
+const NIGHT_RECEIVED: Record<string, string> = {
+  m1: '2026-11-28T22:07:00Z',
+  m2: '2026-11-28T23:10:00Z',
+  m3: '2026-11-27T17:30:00Z',
+  m4: '2026-11-26T21:30:00Z',
+};
+const NIGHT_ROWS: typeof ROWS = ROWS.map(row => ({
+  ...row,
+  received_at: NIGHT_RECEIVED[row.id] ?? row.received_at,
+}));
+
+/**
  * Owner adjustments (2026-11-27), measured: beside the open message and on a phone a row is drawn
  * alike — what it carries before the sender, its time before its day, its delete and its « ⋮ »
- * at the end of the first line, centred on that time.
+ * at the end of the first line, centred on that time, whatever the label says.
  */
 for (const sample of [
   { width: 1280, theme: 'light' },
@@ -771,25 +791,33 @@ for (const sample of [
     mockApi,
   }) => {
     await page.setViewportSize({ width: sample.width, height: 900 });
+    await page.clock.setFixedTime(PARIS_NIGHT);
     await prepareTheme(page, sample.theme);
     await authenticate({ timezone: 'Europe/Paris' });
-    await playTheApi(mockApi);
+    await playTheApi(mockApi, { rows: NIGHT_ROWS });
     await page.goto('/en/dashboard/tools/mail');
     await waitForHydration(page, 'a[data-mail-row]');
 
-    const row = rowOf(page, 'Committee agenda for Thursday');
-    const time = await boxOf(row.locator('time'));
-    const drop = await boxOf(
-      row.getByRole('button', { name: 'Delete: Committee agenda for Thursday' })
-    );
-    const menu = await boxOf(
-      row.getByRole('button', { name: 'Actions: Committee agenda for Thursday' })
-    );
-    expect(Math.abs(middleOf(drop) - middleOf(time))).toBeLessThanOrEqual(2);
-    expect(Math.abs(middleOf(menu) - middleOf(time))).toBeLessThanOrEqual(2);
-    expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
-    expect(drop.x + drop.width).toBeLessThanOrEqual(menu.x);
+    for (const [subject, sender, label] of [
+      ['Committee agenda for Thursday', 'Camille Martin', /^11:07\s?PM\s+yesterday$/],
+      ['Your October statement is available', 'Horizon Bank', /^12:10\s?AM$/],
+    ] as const) {
+      const line = rowOf(page, subject);
+      await expect(line.locator('time')).toHaveText(label);
+      const time = await boxOf(line.locator('time'));
+      const drop = await boxOf(line.getByRole('button', { name: `Delete: ${subject}` }));
+      const menu = await boxOf(line.getByRole('button', { name: `Actions: ${subject}` }));
+      expect(Math.abs(middleOf(drop) - middleOf(time))).toBeLessThanOrEqual(2);
+      expect(Math.abs(middleOf(menu) - middleOf(time))).toBeLessThanOrEqual(2);
+      expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
+      expect(drop.x + drop.width).toBeLessThanOrEqual(menu.x);
+      // The label never takes the sender's place: at 320 px yesterday's left it none.
+      const who = await boxOf(line.getByText(sender, { exact: true }).locator('xpath=..'));
+      expect(who.width).toBeGreaterThanOrEqual(40);
+      expect(who.x + who.width).toBeLessThanOrEqual(time.x);
+    }
 
+    const row = rowOf(page, 'Committee agenda for Thursday');
     const files = await boxOf(row.getByRole('img', { name: 'Has attachments' }));
     const star = await boxOf(row.getByRole('img', { name: 'Starred' }));
     const sender = await boxOf(row.getByText('Camille Martin'));
@@ -849,6 +877,39 @@ test('a row’s acts start at its left, on the line of its checkbox, above the s
   expect(files.x + files.width).toBeLessThanOrEqual(sender.x);
   expect(Math.abs(middleOf(files) - middleOf(sender))).toBeLessThanOrEqual(3);
 });
+
+/**
+ * A compact line needs a list that stands alone: on a phone (no toggle there) and beside the open
+ * message (always, from `xl`) every row is drawn in full, whatever density was chosen (measured
+ * 2026-11-29: the compact row laid its 160-px sender column over its subject and its time under
+ * its acts, at 320 px and in the 132-px link of the list folded at 1280 px).
+ */
+for (const width of [390, 320, 1280]) {
+  test(`rows are drawn in full where a compact line cannot stand, at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.clock.setFixedTime(PARIS_NIGHT);
+    await page.addInitScript(() => localStorage.setItem('lia_workbench_mail_density', 'compact'));
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi, { rows: NIGHT_ROWS });
+    await page.goto('/en/dashboard/tools/mail');
+    await waitForHydration(page, 'a[data-mail-row]');
+
+    const subject = 'Committee agenda for Thursday';
+    const line = rowOf(page, subject);
+    const who = await boxOf(line.getByText('Camille Martin', { exact: true }));
+    const what = await boxOf(line.getByText(subject, { exact: true }));
+    const time = await boxOf(line.locator('time'));
+    const drop = await boxOf(line.getByRole('button', { name: `Delete: ${subject}` }));
+    // In full: the subject stands on its own line under the sender, the time before the acts.
+    expect(what.y).toBeGreaterThanOrEqual(who.y + who.height - 1);
+    expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
+    await expectNoOverflow(page, `rows in full at ${width}px`);
+  });
+}
 
 /** The list's width at every frame, until the reader has been gone for twenty of them. */
 function filmOfTheListWidth(page: Page): Promise<number[]> {
@@ -930,7 +991,9 @@ test('in the compact density the names line up, read or not', async ({
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // The list stands alone below `xl`: from there it always stands beside the open message,
+  // where its rows are drawn in full.
+  await page.setViewportSize({ width: 1200, height: 900 });
   await page.addInitScript(() => localStorage.setItem('lia_workbench_mail_density', 'compact'));
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheApi(mockApi);
@@ -2072,7 +2135,9 @@ test('the toggles of the list show whether they are on', async ({
   authenticate,
   mockApi,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Where the list stands alone: from `xl` it stands beside the open message, where rows are
+  // drawn in full and the density is not offered.
+  await page.setViewportSize({ width: 1200, height: 900 });
   await authenticate({ timezone: 'Europe/Paris' });
   await playTheApi(mockApi);
   await page.goto('/en/dashboard/tools/mail');

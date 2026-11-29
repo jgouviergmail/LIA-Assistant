@@ -18,6 +18,7 @@ const execute = promisify(execFile);
 const names = [
   'homepage',
   'chat',
+  'chat-selection',
   'chat-debug-panel',
   'chat-interactive-skills',
   'settings-preferences',
@@ -129,7 +130,15 @@ if (['capture', 'typecheck'].includes(mode)) {
   const program = path.join(output, 'capture.js');
   fs.writeFileSync(
     program,
-    createCaptureCode(baseUrl, output, skillFrame, nativeCards.publicAgendaHtml)
+    createCaptureCode(
+      baseUrl,
+      output,
+      skillFrame,
+      nativeCards.publicAgendaHtml,
+      nativeCards.answers,
+      // A calibration run records what misses its spec instead of stopping; it never publishes.
+      process.env.CAPTURE_QUALITY === 'measure'
+    )
   );
   const { createApiNetworkGuard } = await import(
     pathToFileURL(path.join(output, 'compiled/e2e/fixtures/api-network-guard.js')).href
@@ -253,6 +262,8 @@ if (['capture', 'typecheck'].includes(mode)) {
   }
 } else {
   const report = JSON.parse(fs.readFileSync(path.join(output, 'capture-report.json'), 'utf8'));
+  if (report.qualityMode !== 'strict' || report.qualityIssues?.length)
+    throw new Error('A calibration capture is never published: run it strict');
   if (
     report.errors.length ||
     report.unexpected.length ||

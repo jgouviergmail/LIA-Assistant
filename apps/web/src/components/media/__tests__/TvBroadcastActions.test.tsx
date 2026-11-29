@@ -90,6 +90,11 @@ function Harness({
 const remindButton = () => screen.queryByRole('button', { name: 'media.tv.reminder.remind' });
 
 beforeEach(() => {
+  // The page's world is the hour before the film, the Harness's own clock: on the real one,
+  // every reminder of this fixed broadcast read as late once its evening had passed (CI,
+  // 2026-11-28 at 22:47 UTC). A test needing another instant sets it after this.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(START - 60 * MINUTE);
   post.mockReset();
   toastError.mockReset();
   handOff.mockReset();

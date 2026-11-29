@@ -25,6 +25,7 @@ import {
 } from 'recharts';
 
 import { useTranslation } from '@/i18n/client';
+import { formatNumber } from '@/lib/format';
 import type { Language } from '@/i18n/settings';
 import type { HealthMetricsAggregateResponse, HealthMetricsPeriod } from '@/hooks/useHealthMetrics';
 
@@ -63,7 +64,7 @@ const TOOLTIP_ITEM_STYLE: React.CSSProperties = {
 
 function formatBucket(iso: string, period: HealthMetricsPeriod, lng: Language): string {
   const d = new Date(iso);
-  const locale = lng || 'fr';
+  const locale = lng;
   if (period === 'hour') {
     return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   }
@@ -103,13 +104,11 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
       {/* Heart rate */}
       <div className="rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-          <h4 className="text-sm font-semibold">
-            {t('healthMetrics.charts.heartRate', 'Fréquence cardiaque (bpm)')}
-          </h4>
+          <h4 className="text-sm font-semibold">{t('healthMetrics.charts.heartRate')}</h4>
           {hrAvg !== null && (
             <span className="text-xs text-muted-foreground">
-              {t('healthMetrics.charts.averageLabel', 'Moyenne')}&nbsp;:{' '}
-              <span className="font-medium">{Math.round(hrAvg)}</span> bpm
+              {t('healthMetrics.charts.averageLabel')}&nbsp;:{' '}
+              <span className="font-medium">{formatNumber(Math.round(hrAvg), lng)}</span> bpm
             </span>
           )}
         </div>
@@ -118,7 +117,10 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
             <LineChart data={rows} margin={{ top: 5, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={16} />
-              <YAxis tick={{ fontSize: 11 }} />
+              <YAxis
+                tick={{ fontSize: 11 }}
+                tickFormatter={value => formatNumber(Number(value), lng)}
+              />
               <Tooltip
                 contentStyle={TOOLTIP_CONTENT_STYLE}
                 labelStyle={TOOLTIP_LABEL_STYLE}
@@ -127,7 +129,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                 formatter={value =>
                   value == null
                     ? '—'
-                    : `${Math.round(Number(Array.isArray(value) ? value[0] : value))} bpm`
+                    : `${formatNumber(Math.round(Number(Array.isArray(value) ? value[0] : value)), lng)} bpm`
                 }
               />
               {hrAvg !== null && (
@@ -136,7 +138,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                   stroke="#6366f1"
                   strokeDasharray="4 4"
                   label={{
-                    value: t('healthMetrics.charts.averageLabel', 'Moyenne'),
+                    value: t('healthMetrics.charts.averageLabel'),
                     position: 'insideTopRight',
                     fontSize: 10,
                     fill: '#6366f1',
@@ -146,7 +148,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
               <Line
                 type="monotone"
                 dataKey="heart_rate_avg"
-                name={t('healthMetrics.charts.heartRate', 'Fréquence cardiaque')}
+                name={t('healthMetrics.charts.heartRate')}
                 stroke="#ef4444"
                 strokeWidth={2}
                 dot={{ r: 2 }}
@@ -156,7 +158,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
           </ResponsiveContainer>
         ) : (
           <p className="text-sm text-muted-foreground italic py-6 text-center">
-            {t('healthMetrics.charts.empty', 'Aucune donnée pour cette période.')}
+            {t('healthMetrics.charts.empty')}
           </p>
         )}
       </div>
@@ -164,14 +166,12 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
       {/* Steps */}
       <div className="rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-          <h4 className="text-sm font-semibold">
-            {t('healthMetrics.charts.steps', 'Pas par période')}
-          </h4>
+          <h4 className="text-sm font-semibold">{t('healthMetrics.charts.steps')}</h4>
           {stepsAvg !== null && (
             <span className="text-xs text-muted-foreground">
-              {t('healthMetrics.charts.averageLabel', 'Moyenne')}&nbsp;:{' '}
-              <span className="font-medium">{Math.round(stepsAvg)}</span>&nbsp;
-              {t('healthMetrics.charts.stepsPerDay', '/ jour')}
+              {t('healthMetrics.charts.averageLabel')}&nbsp;:{' '}
+              <span className="font-medium">{formatNumber(Math.round(stepsAvg), lng)}</span>&nbsp;
+              {t('healthMetrics.charts.stepsPerDay')}
             </span>
           )}
         </div>
@@ -180,7 +180,10 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
             <BarChart data={rows} margin={{ top: 5, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={16} />
-              <YAxis tick={{ fontSize: 11 }} />
+              <YAxis
+                tick={{ fontSize: 11 }}
+                tickFormatter={value => formatNumber(Number(value), lng)}
+              />
               <Tooltip
                 contentStyle={TOOLTIP_CONTENT_STYLE}
                 labelStyle={TOOLTIP_LABEL_STYLE}
@@ -189,7 +192,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                 formatter={value =>
                   value == null
                     ? '—'
-                    : `${Math.round(Number(Array.isArray(value) ? value[0] : value))} pas`
+                    : `${formatNumber(Math.round(Number(Array.isArray(value) ? value[0] : value)), lng)} ${t('healthMetrics.charts.stepsUnit')}`
                 }
               />
               {stepsAvg !== null && (
@@ -198,7 +201,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
                   stroke="#10b981"
                   strokeDasharray="4 4"
                   label={{
-                    value: t('healthMetrics.charts.averageLabel', 'Moyenne'),
+                    value: t('healthMetrics.charts.averageLabel'),
                     position: 'insideTopRight',
                     fontSize: 10,
                     fill: '#10b981',
@@ -207,7 +210,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
               )}
               <Bar
                 dataKey="steps_total"
-                name={t('healthMetrics.charts.steps', 'Pas')}
+                name={t('healthMetrics.charts.steps')}
                 fill="#22c55e"
                 radius={[4, 4, 0, 0]}
               />
@@ -215,7 +218,7 @@ export function HealthMetricsCharts({ lng, aggregate, period }: HealthMetricsCha
           </ResponsiveContainer>
         ) : (
           <p className="text-sm text-muted-foreground italic py-6 text-center">
-            {t('healthMetrics.charts.empty', 'Aucune donnée pour cette période.')}
+            {t('healthMetrics.charts.empty')}
           </p>
         )}
       </div>

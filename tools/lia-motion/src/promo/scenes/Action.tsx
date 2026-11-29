@@ -134,9 +134,10 @@ function Chat({ s }: { s: number }) {
       )}
       {s >= 480 && (
         <div style={{ position: 'absolute', right: 116, top: 236, width: 740, opacity: clamp(answerIn * 1.5), transform: `translateY(${(1 - answerIn) * 20}px) scale(${0.95 + 0.05 * answerIn})`, transformOrigin: 'right top' }}>
+          {/* A composed answer as the product writes it: the kicker, then the lead. */}
           <div className="bubble-lia">
-            <h4>Un message prêt pour ta validation</h4>
-            <p style={{ margin: 0 }}>{answerWords.slice(0, Math.max(1, nWords)).join(' ')}</p>
+            <div style={{ fontSize: 15, fontWeight: 750, letterSpacing: '0.12em', color: '#00619b', marginBottom: 10 }}>BROUILLON · À SOPHIE</div>
+            <p style={{ margin: 0, fontSize: 26, lineHeight: 1.4 }}>{answerWords.slice(0, Math.max(1, nWords)).join(' ')}</p>
           </div>
           <div className="token-line" style={{ marginTop: 8 }}>
             <span>18:02</span>|<span style={{ color: '#ea7a12' }}>🟠 2 400 IN</span>

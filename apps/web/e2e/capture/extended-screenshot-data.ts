@@ -14,12 +14,7 @@ import type {
 import type { Skill, SkillListResponse } from '../../src/hooks/useSkills';
 import type { UserStatistics } from '../../src/hooks/useUserStatistics';
 import type { PsycheHistoryEntry, PsycheState } from '../../src/types/psyche';
-import type {
-  BoardPage,
-  BoardSummary,
-  TicketDetail,
-  TicketRow,
-} from '../../src/types/workboard';
+import type { BoardPage, BoardSummary, TicketDetail, TicketRow } from '../../src/types/workboard';
 import type {
   MeetingDetail,
   MeetingListResponse,
@@ -33,8 +28,22 @@ import type {
   ProviderModelsMetadata,
 } from '../../src/types/llm-config';
 import { psycheEfficacyProfile } from '../fixtures/psyche-efficacy';
-import { appConfig } from '../fixtures/dashboard-shell';
 import { surfaceMemoryLimits } from '../fixtures/settings-surfaces';
+import { MAIL_ANALYSIS_NAMES, mailAnalysisRoutes } from './mail-analysis-screenshot-data';
+import { WEATHER_NAMES, weatherScreenshotRoutes } from './weather-screenshot-data';
+import { HEALTH_NAMES, healthScreenshotRoutes } from './health-screenshot-data';
+import { HABITS_NAMES, habitsScreenshotRoutes } from './habits-screenshot-data';
+import { REGISTERS_NAMES, registersScreenshotRoutes } from './registers-screenshot-data';
+import { PEERS_NAMES, peersScreenshotRoutes } from './peers-screenshot-data';
+import { SMS_NAMES } from './sms-screenshot-data';
+import {
+  WEATHER_ALERTS_NAMES,
+  weatherAlertsScreenshotRoutes,
+} from './weather-alerts-screenshot-data';
+import {
+  NOTIFICATIONS_NAMES,
+  notificationsScreenshotRoutes,
+} from './notifications-screenshot-data';
 import { SPACES_NAMES, spacesScreenshotRoutes } from './spaces-screenshot-data';
 import { WORKFLOW_NAMES, workflowScreenshotRoutes } from './workflow-screenshot-data';
 import {
@@ -62,11 +71,19 @@ export const EXTENDED_NAMES = [
   'skills-library',
   'model-routing',
   'consumption',
-  'journal',
   'avatar-picker',
   'meetings-list',
   ...WORKFLOW_NAMES,
+  ...MAIL_ANALYSIS_NAMES,
   ...SPACES_NAMES,
+  ...WEATHER_NAMES,
+  ...HEALTH_NAMES,
+  ...HABITS_NAMES,
+  ...NOTIFICATIONS_NAMES,
+  ...REGISTERS_NAMES,
+  ...PEERS_NAMES,
+  ...SMS_NAMES,
+  ...WEATHER_ALERTS_NAMES,
 ] as const;
 export type ExtendedName = (typeof EXTENDED_NAMES)[number];
 const OWNER = '00000000-0000-4000-8000-000000000001';
@@ -319,8 +336,28 @@ export const EXTENDED_PORTRAIT: JournalPortrait = {
   },
 };
 
-function routine(index: number, title: string, hour: number): ScheduledAction {
-  const weekdays = [1, 2, 3, 4, 5];
+/** What each routine asks LIA, by its number. */
+const ROUTINE_PROMPTS: Record<number, string> = {
+  1: 'Prepare my day from the calendar, open commitments and the Atlas project space. Cite the sources.',
+  2: 'Summarise the Atlas follow-ups and prepare any supplier message as a draft for my approval.',
+  4: 'Tell me whether rain is expected on my way to the studio before 09:00, and what to wear.',
+  5: 'Sort the new mail: urgent first, propose the moves for the rest and wait for my approval.',
+  6: 'Wrap up my day: what was done, what moved, and the first thing for tomorrow.',
+  7: 'Plan next week from my calendar, the open tasks and the workboard.',
+  8: 'Suggest three outings in Lyon for the weekend, with the weather and what is on.',
+};
+
+/** How Monday's ticks before the capture's instant ended, by routine. */
+const MONDAY_OUTCOMES: Record<string, 'success' | 'proposed'> = {
+  'Inbox triage': 'proposed',
+};
+
+function routine(
+  index: number,
+  title: string,
+  hour: number,
+  weekdays: number[] = [1, 2, 3, 4, 5]
+): ScheduledAction {
   const slots = weekdays.map(day => ({
     day,
     date: `2026-10-${11 + day}`,
@@ -332,10 +369,7 @@ function routine(index: number, title: string, hour: number): ScheduledAction {
     id: `00000000-0000-4000-8000-000000000f0${index}`,
     user_id: OWNER,
     title,
-    action_prompt:
-      index === 1
-        ? 'Prepare my day from the calendar, open commitments and the Atlas project space. Cite the sources.'
-        : 'Summarise the Atlas follow-ups and prepare any supplier message as a draft for my approval.',
+    action_prompt: ROUTINE_PROMPTS[index] ?? ROUTINE_PROMPTS[2],
     recurrence: {
       freq: 'weekly',
       times: { mode: 'at', at: [{ hour, minute: 0 }] },
@@ -360,7 +394,12 @@ function routine(index: number, title: string, hour: number): ScheduledAction {
     execution_count: index === 1 ? 12 : 4,
     consecutive_failures: 0,
     last_error: null,
-    schedule_display: `Every weekday at ${hour}:00`,
+    schedule_display:
+      weekdays.length === 7
+        ? `Every day at ${hour}:00`
+        : weekdays.length === 5
+          ? `Every weekday at ${hour}:00`
+          : `Every ${['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][weekdays[0]]} at ${hour}:00`,
     next_occurrences: slots
       .map(slot => slot.slot_at)
       .filter(at => Date.parse(at) > Date.parse(PROOF_TIME)),
@@ -374,6 +413,11 @@ function routine(index: number, title: string, hour: number): ScheduledAction {
 export const ROUTINES = [
   routine(1, 'Morning sources and priorities', 9),
   routine(2, 'Atlas follow-up · propose before sending', 16),
+  routine(4, 'Rain check before the ride', 7),
+  routine(5, 'Inbox triage', 8),
+  routine(6, 'Evening wrap-up', 19, [1, 2, 3, 4, 5, 6, 7]),
+  routine(7, 'Weekly planning', 17, [5]),
+  routine(8, 'Weekend outing ideas', 10, [6]),
   {
     ...routine(3, 'Watch supplier delivery updates', 11),
     recurrence: null,
@@ -414,13 +458,17 @@ export const EXTENDED_WEEK: ScheduledActionWeekResponse = {
     timezone: action.user_timezone,
     week_start: '2026-10-12',
     today: 1,
-    cells: (action.week_slots ?? []).map(slot => ({
-      ...slot,
-      outcome: index === 0 && slot.day === 1 ? 'success' : null,
-      run_at: index === 0 && slot.day === 1 ? '2026-10-12T07:00:00Z' : null,
-      error: null,
-      manual: false,
-    })),
+    cells: (action.week_slots ?? []).map(slot => {
+      // Monday's ticks before 09:30 ran: two answered, the triage proposed its moves.
+      const ran = Date.parse(slot.slot_at) < Date.parse(PROOF_TIME);
+      return {
+        ...slot,
+        outcome: ran ? (MONDAY_OUTCOMES[action.title] ?? 'success') : null,
+        run_at: ran ? slot.slot_at : null,
+        error: null,
+        manual: false,
+      };
+    }),
   })),
   generated_at: PROOF_TIME,
 };
@@ -670,47 +718,28 @@ export const EXTENDED_MEETING: MeetingDetail = {
     },
   ],
 };
-export const EXTENDED_TEMPLATES: MeetingTemplateListResponse = {
-  items: [
-    {
-      ref: 'user:00000000-0000-4000-8000-000000000e41',
-      name: 'Atlas decision review',
-      description: 'Decisions, unresolved evidence, owners and next steps.',
-      category: 'custom',
-      builtin: false,
-      sections_count: 4,
-      auto_selectable: true,
-    },
-    {
-      ref: 'builtin:meeting',
-      name: 'Meeting minutes',
-      description: 'Summary, topics, decisions and action items.',
-      category: 'meeting',
-      builtin: true,
-      sections_count: 4,
-      auto_selectable: true,
-    },
-    {
-      ref: 'builtin:transcript_clean',
-      name: 'Clean transcript',
-      description: 'A readable transcript with speakers and timestamps.',
-      category: 'transcript',
-      builtin: true,
-      sections_count: 1,
-      auto_selectable: false,
-    },
-    {
-      ref: 'builtin:intent_analysis',
-      name: 'Intent analysis',
-      description: 'Primary intent, observable evidence and a response strategy.',
-      category: 'analysis',
-      builtin: true,
-      sections_count: 3,
-      auto_selectable: true,
-    },
-  ],
-  max_user_templates: 20,
-};
+/** The person's own minutes template, before the builtins the backend declares. */
+export const CUSTOM_TEMPLATES: MeetingTemplateListResponse['items'] = [
+  {
+    ref: 'user:00000000-0000-4000-8000-000000000e41',
+    name: 'Atlas decision review',
+    description: 'Decisions, unresolved evidence, owners and next steps.',
+    category: 'custom',
+    builtin: false,
+    sections_count: 4,
+    auto_selectable: true,
+  },
+];
+
+/**
+ * The templates list: the person's, then the builtins exactly as `GET /meetings/templates`
+ * lists them (`render_native_cards.py`, from the backend's template catalogue).
+ */
+export function extendedTemplates(
+  builtins: MeetingTemplateListResponse['items']
+): MeetingTemplateListResponse {
+  return { items: [...CUSTOM_TEMPLATES, ...builtins], max_user_templates: 20 };
+}
 
 const systemSkills: Skill[] = [
   [
@@ -921,12 +950,68 @@ const meetingSummary = (overrides: Partial<MeetingSummary>): MeetingSummary => (
   stt_provider: 'local',
   total_cost_eur: 0.012,
   last_error_code: null,
-  template_ref: 'builtin:meeting',
+  template_ref: 'builtin:default_minutes',
   template_name: 'Meeting minutes',
   template_selection: 'user',
   source_meeting_id: null,
   ...overrides,
 });
+
+/** Eight recordings over a week and a half, each in the template that fits it. */
+const MORE_MEETINGS: Partial<MeetingSummary>[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000e33',
+    title: 'Morning stand-up · Atlas team',
+    started_at: '2026-10-08T07:30:00Z',
+    stopped_at: '2026-10-08T07:42:00Z',
+    audio_duration_seconds: 720,
+    participants_count: 4,
+    action_items_count: 3,
+    total_cost_eur: 0.0061,
+    template_ref: 'builtin:daily_standup',
+    template_name: 'Daily stand-up',
+    template_selection: 'auto',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000e34',
+    title: 'One-to-one with Sam',
+    started_at: '2026-10-07T13:00:00Z',
+    stopped_at: '2026-10-07T13:40:00Z',
+    audio_duration_seconds: 2400,
+    participants_count: 2,
+    action_items_count: 2,
+    total_cost_eur: 0.0174,
+    template_ref: 'builtin:one_on_one',
+    template_name: 'One-on-one',
+    template_selection: 'auto',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000e35',
+    title: 'Brainstorm · launch announcement ideas',
+    started_at: '2026-10-06T09:00:00Z',
+    stopped_at: '2026-10-06T09:50:00Z',
+    audio_duration_seconds: 3000,
+    participants_count: 5,
+    action_items_count: 6,
+    total_cost_eur: 0.0213,
+    template_ref: 'builtin:brainstorming',
+    template_name: 'Brainstorming',
+    template_selection: 'user',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000e36',
+    title: 'Garage visit · the car’s winter service',
+    started_at: '2026-10-05T15:00:00Z',
+    stopped_at: '2026-10-05T15:12:00Z',
+    audio_duration_seconds: 720,
+    participants_count: 2,
+    action_items_count: 1,
+    total_cost_eur: 0.0048,
+    template_ref: 'builtin:car_garage_appointment',
+    template_name: 'Car garage appointment',
+    template_selection: 'auto',
+  },
+];
 
 export const EXTENDED_MEETING_LIST: MeetingListResponse = {
   items: [
@@ -954,45 +1039,21 @@ export const EXTENDED_MEETING_LIST: MeetingListResponse = {
       participants_count: 3,
       action_items_count: 4,
       total_cost_eur: 0.0168,
+      template_ref: 'builtin:key_points_decisions_tasks',
+      template_name: 'Key points, decisions and tasks',
     }),
+    ...MORE_MEETINGS.map(meetingSummary),
   ],
-  total: 3,
+  total: 3 + MORE_MEETINGS.length,
   limit: 20,
   offset: 0,
 };
 
-export function extendedScreenshotRoutes(): LandingProofRoute[] {
+export function extendedScreenshotRoutes(
+  builtinTemplates: MeetingTemplateListResponse['items']
+): LandingProofRoute[] {
   return [
     ...landingProofRoutes(),
-    {
-      url: '**/api/v1/config',
-      json: {
-        ...appConfig,
-        features: {
-          ...appConfig.features,
-          journals_enabled: true,
-          skills_enabled: true,
-          meetings_enabled: true,
-          tool_approval_enabled: true,
-          rag_spaces_drive_sync_enabled: true,
-          rag_spaces_mail_sync_enabled: true,
-          workbench_enabled: true,
-          tool_assists_enabled: true,
-          // The v6.0.0 spaces: their header destinations and their pages.
-          writing_enabled: true,
-          media_enabled: true,
-          theatre_enabled: true,
-          language_quarter_enabled: true,
-        },
-        capabilities: {
-          skills: { enabled: true, family: 'knowledge' },
-          workbench: { enabled: true, family: 'work' },
-          tool_assists: { enabled: true, family: 'work' },
-          writing: { enabled: true, family: 'work' },
-          media: { enabled: true, family: 'media' },
-        },
-      },
-    },
     { url: { regex: '\\/api\\/v1\\/psyche\\/state(?:\\?.*)?$' }, json: EXTENDED_PSYCHE },
     { url: '**/api/v1/psyche/history*', json: EXTENDED_HISTORY },
     {
@@ -1023,7 +1084,7 @@ export function extendedScreenshotRoutes(): LandingProofRoute[] {
     { url: '**/api/v1/rag-spaces*', json: EXTENDED_SPACES },
     { url: `**/api/v1/meetings/${MEETING_ID}*`, json: EXTENDED_MEETING },
     { url: { regex: '\\/api\\/v1\\/meetings(?:\\?.*)?$' }, json: EXTENDED_MEETING_LIST },
-    { url: '**/api/v1/meetings/templates', json: EXTENDED_TEMPLATES },
+    { url: '**/api/v1/meetings/templates', json: extendedTemplates(builtinTemplates) },
     {
       url: '**/api/v1/meetings/preferences',
       json: {
@@ -1090,6 +1151,14 @@ export function extendedScreenshotRoutes(): LandingProofRoute[] {
     { url: '**/api/v1/admin/llm-config/metadata/models*', json: modelMetadata },
     { url: '**/api/v1/chat/users/me/statistics', json: EXTENDED_STATISTICS },
     ...workflowScreenshotRoutes(),
+    ...mailAnalysisRoutes(),
+    ...weatherScreenshotRoutes(),
+    ...healthScreenshotRoutes(),
+    ...habitsScreenshotRoutes(),
+    ...notificationsScreenshotRoutes(),
+    ...registersScreenshotRoutes(),
+    ...peersScreenshotRoutes(),
+    ...weatherAlertsScreenshotRoutes(),
     ...spacesScreenshotRoutes(),
   ];
 }

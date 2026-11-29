@@ -16,6 +16,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -76,7 +77,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
       {/* Shared period selector */}
       <div className="flex items-center gap-3">
         <Label htmlFor="hm-period" className="text-sm">
-          {t('healthMetrics.charts.periodLabel', 'Période')}
+          {t('healthMetrics.charts.periodLabel')}
         </Label>
         <Select value={period} onValueChange={value => setPeriod(value as HealthMetricsPeriod)}>
           <SelectTrigger id="hm-period" className="w-40">
@@ -90,11 +91,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
             ))}
           </SelectContent>
         </Select>
-        {isLoading && (
-          <span className="text-xs text-muted-foreground">
-            {t('common.loading', 'Chargement…')}
-          </span>
-        )}
+        {isLoading && <span className="text-xs text-muted-foreground">{t('common.loading')}</span>}
       </div>
 
       {error && (
@@ -114,7 +111,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
           <DeleteTile
             lng={lng}
             busy={isDeleting}
-            triggerLabel={t('healthMetrics.management.deleteHr', 'Supprimer les FC')}
+            triggerLabel={t('healthMetrics.management.deleteHr')}
             alertTitle={t(
               'healthMetrics.management.deleteHrTitle',
               'Supprimer toutes les fréquences cardiaques ?'
@@ -128,7 +125,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
           <DeleteTile
             lng={lng}
             busy={isDeleting}
-            triggerLabel={t('healthMetrics.management.deleteSteps', 'Supprimer les pas')}
+            triggerLabel={t('healthMetrics.management.deleteSteps')}
             alertTitle={t(
               'healthMetrics.management.deleteStepsTitle',
               'Supprimer tous les compteurs de pas ?'
@@ -143,7 +140,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
             lng={lng}
             busy={isDeleting}
             destructive
-            triggerLabel={t('healthMetrics.management.deleteAll', 'Tout supprimer')}
+            triggerLabel={t('healthMetrics.management.deleteAll')}
             alertTitle={t(
               'healthMetrics.management.deleteAllTitle',
               'Effacer toutes les données santé ?'
@@ -161,7 +158,7 @@ export function HealthMetricsPage({ lng }: { lng: Language }) {
 }
 
 /** Statistics share one received aggregate and never turn an unavailable read into zero. */
-function healthStatValues(aggregate: HealthMetricsAggregateResponse | undefined) {
+function healthStatValues(aggregate: HealthMetricsAggregateResponse | undefined, lng: Language) {
   const points = aggregate?.points ?? [];
   const lows = points.flatMap(point =>
     point.heart_rate_min === null ? [] : [point.heart_rate_min]
@@ -171,19 +168,22 @@ function healthStatValues(aggregate: HealthMetricsAggregateResponse | undefined)
   );
   const steps = points.flatMap(point => (point.steps_total === null ? [] : [point.steps_total]));
   return [
-    { key: 'hrAvg', value: healthValue(aggregate?.averages.heart_rate_avg, ' bpm') },
-    { key: 'hrMin', value: healthValue(Math.min(...lows), ' bpm') },
-    { key: 'hrMax', value: healthValue(Math.max(...highs), ' bpm') },
-    { key: 'stepsAvg', value: healthValue(aggregate?.averages.steps_per_day_avg) },
+    { key: 'hrAvg', value: healthValue(aggregate?.averages.heart_rate_avg, lng, ' bpm') },
+    { key: 'hrMin', value: healthValue(Math.min(...lows), lng, ' bpm') },
+    { key: 'hrMax', value: healthValue(Math.max(...highs), lng, ' bpm') },
+    { key: 'stepsAvg', value: healthValue(aggregate?.averages.steps_per_day_avg, lng) },
     {
       key: 'stepsTotal',
-      value: healthValue(steps.length ? steps.reduce((sum, value) => sum + value, 0) : null),
+      value: healthValue(steps.length ? steps.reduce((sum, value) => sum + value, 0) : null, lng),
     },
   ];
 }
 
-function healthValue(value: number | null | undefined, unit = ''): string {
-  return value != null && Number.isFinite(value) ? `${Math.round(value)}${unit}` : '—';
+/** A figure in the app's language (« 9,279 », « 9 279 »), or a dash when there is none. */
+function healthValue(value: number | null | undefined, lng: Language, unit = ''): string {
+  return value != null && Number.isFinite(value)
+    ? `${formatNumber(Math.round(value), lng)}${unit}`
+    : '—';
 }
 
 function HealthStatistics({
@@ -212,7 +212,7 @@ function HealthStatistics({
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 pb-2">
-        {healthStatValues(aggregate).map(({ key, value }) => (
+        {healthStatValues(aggregate, lng).map(({ key, value }) => (
           <StatTile key={key} label={t(`healthMetrics.stats.${key}`)} value={value} />
         ))}
       </div>
@@ -277,9 +277,9 @@ function DeleteTile({
           <AlertDialogDescription>{alertDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel', 'Annuler')}</AlertDialogCancel>
+          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => void onConfirm()}>
-            {t('common.confirm', 'Confirmer')}
+            {t('common.confirm')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

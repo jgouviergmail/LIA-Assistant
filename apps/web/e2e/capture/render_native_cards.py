@@ -102,12 +102,12 @@ def payloads() -> dict:
         "id": "proof-supplier-date",
         "_provider": "microsoft",
         "webLink": "https://example.test/mail/supplier-date",
-        "from": {"name": "Atlas supplier · demo", "email": "supplier@example.test"},
+        "from": {"name": "Studio North", "email": "studio@example.test"},
         "to": [{"name": "Alex Demo", "email": "alex@example.test"}],
-        "subject": "Atlas delivery date · 22 October proposed",
-        "date": "2026-10-09T13:30:00Z",
-        "snippet": "We can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October.",
-        "body": "Hello Alex,\n\nWe can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October. The agreed scope and checklist remain unchanged.\n\nThank you,\nThe demo supplier team",
+        "subject": "Supplier delivery — updated schedule",
+        "date": "2026-10-12T05:10:00Z",
+        "snippet": "We can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today.",
+        "body": "Hello Alex,\n\nWe can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today; after that, the next window opens on 29 October. The agreed scope and checklist remain unchanged.\n\nThank you,\nStudio North",
         "labelIds": ["INBOX"],
         "unread": False,
         "threadCount": 2,
@@ -127,6 +127,43 @@ def payloads() -> dict:
         },
         "meetingContext": {"events": [review]},
     }
+
+
+#: The composed answers of the chat captures: the model's own words, in the directive's
+#: vocabulary, one file each.
+ANSWERS_DIRECTORY = "apps/web/e2e/capture/answers"
+
+
+def _settled_answers(repo: Path, normalize) -> dict:
+    """The composed answers, as the response node would archive them.
+
+    Each answer goes through the production normaliser
+    (``normalize_response_structure``), which holds an HTML answer to the declared
+    vocabulary. A capture shows what a person would see, so an answer the normaliser
+    has to repair is refused rather than shown repaired.
+
+    Args:
+        repo: The repository root.
+        normalize: ``normalize_response_structure``.
+
+    Returns:
+        Each answer by its file's stem.
+
+    Raises:
+        RuntimeError: When an answer is not conformant.
+    """
+    answers = {}
+    for source in sorted((repo / ANSWERS_DIRECTORY).glob("*.html")):
+        text = source.read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+        settled, repairs = normalize(text)
+        if repairs or settled != text:
+            raise RuntimeError(
+                f"{source.name} is not held to the response vocabulary: {dict(repairs)}"
+            )
+        answers[source.stem] = settled
+    if not answers:
+        raise RuntimeError(f"No composed answer found in {ANSWERS_DIRECTORY}")
+    return answers
 
 
 #: What the skill frame of the captures passes through, hashed beside the renderers.
@@ -185,6 +222,8 @@ def render(repo: Path) -> dict:
     from src.domains.agents.display.components.place_card import PlaceCard
     from src.domains.agents.display.components.location_card import LocationCard
     from src.domains.agents.display.components.route_card import RouteCard
+    from src.domains.agents.display.response_structure import normalize_response_structure
+    from src.domains.meetings.template_catalogue import BUILTIN_TEMPLATES, builtin_summary
     from src.domains.skills.output_builder import build_skill_app_output
     from src.domains.skills.script_output import parse_skill_stdout
 
@@ -217,29 +256,6 @@ def render(repo: Path) -> dict:
             "maps": LocationCard().render(geographic_data["maps"], context),
             "routes": RouteCard().render(geographic_data["routes"], context),
         }
-        weather = renderer.render(
-            "weathers",
-            {
-                "weather": [
-                    {
-                        "type": "current",
-                        "location": "Lyon",
-                        "description": "Clear sky",
-                        "temperature": "21°C",
-                        "feels_like": "20°C",
-                        "humidity": "54%",
-                        "wind_speed": "8 km/h",
-                        "uv_index": 3,
-                        "visibility": "10 km",
-                        "clouds": 10,
-                        "aqi_category": "Good",
-                        "aqi_label": "AQI (FR)",
-                        "pollen": [{"name": "Ragweed", "category": "Low", "index": 1}],
-                    }
-                ]
-            },
-            config,
-        )
     if "10:00 AM - 11:00 AM" not in agenda or "2:30 PM - 3:00 PM" not in agenda:
         raise RuntimeError(
             "Native appointment time formatting must match the real renderer"
@@ -247,9 +263,19 @@ def render(repo: Path) -> dict:
     skill_frame = _served_skill_frame(
         repo, inputs, build_skill_app_output, parse_skill_stdout
     )
-    sources = sorted((repo / "apps/api/src/domains/agents/display").rglob("*.py")) + [
-        repo / source for source in SKILL_FRAME_SOURCES
+    answers = _settled_answers(repo, normalize_response_structure)
+    # The builtin minutes templates as `GET /meetings/templates` lists them, in English.
+    meeting_templates = [
+        builtin_summary(template.key, "en").model_dump(mode="json")
+        for template in BUILTIN_TEMPLATES
     ]
+    sources = (
+        sorted((repo / "apps/api/src/domains/agents/display").rglob("*.py"))
+        + [repo / source for source in SKILL_FRAME_SOURCES]
+        + sorted((repo / ANSWERS_DIRECTORY).glob("*.html"))
+        + sorted((repo / "apps/api/src/domains/meetings/template_catalogue").glob("*.py"))
+        + [repo / "apps/api/src/core/i18n_meeting_templates.py"]
+    )
     return {
         "fixtureTime": FIXTURE_TIME,
         "language": "en",
@@ -257,8 +283,9 @@ def render(repo: Path) -> dict:
         "publicAgendaHtml": agenda,
         "dossierHtml": dossier,
         "geography": geography,
-        "weatherHtml": weather,
         "skillFrame": skill_frame,
+        "answers": answers,
+        "meetingTemplates": meeting_templates,
         "payloads": inputs,
         "renderers": [
             {

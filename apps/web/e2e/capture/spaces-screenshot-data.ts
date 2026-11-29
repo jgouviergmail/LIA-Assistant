@@ -3,9 +3,12 @@
  * Focus, rendered by the real pages over fictional, typed answers. No model, provider or
  * account is involved; every figure shown is computed from the rows it describes.
  */
-import type { FocusInterval, FocusWorkspace } from '../../src/types/focus';
+import type { FocusInterval, FocusShared, FocusWorkspace } from '../../src/types/focus';
 import type { LanguageLearner, NotebookEntry, ReviewQueue } from '../../src/types/language';
 import type {
+  CinemaFilm,
+  CinemaGenre,
+  CinemaPage,
   MediaPreferences,
   TvBroadcast,
   TvGenre,
@@ -19,7 +22,6 @@ import type {
   WritingProposalReview,
 } from '../../src/types/writing';
 import { activeFocusInterval, focusWorkspace } from '../fixtures/focus-session';
-import { PALETTE, gradientPng } from '../fixtures/gradient-png';
 import { ITALIAN_QUARTER, LANGUAGE_CATALOG } from '../fixtures/language-catalog';
 import { theatreAttempt, theatreWorkspace } from '../fixtures/training';
 import { PROOF_TIME } from './landing-proof-data';
@@ -28,7 +30,14 @@ import { PROOF_TIME } from './landing-proof-data';
 const SPACES_TIME = PROOF_TIME;
 const at = (minutes: number) => new Date(Date.parse(SPACES_TIME) + minutes * 60000).toISOString();
 
-export const SPACES_NAMES = ['writing', 'media', 'theatre', 'language-quarter', 'focus'] as const;
+export const SPACES_NAMES = [
+  'writing',
+  'media',
+  'media-cinema',
+  'theatre',
+  'language-quarter',
+  'focus',
+] as const;
 
 // --- Writing: a Markdown note and one proposal of LIA, read as tracked changes -----------
 
@@ -40,16 +49,51 @@ const WRITING_TEXT = [
   '',
   'The prototype passed its Friday review. We open the pilot to twelve families on Monday, with a short guide and a support line.',
   '',
-  'The team will collect feedback every evening and decide on the next release at the end of the week.',
+  '## What the pilot tests',
+  '',
+  '- Whether a family can set up the kit alone, in under twenty minutes.',
+  '- Whether the weekly summary is read, and acted on.',
+  '- Whether the support line is still needed after the first day.',
+  '',
+  '## Timeline',
+  '',
+  'The team will collect feedback every evening and decide on the next release at the end of the week. The supplier confirms the delivery date today; if it moves to 22 October, the pilot starts with the first batch.',
+  '',
+  '## Roles',
+  '',
+  'Morgan coordinates the pilot and the families’ questions. Sam follows the interface notes, Camille the accessibility checks, and Alex writes the weekly summary.',
+  '',
+  '## Open questions',
+  '',
+  '1. Can the first batch leave on 19 October?',
+  '2. Who answers the support line on the weekend?',
 ].join('\n');
 const WRITING_PROPOSED = [
   `# ${WRITING_TITLE}`,
   '',
   'The prototype passed its Friday review. On Monday we open the pilot to twelve families, with a short guide and a dedicated support line.',
   '',
-  'The team collects feedback every evening and decides on the next release at the end of the week.',
+  '## What the pilot tests',
+  '',
+  '- Whether a family can set up the kit on its own in under twenty minutes.',
+  '- Whether the weekly summary is read, and acted on.',
+  '- Whether the support line is still needed after the first day.',
+  '',
+  '## Timeline',
+  '',
+  'The team collects feedback every evening and decides on the next release at the end of the week. Studio North confirms the delivery date today; if it moves to 22 October, the pilot starts with the first batch.',
+  '',
+  '## Roles',
+  '',
+  'Morgan coordinates the pilot and the families’ questions. Sam follows the interface notes, Camille the accessibility checks, and Alex writes the weekly summary.',
+  '',
+  '## Open questions',
+  '',
+  '1. Can the first batch leave on 19 October?',
+  '2. Who answers the support line at the weekend?',
 ].join('\n');
-export const WRITING_PROPOSAL_NOTE = 'Two sentences tightened; the support line made explicit.';
+export const WRITING_PROPOSAL_NOTE =
+  'Sentences tightened, the supplier named and the support line made explicit.';
 
 const writingDocument = {
   id: WRITING_DOCUMENT_ID,
@@ -108,13 +152,15 @@ const writingReview: WritingProposalReview = {
   pending_word_revisions: false,
 };
 
-// --- Media: tonight's guide in the United Kingdom, as English reads it --------------------
+// --- Media: tonight's guide in the United Kingdom, as English reads it, and the cinemas ----
 
-/** One 16:9 still per palette entry, base64: the capture answers each picture with one. */
-export const MEDIA_PICTURES = PALETTE.map(([from, to]) =>
-  gradientPng(64, 36, from, to).toString('base64')
-);
 export const MEDIA_FILM_TITLE = 'The Long Way Home';
+export const MEDIA_CINEMA_TITLE = 'The Quiet Orchard';
+/**
+ * A Media picture is one the server composes; the capture answers each address with the
+ * generated still or poster at that position of `media-stills/manifest.json` (stills first,
+ * then the cinema's posters).
+ */
 const picture = (index: number) => `/api/v1/media/images/demo-${index}`;
 /** 20:00 in London on the capture's day (BST, UTC+1), plus minutes. */
 const evening = (minutes: number) =>
@@ -127,6 +173,8 @@ const EVENING: ReadonlyArray<{
   synopsis: string;
   from: number;
   to: number;
+  /** TMDB's reading of a film: its id, year, rating and votes. */
+  film?: { tmdb_id: number; year: number; vote_average: number; vote_count: number };
 }> = [
   {
     id: 'BBC.One.EastHD.uk',
@@ -136,6 +184,7 @@ const EVENING: ReadonlyArray<{
     synopsis: 'A man returns to the town he grew up in to understand what drove his family apart.',
     from: 10,
     to: 120,
+    film: { tmdb_id: 7, year: 2024, vote_average: 7.4, vote_count: 1234 },
   },
   {
     id: 'BBC.Two.HD.uk',
@@ -182,6 +231,43 @@ const EVENING: ReadonlyArray<{
     from: 30,
     to: 120,
   },
+  {
+    id: 'Film4.HD.uk',
+    name: 'Film4',
+    title: 'Harbour Lights',
+    genre: 'movie',
+    synopsis: 'Two old friends reopen the harbour café their mothers ran, one summer too late.',
+    from: 0,
+    to: 105,
+    film: { tmdb_id: 11, year: 2023, vote_average: 7.1, vote_count: 862 },
+  },
+  {
+    id: 'More4.HD.uk',
+    name: 'More4',
+    title: 'Homes by the Sea',
+    genre: 'documentary',
+    synopsis: 'A couple builds a timber house on a windswept clifftop.',
+    from: 0,
+    to: 60,
+  },
+  {
+    id: 'E4.HD.uk',
+    name: 'E4',
+    title: 'Late Night Stories',
+    genre: 'series',
+    synopsis: 'Four flatmates, one kitchen table and the stories that start at midnight.',
+    from: 30,
+    to: 60,
+  },
+  {
+    id: 'Sky.Arts.HD.uk',
+    name: 'Sky Arts',
+    title: 'Painters at Work',
+    genre: 'culture',
+    synopsis: 'A painter starts a canvas at dawn and lets the cameras stay until it is finished.',
+    from: 0,
+    to: 60,
+  },
 ];
 const broadcast = (plan: (typeof EVENING)[number], index: number): TvBroadcast => ({
   channel_id: plan.id,
@@ -199,23 +285,14 @@ const broadcast = (plan: (typeof EVENING)[number], index: number): TvBroadcast =
   star_rating: null,
   season: plan.genre === 'series' ? 2 : null,
   episode: plan.genre === 'series' ? 4 : null,
-  year: 2024,
+  year: plan.film?.year ?? 2025,
   countries: [],
   is_new: plan.genre === 'series',
   is_rerun: false,
   has_subtitles: true,
   audio_described: false,
-  film:
-    plan.genre === 'movie'
-      ? {
-          tmdb_id: 7,
-          title: plan.title,
-          year: 2024,
-          vote_average: 7.4,
-          vote_count: 1234,
-          poster_url: picture(5),
-        }
-      : null,
+  // A film's poster is TMDB's: none generated for the films of the evening's guide.
+  film: plan.film ? { ...plan.film, title: plan.title, poster_url: null } : null,
 });
 const mediaGuide: TvGuide = {
   country: 'GB',
@@ -238,6 +315,162 @@ const mediaGuide: TvGuide = {
   genres_available: true,
   source: { name: 'epgshare01', url: 'https://epgshare01.online/' },
 };
+
+/** TMDB's genres the cinema's films carry, as English names them. */
+const GENRES: CinemaGenre[] = [
+  { id: 12, name: 'Adventure' },
+  { id: 16, name: 'Animation' },
+  { id: 35, name: 'Comedy' },
+  { id: 80, name: 'Crime' },
+  { id: 99, name: 'Documentary' },
+  { id: 18, name: 'Drama' },
+  { id: 10751, name: 'Family' },
+  { id: 10402, name: 'Music' },
+  { id: 10749, name: 'Romance' },
+  { id: 878, name: 'Science Fiction' },
+  { id: 53, name: 'Thriller' },
+];
+/** In cinemas this week: two rows of six posters, after the guide's ten stills. */
+const CINEMA: ReadonlyArray<
+  Pick<
+    CinemaFilm,
+    'tmdb_id' | 'title' | 'release_date' | 'genre_ids' | 'vote_average' | 'vote_count' | 'overview'
+  >
+> = [
+  {
+    tmdb_id: 9101,
+    title: 'Northern Lights Express',
+    release_date: '2026-10-09',
+    genre_ids: [12, 10751],
+    vote_average: 7.6,
+    vote_count: 842,
+    overview:
+      'A night train, a missing ticket and the aurora: a family crosses the north in one night.',
+  },
+  {
+    tmdb_id: 9102,
+    title: MEDIA_CINEMA_TITLE,
+    release_date: '2026-09-25',
+    genre_ids: [18],
+    vote_average: 7.9,
+    vote_count: 1312,
+    overview: 'A grandmother teaches her granddaughter the orchard she is about to sell.',
+  },
+  {
+    tmdb_id: 9103,
+    title: 'Signal Lost',
+    release_date: '2026-10-07',
+    genre_ids: [878, 53],
+    vote_average: 7.1,
+    vote_count: 2210,
+    overview:
+      'Alone on Mars, an engineer hears an answer from a station that went silent years ago.',
+  },
+  {
+    tmdb_id: 9104,
+    title: 'Paper Kites',
+    release_date: '2026-10-02',
+    genre_ids: [16, 10751],
+    vote_average: 8.2,
+    vote_count: 963,
+    overview: 'Two children build a kite big enough to carry a letter across the sea.',
+  },
+  {
+    tmdb_id: 9105,
+    title: 'Last Call at the Blue Room',
+    release_date: '2026-09-18',
+    genre_ids: [80, 10402],
+    vote_average: 7.3,
+    vote_count: 655,
+    overview: 'A jazz singer, a missing trumpet and the last night of a famous club.',
+  },
+  {
+    tmdb_id: 9106,
+    title: 'Summit',
+    release_date: '2026-10-09',
+    genre_ids: [99],
+    vote_average: 8.1,
+    vote_count: 412,
+    overview: 'Three climbers, one ridge and the hundred metres that decide everything.',
+  },
+  {
+    tmdb_id: 9107,
+    title: 'The Recipe',
+    release_date: '2026-09-30',
+    genre_ids: [35],
+    vote_average: 6.9,
+    vote_count: 1508,
+    overview: 'Three generations, one restaurant kitchen and a recipe nobody wrote down.',
+  },
+  {
+    tmdb_id: 9108,
+    title: 'Tidewater',
+    release_date: '2026-10-07',
+    genre_ids: [10749, 18],
+    vote_average: 6.8,
+    vote_count: 388,
+    overview: 'Two strangers keep meeting on a tidal beach, between two tides.',
+  },
+  {
+    tmdb_id: 9109,
+    title: 'Glass Harbour',
+    release_date: '2026-09-23',
+    genre_ids: [53, 80],
+    vote_average: 7.2,
+    vote_count: 1904,
+    overview: 'A port authority analyst finds one container that no manifest ever listed.',
+  },
+  {
+    tmdb_id: 9110,
+    title: 'Wild Ponies',
+    release_date: '2026-10-02',
+    genre_ids: [12, 10751],
+    vote_average: 7.8,
+    vote_count: 517,
+    overview: 'Two children and two ponies, one summer on an island the tide cuts off twice a day.',
+  },
+  {
+    tmdb_id: 9111,
+    title: 'Overture',
+    release_date: '2026-09-16',
+    genre_ids: [18, 10402],
+    vote_average: 7.5,
+    vote_count: 733,
+    overview: 'A young conductor has one week to save the orchestra that trained her.',
+  },
+  {
+    tmdb_id: 9112,
+    title: 'Second Spring',
+    release_date: '2026-09-30',
+    genre_ids: [35, 10749],
+    vote_average: 7.1,
+    vote_count: 1121,
+    overview: 'Two widowed neighbours buy the same vintage scooter on the same morning.',
+  },
+];
+const cinemaFilms: CinemaFilm[] = CINEMA.map((film, index) => ({
+  ...film,
+  original_title: film.title,
+  original_language: 'en',
+  poster_url: picture(EVENING.length + index),
+  backdrop_url: null,
+}));
+const cinemaPage: CinemaPage = {
+  country: 'GB',
+  view: 'all',
+  state: 'ready',
+  unavailable_reason: null,
+  today: '2026-10-12',
+  week_start: '2026-10-12',
+  week_end: '2026-10-18',
+  items: cinemaFilms,
+  total: cinemaFilms.length,
+  offset: 0,
+  limit: 20,
+  complete: true,
+  origin: null,
+  origin_unread: 0,
+};
 const mediaPreferences: MediaPreferences = {
   country: 'GB',
   country_chosen: null,
@@ -258,7 +491,8 @@ const mediaPreferences: MediaPreferences = {
   favorite_cinema_genres: [18],
   favorite_cinema_genres_max: 30,
 };
-const mediaKept: WatchlistIds = { tmdb_ids: [7], watchlist_max: 200 };
+/** On Alex's list: tonight's film on TV, and a film in cinemas this week. */
+const mediaKept: WatchlistIds = { tmdb_ids: [7, 9102], watchlist_max: 200 };
 
 // --- Theatre: a rehearsal of a boundary, its written feedback quoting what was said ------
 
@@ -413,6 +647,31 @@ const focusState: FocusWorkspace = {
   intervals: [focusCurrent],
   history_total: 1,
 };
+/**
+ * The session runs in a shared rhythm Sam opened for the team: four people, one common end
+ * (ADR focus_together). Alex is the signed-in account, a guest of Sam's rhythm.
+ */
+const focusTogether: FocusShared = {
+  server_now: SPACES_TIME,
+  rhythms: [
+    {
+      id: 'capture-rhythm',
+      revision: 4,
+      state: 'running',
+      membership: 'joined',
+      duration_seconds: 1500,
+      deadline_at: focusCurrent.deadline_at,
+      valid_until: '2026-10-12T09:00:00Z',
+      admission_closed: true,
+      participants: [
+        { id: 'capture-peer-sam', name: 'Sam Demo', organizer: true },
+        { id: '00000000-0000-4000-8000-000000000001', name: 'Alex Demo', organizer: false },
+        { id: 'capture-peer-camille', name: 'Camille Demo', organizer: false },
+        { id: 'capture-peer-morgan', name: 'Morgan Demo', organizer: false },
+      ],
+    },
+  ],
+};
 
 /** The four spaces' reads, every one a GET the page makes on load or on the shown step. */
 export function spacesScreenshotRoutes() {
@@ -447,9 +706,11 @@ export function spacesScreenshotRoutes() {
       json: { ...theatreWorkspace(), server_now: SPACES_TIME, active_attempts: {} },
     },
     { url: { regex: '\\/api\\/v1\\/focus(?:\\?.*)?$' }, json: focusState },
-    { url: '**/api/v1/focus/shared', json: { server_now: SPACES_TIME, rhythms: [] } },
+    { url: '**/api/v1/focus/shared', json: focusTogether },
     { url: { regex: '\\/api\\/v1\\/media\\/preferences(?:\\?.*)?$' }, json: mediaPreferences },
     { url: { regex: '\\/api\\/v1\\/media\\/tv\\/guide(?:\\?.*)?$' }, json: mediaGuide },
     { url: { regex: '\\/api\\/v1\\/media\\/watchlist\\/ids$' }, json: mediaKept },
+    { url: { regex: '\\/api\\/v1\\/media\\/cinema\\/genres(?:\\?.*)?$' }, json: GENRES },
+    { url: { regex: '\\/api\\/v1\\/media\\/cinema(?:\\?.*)?$' }, json: cinemaPage },
   ];
 }

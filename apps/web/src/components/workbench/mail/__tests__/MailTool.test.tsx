@@ -409,6 +409,31 @@ describe('MailTool — the list and the reader', () => {
   });
 });
 
+describe('MailTool — the density a phone draws', () => {
+  // Below `sm` the toggle is not offered: a density chosen on a wider screen never narrows a
+  // phone's rows (measured 2026-11-29: a compact row at 320 px laid its sender column over its
+  // subject and its time under its acts). A compact row runs its line after the subject behind
+  // « — », a row in full gives the line its own.
+  beforeEach(() => {
+    window.localStorage.setItem('lia_workbench_mail_density', 'compact');
+    page = { items: [row('m1', { snippet: 'A line of it' })], next_page_token: null, skipped: 0 };
+  });
+
+  it('draws every row in full on a phone, whatever a wider screen chose', async () => {
+    media.desktop = false;
+    screenOf();
+
+    expect(await screen.findByText('A line of it')).toBeInTheDocument();
+    expect(screen.queryByText(/— A line of it/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the chosen density beyond a phone', async () => {
+    screenOf();
+
+    expect(await screen.findByText(/— A line of it/)).toBeInTheDocument();
+  });
+});
+
 describe('MailTool — the person’s folders', () => {
   const NESTED = {
     folders: [
@@ -2197,9 +2222,7 @@ describe('MailTool — the sort chip of the inbox', () => {
     );
     const { user } = screenOf();
 
-    await user.click(
-      await screen.findByRole('button', { name: 'workbench.assist.triage.label' })
-    );
+    await user.click(await screen.findByRole('button', { name: 'workbench.assist.triage.label' }));
     await user.click(
       await screen.findByRole('menuitemradio', { name: 'workbench.assist.triage.important' })
     );

@@ -4,7 +4,7 @@ import type { AdminUserUsageLimitResponse } from '../../src/types/usage-limits';
 import type { MeetingDetail } from '../../src/types/meetings';
 import type { RadioArticle, RadioSessionState } from '../../src/lib/radio/types';
 import { NOTHING_WAITING_DATA } from '../fixtures/chat';
-import { appConfig } from '../fixtures/dashboard-shell';
+import { relationSms } from './sms-screenshot-data';
 import { messages, publicScreenshotRoutes } from './public-screenshot-data';
 
 export const PROOF_TIME = '2026-10-12T07:30:00Z';
@@ -24,17 +24,17 @@ export const PROOF_NAMES = [
   'places',
   'maps',
   'routes',
-  'weather',
 ] as const;
 export type ProofName = (typeof PROOF_NAMES)[number];
 
-/** Response prose uses the prompt vocabulary; every domain card is backend output. */
-export const multiSourceResponse = (nativeCards: string) => `<div class="lia-response">
-<h2>Your launch review, ready to discuss</h2>
-<p>The brief targets <strong>19 October</strong>; the supplier proposes <strong>22 October</strong>. Friday’s minutes keep that decision open. Clarify the date before the 10:00 review, then prepare a short recap for approval.</p>
-<p>The document and supplier email are below. All personal content is demonstration data; no message has been sent.</p></div>${nativeCards}`;
-
-export const APPROVAL_RESPONSE = `<div class="lia-response"><h2>A message ready for your review</h2><p>The supplier's proposed date differs from your project brief. Here is a short message asking for a clear commitment.</p><p>The draft is addressed to <strong>supplier@example.test</strong>, with the subject <strong>Confirm the Atlas delivery date</strong>.</p><p>You can confirm, ask for a change, or cancel below. This is a demonstration draft; nothing has been sent.</p></div>`;
+/**
+ * The composed answers of the chat captures (`answers/*.html`), as `render_native_cards.py` held
+ * them to the production normaliser: the model's words, in the directive's vocabulary.
+ */
+export type ComposedAnswers = Record<
+  'approval' | 'day' | 'launch-review' | 'map' | 'place' | 'route' | 'skill',
+  string
+>;
 
 export const PENDING_APPROVAL = {
   message_id: 'landing-proof-approval',
@@ -47,9 +47,9 @@ export const PENDING_APPROVAL = {
       draft_type: 'email',
       draft_id: 'landing-proof-email-draft',
       draft_content: {
-        to: 'supplier@example.test',
-        subject: 'Confirm the Atlas delivery date',
-        body: 'Hello,\n\nOur project brief targets 19 October, while your latest email mentions 22 October. Could you confirm the date your team can commit to?\n\nThank you,\nAlex Demo',
+        to: 'studio@example.test',
+        subject: 'Atlas delivery date',
+        body: 'Hello Studio North,\n\nThank you for the update. Our project brief targets 19 October: could a first batch still leave on that date? If 22 October is necessary, could you tell us what makes it so, so that we can decide today?\n\nBest regards,\nAlex Demo',
       },
       available_actions: [
         { action: 'confirm', label: 'confirm', style: 'primary' },
@@ -204,9 +204,12 @@ export function proofMessages(content: string, question: string, metadata: unkno
   };
 }
 
-export function skillMessages(frame: { html: string; title: string; aspect_ratio: number }) {
+export function skillMessages(
+  frame: { html: string; title: string; aspect_ratio: number },
+  answer: string
+) {
   return proofMessages(
-    '<div class="lia-response"><h2>Shape your weekend, right here</h2><p>A small Python skill prepares this interactive budget studio. Adjust the trip and watch the categories, total and remaining budget change together. These are example estimates; no booking prices were checked.</p></div><div class="lia-skill-app" data-registry-id="proof-weekend-budget"></div>',
+    `${answer}<div class="lia-skill-app" data-registry-id="proof-weekend-budget"></div>`,
     'Create a visual budget studio for a weekend in Lyon: two travellers, two nights, and a budget I can adjust.',
     {
       widgets: {
@@ -234,22 +237,19 @@ export interface GeographicCardHtml {
 }
 
 /** Exact output of the real pure backend card renderers, prepared offline. */
-export function geographicMessages(cards: GeographicCardHtml) {
+export function geographicMessages(cards: GeographicCardHtml, answers: ComposedAnswers) {
   return {
     places: proofMessages(
-      '<div class="lia-response"><h2>A place to consider, with the useful details</h2><p>The location, price range and opening hours are together in one card. This venue name, rating and schedule are fictional demonstration data.</p></div>' +
-        cards.places,
-      'Find a place near Bellecour for a coffee before the meeting. Include its rating, prices, address, opening hours and access.'
+      answers.place + cards.places,
+      'Find a quiet café near Bellecour for a coffee before my 10:00 meeting.'
     ),
     maps: proofMessages(
-      '<div class="lia-response"><h2>Your meeting point, with the map beside it</h2><p>Place Bellecour is the public meeting point in this example. This Google map shows the real streets and landmark; it does not use your current location.</p></div>' +
-        cards.maps,
-      'Show Place Bellecour in Lyon on a map, with the address and coordinates so we can agree on a meeting point.'
+      answers.map + cards.maps,
+      'Show Place Bellecour on a map so we can agree on a meeting point.'
     ),
     routes: proofMessages(
-      '<div class="lia-response"><h2>A walk from Bellecour to Part-Dieu</h2><p>The recorded Google walking route is 2.685 km and about 38 minutes. Open the steps to read the received directions. This is a route preview, not live navigation.</p></div>' +
-        cards.routes,
-      'How can we walk from Place Bellecour to Lyon Part-Dieu station? Show the map, distance, duration and walking directions.'
+      answers.route + cards.routes,
+      'How do we walk from Place Bellecour to Part-Dieu station?'
     ),
   };
 }
@@ -321,6 +321,8 @@ export const PROOF_RELATION = {
     },
   ],
   peer_messages_total: 1,
+  // Morgan's SMS: the same archive the « My SMS » page shows, one thread of it.
+  ...relationSms('morgan'),
   peer_link: {
     connected_since: '2026-09-01T10:00:00Z',
     shared_by_me: [{ domain: 'calendar', level: 'availability' }],
@@ -512,7 +514,7 @@ export const PROOF_MEETING: MeetingDetail = {
   attempts: 1,
   max_attempts: 3,
   worker_stale: false,
-  template_ref: 'builtin:meeting',
+  template_ref: 'builtin:default_minutes',
   template_name: 'Meeting minutes',
   template_selection: 'user',
   template_selection_reason: null,
@@ -643,21 +645,6 @@ export function landingProofRoutes(): LandingProofRoute[] {
     ...routes,
     // A handler does not survive the serialization: the waiting door crosses as data.
     NOTHING_WAITING_DATA,
-    {
-      url: '**/api/v1/config',
-      json: {
-        ...appConfig,
-        features: {
-          ...appConfig.features,
-          tool_approval_enabled: true,
-          rag_spaces_drive_sync_enabled: true,
-          rag_spaces_mail_sync_enabled: true,
-          meetings_enabled: true,
-          radio_enabled: true,
-        },
-        capabilities: { radio: { enabled: true, family: 'media' } },
-      },
-    },
     { url: '**/api/v1/agents/hitl/pending', json: null },
     { url: '**/api/v1/rag-spaces*', json: { spaces: [PROOF_SPACE], total: 1 } },
     { url: `**/api/v1/rag-spaces/${SPACE_ID}`, json: PROOF_SPACE },
@@ -712,7 +699,6 @@ export function landingProofRoutes(): LandingProofRoute[] {
     { url: '**/api/v1/relations/*/context', json: PROOF_RELATION_CONTEXT },
     { url: '**/api/v1/relations/*/debrief', json: PROOF_RELATION_DEBRIEF },
     { url: `**/api/v1/meetings/${MEETING_ID}*`, json: PROOF_MEETING },
-    { url: '**/api/v1/meetings/active', json: null, status: 204 },
     { url: '**/api/v1/radio/sessions', json: PROOF_RADIO },
     { url: `**/api/v1/radio/sessions/${RADIO_ID}/playhead`, json: PROOF_RADIO },
     { url: `**/api/v1/radio/articles/${PROOF_RADIO_ARTICLE.id}`, json: PROOF_RADIO_ARTICLE },

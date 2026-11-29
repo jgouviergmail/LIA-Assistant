@@ -1,6 +1,6 @@
 {
-  "revision": "a0d6ed7f6876d160",
-  "capturedAt": "2026-11-28T17:22:07.021Z",
+  "revision": "310901f575e0575f",
+  "capturedAt": "2026-11-29T03:09:41.881Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
@@ -16,7 +16,7 @@
     "direction": "Real pointer movement, alternating centre-directed and near-forward views; no rig channel was injected."
   },
   "data": "Real application routes and controls with handwritten fictional demonstration data. No real account, backend, model, connector, billable call or external action was exercised.",
-  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
+  "sourceCommit": "28d3bf166d76d8dc692125316371e84378b2fa90",
   "sourceIncludesLocalChanges": true,
   "browser": {
     "engine": "Chromium headless shell",
@@ -26,199 +26,578 @@
   "transportGuard": {
     "blockedRequests": []
   },
-  "visualReview": {
-    "reviewedAt": "2026-11-28T17:23:42+00:00",
-    "method": "Each PNG opened at full resolution and read for layout, cropping, chronology, readable text, fictional data and the companion's placement before approval.",
+  "retainedCapture": {
+    "previousReportCapturedAt": "2026-11-29T02:49:38.153Z",
+    "sourceCommit": "28d3bf166d76d8dc692125316371e84378b2fa90",
     "images": [
       {
         "file": "psyche.png",
-        "sha256": "5d1798d7d8e20f5ff2c8986e4a7749ce0161d89c8525b0463c0227147620fb35",
+        "sha256": "99f0b550ecbfa23979bdbf3332eaca89ed0228bea4683a29357b1855137967b0",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "psyche-evolution.png",
+        "sha256": "374ff247059025254f00ac726c75b392b9d7697eac5a52583c737ddb915e9905",
+        "width": 1440,
+        "height": 950,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "memory-library.png",
+        "sha256": "f96d40e40b1649b6a2100431fa6ffbef65c2723cbadea70fad95ee34e6045551",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "portrait.png",
+        "sha256": "ff45296221e8149e55944fbce61e90811496687cf99819ae628d897b745f8db2",
+        "width": 1440,
+        "height": 1180,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "routine-studio.png",
+        "sha256": "da4f9ea04c4ed444b0c5d9db7eea8616112b518578a9e6c3e777eb16501c136b",
+        "width": 1440,
+        "height": 1440,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "routine-week.png",
+        "sha256": "d15f4ff97f20c0a3a6ea767feb973cd62bf0153b536ff48c566fd5d35643893c",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "workboard.png",
+        "sha256": "5f98b1ccf429ab4064735b03848769bc33b30e897bd77cfc07552aee2f418a92",
+        "width": 1440,
+        "height": 900,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "workboard-dossier.png",
+        "sha256": "f1ad4a0507b90beadb7004a5636835b70ff0c6acf39660ea956d92d0aa6e7e6c",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "knowledge-library.png",
+        "sha256": "f3b481d9c006494d38330d64765fdecf0a4488899a3eb9ff495755edf2b58277",
+        "width": 1440,
+        "height": 820,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "meeting-transcript.png",
+        "sha256": "e2c81110120465ecca94e28ca30a475424bdcf4bfe7a1c848b5e2534085983fb",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "meeting-templates.png",
+        "sha256": "ad3aeb1f812feb2aabf68659f5252c81ab63e5a67726602e4d3883ee50869db7",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "connections.png",
+        "sha256": "42d6f00cb0ee2a0940e8506e3982d98ba823449201c8acd4e95e93b586c86e54",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "skills-library.png",
+        "sha256": "ccab148b3101638213774f0036aff0e25c156a025112196d9ba5641ad11e673f",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "model-routing.png",
+        "sha256": "bbe99c98da405813660d24158bfedf776d88baaea9e7fda28a2470b4e26db68f",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "consumption.png",
+        "sha256": "0f18e5f4cd3f9d46109d702410638f350e104297081920f3f30d801102549321",
+        "width": 1440,
+        "height": 820,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "avatar-picker.png",
+        "sha256": "9c9a85d1dac718eddd5573dfb06001378ae5a59bc19cd3b5d635e00ac6615768",
+        "width": 1440,
+        "height": 1300,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "meetings-list.png",
+        "sha256": "224b850503b4e655dc67d075ab27d038c22f58c7dca1b8dae16a13a53c44ca3c",
+        "width": 1440,
+        "height": 1300,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools.png",
+        "sha256": "e7e7c8c423df3ba26256834e737b90d3e0ec3a7bc8956f600790629edc5a2aa6",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-search.png",
+        "sha256": "b3d69511eb57c915b2dba09c8f9d8de1f9cf8e7902231d8a6b65c5ad46a71d04",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-mail-ask.png",
+        "sha256": "20c218cca251d85de82f6feea8ae1401b5e5c0828fa1689aa42f91c2b77a1a8e",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-mail-assist.png",
+        "sha256": "b85ab38ec3d22a491b550eb220904bc0850dabb23950983b0c50544f274564d3",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-mail-analysis.png",
+        "sha256": "dc4ce86247b1e639a5aa0593f807f0dffd04c4061a0f0c173c00a1095a0ddf27",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-mail-analysis-classify.png",
+        "sha256": "2d1b86b2bae743bfd8b3c933c2779c5817d2a9c1b9df4913d73fdae985618c55",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-mail-analysis-phone.png",
+        "sha256": "5f50d07041936b0136dff3ce0722bf465a67e98037e091563d3f0b563e52b05f",
+        "width": 390,
+        "height": 844,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-calendar.png",
+        "sha256": "b9df1bb0eca6e22b3b54cbbb48c7f89de84847ba4f2f948bdcc162ea1c670239",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-tasks.png",
+        "sha256": "04ed24828ce930273012f69d1278d55174ace5993e9b294f1dee2699402e861c",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-contacts.png",
+        "sha256": "2f8ca759222cb209b146b6a8c82cb268dd23e822c9ee01e0313d31f8192cdc8c",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-files.png",
+        "sha256": "e6ad1217253c14415d724323d371ab54d88eeb45e510d960caba10705a979ee8",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "tools-lights.png",
+        "sha256": "b5dfc598ebf5d14e74c48e2edf5cc1514eb3fd819f7f2f643fbbc66b55a41a39",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "writing.png",
+        "sha256": "26cf6f92ba77e1bf425368ac806b900b2349d5d2001953da86a0d7a0a8a975c6",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "media.png",
+        "sha256": "f3280760d89c341fbf679dd8373c753921dc62a953e730ea006a262d25b49b6d",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "media-cinema.png",
+        "sha256": "588e2fed82d57d0f260fecd5a97834fc933c9b8b320c44d3ad6542b10634e56d",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "theatre.png",
+        "sha256": "0859eb21542ef6a1bd63cf7fefb771529cf90f040421c16d4eebe2bbd2710d73",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "language-quarter.png",
+        "sha256": "09d2db9c1b3d57f73dbccb350c5cdc536e52cd1d510f42275fa395a9a5bc4f32",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "focus.png",
+        "sha256": "fb8d2c22399bb1c1b527bacd6684d84d264d23de0a419a56590ce7be342b4c51",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "weather-page.png",
+        "sha256": "3a85e98c0c2195fa77a4925e51c839f3249a6ad76482b583b4ca75b468322fc0",
+        "width": 1440,
+        "height": 1250,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "health.png",
+        "sha256": "4f1a75166379e3b00fc8aceba4645858777cc43183ebb37bf0d5bd0a8ea58d88",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "habits.png",
+        "sha256": "0ada6be8288532e8b80c32ea5550235d8495973af23e1a99eb2329e82fe001f4",
+        "width": 1440,
+        "height": 1350,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "notifications.png",
+        "sha256": "1b1db798b4de860247b0024371f9780b1b26eb5936a201f2f98b6b35ca933272",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "registers.png",
+        "sha256": "89d5ab6ba569836b9c6ba25cbd00cad6aa6875f446b6ab0fe7214dde23f54f0b",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "peers.png",
+        "sha256": "0e53b5aab2232e5551dd213be8e4519263558620e1ff7e5a2f6800aaaf614216",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "sms.png",
+        "sha256": "b11e2c03b98ef712ad9891de3b0765272cf074e8deac39743864a4ee75850ec8",
+        "width": 1440,
+        "height": 1100,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      },
+      {
+        "file": "weather-alerts.png",
+        "sha256": "f694601a085b7f9ad1cc30bd65982f955de2ad58f9949e58adf8c9aa8214c8b5",
+        "width": 1440,
+        "height": 1450,
+        "capturedAt": "2026-11-29T02:17:08.159Z"
+      }
+    ]
+  },
+  "visualReview": {
+    "reviewedAt": "2026-11-29T03:15:17+00:00",
+    "method": "Every final PNG read on contact sheets for layout, cropping, chronology, readable text, fictional data, the shared header and the companion's placement; each scene changed since its last full-resolution reading opened again at full resolution before approval.",
+    "images": [
+      {
+        "file": "psyche.png",
+        "sha256": "99f0b550ecbfa23979bdbf3332eaca89ed0228bea4683a29357b1855137967b0",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "psyche-evolution.png",
-        "sha256": "838b122d6f65919d0df9fa4a6e9239392325dcc6186b64e420053ea80a68d472",
+        "sha256": "374ff247059025254f00ac726c75b392b9d7697eac5a52583c737ddb915e9905",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "memory-library.png",
-        "sha256": "c2b14ea79656603fdba5c1184a01d52704545d601791b013ea6e2ac349a33fae",
+        "sha256": "f96d40e40b1649b6a2100431fa6ffbef65c2723cbadea70fad95ee34e6045551",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "portrait.png",
-        "sha256": "3cdfac4e7683de90b062e2b76a23da32e8108b8a29b11e96d964d6b48108ceeb",
+        "sha256": "ff45296221e8149e55944fbce61e90811496687cf99819ae628d897b745f8db2",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routine-studio.png",
-        "sha256": "ba35501aa2f6839bdad9262ea5d414661b7c2df253ec820539bf484bead0dd1e",
+        "sha256": "da4f9ea04c4ed444b0c5d9db7eea8616112b518578a9e6c3e777eb16501c136b",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routine-week.png",
-        "sha256": "024d5cb8dc163a1da42330444eb9b1f58d89690a07b855f5add7cd881cb43ee5",
+        "sha256": "d15f4ff97f20c0a3a6ea767feb973cd62bf0153b536ff48c566fd5d35643893c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "workboard.png",
-        "sha256": "7449705c5508f0a4a06defcfbe85044a6fdda77dda1d252b38f73aefda458fd9",
+        "sha256": "5f98b1ccf429ab4064735b03848769bc33b30e897bd77cfc07552aee2f418a92",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "workboard-dossier.png",
-        "sha256": "09367ca258c7d16611c7904c5f55597053b050fa795cfaa3f097057b1fccc5ae",
+        "sha256": "f1ad4a0507b90beadb7004a5636835b70ff0c6acf39660ea956d92d0aa6e7e6c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "knowledge-library.png",
-        "sha256": "add7a9c4e3490a522109aa2bbe411a189a618c43fd13b8d78afc5aa877ca8ee4",
+        "sha256": "f3b481d9c006494d38330d64765fdecf0a4488899a3eb9ff495755edf2b58277",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meeting-transcript.png",
-        "sha256": "1e01ac28a573102a38e560f7d4589416866cbda88ded59fe83ae9ee027eb62fd",
+        "sha256": "e2c81110120465ecca94e28ca30a475424bdcf4bfe7a1c848b5e2534085983fb",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meeting-templates.png",
-        "sha256": "83553c7a3a62310a5f4903b853fa637a5703b779078abe428602d620eb2ed7ae",
+        "sha256": "ad3aeb1f812feb2aabf68659f5252c81ab63e5a67726602e4d3883ee50869db7",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "connections.png",
-        "sha256": "1cb5896f176922a5f4e540c7b25a86dec7ed78fd5875a3bee6d8f8483abe98d6",
+        "sha256": "42d6f00cb0ee2a0940e8506e3982d98ba823449201c8acd4e95e93b586c86e54",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "skills-library.png",
-        "sha256": "50c7a9e06ff71de263cd102d2a26d682a044508925991d54c0cb211d8a8449b6",
+        "sha256": "ccab148b3101638213774f0036aff0e25c156a025112196d9ba5641ad11e673f",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "model-routing.png",
-        "sha256": "1706752d94019d7f80d614cce76eb4ed6e4cb3c91131fab8492a1b824dff1c8a",
+        "sha256": "bbe99c98da405813660d24158bfedf776d88baaea9e7fda28a2470b4e26db68f",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "consumption.png",
-        "sha256": "d4a2893c67f0677ca70478253f44827f448e0f4943e7bf26eba1528a6be1f2f4",
-        "approved": true,
-        "avatarPainted": true
-      },
-      {
-        "file": "journal.png",
-        "sha256": "2f42ed5fc14861c46ae604c385fe98b72b04469059e4fe8500157462319d9da6",
+        "sha256": "0f18e5f4cd3f9d46109d702410638f350e104297081920f3f30d801102549321",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "avatar-picker.png",
-        "sha256": "405a3ba027c7869497afb7000f995a86935a2d8b3aacb6f69275b39d8bb9efc5",
+        "sha256": "9c9a85d1dac718eddd5573dfb06001378ae5a59bc19cd3b5d635e00ac6615768",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "meetings-list.png",
-        "sha256": "12a657c8d3528c514a8d96fe3f7fa9753407477df9040d60f2f9ab64bc74cbb7",
+        "sha256": "224b850503b4e655dc67d075ab27d038c22f58c7dca1b8dae16a13a53c44ca3c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools.png",
-        "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f",
+        "sha256": "e7e7c8c423df3ba26256834e737b90d3e0ec3a7bc8956f600790629edc5a2aa6",
         "approved": true,
         "avatarPainted": true
       },
       {
-        "file": "tools-mail-menu.png",
-        "sha256": "af0713d6508575e73be307d40906f2855a7f7740bcd1cc86a0b55331884a3d76",
+        "file": "tools-search.png",
+        "sha256": "b3d69511eb57c915b2dba09c8f9d8de1f9cf8e7902231d8a6b65c5ad46a71d04",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "tools-mail-ask.png",
+        "sha256": "20c218cca251d85de82f6feea8ae1401b5e5c0828fa1689aa42f91c2b77a1a8e",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-mail-assist.png",
-        "sha256": "69e135b01631deeb43aacbf7b127bc7277cb788c25bf7ef7cbc3aac9a6d9cdb3",
+        "sha256": "b85ab38ec3d22a491b550eb220904bc0850dabb23950983b0c50544f274564d3",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "tools-mail-analysis.png",
+        "sha256": "dc4ce86247b1e639a5aa0593f807f0dffd04c4061a0f0c173c00a1095a0ddf27",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "tools-mail-analysis-classify.png",
+        "sha256": "2d1b86b2bae743bfd8b3c933c2779c5817d2a9c1b9df4913d73fdae985618c55",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "tools-mail-analysis-phone.png",
+        "sha256": "5f50d07041936b0136dff3ce0722bf465a67e98037e091563d3f0b563e52b05f",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-calendar.png",
-        "sha256": "1c5e06ea6f44a51ea637f9a10d5045f2089a3bb1bf675fb650908d574ceaf6cd",
+        "sha256": "b9df1bb0eca6e22b3b54cbbb48c7f89de84847ba4f2f948bdcc162ea1c670239",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-tasks.png",
-        "sha256": "efae2dd15efbe7add6f0ec29895336ecf204b08d5c9372ac6e3a7327d57d35a5",
+        "sha256": "04ed24828ce930273012f69d1278d55174ace5993e9b294f1dee2699402e861c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-contacts.png",
-        "sha256": "8547de1082990ba3519d65fb8decc789789099e9b61186cd93e5125dfb861735",
+        "sha256": "2f8ca759222cb209b146b6a8c82cb268dd23e822c9ee01e0313d31f8192cdc8c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-files.png",
-        "sha256": "c5ff8cddd9caae88ea488b72d8f882b903691bbe32dd25da9ff144cd46f2f834",
+        "sha256": "e6ad1217253c14415d724323d371ab54d88eeb45e510d960caba10705a979ee8",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "tools-lights.png",
-        "sha256": "8d30dd4df64f2fe894d312167479ac9b5880536831013033b64ed53eca50d15b",
+        "sha256": "b5dfc598ebf5d14e74c48e2edf5cc1514eb3fd819f7f2f643fbbc66b55a41a39",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "dashboard-actions.png",
-        "sha256": "b751e1c7632196fb873a234a92a92a7ce33b6a74101b571b37dfe7797f50a40a",
+        "sha256": "ba12f4d99889bb85375a0cde3d23e76a0484d35c8f19f32a046fd1cdac768100",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "writing.png",
-        "sha256": "c3f9640693dde9b496c182e48b5beb3037f4a5d4f5ff70c1f7e762468b48ba96",
+        "sha256": "26cf6f92ba77e1bf425368ac806b900b2349d5d2001953da86a0d7a0a8a975c6",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "media.png",
-        "sha256": "4e7dd740b2435cb5ddeaf49b1f36945fa2c3ae32a9f4b35da705f931fdec5f76",
+        "sha256": "f3280760d89c341fbf679dd8373c753921dc62a953e730ea006a262d25b49b6d",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "media-cinema.png",
+        "sha256": "588e2fed82d57d0f260fecd5a97834fc933c9b8b320c44d3ad6542b10634e56d",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "theatre.png",
-        "sha256": "e66e34dfb6d4e369bc350a7a2c0126def4d1f8200d748a1633035fcd9b8f3602",
+        "sha256": "0859eb21542ef6a1bd63cf7fefb771529cf90f040421c16d4eebe2bbd2710d73",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "language-quarter.png",
-        "sha256": "d83e108694a19f5c8c20bbdbaa8e4914d09369df1efbf7ee518071b18af142a4",
+        "sha256": "09d2db9c1b3d57f73dbccb350c5cdc536e52cd1d510f42275fa395a9a5bc4f32",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "focus.png",
-        "sha256": "a1b05dfcddd4b5c9bf1f5f65e24107af4e367a03d1743736d0ca536d2a5997b3",
+        "sha256": "fb8d2c22399bb1c1b527bacd6684d84d264d23de0a419a56590ce7be342b4c51",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "weather-page.png",
+        "sha256": "3a85e98c0c2195fa77a4925e51c839f3249a6ad76482b583b4ca75b468322fc0",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "health.png",
+        "sha256": "4f1a75166379e3b00fc8aceba4645858777cc43183ebb37bf0d5bd0a8ea58d88",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "habits.png",
+        "sha256": "0ada6be8288532e8b80c32ea5550235d8495973af23e1a99eb2329e82fe001f4",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "notifications.png",
+        "sha256": "1b1db798b4de860247b0024371f9780b1b26eb5936a201f2f98b6b35ca933272",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "registers.png",
+        "sha256": "89d5ab6ba569836b9c6ba25cbd00cad6aa6875f446b6ab0fe7214dde23f54f0b",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "peers.png",
+        "sha256": "0e53b5aab2232e5551dd213be8e4519263558620e1ff7e5a2f6800aaaf614216",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "sms.png",
+        "sha256": "b11e2c03b98ef712ad9891de3b0765272cf074e8deac39743864a4ee75850ec8",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "weather-alerts.png",
+        "sha256": "f694601a085b7f9ad1cc30bd65982f955de2ad58f9949e58adf8c9aa8214c8b5",
         "approved": true,
         "avatarPainted": true
       }
@@ -227,198 +606,1295 @@
   "images": [
     {
       "file": "psyche.png",
-      "sha256": "5d1798d7d8e20f5ff2c8986e4a7749ce0161d89c8525b0463c0227147620fb35",
+      "sha256": "99f0b550ecbfa23979bdbf3332eaca89ed0228bea4683a29357b1855137967b0",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "psyche-evolution.png",
-      "sha256": "838b122d6f65919d0df9fa4a6e9239392325dcc6186b64e420053ea80a68d472",
+      "sha256": "374ff247059025254f00ac726c75b392b9d7697eac5a52583c737ddb915e9905",
       "width": 1440,
-      "height": 820
+      "height": 950
     },
     {
       "file": "memory-library.png",
-      "sha256": "c2b14ea79656603fdba5c1184a01d52704545d601791b013ea6e2ac349a33fae",
+      "sha256": "f96d40e40b1649b6a2100431fa6ffbef65c2723cbadea70fad95ee34e6045551",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "portrait.png",
-      "sha256": "3cdfac4e7683de90b062e2b76a23da32e8108b8a29b11e96d964d6b48108ceeb",
+      "sha256": "ff45296221e8149e55944fbce61e90811496687cf99819ae628d897b745f8db2",
       "width": 1440,
-      "height": 1100
+      "height": 1180
     },
     {
       "file": "routine-studio.png",
-      "sha256": "ba35501aa2f6839bdad9262ea5d414661b7c2df253ec820539bf484bead0dd1e",
+      "sha256": "da4f9ea04c4ed444b0c5d9db7eea8616112b518578a9e6c3e777eb16501c136b",
       "width": 1440,
       "height": 1440
     },
     {
       "file": "routine-week.png",
-      "sha256": "024d5cb8dc163a1da42330444eb9b1f58d89690a07b855f5add7cd881cb43ee5",
+      "sha256": "d15f4ff97f20c0a3a6ea767feb973cd62bf0153b536ff48c566fd5d35643893c",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "workboard.png",
-      "sha256": "7449705c5508f0a4a06defcfbe85044a6fdda77dda1d252b38f73aefda458fd9",
+      "sha256": "5f98b1ccf429ab4064735b03848769bc33b30e897bd77cfc07552aee2f418a92",
       "width": 1440,
       "height": 900
     },
     {
       "file": "workboard-dossier.png",
-      "sha256": "09367ca258c7d16611c7904c5f55597053b050fa795cfaa3f097057b1fccc5ae",
+      "sha256": "f1ad4a0507b90beadb7004a5636835b70ff0c6acf39660ea956d92d0aa6e7e6c",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "knowledge-library.png",
-      "sha256": "add7a9c4e3490a522109aa2bbe411a189a618c43fd13b8d78afc5aa877ca8ee4",
+      "sha256": "f3b481d9c006494d38330d64765fdecf0a4488899a3eb9ff495755edf2b58277",
       "width": 1440,
       "height": 820
     },
     {
       "file": "meeting-transcript.png",
-      "sha256": "1e01ac28a573102a38e560f7d4589416866cbda88ded59fe83ae9ee027eb62fd",
+      "sha256": "e2c81110120465ecca94e28ca30a475424bdcf4bfe7a1c848b5e2534085983fb",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "meeting-templates.png",
-      "sha256": "83553c7a3a62310a5f4903b853fa637a5703b779078abe428602d620eb2ed7ae",
+      "sha256": "ad3aeb1f812feb2aabf68659f5252c81ab63e5a67726602e4d3883ee50869db7",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "connections.png",
-      "sha256": "1cb5896f176922a5f4e540c7b25a86dec7ed78fd5875a3bee6d8f8483abe98d6",
+      "sha256": "42d6f00cb0ee2a0940e8506e3982d98ba823449201c8acd4e95e93b586c86e54",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "skills-library.png",
-      "sha256": "50c7a9e06ff71de263cd102d2a26d682a044508925991d54c0cb211d8a8449b6",
+      "sha256": "ccab148b3101638213774f0036aff0e25c156a025112196d9ba5641ad11e673f",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "model-routing.png",
-      "sha256": "1706752d94019d7f80d614cce76eb4ed6e4cb3c91131fab8492a1b824dff1c8a",
+      "sha256": "bbe99c98da405813660d24158bfedf776d88baaea9e7fda28a2470b4e26db68f",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "consumption.png",
-      "sha256": "d4a2893c67f0677ca70478253f44827f448e0f4943e7bf26eba1528a6be1f2f4",
+      "sha256": "0f18e5f4cd3f9d46109d702410638f350e104297081920f3f30d801102549321",
       "width": 1440,
-      "height": 1100
-    },
-    {
-      "file": "journal.png",
-      "sha256": "2f42ed5fc14861c46ae604c385fe98b72b04469059e4fe8500157462319d9da6",
-      "width": 1440,
-      "height": 1100
+      "height": 820
     },
     {
       "file": "avatar-picker.png",
-      "sha256": "405a3ba027c7869497afb7000f995a86935a2d8b3aacb6f69275b39d8bb9efc5",
+      "sha256": "9c9a85d1dac718eddd5573dfb06001378ae5a59bc19cd3b5d635e00ac6615768",
       "width": 1440,
       "height": 1300
     },
     {
       "file": "meetings-list.png",
-      "sha256": "12a657c8d3528c514a8d96fe3f7fa9753407477df9040d60f2f9ab64bc74cbb7",
+      "sha256": "224b850503b4e655dc67d075ab27d038c22f58c7dca1b8dae16a13a53c44ca3c",
       "width": 1440,
       "height": 1300
     },
     {
       "file": "tools.png",
-      "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f",
+      "sha256": "e7e7c8c423df3ba26256834e737b90d3e0ec3a7bc8956f600790629edc5a2aa6",
       "width": 1440,
       "height": 1100
     },
     {
-      "file": "tools-mail-menu.png",
-      "sha256": "af0713d6508575e73be307d40906f2855a7f7740bcd1cc86a0b55331884a3d76",
+      "file": "tools-search.png",
+      "sha256": "b3d69511eb57c915b2dba09c8f9d8de1f9cf8e7902231d8a6b65c5ad46a71d04",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "tools-mail-ask.png",
+      "sha256": "20c218cca251d85de82f6feea8ae1401b5e5c0828fa1689aa42f91c2b77a1a8e",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-mail-assist.png",
-      "sha256": "69e135b01631deeb43aacbf7b127bc7277cb788c25bf7ef7cbc3aac9a6d9cdb3",
+      "sha256": "b85ab38ec3d22a491b550eb220904bc0850dabb23950983b0c50544f274564d3",
       "width": 1440,
       "height": 1100
     },
     {
+      "file": "tools-mail-analysis.png",
+      "sha256": "dc4ce86247b1e639a5aa0593f807f0dffd04c4061a0f0c173c00a1095a0ddf27",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "tools-mail-analysis-classify.png",
+      "sha256": "2d1b86b2bae743bfd8b3c933c2779c5817d2a9c1b9df4913d73fdae985618c55",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "tools-mail-analysis-phone.png",
+      "sha256": "5f50d07041936b0136dff3ce0722bf465a67e98037e091563d3f0b563e52b05f",
+      "width": 390,
+      "height": 844
+    },
+    {
       "file": "tools-calendar.png",
-      "sha256": "1c5e06ea6f44a51ea637f9a10d5045f2089a3bb1bf675fb650908d574ceaf6cd",
+      "sha256": "b9df1bb0eca6e22b3b54cbbb48c7f89de84847ba4f2f948bdcc162ea1c670239",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-tasks.png",
-      "sha256": "efae2dd15efbe7add6f0ec29895336ecf204b08d5c9372ac6e3a7327d57d35a5",
+      "sha256": "04ed24828ce930273012f69d1278d55174ace5993e9b294f1dee2699402e861c",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-contacts.png",
-      "sha256": "8547de1082990ba3519d65fb8decc789789099e9b61186cd93e5125dfb861735",
+      "sha256": "2f8ca759222cb209b146b6a8c82cb268dd23e822c9ee01e0313d31f8192cdc8c",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-files.png",
-      "sha256": "c5ff8cddd9caae88ea488b72d8f882b903691bbe32dd25da9ff144cd46f2f834",
+      "sha256": "e6ad1217253c14415d724323d371ab54d88eeb45e510d960caba10705a979ee8",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "tools-lights.png",
-      "sha256": "8d30dd4df64f2fe894d312167479ac9b5880536831013033b64ed53eca50d15b",
+      "sha256": "b5dfc598ebf5d14e74c48e2edf5cc1514eb3fd819f7f2f643fbbc66b55a41a39",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "dashboard-actions.png",
-      "sha256": "b751e1c7632196fb873a234a92a92a7ce33b6a74101b571b37dfe7797f50a40a",
+      "sha256": "ba12f4d99889bb85375a0cde3d23e76a0484d35c8f19f32a046fd1cdac768100",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "writing.png",
-      "sha256": "c3f9640693dde9b496c182e48b5beb3037f4a5d4f5ff70c1f7e762468b48ba96",
+      "sha256": "26cf6f92ba77e1bf425368ac806b900b2349d5d2001953da86a0d7a0a8a975c6",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "media.png",
-      "sha256": "4e7dd740b2435cb5ddeaf49b1f36945fa2c3ae32a9f4b35da705f931fdec5f76",
+      "sha256": "f3280760d89c341fbf679dd8373c753921dc62a953e730ea006a262d25b49b6d",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "media-cinema.png",
+      "sha256": "588e2fed82d57d0f260fecd5a97834fc933c9b8b320c44d3ad6542b10634e56d",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "theatre.png",
-      "sha256": "e66e34dfb6d4e369bc350a7a2c0126def4d1f8200d748a1633035fcd9b8f3602",
+      "sha256": "0859eb21542ef6a1bd63cf7fefb771529cf90f040421c16d4eebe2bbd2710d73",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "language-quarter.png",
-      "sha256": "d83e108694a19f5c8c20bbdbaa8e4914d09369df1efbf7ee518071b18af142a4",
+      "sha256": "09d2db9c1b3d57f73dbccb350c5cdc536e52cd1d510f42275fa395a9a5bc4f32",
       "width": 1440,
       "height": 1100
     },
     {
       "file": "focus.png",
-      "sha256": "a1b05dfcddd4b5c9bf1f5f65e24107af4e367a03d1743736d0ca536d2a5997b3",
+      "sha256": "fb8d2c22399bb1c1b527bacd6684d84d264d23de0a419a56590ce7be342b4c51",
       "width": 1440,
       "height": 1100
+    },
+    {
+      "file": "weather-page.png",
+      "sha256": "3a85e98c0c2195fa77a4925e51c839f3249a6ad76482b583b4ca75b468322fc0",
+      "width": 1440,
+      "height": 1250
+    },
+    {
+      "file": "health.png",
+      "sha256": "4f1a75166379e3b00fc8aceba4645858777cc43183ebb37bf0d5bd0a8ea58d88",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "habits.png",
+      "sha256": "0ada6be8288532e8b80c32ea5550235d8495973af23e1a99eb2329e82fe001f4",
+      "width": 1440,
+      "height": 1350
+    },
+    {
+      "file": "notifications.png",
+      "sha256": "1b1db798b4de860247b0024371f9780b1b26eb5936a201f2f98b6b35ca933272",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "registers.png",
+      "sha256": "89d5ab6ba569836b9c6ba25cbd00cad6aa6875f446b6ab0fe7214dde23f54f0b",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "peers.png",
+      "sha256": "0e53b5aab2232e5551dd213be8e4519263558620e1ff7e5a2f6800aaaf614216",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "sms.png",
+      "sha256": "b11e2c03b98ef712ad9891de3b0765272cf074e8deac39743864a4ee75850ec8",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "weather-alerts.png",
+      "sha256": "f694601a085b7f9ad1cc30bd65982f955de2ad58f9949e58adf8c9aa8214c8b5",
+      "width": 1440,
+      "height": 1450
     }
   ],
   "scenes": [
+    {
+      "name": "psyche",
+      "route": "/en/dashboard/settings?section=psyche",
+      "exercised": [
+        "real Psyche section, existing summary, mood orbits and PAD instrument",
+        "fictional non-empty emotions and relationship state"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.42,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1137.51904296875,
+          "y": 906.2257080078125,
+          "width": 167.6046142578125,
+          "height": 167.6046142578125
+        },
+        "frame": {
+          "x": 1132.1875,
+          "y": 854.421875,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1144,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.716,
+        "gazeY": -0.826,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1137.51904296875,
+          "y": 906.2257080078125,
+          "width": 167.6046142578125,
+          "height": 167.6046142578125,
+          "right": 1305.1236572265625,
+          "bottom": 1073.830322265625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "psyche-evolution",
+      "route": "/en/dashboard/settings?section=psyche",
+      "exercised": [
+        "real 7-day evolution controls and populated native SVG history chart; all four chart tabs exercised",
+        "24 timestamped snapshots across six days"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.414,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1216.1600341796875,
+          "y": 752.8597412109375,
+          "width": 169.9771728515625,
+          "height": 169.9771728515625
+        },
+        "frame": {
+          "x": 1212.015625,
+          "y": 702.515625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1216,
+          "y": 760,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x950"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.785,
+        "gazeY": -0.814,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1216.1600341796875,
+          "y": 752.8597412109375,
+          "width": 169.9771728515625,
+          "height": 169.9771728515625,
+          "right": 1386.13720703125,
+          "bottom": 922.8369140625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 437
+        }
+      }
+    },
+    {
+      "name": "memory-library",
+      "route": "/en/dashboard/settings?section=memories",
+      "exercised": [
+        "real category disclosures, pinned standing instructions and remembered preferences",
+        "edit, pin and delete affordances; no memory saved"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.305,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1193.154541015625,
+          "y": 913.4331665039062,
+          "width": 164.39404296875,
+          "height": 164.39398193359375
+        },
+        "frame": {
+          "x": 1186.15625,
+          "y": 860.21875,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1192,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.789,
+        "gazeY": -0.837,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1193.23779296875,
+          "y": 913.5130004882812,
+          "width": 164.2275390625,
+          "height": 164.22760009765625,
+          "right": 1357.46533203125,
+          "bottom": 1077.7406005859375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "portrait",
+      "route": "/en/dashboard/settings?section=journals",
+      "exercised": [
+        "real compiled-portrait card, full/brief controls and provenance counts",
+        "the journal groups beneath it, the observations unfolded with their abstraction levels",
+        "correction and consolidation affordances; no model invoked"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.299,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1187.341064453125,
+          "y": 915.6553955078125,
+          "width": 175.70849609375,
+          "height": 175.70849609375
+        },
+        "frame": {
+          "x": 1186,
+          "y": 868,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1184,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1180"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.791,
+        "gazeY": -0.73,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1187.341064453125,
+          "y": 915.6553955078125,
+          "width": 175.70849609375,
+          "height": 175.70849609375,
+          "right": 1363.049560546875,
+          "bottom": 1091.3638916015625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 542.8000000000001
+        }
+      }
+    },
+    {
+      "name": "routine-studio",
+      "route": "/en/dashboard/settings?section=scheduled-actions",
+      "exercised": [
+        "real routine editor with mail condition, source cadence and approval choice",
+        "fields edited locally; routine not saved"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.342,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1248.66552734375,
+          "y": 1105.985107421875,
+          "width": 165.0595703125,
+          "height": 165.0594482421875
+        },
+        "frame": {
+          "x": 1242,
+          "y": 1052.578125,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 1248,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1440"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.828,
+        "gazeY": -0.715,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1248.66552734375,
+          "y": 1105.985107421875,
+          "width": 165.0595703125,
+          "height": 165.0594482421875,
+          "right": 1413.72509765625,
+          "bottom": 1271.0445556640625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 662.4
+        }
+      }
+    },
+    {
+      "name": "routine-week",
+      "route": "/en/dashboard/settings?section=scheduled-actions",
+      "exercised": [
+        "real weekly schedule with populated weekday chips, run outcomes and condition-routine list"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.22,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1248.66552734375,
+          "y": 856.7654418945312,
+          "width": 165.0595703125,
+          "height": 165.05950927734375
+        },
+        "frame": {
+          "x": 1242,
+          "y": 804.0625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 856,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.869,
+        "gazeY": -0.734,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1248.748779296875,
+          "y": 856.8453369140625,
+          "width": 164.89306640625,
+          "height": 164.89306640625,
+          "right": 1413.641845703125,
+          "bottom": 1021.7384033203125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "workboard",
+      "route": "/en/dashboard/workboard",
+      "exercised": [
+        "real six visible workboard columns with priorities, owners, deadlines and execution states"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.269,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1194.321044921875,
+          "y": 611.128662109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1187.15625,
+          "y": 557.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1200,
+          "y": 616,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x900"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.777,
+        "gazeY": -0.563,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1194.321044921875,
+          "y": 611.128662109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1358.382080078125,
+          "bottom": 775.1898193359375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 414
+        }
+      }
+    },
+    {
+      "name": "workboard-dossier",
+      "route": "/en/dashboard/workboard/00000000-0000-4000-8000-000000000e01",
+      "exercised": [
+        "real ticket detail, three explicit steps, handover controls and spend metadata",
+        "no ticket state or comment submitted"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.436,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1245.555419921875,
+          "y": 768.566162109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1238.390625,
+          "y": 715,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.848,
+        "gazeY": -0.578,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1245.555419921875,
+          "y": 768.566162109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1409.616455078125,
+          "bottom": 932.6273193359375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "knowledge-library",
+      "route": "/en/dashboard/spaces",
+      "exercised": [
+        "real knowledge-space library, active selection and indexed-document counts",
+        "six fictional spaces; no upload or indexing"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.297,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1250.23779296875,
+          "y": 258.9847717285156,
+          "width": 164.2275390625,
+          "height": 164.22756958007812
+        },
+        "frame": {
+          "x": 1243.15625,
+          "y": 205.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 264,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x820"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.853,
+        "gazeY": 0.15,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.23779296875,
+          "y": 258.9847717285156,
+          "width": 164.2275390625,
+          "height": 164.22756958007812,
+          "right": 1414.46533203125,
+          "bottom": 423.21234130859375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 377.2
+        }
+      }
+    },
+    {
+      "name": "meeting-transcript",
+      "route": "/en/dashboard/meetings/00000000-0000-4000-8000-000000000ad2",
+      "exercised": [
+        "real transcript toggle and diarized lines with timestamps",
+        "transcript data is fictional; no audio recorded or transcribed"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.251,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1249.9041748046875,
+          "y": 834.53515625,
+          "width": 163.894775390625,
+          "height": 163.894775390625
+        },
+        "frame": {
+          "x": 1242.65625,
+          "y": 780.953125,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1256,
+          "y": 832,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.863,
+        "gazeY": -0.695,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1249.9041748046875,
+          "y": 834.59912109375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 1413.7989501953125,
+          "bottom": 998.493896484375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "meeting-templates",
+      "route": "/en/dashboard/meetings/templates",
+      "exercised": [
+        "real template library with custom and built-in formats, categories and section counts",
+        "no template generated or duplicated"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.244,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1144.49365234375,
+          "y": 912.404541015625,
+          "width": 165.0595703125,
+          "height": 165.0595703125
+        },
+        "frame": {
+          "x": 1137.828125,
+          "y": 859.765625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1144,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.726,
+        "gazeY": -0.836,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1144.49365234375,
+          "y": 912.404541015625,
+          "width": 165.0595703125,
+          "height": 165.0595703125,
+          "right": 1309.55322265625,
+          "bottom": 1077.464111328125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "connections",
+      "route": "/en/dashboard/settings?section=connectors",
+      "exercised": [
+        "real connected-service group with five Google services and account ownership",
+        "fictional OAuth rows; no consent or provider access"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.227,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1154.3155517578125,
+          "y": 843.0540161132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125
+        },
+        "frame": {
+          "x": 1146.984375,
+          "y": 789.328125,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1160,
+          "y": 848,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.727,
+        "gazeY": -0.711,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1154.3155517578125,
+          "y": 843.0540161132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 1318.0439453125,
+          "bottom": 1006.7823486328125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "skills-library",
+      "route": "/en/dashboard/settings?section=skills",
+      "exercised": [
+        "real installed-skill gallery, per-skill switches and scripts/dialogue badges",
+        "six actual system skills and two fictional user-authored examples; no skill or script invoked"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.301,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1218.1593017578125,
+          "y": 906.8352661132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125
+        },
+        "frame": {
+          "x": 1210.828125,
+          "y": 853.109375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.819,
+        "gazeY": -0.826,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1218.1593017578125,
+          "y": 906.8352661132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 1381.8876953125,
+          "bottom": 1070.5635986328125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "model-routing",
+      "route": "/en/dashboard/settings?section=admin-llm-config",
+      "exercised": [
+        "real per-agent configuration rows and provider routing, stored reasoning intent and slot context",
+        "fictional configuration, not the instance’s deployed model selection"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.272,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1225.31591796875,
+          "y": 913.6536254882812,
+          "width": 164.2275390625,
+          "height": 164.22760009765625
+        },
+        "frame": {
+          "x": 1218.234375,
+          "y": 860.359375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.833,
+        "gazeY": -0.838,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1225.31591796875,
+          "y": 913.7176513671875,
+          "width": 164.2275390625,
+          "height": 164.2275390625,
+          "right": 1389.54345703125,
+          "bottom": 1077.9451904296875
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "consumption",
+      "route": "/en/dashboard",
+      "exercised": [
+        "real results tiles and consumption table with period/lifetime tokens, cache, API requests and EUR costs",
+        "fictional measured amounts, no billing claim about real usage"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [
+        "studio@example.test",
+        "team@example.test",
+        "morgan@example.test"
+      ],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.147,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1175.245361328125,
+          "y": 630.6387939453125,
+          "width": 167.05615234375,
+          "height": 167.05615234375
+        },
+        "frame": {
+          "x": 1169.578125,
+          "y": 579.40625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1176,
+          "y": 632,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x820"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.772,
+        "gazeY": -0.756,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1175.245361328125,
+          "y": 630.6387939453125,
+          "width": 167.05615234375,
+          "height": 167.05615234375,
+          "right": 1342.301513671875,
+          "bottom": 797.6949462890625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 377.2
+        }
+      }
+    },
+    {
+      "name": "avatar-picker",
+      "route": "/en/dashboard/settings?section=eyes-style",
+      "exercised": [
+        "real avatar-style catalogue, matching its published count, with at least eight complete native preview cards in view",
+        "selected BIP choice, feminine and masculine hybrid variants, current-style panel and maximum XL floating male BIP",
+        "appearance read from isolated device-local preferences; no account setting or provider operation changed"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.267,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1256.0679931640625,
+          "y": 775.7516479492188,
+          "width": 166.723388671875,
+          "height": 166.723388671875
+        },
+        "frame": {
+          "x": 1250.234375,
+          "y": 724.359375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1256,
+          "y": 776,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1300"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.884,
+        "gazeY": -0.356,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1256.0679931640625,
+          "y": 775.7516479492188,
+          "width": 166.723388671875,
+          "height": 166.723388671875,
+          "right": 1422.7913818359375,
+          "bottom": 942.4750366210938
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 598
+        }
+      }
+    },
+    {
+      "name": "meetings-list",
+      "route": "/en/dashboard/meetings",
+      "exercised": [
+        "real chronological meeting list with three complete recordings across two days, native time groups, durations, participant and action counts",
+        "ready indexed minutes and one synthesizing job, using current MeetingSummary and MeetingListResponse contracts",
+        "record, template and row-selection controls displayed; no recording, synthesis, deletion or provider operation performed"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.18,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1250.4874267578125,
+          "y": 1043.288330078125,
+          "width": 163.7283935546875,
+          "height": 163.7283935546875
+        },
+        "frame": {
+          "x": 1243.15625,
+          "y": 989.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1256,
+          "y": 1048,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1300"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.863,
+        "gazeY": -0.766,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1250.4874267578125,
+          "y": 1043.288330078125,
+          "width": 163.7283935546875,
+          "height": 163.7283935546875,
+          "right": 1414.2158203125,
+          "bottom": 1207.0167236328125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 598
+        }
+      }
+    },
     {
       "name": "tools",
       "route": "/en/dashboard/tools/mail?id=capture-mail-0",
@@ -432,20 +1908,46 @@
         "morgan@example.test"
       ],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.333,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1249.821044921875,
+          "y": 826.3287353515625,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1242.65625,
+          "y": 772.890625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 824,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.841,
-        "gazeY": -0.548,
+        "gazeX": -0.866,
+        "gazeY": -0.679,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.33112335205078,
-          "y": 753.7258911132812,
-          "width": 163.7283935546875,
-          "height": 163.72833251953125,
-          "right": 189.05951690673828,
-          "bottom": 917.4542236328125
+          "x": 1249.821044921875,
+          "y": 826.3287353515625,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1413.882080078125,
+          "bottom": 990.389892578125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -455,10 +1957,72 @@
       }
     },
     {
-      "name": "tools-mail-menu",
+      "name": "tools-search",
       "route": "/en/dashboard/tools/mail?id=capture-mail-0",
       "exercised": [
-        "native contextual menu opened through its real button; no action submitted"
+        "native search across the tools: mail, calendar, contacts and files found at once"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every hit is fictional; no provider was searched"
+      ],
+      "emails": [
+        "morgan@example.test"
+      ],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.381,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1248.1571044921875,
+          "y": 824.4754028320312,
+          "width": 167.388916015625,
+          "height": 167.38897705078125
+        },
+        "frame": {
+          "x": 1242.65625,
+          "y": 772.890625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.852,
+        "gazeY": -0.693,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1248.1571044921875,
+          "y": 824.4754028320312,
+          "width": 167.388916015625,
+          "height": 167.38897705078125,
+          "right": 1415.5460205078125,
+          "bottom": 991.8643798828125
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "tools-mail-ask",
+      "route": "/en/dashboard/tools/mail?id=capture-mail-0",
+      "exercised": [
+        "native « Ask LIA » list of the open message, opened through its real button; no action submitted"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
@@ -467,20 +2031,46 @@
         "morgan@example.test"
       ],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.372,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1248.323486328125,
+          "y": 824.2511596679688,
+          "width": 167.05615234375,
+          "height": 167.05621337890625
+        },
+        "frame": {
+          "x": 1242.65625,
+          "y": 772.890625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 824,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.832,
-        "gazeY": -0.55,
+        "gazeX": -0.831,
+        "gazeY": -0.706,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 23.00165557861328,
-          "y": 750.401611328125,
-          "width": 168.38729858398438,
-          "height": 168.3873291015625,
-          "right": 191.38895416259766,
-          "bottom": 918.7889404296875
+          "x": 1248.4066162109375,
+          "y": 824.3310546875,
+          "width": 166.889892578125,
+          "height": 166.8897705078125,
+          "right": 1415.2965087890625,
+          "bottom": 991.2208251953125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -503,20 +2093,46 @@
         "morgan@example.test"
       ],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.38,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1089.73779296875,
+          "y": 929.4796752929688,
+          "width": 164.2275390625,
+          "height": 164.22747802734375
+        },
+        "frame": {
+          "x": 1082.65625,
+          "y": 875.609375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1088,
+          "y": 928,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.873,
-        "gazeY": -0.575,
+        "gazeX": -0.639,
+        "gazeY": -0.857,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.499168395996094,
-          "y": 752.9271850585938,
-          "width": 165.39227294921875,
-          "height": 165.39227294921875,
-          "right": 189.89144134521484,
-          "bottom": 918.3194580078125
+          "x": 1089.73779296875,
+          "y": 929.4796752929688,
+          "width": 164.2275390625,
+          "height": 164.22747802734375,
+          "right": 1253.96533203125,
+          "bottom": 1093.7071533203125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -526,30 +2142,274 @@
       }
     },
     {
-      "name": "tools-calendar",
-      "route": "/en/dashboard/tools/calendar",
+      "name": "tools-mail-analysis",
+      "route": "/en/dashboard/tools/mail",
       "exercised": [
-        "native weekly calendar, two calendars, eleven appointments and task deadlines"
+        "native inbox analysis panel: six categories with their counts, what to look at first, a deadline, an answer given, a calendar conflict, proposals, the billing table and the unneeded mails"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every analysed mail, figure and cost is fictional; no model or mailbox was read"
+      ],
+      "emails": [
+        "lemaire-dental@example.test",
+        "gallery@example.test",
+        "library@example.test",
+        "bike-repair@example.test",
+        "northwind-energy@example.test",
+        "streamly@example.test",
+        "parcel-hub@example.test",
+        "shopmania@example.test",
+        "social-buzz@example.test",
+        "morgan@example.test"
+      ],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.426,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1055.0784912109375,
+          "y": 894.4061279296875,
+          "width": 166.889892578125,
+          "height": 166.8897705078125
+        },
+        "frame": {
+          "x": 1049.328125,
+          "y": 843.09375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1056,
+          "y": 896,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.605,
+        "gazeY": -0.806,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1055.0784912109375,
+          "y": 894.4061279296875,
+          "width": 166.889892578125,
+          "height": 166.8897705078125,
+          "right": 1221.9683837890625,
+          "bottom": 1061.2958984375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "tools-mail-analysis-classify",
+      "route": "/en/dashboard/tools/mail",
+      "exercised": [
+        "native classification dialog: the six categories and the rule for every mail of a sender"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "no category was saved"
+      ],
+      "emails": [
+        "lemaire-dental@example.test",
+        "gallery@example.test",
+        "library@example.test",
+        "bike-repair@example.test",
+        "northwind-energy@example.test",
+        "streamly@example.test",
+        "parcel-hub@example.test",
+        "shopmania@example.test",
+        "social-buzz@example.test",
+        "morgan@example.test"
+      ],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.454,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1055.9105224609375,
+          "y": 896.4208374023438,
+          "width": 165.225830078125,
+          "height": 165.22589111328125
+        },
+        "frame": {
+          "x": 1049.328125,
+          "y": 843.09375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.564,
+        "gazeY": -0.832,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1055.9105224609375,
+          "y": 896.4208374023438,
+          "width": 165.225830078125,
+          "height": 165.22589111328125,
+          "right": 1221.1363525390625,
+          "bottom": 1061.646728515625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "tools-mail-analysis-phone",
+      "route": "/en/dashboard/tools/mail",
+      "exercised": [
+        "native inbox analysis on a phone: categories, cards and proposals"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every analysed mail is fictional; no model or mailbox was read"
+      ],
+      "emails": [
+        "studio@example.test",
+        "morgan@example.test",
+        "sam@example.test",
+        "sam@example.test",
+        "lemaire-dental@example.test",
+        "gallery@example.test",
+        "alex@example.test",
+        "morgan@example.test",
+        "library@example.test",
+        "bike-repair@example.test",
+        "northwind-energy@example.test",
+        "streamly@example.test",
+        "parcel-hub@example.test",
+        "shopmania@example.test",
+        "social-buzz@example.test"
+      ],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.547,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 289.4673767089844,
+          "y": 681.9218139648438,
+          "width": 76.28399658203125,
+          "height": 76.28399658203125
+        },
+        "frame": {
+          "x": 282.609375,
+          "y": 674.828125,
+          "width": 90,
+          "height": 90
+        },
+        "spot": {
+          "x": 288,
+          "y": 680,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 390x844"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "md",
+        "fontSize": "30px",
+        "gazeX": -0.7,
+        "gazeY": -0.772,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 289.4673767089844,
+          "y": 681.9218139648438,
+          "width": 76.28399658203125,
+          "height": 76.28399658203125,
+          "right": 365.7513732910156,
+          "bottom": 758.205810546875
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 195,
+          "y": 388.24
+        }
+      }
+    },
+    {
+      "name": "tools-calendar",
+      "route": "/en/dashboard/tools/calendar?cal=atlas&event=capture-event-0",
+      "exercised": [
+        "native weekly calendar, two calendars, eleven appointments, an open appointment and its « Ask LIA » list"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.309,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1245.7218017578125,
+          "y": 768.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125
+        },
+        "frame": {
+          "x": 1238.390625,
+          "y": 715,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.838,
-        "gazeY": -0.547,
+        "gazeX": -0.854,
+        "gazeY": -0.576,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.2479248046875,
-          "y": 753.64599609375,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 189.1427001953125,
-          "bottom": 917.540771484375
+          "x": 1245.7218017578125,
+          "y": 768.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 1409.4501953125,
+          "bottom": 932.4542236328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -560,29 +2420,55 @@
     },
     {
       "name": "tools-tasks",
-      "route": "/en/dashboard/tools/tasks?list=atlas",
+      "route": "/en/dashboard/tools/tasks?list=atlas&task=capture-task-0",
       "exercised": [
-        "native task lists, eight dated tasks and completion controls"
+        "native task lists, eight dated tasks, an open task and its « Ask LIA » list"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.302,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1218.321044921875,
+          "y": 907.0006103515625,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1211.15625,
+          "y": 853.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.838,
-        "gazeY": -0.548,
+        "gazeX": -0.822,
+        "gazeY": -0.826,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.2479248046875,
-          "y": 753.64599609375,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 189.1427001953125,
-          "bottom": 917.540771484375
+          "x": 1218.321044921875,
+          "y": 907.0006103515625,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1382.382080078125,
+          "bottom": 1071.061767578125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -595,7 +2481,7 @@
       "name": "tools-contacts",
       "route": "/en/dashboard/tools/contacts?contact=people%2Fcapture-0",
       "exercised": [
-        "native contacts, seven fictional people, two groups and an open contact card"
+        "native contacts, seven fictional people, two groups, an open card and its « Ask LIA » list"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
@@ -608,23 +2494,57 @@
         "ines@example.test",
         "jamie@example.test",
         "robin@example.test",
-        "morgan@example.test"
+        "noa@example.test",
+        "lou@example.test",
+        "elliot@example.test",
+        "maya@example.test",
+        "jules@example.test",
+        "nora@example.test",
+        "hugo@example.test",
+        "morgan@example.test",
+        "morgan.home@example.test"
       ],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.391,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1170.3260498046875,
+          "y": 747.0023803710938,
+          "width": 163.894775390625,
+          "height": 163.894775390625
+        },
+        "frame": {
+          "x": 1163.078125,
+          "y": 693.484375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 928,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.836,
-        "gazeY": -0.547,
+        "gazeX": -0.754,
+        "gazeY": -0.535,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.2479248046875,
-          "y": 753.58203125,
+          "x": 1170.3260498046875,
+          "y": 747.0023803710938,
           "width": 163.894775390625,
           "height": 163.894775390625,
-          "right": 189.1427001953125,
-          "bottom": 917.476806640625
+          "right": 1334.2208251953125,
+          "bottom": 910.8971557617188
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -637,27 +2557,53 @@
       "name": "tools-files",
       "route": "/en/dashboard/tools/files?file=capture-file-3",
       "exercised": [
-        "native Drive browser, two folders, six documents, spreadsheet preview and storage quota"
+        "native Drive browser, two folders, six documents, a spreadsheet preview and its « Ask LIA » list"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.243,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1245.7218017578125,
+          "y": 768.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125
+        },
+        "frame": {
+          "x": 1238.390625,
+          "y": 715,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.833,
-        "gazeY": -0.665,
+        "gazeX": -0.854,
+        "gazeY": -0.576,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.99834442138672,
-          "y": 818.759765625,
-          "width": 164.3939208984375,
-          "height": 164.3939208984375,
-          "right": 189.39226531982422,
-          "bottom": 983.1536865234375
+          "x": 1245.7218017578125,
+          "y": 768.7258911132812,
+          "width": 163.7283935546875,
+          "height": 163.72833251953125,
+          "right": 1409.4501953125,
+          "bottom": 932.4542236328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -668,29 +2614,55 @@
     },
     {
       "name": "tools-lights",
-      "route": "/en/dashboard/tools/lights",
+      "route": "/en/dashboard/tools/lights?room=living",
       "exercised": [
-        "native Hue controls, two rooms, four lamps and three scenes; no device command"
+        "native Hue controls, two rooms, four lamps, three scenes and the « Ask LIA » list; no device command"
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.153,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1244.9730224609375,
+          "y": 767.7510986328125,
+          "width": 165.225830078125,
+          "height": 165.225830078125
+        },
+        "frame": {
+          "x": 1238.390625,
+          "y": 715,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.84,
-        "gazeY": -0.548,
+        "gazeX": -0.84,
+        "gazeY": -0.582,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.33112335205078,
-          "y": 753.7258911132812,
-          "width": 163.7283935546875,
-          "height": 163.72833251953125,
-          "right": 189.05951690673828,
-          "bottom": 917.4542236328125
+          "x": 1244.9730224609375,
+          "y": 767.7510986328125,
+          "width": 165.225830078125,
+          "height": 165.225830078125,
+          "right": 1410.1988525390625,
+          "bottom": 932.9769287109375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -714,20 +2686,46 @@
         "morgan@example.test"
       ],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.31,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1246.329833984375,
+          "y": 685.495361328125,
+          "width": 168.38720703125,
+          "height": 168.3873291015625
+        },
+        "frame": {
+          "x": 1241.328125,
+          "y": 635.09375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 680,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.865,
-        "gazeY": -0.573,
+        "gazeX": -0.992,
+        "gazeY": -0.374,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1245.139404296875,
-          "y": 767.7828369140625,
-          "width": 164.89306640625,
-          "height": 164.89306640625,
-          "right": 1410.032470703125,
-          "bottom": 932.6759033203125
+          "x": 1246.329833984375,
+          "y": 685.495361328125,
+          "width": 168.38720703125,
+          "height": 168.3873291015625,
+          "right": 1414.717041015625,
+          "bottom": 853.8826904296875
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -749,20 +2747,46 @@
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.393,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1224.32177734375,
+          "y": 912.185791015625,
+          "width": 165.0595703125,
+          "height": 165.0595703125
+        },
+        "frame": {
+          "x": 1217.65625,
+          "y": 859.546875,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.835,
-        "gazeY": -0.742,
+        "gazeX": -0.836,
+        "gazeY": -0.835,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.2479248046875,
-          "y": 861.19140625,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 189.1427001953125,
-          "bottom": 1025.086181640625
+          "x": 1224.32177734375,
+          "y": 912.185791015625,
+          "width": 165.0595703125,
+          "height": 165.0595703125,
+          "right": 1389.38134765625,
+          "bottom": 1077.245361328125
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -780,24 +2804,111 @@
       ],
       "illustrated": [
         "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
-        "programmes and stills are fictional; no guide or TMDB request made"
+        "programmes are fictional, their stills generated pictures; no guide or TMDB request made"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.589,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1082.23779296875,
+          "y": 53.422279357910156,
+          "width": 164.2275390625,
+          "height": 164.2275390625
+        },
+        "frame": {
+          "x": 1075.15625,
+          "y": 0,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1088,
+          "y": 56,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.852,
-        "gazeY": -0.748,
+        "gazeX": -0.619,
+        "gazeY": 0.72,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.607666015625,
-          "y": 860.9517822265625,
-          "width": 164.39404296875,
-          "height": 164.3939208984375,
-          "right": 1415.001708984375,
-          "bottom": 1025.345703125
+          "x": 1082.23779296875,
+          "y": 53.422279357910156,
+          "width": 164.2275390625,
+          "height": 164.2275390625,
+          "right": 1246.46533203125,
+          "bottom": 217.64981842041016
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "media-cinema",
+      "route": "/en/dashboard/media?tab=cinema",
+      "exercised": [
+        "native Media page, the cinema tab: the week’s films with their posters, ratings and genres",
+        "a film of the list marked"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "films are fictional, their posters generated pictures; no TMDB request made"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.726,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1154.321044921875,
+          "y": 107.1286392211914,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1147.15625,
+          "y": 53.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1160,
+          "y": 112,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.721,
+        "gazeY": 0.624,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1154.321044921875,
+          "y": 107.1286392211914,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1318.382080078125,
+          "bottom": 271.1897964477539
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -818,20 +2929,46 @@
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.28,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1257.9822998046875,
+          "y": 882.67724609375,
+          "width": 163.894775390625,
+          "height": 163.894775390625
+        },
+        "frame": {
+          "x": 1250.734375,
+          "y": 829.03125,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1256,
+          "y": 880,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.858,
-        "gazeY": -0.745,
+        "gazeX": -0.873,
+        "gazeY": -0.783,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.8572998046875,
-          "y": 861.25537109375,
+          "x": 1257.9822998046875,
+          "y": 882.67724609375,
           "width": 163.894775390625,
           "height": 163.894775390625,
-          "right": 1414.7520751953125,
-          "bottom": 1025.150146484375
+          "right": 1421.8770751953125,
+          "bottom": 1046.572021484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -852,20 +2989,46 @@
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.319,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1122.321044921875,
+          "y": 907.066162109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1115.15625,
+          "y": 853.5,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1128,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.853,
-        "gazeY": -0.748,
+        "gazeX": -0.676,
+        "gazeY": -0.83,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.607666015625,
-          "y": 860.9517822265625,
-          "width": 164.39404296875,
-          "height": 164.3939208984375,
-          "right": 1415.001708984375,
-          "bottom": 1025.345703125
+          "x": 1122.321044921875,
+          "y": 907.066162109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1286.382080078125,
+          "bottom": 1071.1273193359375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -886,20 +3049,46 @@
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.198,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1218.4041748046875,
+          "y": 907.20849609375,
+          "width": 163.894775390625,
+          "height": 163.894775390625
+        },
+        "frame": {
+          "x": 1211.15625,
+          "y": 853.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.85,
-        "gazeY": -0.749,
+        "gazeX": -0.811,
+        "gazeY": -0.83,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.4412841796875,
-          "y": 860.72802734375,
-          "width": 164.726806640625,
-          "height": 164.726806640625,
-          "right": 1415.1680908203125,
-          "bottom": 1025.454833984375
+          "x": 1218.4041748046875,
+          "y": 907.20849609375,
+          "width": 163.894775390625,
+          "height": 163.894775390625,
+          "right": 1382.2989501953125,
+          "bottom": 1071.103271484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -909,167 +3098,117 @@
       }
     },
     {
-      "name": "psyche",
-      "route": "/en/dashboard/settings?section=psyche",
+      "name": "weather-page",
+      "route": "/en/dashboard/weather",
       "exercised": [
-        "real Psyche section, existing summary, mood orbits and PAD instrument",
-        "fictional non-empty emotions and relationship state"
+        "native Weather page: conditions, twelve measures, the hour-by-hour chart, ten days and an official warning"
       ],
       "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every value and the warning are fictional; no provider was read"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.832,
-        "gazeY": -0.742,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 23.232067108154297,
-          "y": 859.3176879882812,
-          "width": 167.8022918701172,
-          "height": 167.80230712890625,
-          "right": 191.03435897827148,
-          "bottom": 1027.1199951171875
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "psyche-evolution",
-      "route": "/en/dashboard/settings?section=psyche",
-      "exercised": [
-        "real 7-day evolution controls and populated native SVG history chart; all four chart tabs exercised",
-        "24 timestamped snapshots across six days"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.872,
-        "gazeY": -0.659,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 21.79027557373047,
-          "y": 577.3575439453125,
-          "width": 170.68374633789062,
-          "height": 170.6837158203125,
-          "right": 192.4740219116211,
-          "bottom": 748.041259765625
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 377.2
-        }
-      }
-    },
-    {
-      "name": "memory-library",
-      "route": "/en/dashboard/settings?section=memories",
-      "exercised": [
-        "real category disclosures, pinned standing instructions and remembered preferences",
-        "edit, pin and delete affordances; no memory saved"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.833,
-        "gazeY": -0.742,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 25.08154296875,
-          "y": 860.9036254882812,
+      "quality": {
+        "fill": 0.375,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1250.23779296875,
+          "y": 1026.9847412109375,
           "width": 164.2275390625,
-          "height": 164.22760009765625,
-          "right": 189.30908203125,
-          "bottom": 1025.1312255859375
+          "height": 164.2275390625
         },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "portrait",
-      "route": "/en/dashboard/settings?section=journals",
-      "exercised": [
-        "real compiled-portrait card, full/brief controls and provenance counts",
-        "correction and consolidation affordances; no model invoked"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
+        "frame": {
+          "x": 1243.15625,
+          "y": 973.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1248,
+          "y": 1032,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1250"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.017,
-        "gazeY": -0.24,
+        "gazeX": -0.853,
+        "gazeY": -0.813,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 25.08154296875,
-          "y": 860.9036254882812,
+          "x": 1250.23779296875,
+          "y": 1026.9847412109375,
           "width": 164.2275390625,
-          "height": 164.22760009765625,
-          "right": 189.30908203125,
-          "bottom": 1025.1312255859375
+          "height": 164.2275390625,
+          "right": 1414.46533203125,
+          "bottom": 1191.2122802734375
         },
-        "requestedGaze": "forward",
+        "requestedGaze": "toward-screen-centre",
         "pointer": {
-          "x": 107.19530868530273,
-          "y": 782.2620849609375
+          "x": 720,
+          "y": 575
         }
       }
     },
     {
-      "name": "journal",
-      "route": "/en/dashboard/settings?section=journals",
+      "name": "health",
+      "route": "/en/dashboard/health",
       "exercised": [
-        "real journal groups and existing entries, abstraction levels and evidence metadata",
-        "visible observations tied to the same Atlas project"
+        "native Health page: the daily steps and heart rate charts over thirty days"
       ],
       "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every measure is fictional; nothing was sent by a device"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.498,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1114.23779296875,
+          "y": 410.9847717285156,
+          "width": 164.2275390625,
+          "height": 164.22756958007812
+        },
+        "frame": {
+          "x": 1107.15625,
+          "y": 357.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1120,
+          "y": 416,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": 0.863,
-        "gazeY": -0.765,
+        "gazeX": -0.664,
+        "gazeY": 0.07,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 24.332778930664062,
-          "y": 860.56884765625,
-          "width": 165.72506713867188,
-          "height": 165.72509765625,
-          "right": 190.05784606933594,
-          "bottom": 1026.2939453125
+          "x": 1114.23779296875,
+          "y": 410.9847717285156,
+          "width": 164.2275390625,
+          "height": 164.22756958007812,
+          "right": 1278.46533203125,
+          "bottom": 575.2123413085938
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1079,335 +3218,117 @@
       }
     },
     {
-      "name": "routine-week",
-      "route": "/en/dashboard/settings?section=scheduled-actions",
+      "name": "habits",
+      "route": "/en/dashboard/settings?section=habits",
       "exercised": [
-        "real weekly schedule with populated weekday chips, run outcomes and condition-routine list"
+        "native habits panel: hourly rhythm on weekdays and weekends, a streak, four learned requests and two under observation"
       ],
       "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every observation is fictional; nothing was learned from a real account"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.83,
-        "gazeY": -0.741,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 24.748756408691406,
-          "y": 860.3922119140625,
-          "width": 164.89309692382812,
-          "height": 164.89306640625,
-          "right": 189.64185333251953,
-          "bottom": 1025.2852783203125
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "routine-studio",
-      "route": "/en/dashboard/settings?section=scheduled-actions",
-      "exercised": [
-        "real routine editor with mail condition, source cadence and approval choice",
-        "fields edited locally; routine not saved"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.017,
-        "gazeY": -0.199,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 24.665565490722656,
-          "y": 1110.625732421875,
-          "width": 165.05950927734375,
-          "height": 165.0594482421875,
-          "right": 189.7250747680664,
-          "bottom": 1275.6851806640625
-        },
-        "requestedGaze": "forward",
-        "pointer": {
-          "x": 107.19530868530273,
-          "y": 1037.8123779296875
-        }
-      }
-    },
-    {
-      "name": "workboard",
-      "route": "/en/dashboard/workboard",
-      "exercised": [
-        "real six visible workboard columns with priorities, owners, deadlines and execution states"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.856,
-        "gazeY": -0.673,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1250.774169921875,
-          "y": 661.175537109375,
-          "width": 164.06103515625,
-          "height": 164.0611572265625,
-          "right": 1414.835205078125,
-          "bottom": 825.2366943359375
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 414
-        }
-      }
-    },
-    {
-      "name": "workboard-dossier",
-      "route": "/en/dashboard/workboard/00000000-0000-4000-8000-000000000e01",
-      "exercised": [
-        "real ticket detail, three explicit steps, handover controls and spend metadata",
-        "no ticket state or comment submitted"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.842,
-        "gazeY": -0.581,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1245.2225341796875,
-          "y": 768.11865234375,
-          "width": 164.726806640625,
-          "height": 164.72674560546875,
-          "right": 1409.9493408203125,
-          "bottom": 932.8453979492188
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "knowledge-library",
-      "route": "/en/dashboard/spaces",
-      "exercised": [
-        "real knowledge-space library, active selection and indexed-document counts",
-        "six fictional spaces; no upload or indexing"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.852,
-        "gazeY": -0.636,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1250.607666015625,
-          "y": 580.9517822265625,
+      "quality": {
+        "fill": 0.261,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1225.326416015625,
+          "y": 1161.65185546875,
           "width": 164.39404296875,
-          "height": 164.3939208984375,
-          "right": 1415.001708984375,
-          "bottom": 745.345703125
+          "height": 164.39404296875
+        },
+        "frame": {
+          "x": 1218.328125,
+          "y": 1108.4375,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 1160,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1350"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.834,
+        "gazeY": -0.878,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1225.326416015625,
+          "y": 1161.65185546875,
+          "width": 164.39404296875,
+          "height": 164.39404296875,
+          "right": 1389.720458984375,
+          "bottom": 1326.0458984375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
           "x": 720,
-          "y": 377.2
+          "y": 621
         }
       }
     },
     {
-      "name": "meeting-transcript",
-      "route": "/en/dashboard/meetings/00000000-0000-4000-8000-000000000ad2",
+      "name": "notifications",
+      "route": "/en/dashboard/notifications",
       "exercised": [
-        "real transcript toggle and diarized lines with timestamps",
-        "transcript data is fictional; no audio recorded or transcribed"
+        "native notifications hub: each family counted, LIA’s proactive notifications opened with their sources, trigger and the person’s feedback"
       ],
       "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every notification is fictional; nothing was sent"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.013,
-        "gazeY": -0.244,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 638.0447998046875,
-          "y": 921.25537109375,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 801.9395751953125,
-          "bottom": 1085.150146484375
-        },
-        "requestedGaze": "forward",
-        "pointer": {
-          "x": 719.9921875,
-          "y": 840.792236328125
-        }
-      }
-    },
-    {
-      "name": "meeting-templates",
-      "route": "/en/dashboard/meetings/templates",
-      "exercised": [
-        "real template library with custom and built-in formats, categories and section counts",
-        "no template generated or duplicated"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.022,
-        "gazeY": -0.233,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1250.1917724609375,
-          "y": 860.1044311523438,
-          "width": 165.225830078125,
-          "height": 165.22589111328125,
-          "right": 1415.4176025390625,
-          "bottom": 1025.330322265625
-        },
-        "requestedGaze": "forward",
-        "pointer": {
-          "x": 1332.8046875,
-          "y": 785.0257568359375
-        }
-      }
-    },
-    {
-      "name": "connections",
-      "route": "/en/dashboard/settings?section=connectors",
-      "exercised": [
-        "real connected-service group with five Google services and account ownership",
-        "fictional OAuth rows; no consent or provider access"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.006,
-        "gazeY": -0.245,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 25.2479248046875,
-          "y": 861.25537109375,
-          "width": 163.894775390625,
-          "height": 163.894775390625,
-          "right": 189.1427001953125,
-          "bottom": 1025.150146484375
-        },
-        "requestedGaze": "forward",
-        "pointer": {
-          "x": 107.1953125,
-          "y": 781.1751708984375
-        }
-      }
-    },
-    {
-      "name": "skills-library",
-      "route": "/en/dashboard/settings?section=skills",
-      "exercised": [
-        "real installed-skill gallery, per-skill switches and scripts/dialogue badges",
-        "six actual system skills and two fictional user-authored examples; no skill or script invoked"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.862,
-        "gazeY": -0.744,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1250.9405517578125,
-          "y": 861.3352661132812,
+      "quality": {
+        "fill": 0.328,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1178.4874267578125,
+          "y": 771.2883911132812,
           "width": 163.7283935546875,
-          "height": 163.72833251953125,
-          "right": 1414.6689453125,
-          "bottom": 1025.0635986328125
+          "height": 163.72833251953125
         },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "model-routing",
-      "route": "/en/dashboard/settings?section=admin-llm-config",
-      "exercised": [
-        "real per-agent configuration rows and provider routing, stored reasoning intent and slot context",
-        "fictional configuration, not the instance’s deployed model selection"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
+        "frame": {
+          "x": 1171.15625,
+          "y": 717.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1184,
+          "y": 776,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.859,
-        "gazeY": -0.745,
+        "gazeX": -0.757,
+        "gazeY": -0.582,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.8572998046875,
-          "y": 861.25537109375,
+          "x": 1178.4041748046875,
+          "y": 771.20849609375,
           "width": 163.894775390625,
           "height": 163.894775390625,
-          "right": 1414.7520751953125,
-          "bottom": 1025.150146484375
+          "right": 1342.2989501953125,
+          "bottom": 935.103271484375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
@@ -1417,110 +3338,242 @@
       }
     },
     {
-      "name": "consumption",
-      "route": "/en/dashboard",
+      "name": "registers",
+      "route": "/en/dashboard/actions",
       "exercised": [
-        "real consumption table with period/lifetime tokens, cache, API requests and EUR costs",
-        "fictional measured amounts, no billing claim about real usage"
+        "native action register: two days of acts, each with its outcome, its origin and its approval, and the integrity seal"
       ],
       "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [
-        "studio@example.test",
-        "team@example.test",
-        "morgan@example.test"
-      ],
-      "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": -0.871,
-        "gazeY": 0.545,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 1250.4412841796875,
-          "y": 152.92666625976562,
-          "width": 164.726806640625,
-          "height": 164.72671508789062,
-          "right": 1415.1680908203125,
-          "bottom": 317.65338134765625
-        },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 506
-        }
-      }
-    },
-    {
-      "name": "avatar-picker",
-      "route": "/en/dashboard/settings?section=eyes-style",
-      "exercised": [
-        "real avatar-style catalogue, matching its published count, with at least eight complete native preview cards in view",
-        "selected BIP choice, feminine and masculine hybrid variants, current-style panel and maximum XL floating male BIP",
-        "appearance read from isolated device-local preferences; no account setting or provider operation changed"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every act is fictional; nothing was done"
       ],
       "emails": [],
       "avatarDomBoundsInViewport": 1,
-      "avatar": {
-        "size": "xl",
-        "fontSize": "64px",
-        "gazeX": 0.828,
-        "gazeY": -0.791,
-        "asset": "url('/avatars/bip/v1/male/body.webp')",
-        "visible": true,
-        "bounds": {
-          "x": 24.08319091796875,
-          "y": 1059.4332275390625,
-          "width": 166.2242431640625,
-          "height": 166.2242431640625,
-          "right": 190.30743408203125,
-          "bottom": 1225.657470703125
+      "quality": {
+        "fill": 0.221,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1218.321044921875,
+          "y": 907.128662109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
         },
-        "requestedGaze": "toward-screen-centre",
-        "pointer": {
-          "x": 720,
-          "y": 598
-        }
-      }
-    },
-    {
-      "name": "meetings-list",
-      "route": "/en/dashboard/meetings",
-      "exercised": [
-        "real chronological meeting list with three complete recordings across two days, native time groups, durations, participant and action counts",
-        "ready indexed minutes and one synthesizing job, using current MeetingSummary and MeetingListResponse contracts",
-        "record, template and row-selection controls displayed; no recording, synthesis, deletion or provider operation performed"
-      ],
-      "illustrated": [
-        "All account, activity and content values are fictional examples; no model, connector or backend operation ran."
-      ],
-      "emails": [],
-      "avatarDomBoundsInViewport": 1,
+        "frame": {
+          "x": 1211.15625,
+          "y": 853.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
       "avatar": {
         "size": "xl",
         "fontSize": "64px",
-        "gazeX": -0.855,
-        "gazeY": -0.797,
+        "gazeX": -0.811,
+        "gazeY": -0.83,
         "asset": "url('/avatars/bip/v1/male/body.webp')",
         "visible": true,
         "bounds": {
-          "x": 1250.774169921875,
-          "y": 1061.175537109375,
+          "x": 1218.321044921875,
+          "y": 907.128662109375,
           "width": 164.06103515625,
           "height": 164.0611572265625,
-          "right": 1414.835205078125,
-          "bottom": 1225.2366943359375
+          "right": 1382.382080078125,
+          "bottom": 1071.1898193359375
         },
         "requestedGaze": "toward-screen-centre",
         "pointer": {
           "x": 720,
-          "y": 598
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "peers",
+      "route": "/en/dashboard/settings?section=peer-connections",
+      "exercised": [
+        "native connections section: a request with its message, three connections and what each side shares"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every person and share is fictional; nothing was shared"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.21,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1160.4053955078125,
+          "y": 912.3214721679688,
+          "width": 165.392333984375,
+          "height": 165.39227294921875
+        },
+        "frame": {
+          "x": 1153.90625,
+          "y": 859.90625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1160,
+          "y": 912,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.748,
+        "gazeY": -0.836,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1160.4053955078125,
+          "y": 912.3214721679688,
+          "width": 165.392333984375,
+          "height": 165.39227294921875,
+          "right": 1325.7977294921875,
+          "bottom": 1077.7137451171875
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "sms",
+      "route": "/en/dashboard/sms",
+      "exercised": [
+        "native SMS archive by day: received messages, a reply written by Alex and a birthday message LIA handed to the iPhone"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every SMS, number and sender is fictional; nothing was sent"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.238,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1130.321044921875,
+          "y": 883.128662109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625
+        },
+        "frame": {
+          "x": 1123.15625,
+          "y": 829.5625,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1136,
+          "y": 888,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1100"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.689,
+        "gazeY": -0.787,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1130.321044921875,
+          "y": 883.128662109375,
+          "width": 164.06103515625,
+          "height": 164.0611572265625,
+          "right": 1294.382080078125,
+          "bottom": 1047.1898193359375
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 506
+        }
+      }
+    },
+    {
+      "name": "weather-alerts",
+      "route": "/en/dashboard/settings?section=weather-alerts",
+      "exercised": [
+        "native weather alerts settings: five rules on the person’s places, the official level, quiet hours and the history of what was notified"
+      ],
+      "illustrated": [
+        "All account, activity and content values are fictional examples; no model, connector or backend operation ran.",
+        "every rule and notification is fictional; nothing was sent"
+      ],
+      "emails": [],
+      "avatarDomBoundsInViewport": 1,
+      "quality": {
+        "fill": 0.298,
+        "covered": [],
+        "missing": [],
+        "companion": {
+          "x": 1223.8226318359375,
+          "y": 1263.4505615234375,
+          "width": 166.057861328125,
+          "height": 166.057861328125
+        },
+        "frame": {
+          "x": 1217.65625,
+          "y": 1211.546875,
+          "width": 178.390625,
+          "height": 224.390625
+        },
+        "spot": {
+          "x": 1224,
+          "y": 1256,
+          "cells": 0
+        },
+        "ground": [
+          "<canvas> 1440x1450"
+        ],
+        "veiled": false
+      },
+      "avatar": {
+        "size": "xl",
+        "fontSize": "64px",
+        "gazeX": -0.838,
+        "gazeY": -0.895,
+        "asset": "url('/avatars/bip/v1/male/body.webp')",
+        "visible": true,
+        "bounds": {
+          "x": 1223.8226318359375,
+          "y": 1263.5146484375,
+          "width": 166.057861328125,
+          "height": 166.057861328125,
+          "right": 1389.8804931640625,
+          "bottom": 1429.572509765625
+        },
+        "requestedGaze": "toward-screen-centre",
+        "pointer": {
+          "x": 720,
+          "y": 667
         }
       }
     }

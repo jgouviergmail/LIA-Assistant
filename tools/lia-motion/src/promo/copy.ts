@@ -40,6 +40,11 @@ export const COPY = {
     click: ['Tu valides', 'd’un clic.'],
     control: ['Tu gardes', [{ g: 'la main.' }] as Segment[]],
   },
+  inbox: {
+    sorted: ['Ta boîte,', [{ g: 'déjà triée.' }] as Segment[]],
+    first: ['L’urgent', 'd’abord.'],
+    learns: ['Tu corriges,', [{ g: 'elle retient.' }] as Segment[]],
+  },
   anticipate: {
     first: ['Elle', 'anticipe.'],
     second: ['Tu', 'décides.'],

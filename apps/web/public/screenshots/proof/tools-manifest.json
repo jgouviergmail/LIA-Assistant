@@ -1,6 +1,6 @@
 {
-  "revision": "a0d6ed7f6876d160",
-  "capturedAt": "2026-11-28T17:22:07.021Z",
+  "revision": "310901f575e0575f",
+  "capturedAt": "2026-11-29T03:09:41.881Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
@@ -9,12 +9,12 @@
     "height": 1100
   },
   "data": "Real application route and controls with fictional demonstration data; captured with the extended workflow campaign.",
-  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
+  "sourceCommit": "28d3bf166d76d8dc692125316371e84378b2fa90",
   "sourceIncludesLocalChanges": true,
   "images": [
     {
       "file": "tools.png",
-      "sha256": "81358c165dd5763ff5e0a9338a6fa41dbb840d823dc2d18a7394540905f4262f",
+      "sha256": "e7e7c8c423df3ba26256834e737b90d3e0ec3a7bc8956f600790629edc5a2aa6",
       "width": 1440,
       "height": 1100
     }

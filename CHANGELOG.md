@@ -136,9 +136,13 @@ documents are read by OCR, and every screen refreshes in place without losing yo
 - ⏳ **Operations**: cache lifetimes are settings their caches read (ADR-029 amendment), collectors are
   recreated last on deploy (ADR-211 amendment), and cloudflared runs 2026.11.2.
 - 🌐 **Public pages**: two landing chapters present Writing and Media, then the Theatre, the Language
-  Quarter and Focus, each opening on a real capture; the README and the landing gallery gain the five
-  views; « How LIA works » gains one card for these spaces; /more adds the quiet refresh and the
-  header that answers the mouse; the public counts are re-measured (39 agents, 356 native tools).
+  Quarter and Focus, each opening on a real capture; every capture of the README and the landing
+  gallery is retaken, and the gallery shows 58 views (the inbox analysis on a computer and a phone,
+  the « Ask LIA » lists, the Weather page and its alerts, notifications, SMS, connections, registers,
+  habits, health and the cinema beside the five spaces); the presentation film runs 2 min 10, with
+  an inbox LIA has already sorted and the new header; « How LIA works » gains one card for these
+  spaces; /more adds the quiet refresh and the header that answers the mouse; the public counts are
+  re-measured (39 agents, 356 native tools).
 
 ### Removed
 
@@ -164,6 +168,12 @@ documents are read by OCR, and every screen refreshes in place without losing yo
 - ✉️ **Mail text read as Gmail serves it** (UTF-8, ADR-369 amendment), and a weather card drawn even
   when the answer declared no selection.
 - 📨 **An SMS reply field that stayed open** after sending, now with a Cancel button.
+- 📨 **A mail row keeps its sender**: on a phone and in the list folded beside the open message,
+  an earlier day's label stands under its time instead of taking the whole first line, and the
+  compact density applies where the list stands alone (from a tablet to the large screen that
+  opens the reader), never where one line cannot hold a row.
+- 📊 **The Health page** writes its figures in the application's language (thousands separators,
+  the step unit) and no longer falls back to French labels.
 - 💬 **The floating chat button no longer hides a page's last row**: a page keeps room for it under
   its content, so the end of a table stays readable once the page is scrolled to its end.
 - 🧩 **A skill's page keeps its own margins** in the chat: the frame's reset clears the browser's
@@ -197,13 +207,27 @@ documents are read by OCR, and every screen refreshes in place without losing yo
 - 🏗️ 52 migrations, applied by the entrypoint before the server starts. The installer offers the new
   spaces and the optional TMDB key; six-language parity, FAQ and guide budgets, map freshness and the
   public browser journeys remain release gates.
-- 📸 The public capture campaigns cover the five new spaces with typed fictional data. They wait for
+- 📸 Every public capture is measured before it is kept: a shot declares its frame, theme and the
+  elements it must show, and a strict run refuses a screen left half empty, a missing element or the
+  companion over content, which a real pointer drag sets on free ground (a menu is closed and opened
+  again around it, its pointer staying in the scene). Composed answers and cards come from the
+  backend's own renderers and normaliser, one fictional day runs through every campaign, and the
+  Media views show stills generated for the captures, their prompts and hashes recorded beside
+  them. The campaigns cover the five new spaces with typed fictional data. They wait for
   a cold isolated server, answer the waiting-message door with a typed JSON `null`, name an image that
   never loads, and read the application's error wording exactly, so a situation titled « Something
   went wrong » is no error. The interactive skill frame is served through the production builder, so
   it sizes itself as it does for a person, and the debug panel reads the history of its discussion.
 - 🎬 The motion tool compiles again without the companion retired in v4.6.0, and its chapter-film
-  tests read the landing as text and hold the frozen film to features that are still public.
+  tests read the landing as text and hold the frozen film to features that are still public. The
+  presentation film's master is joined only from chunks that tile it, its landing beat map is
+  derived from the film's clock, and its renditions take their audio from the PCM mix: transcoded
+  from the master's AAC, a rendition peaked above full scale.
+- 🕰️ A TV guide test and the mail list's journeys freeze their clock: on the real one, a fixed
+  evening broadcast read as late once that evening had passed, and a message of an hour ago read
+  as yesterday's between midnight and one in Paris; CI went red on 28 November. The place
+  journey waits for the route's refresh to offer itself again: a press on the busy button is
+  ignored by design, and a slower runner made it fail once.
 - 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
   pages, README, guides, FAQ, docs and the film): 99,139 inventoried tests (73,749 backend and
   25,390 frontend), 1,409,638 source lines across 72 backend domain packages, 39 agents, 356 tools,

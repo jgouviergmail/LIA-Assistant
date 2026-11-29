@@ -1,5 +1,7 @@
 /** Public capture data. Handwritten examples only; never reads an account or .env. */
-import { appConfig, dashboardShellMocks, briefingWindowsMock } from '../fixtures/dashboard-shell';
+import { dashboardShellMocks, briefingWindowsMock } from '../fixtures/dashboard-shell';
+import { captureInstanceRoutes } from './capture-instance';
+import { weatherCardFields } from './weather-screenshot-data';
 import { loadedChatRoutes } from '../fixtures/chat';
 import { makeTestUser } from '../fixtures/test-user';
 import { DEBUG_METRICS_HISTORY_KEY } from '../../src/lib/constants';
@@ -17,7 +19,7 @@ import { surfaceMemoryLimits } from '../fixtures/settings-surfaces';
 import { workflowScreenshotRoutes } from './workflow-screenshot-data';
 
 export const CAPTURE_TIME = '2026-10-12T07:30:00Z';
-const query = 'Help me prepare my day and show my next two appointments.';
+const query = 'Prepare my day: my meetings, the mails to answer first and the weather.';
 const section = <T extends SectionData>(data: T): CardSection<T> => ({
   status: 'ok',
   data,
@@ -104,28 +106,11 @@ const DEMO_TICKETS: WorkboardTicketItem[] = [
   },
 ];
 const cards: CardsBundle = {
+  // The same Lyon morning as the Weather page: sunny now, storms from 15:00, one warning.
   weather: section({
-    location_city: 'Lyon',
-    temperature_c: 21,
-    feels_like_c: 20,
-    description: 'Clear sky',
-    condition_code: 'clear',
-    icon_emoji: '☀️',
-    wind_speed_kmh: 8,
-    wind_direction_cardinal: 'NE',
-    precipitation_probability: 0,
-    temperature_min_c: 14,
-    temperature_max_c: 23,
-    forecast_alert: null,
+    ...weatherCardFields(),
     air_quality: { value: null, category: 'Good', index_label: 'AQI (FR)' },
     pollen: [{ name: 'Ragweed', category: 'Low', index: 1 }],
-    daily_forecast: [0, 1, 2, 3, 4].map(day => ({
-      date_iso: `2026-10-${String(12 + day).padStart(2, '0')}`,
-      temp_min_c: 13 + day,
-      temp_max_c: 22 + day,
-      condition_code: day < 2 ? 'clear' : 'partly_cloudy',
-      icon_emoji: day < 2 ? '☀️' : '⛅',
-    })),
   }),
   agenda: section({ events: appointments }),
   mails: section({
@@ -314,11 +299,12 @@ const cards: CardsBundle = {
   }),
 };
 
-/** Event cards are injected verbatim from the real backend renderer fixture. */
-export function dailyAgendaContent(eventCards: string) {
-  return `<p>You have a clear plan for today: a design review this morning, then a short project check-in after lunch.</p>
-${eventCards}
-<h3>A little preparation goes a long way</h3><ul><li>Read the design notes before 10:00.</li><li>Keep a short break between meetings.</li><li>Bring your notebook and two questions for the team.</li></ul>`;
+/**
+ * The day's answer: the composed answer (`answers/day.html`, held to the production normaliser),
+ * then the appointment cards of the real backend renderer, as the response node appends them.
+ */
+export function dailyAgendaContent(answer: string, eventCards: string) {
+  return `${answer}${eventCards}`;
 }
 
 export function messages(content: string, metadata: unknown = null, userQuery = query) {
@@ -514,19 +500,14 @@ function psycheHistory(): PsycheHistoryEntry[] {
   }));
 }
 
-export function publicScreenshotRoutes(eventCards = ''): MockRoute[] {
+export function publicScreenshotRoutes(eventCards = '', dayAnswer = ''): MockRoute[] {
   return [
     ...dashboardShellMocks,
     ...loadedChatRoutes(),
     ...workflowScreenshotRoutes(),
-    {
-      url: '**/api/v1/config',
-      json: {
-        ...appConfig,
-        features: { ...appConfig.features, workbench_enabled: true },
-        capabilities: { workbench: { enabled: true, family: 'work' } },
-      },
-    },
+    // The one instance every campaign photographs (the proof and extended campaigns derive
+    // from these routes): the same header, the same sections, the doors its header reads.
+    ...captureInstanceRoutes(),
     {
       url: /\/api\/v1\/psyche\/state(?:\?initialize=false)?$/,
       json: {
@@ -617,7 +598,10 @@ export function publicScreenshotRoutes(eventCards = ''): MockRoute[] {
       url: '**/api/v1/auth/me',
       json: { ...demoAccount, onboarding_checklist: { celebrated_at: CAPTURE_TIME } },
     },
-    { url: '**/api/v1/conversations/me/messages*', json: messages(dailyAgendaContent(eventCards)) },
+    {
+      url: '**/api/v1/conversations/me/messages*',
+      json: messages(dailyAgendaContent(dayAnswer, eventCards)),
+    },
     {
       url: '**/api/v1/users/admin/search*',
       json: {

@@ -1,9 +1,8 @@
 /** CLI capture program: real frontend routes, controlled fictional API payloads. */
 import type { Page } from '@playwright/test';
 import {
-  APPROVAL_RESPONSE,
+  type ComposedAnswers,
   landingProofRoutes,
-  multiSourceResponse,
   PENDING_APPROVAL,
   geographicMessages,
   type GeographicCardHtml,
@@ -15,6 +14,8 @@ import {
   skillMessages,
   SPACE_ID,
 } from './landing-proof-data';
+import { assessShot, placeCompanion, type ShotSpec } from './shot-quality';
+import { SHOT_SPECS } from './shot-specs';
 
 interface CaptureInput {
   baseUrl: string;
@@ -32,10 +33,18 @@ interface CaptureInput {
   geographicMessages: ReturnType<typeof geographicMessages>;
   locationMapPath: string;
   routeMapPath: string;
-  weatherMessages: ReturnType<typeof proofMessages>;
+  /** What each shot must hold (`shot-specs.ts`). */
+  specs: Record<string, ShotSpec>;
+  /** A calibration run: what misses its spec is recorded, never published. */
+  measureOnly: boolean;
 }
 
-async function capture(page: Page, input: CaptureInput) {
+async function capture(
+  page: Page,
+  input: CaptureInput,
+  assess: typeof assessShot,
+  place: typeof placeCompanion
+) {
   const unexpected: string[] = [];
   const errors: string[] = [];
   const reads: string[] = [];
@@ -120,13 +129,18 @@ async function capture(page: Page, input: CaptureInput) {
         }),
       });
       localStorage.setItem('theme', 'light');
-      // The real XL widget fits beside the centered application panel at this
-      // desktop width, including when a pending approval raises that panel.
-      const position = { xPct: 1, yPct: innerWidth <= 1100 ? (innerHeight > 2000 ? 12 : 30) : 56 };
+      // The real XL widget starts at the left edge; a scene that opens with the eyes hidden
+      // (a pending decision lifts the chat panel above the companion) keeps its restore dot
+      // at the right edge, in the gutter beside the panel.
+      const visible = sessionStorage.getItem('capture-companion-hidden') !== '1';
+      const position = {
+        xPct: visible ? 1 : 100,
+        yPct: innerWidth <= 1100 ? (innerHeight > 2000 ? 12 : 30) : 56,
+      };
       localStorage.setItem(
         'lia_eyes_widget_prefs',
         JSON.stringify({
-          state: { visible: true, style: 'bip', size: 'xl', position, landingPosition: null },
+          state: { visible, style: 'bip', size: 'xl', position, landingPosition: null },
           version: 0,
         })
       );
@@ -147,7 +161,10 @@ async function capture(page: Page, input: CaptureInput) {
       visible: boolean;
       bounds: { x: number; y: number; width: number; height: number };
     }[];
+    quality: Awaited<ReturnType<typeof assessShot>>;
   }[] = [];
+  const placements: Record<string, unknown> = {};
+  const qualityIssues: { name: string; quality: Awaited<ReturnType<typeof assessShot>> }[] = [];
   const ready = async (path: string, text: string) => {
     await page.goto(`${input.baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
     await page
@@ -173,21 +190,38 @@ async function capture(page: Page, input: CaptureInput) {
       undefined,
       { timeout: 20000 }
     );
-    await page
-      .locator(
-        '.lia-eyes-widget [data-character="bip"][data-spirit-companion="male"][data-renderer="hybrid"] .lia-eyes--xl'
-      )
-      .waitFor({ state: 'visible' });
+    if (await page.evaluate(() => sessionStorage.getItem('capture-companion-hidden') === '1'))
+      await page.getByRole('button', { name: 'Show the eyes', exact: true }).waitFor();
+    else
+      await page
+        .locator(
+          '.lia-eyes-widget [data-character="bip"][data-spirit-companion="male"][data-renderer="hybrid"] .lia-eyes--xl'
+        )
+        .waitFor({ state: 'visible' });
   };
   const save = async (name: string, exercised: string[], illustrated: string[]) => {
+    // A pending decision lifts the chat's frosted panel above the floating companion (the
+    // product's own stacking, so a decision is never covered): there, as on the pages whose
+    // width leaves it no free room, the person has hidden the eyes.
     const floatingCompanionMinimized = [
+      'approval',
       'knowledge',
       'relations',
       'meetings',
       'administration',
       'radio',
     ].includes(name);
-    if (floatingCompanionMinimized) {
+    const hiddenAtLoad = await page.evaluate(
+      () => sessionStorage.getItem('capture-companion-hidden') === '1'
+    );
+    if (hiddenAtLoad) {
+      const dot = await page
+        .getByRole('button', { name: 'Show the eyes', exact: true })
+        .boundingBox();
+      if (!dot || dot.x < 1500) throw new Error('The restore dot is not in the gutter');
+      if (await page.locator('.lia-eyes-widget [data-character]').count())
+        throw new Error('The companion was not hidden');
+    } else if (floatingCompanionMinimized) {
       await page.locator('.lia-eyes-widget').hover();
       await page.getByRole('button', { name: 'Hide the eyes', exact: true }).click();
       if (await page.locator('.lia-eyes-widget [data-character]').count())
@@ -313,10 +347,30 @@ async function capture(page: Page, input: CaptureInput) {
       throw new Error(`Wrong avatar in ${name}: ${JSON.stringify(avatar)}`);
     if (unexpected.length || errors.length)
       throw new Error(JSON.stringify({ name, unexpected, errors }));
+    // The shared measure: the companion on free ground, the flagship elements on screen, the
+    // screen filled (`shot-quality.ts`).
+    const spec = input.specs[name];
+    if (!spec) throw new Error(`No shot spec for ${name}`);
+    if (!floatingCompanionMinimized)
+      placements[name] = await place(page, spec, assess, { measureOnly: input.measureOnly });
     await page.mouse.move(2, 2);
-    await page.mouse.click(2, 74);
+    // A click outside releases a hovered control's tooltip, but would close an open dialog,
+    // which is what such a shot exists to show (the memory's edit form).
+    if (!(await page.getByRole('dialog').filter({ visible: true }).count()))
+      await page.mouse.click(2, 74);
     await page.waitForTimeout(400);
     await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+    const quality = await assess(page, spec);
+    if (
+      quality.covered.length ||
+      quality.veiled ||
+      quality.missing.length ||
+      quality.fill < spec.minFill
+    ) {
+      if (!input.measureOnly)
+        throw new Error(`Shot quality failed for ${name}: ${JSON.stringify(quality)}`);
+      qualityIssues.push({ name, quality });
+    }
     await page.screenshot({
       path: `${input.output}/${name}.png`,
       animations: 'disabled',
@@ -335,6 +389,7 @@ async function capture(page: Page, input: CaptureInput) {
       emails,
       avatarDomBoundsInViewport: avatar.visible.filter(item => item.presentation.visible).length,
       avatarPresentation: avatar.visible.map(item => item.presentation),
+      quality,
     });
   };
   const setMessages = async (body: ReturnType<typeof proofMessages>) => {
@@ -345,7 +400,7 @@ async function capture(page: Page, input: CaptureInput) {
 
   await setMessages(input.messages);
   await page.setViewportSize({ width: 1600, height: 1600 });
-  await ready('/en/dashboard/chat', 'Your launch review, ready to discuss');
+  await ready('/en/dashboard/chat', 'Atlas launch review · today at 10:00');
   await page.mouse.move(400, 500);
   await page.mouse.wheel(0, -2400);
   await page.locator('.lia-card.lia-file').waitFor({ state: 'visible' });
@@ -361,20 +416,15 @@ async function capture(page: Page, input: CaptureInput) {
   );
 
   await page.setViewportSize({ width: 1600, height: 1100 });
-  await setMessages(input.weatherMessages);
-  await ready('/en/dashboard/chat', 'Weather for your day in Lyon');
-  await page.locator('.lia-card.lia-weather').waitFor({ state: 'visible' });
-  await save(
-    'weather',
-    ['native weather card, current conditions, air quality and pollen visible on its main face'],
-    ['fictional weather observations; no provider called']
-  );
 
   await setMessages(input.approvalMessages);
+  // The person hid the eyes before the decision arrived: once shown, the decision lifts the
+  // chat's frosted panel above the companion, which no gesture can then reach.
+  await page.evaluate(() => sessionStorage.setItem('capture-companion-hidden', '1'));
   await page.route('**/api/v1/agents/hitl/pending', route =>
     route.fulfill({ json: input.pending })
   );
-  await ready('/en/dashboard/chat', 'A message ready for your review');
+  await ready('/en/dashboard/chat', 'Draft · to Studio North');
   await page.getByRole('button', { name: 'Confirm', exact: true }).waitFor({ state: 'visible' });
   await save(
     'approval',
@@ -382,6 +432,7 @@ async function capture(page: Page, input: CaptureInput) {
     ['draft contents; no decision submitted, no email sent']
   );
   await page.route('**/api/v1/agents/hitl/pending', route => route.fulfill({ json: null }));
+  await page.evaluate(() => sessionStorage.removeItem('capture-companion-hidden'));
 
   await ready(`/en/dashboard/spaces/${input.spaceId}`, 'Project Atlas');
   await page.getByText('Launch plan.pdf', { exact: true }).waitFor({ state: 'visible' });
@@ -392,7 +443,7 @@ async function capture(page: Page, input: CaptureInput) {
   );
 
   await setMessages(input.skillMessages);
-  await ready('/en/dashboard/chat', 'Shape your weekend, right here');
+  await ready('/en/dashboard/chat', 'Weekend in Lyon · 2 travellers, 2 nights');
   await page.waitForTimeout(700);
   // A real scroll cancels chat follow-to-bottom; iframe click auto-scrolling
   // can otherwise place its category controls beneath the sticky chat header.
@@ -526,7 +577,7 @@ async function capture(page: Page, input: CaptureInput) {
 
   await page.setViewportSize({ width: 1600, height: 1400 });
   await setMessages(input.geographicMessages.places);
-  await ready('/en/dashboard/chat', 'A place to consider, with the useful details');
+  await ready('/en/dashboard/chat', 'Near Place Bellecour');
   await page.locator('.lia-card.lia-place').getByText('Opening hours', { exact: true }).click();
   await page.locator('.lia-card.lia-place').getByText('Accessibility', { exact: true }).click();
   await page.locator('.lia-card.lia-place').getByText('Payment', { exact: true }).click();
@@ -551,7 +602,7 @@ async function capture(page: Page, input: CaptureInput) {
   // recorded 1280x600 image below its 400px cap, including Google's attribution.
   await page.setViewportSize({ width: 1100, height: 1100 });
   await setMessages(input.geographicMessages.maps);
-  await ready('/en/dashboard/chat', 'Your meeting point, with the map beside it');
+  await ready('/en/dashboard/chat', 'Let’s meet at');
   await page.mouse.move(400, 500);
   await page.mouse.wheel(0, -2400);
   await page.locator('.lia-route__map-image').waitFor({ state: 'visible' });
@@ -567,7 +618,7 @@ async function capture(page: Page, input: CaptureInput) {
 
   await page.setViewportSize({ width: 1100, height: 1300 });
   await setMessages(input.geographicMessages.routes);
-  await ready('/en/dashboard/chat', 'A walk from Bellecour to Part-Dieu');
+  await ready('/en/dashboard/chat', 'On foot · Bellecour to Part-Dieu');
   await page.mouse.move(400, 500);
   await page.mouse.wheel(0, -2400);
   await page.locator('.lia-card.lia-route .lia-collapsible').first().waitFor({ state: 'visible' });
@@ -599,6 +650,9 @@ async function capture(page: Page, input: CaptureInput) {
     unexpected,
     errors,
     mockedRequests: [...new Set(reads)],
+    placements,
+    qualityMode: input.measureOnly ? 'measure' : 'strict',
+    qualityIssues,
     names: [
       'dossier',
       'approval',
@@ -612,7 +666,6 @@ async function capture(page: Page, input: CaptureInput) {
       'places',
       'maps',
       'routes',
-      'weather',
     ],
   };
 }
@@ -624,36 +677,40 @@ export function createLandingProofCode(
   silentAudioPath: string,
   geography: { html: GeographicCardHtml; locationMapPath: string; routeMapPath: string },
   dossierCards: string,
-  weatherHtml: string
+  answers: ComposedAnswers,
+  measureOnly = false
 ): string {
-  if (PROOF_NAMES.length !== 13) throw new Error('Thirteen app proofs are required');
+  if (PROOF_NAMES.length !== 12) throw new Error('Twelve app proofs are required');
   const input: CaptureInput = {
     baseUrl,
     output,
     time: PROOF_TIME,
     routes: landingProofRoutes(),
     messages: proofMessages(
-      multiSourceResponse(dossierCards),
-      'Prepare Monday’s launch review using my project brief, supplier emails and meeting notes.'
+      answers['launch-review'] + dossierCards,
+      'Prepare this morning’s launch review from my project brief, the supplier’s mail and Friday’s minutes.'
     ),
     approvalMessages: proofMessages(
-      APPROVAL_RESPONSE,
-      'Draft a message to clarify the supplier’s delivery date. Ask me before sending it.'
+      answers.approval,
+      'Draft a message to Studio North to settle the delivery date. Ask me before sending it.'
     ),
-    skillMessages: skillMessages(skillFrame),
+    skillMessages: skillMessages(skillFrame, answers.skill),
     pending: PENDING_APPROVAL,
     spaceId: SPACE_ID,
     meetingId: MEETING_ID,
     radioId: RADIO_ID,
     silentAudioPath,
-    weatherMessages: proofMessages(
-      '<div class="lia-response"><h2>Weather for your day in Lyon</h2><p>A clear morning for your walk to the studio. Air quality is good and ragweed pollen is low.</p></div>' +
-        weatherHtml,
-      'What is the weather in Lyon, including air quality and pollen?'
-    ),
-    geographicMessages: geographicMessages(geography.html),
+    geographicMessages: geographicMessages(geography.html, answers),
     locationMapPath: geography.locationMapPath,
     routeMapPath: geography.routeMapPath,
+    specs: Object.fromEntries(
+      PROOF_NAMES.map(name => {
+        const spec = SHOT_SPECS[name];
+        if (!spec) throw new Error(`No shot spec for ${name}`);
+        return [name, spec];
+      })
+    ),
+    measureOnly,
   };
-  return `async (page) => (${capture.toString()})(page, ${JSON.stringify(input)})`;
+  return `async (page) => (${capture.toString()})(page, ${JSON.stringify(input)}, ${assessShot.toString()}, ${placeCompanion.toString()})`;
 }

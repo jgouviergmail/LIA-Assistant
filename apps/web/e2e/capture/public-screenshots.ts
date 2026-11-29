@@ -8,6 +8,8 @@ import {
   messages,
   publicScreenshotRoutes,
 } from './public-screenshot-data';
+import { assessShot, placeCompanion, type ShotSpec } from './shot-quality';
+import { SHOT_SPECS } from './shot-specs';
 
 interface CaptureInput {
   baseUrl: string;
@@ -17,9 +19,18 @@ interface CaptureInput {
   debug: typeof debugHistory;
   debugKey: string;
   skillMessages: ReturnType<typeof messages>;
+  /** What each shot must hold (`shot-specs.ts`). */
+  specs: Record<string, ShotSpec>;
+  /** A calibration run: what misses its spec is recorded, never published. */
+  measureOnly: boolean;
 }
 
-async function capture(page: Page, input: CaptureInput) {
+async function capture(
+  page: Page,
+  input: CaptureInput,
+  assess: typeof assessShot,
+  place: typeof placeCompanion
+) {
   const unexpected: string[] = [];
   const errors: string[] = [];
   const origin = new URL(input.baseUrl).origin;
@@ -107,7 +118,14 @@ async function capture(page: Page, input: CaptureInput) {
     { debug: input.debug, debugKey: input.debugKey, time: input.time }
   );
 
-  const report: { name: string; path: string; emails: string[] }[] = [];
+  const report: {
+    name: string;
+    path: string;
+    emails: string[];
+    quality: Awaited<ReturnType<typeof assessShot>> | null;
+  }[] = [];
+  const placements: Record<string, unknown> = {};
+  const qualityIssues: { name: string; quality: Awaited<ReturnType<typeof assessShot>> }[] = [];
   const assertMessageOrder = async (question: string, answer: string) => {
     const user = await page.getByText(question, { exact: true }).boundingBox();
     const assistant = await page.getByText(answer, { exact: true }).boundingBox();
@@ -150,7 +168,12 @@ async function capture(page: Page, input: CaptureInput) {
         document.querySelector('main')
     );
   };
-  const save = async (name: string, fullPage = false) => {
+  const save = async (
+    name: string,
+    fullPage = false,
+    /** A floating layer the shot shows, and the step that opens it again. */
+    layered?: { reopen: () => Promise<void>; layer?: 'toolbar' }
+  ) => {
     const minimized = ['dashboard-wide', 'dashboard-narrow'].includes(name);
     if (minimized && (await page.locator('.lia-eyes-widget [data-character]').count())) {
       await page.locator('.lia-eyes-widget').hover();
@@ -249,13 +272,35 @@ async function capture(page: Page, input: CaptureInput) {
       await page.waitForTimeout(160);
     }
     const widget = page.locator('.lia-eyes-widget .lia-eyes--xl');
-    if (
-      !['faq', 'dashboard-narrow', 'dashboard-wide'].includes(name) &&
-      !(await widget.filter({ visible: true }).count())
-    )
+    const companionShown = (await widget.filter({ visible: true }).count()) > 0;
+    if (!['faq', 'dashboard-narrow', 'dashboard-wide'].includes(name) && !companionShown)
       throw new Error(`Maximum-size robot missing in ${name}`);
+    // The shared measure: the companion on free ground, the flagship elements on screen, the
+    // screen filled (`shot-quality.ts`). A full-page shot has no fixed frame to hold.
+    const spec = input.specs[name];
+    let quality: Awaited<ReturnType<typeof assessShot>> | null = null;
+    if (spec) {
+      // A full-page shot stands whole in the viewport by now: the companion is placed in it.
+      if (companionShown)
+        placements[name] = await place(page, spec, assess, {
+          measureOnly: input.measureOnly,
+          reopen: layered?.reopen,
+          layer: layered?.layer,
+        });
+      quality = await assess(page, spec);
+      if (
+        quality.covered.length ||
+        quality.veiled ||
+        quality.missing.length ||
+        quality.fill < spec.minFill
+      ) {
+        if (!input.measureOnly)
+          throw new Error(`Shot quality failed for ${name}: ${JSON.stringify(quality)}`);
+        qualityIssues.push({ name, quality });
+      }
+    }
     await page.screenshot({ path, fullPage, animations: 'allow', caret: 'hide' });
-    report.push({ name, path, emails });
+    report.push({ name, path, emails, quality });
     if (fullPage && viewport) await page.setViewportSize(viewport);
   };
 
@@ -284,18 +329,38 @@ async function capture(page: Page, input: CaptureInput) {
   if ((await page.locator('.lia-card.lia-event').count()) !== 2)
     throw new Error('Daily agenda must use two authentic EventCard renderings');
   await assertMessageOrder(
-    'Help me prepare my day and show my next two appointments.',
-    'You have a clear plan for today: a design review this morning, then a short project check-in after lunch.'
+    'Prepare my day: my meetings, the mails to answer first and the weather.',
+    'Monday 12 October · Lyon'
   );
   await showChatStart();
   await save('chat');
+  // Words selected in an answer open the text menu: what LIA can do with them, there.
+  const textMenu = page.getByRole('toolbar', { name: 'Ask LIA about this text' });
+  const selectWords = async () => {
+    await page
+      .locator('.lia-callout p')
+      .filter({ hasText: 'A warning is in force' })
+      .first()
+      .evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      });
+    await textMenu.waitFor({ state: 'visible' });
+  };
+  await selectWords();
+  await save('chat-selection', false, { reopen: selectWords, layer: 'toolbar' });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
   await page.route('**/api/v1/system-settings/debug-panel-status', route =>
     route.fulfill({ json: { enabled: true, user_access_available: true } })
   );
   await ready('/en/dashboard/chat', 'Design review');
   await assertMessageOrder(
-    'Help me prepare my day and show my next two appointments.',
-    'You have a clear plan for today: a design review this morning, then a short project check-in after lunch.'
+    'Prepare my day: my meetings, the mails to answer first and the weather.',
+    'Monday 12 October · Lyon'
   );
   const separator = page.getByRole('separator', { name: 'Resize the debug panel' });
   await separator.waitFor({ state: 'visible' });
@@ -310,12 +375,12 @@ async function capture(page: Page, input: CaptureInput) {
     route.fulfill({ json: input.skillMessages })
   );
   await page.setViewportSize({ width: 1600, height: 1200 });
-  await ready('/en/dashboard/chat', 'Shape your weekend, right here');
+  await ready('/en/dashboard/chat', 'Weekend in Lyon · 2 travellers, 2 nights');
   const skill = page.frameLocator('iframe.lia-skill-app-widget__iframe');
   await skill.getByText('A weekend in Lyon', { exact: true }).waitFor({ state: 'visible' });
   await assertMessageOrder(
     'Create a visual budget studio for a weekend in Lyon: two travellers, two nights, and a budget I can adjust.',
-    'Shape your weekend, right here'
+    'Weekend in Lyon · 2 travellers, 2 nights'
   );
   const budget = skill.locator('#budget');
   if ((await budget.inputValue()) !== '760') throw new Error('Unexpected initial skill budget');
@@ -401,17 +466,54 @@ async function capture(page: Page, input: CaptureInput) {
   await save('settings-administration-llm');
   await ready('/en/faq', 'Frequently');
   await save('faq');
-  return { fixtureTime: input.time, captures: report, unexpected, errors };
+  return {
+    fixtureTime: input.time,
+    captures: report,
+    unexpected,
+    errors,
+    placements,
+    qualityMode: input.measureOnly ? 'measure' : 'strict',
+    qualityIssues,
+  };
 }
+
+/** Every shot of this campaign, in the order it takes them. */
+export const PUBLIC_NAMES = [
+  'homepage',
+  'dashboard-wide',
+  'dashboard-narrow',
+  'chat',
+  'chat-selection',
+  'chat-debug-panel',
+  'chat-interactive-skills',
+  'settings-preferences',
+  'settings-features',
+  'settings-administration',
+  'settings-features-memory',
+  'settings-features-psyche',
+  'settings-administration-oneclick',
+  'settings-administration-llm',
+  'faq',
+] as const;
 
 export function createCaptureCode(
   baseUrl: string,
   outputDir: string,
   skillFrame: { title: string; html: string; aspect_ratio: number },
-  eventCards: string
+  eventCards: string,
+  /** The composed answers `render_native_cards.py` held to the production normaliser. */
+  answers: Record<'day' | 'skill', string>,
+  measureOnly = false
 ): string {
+  const specs = Object.fromEntries(
+    PUBLIC_NAMES.map(name => {
+      const spec = SHOT_SPECS[name];
+      if (!spec) throw new Error(`No shot spec for ${name}`);
+      return [name, spec];
+    })
+  );
   const routes = [
-    ...publicScreenshotRoutes(eventCards).flatMap(route =>
+    ...publicScreenshotRoutes(eventCards, answers.day).flatMap(route =>
       route.json !== undefined
         ? [
             {
@@ -426,7 +528,7 @@ export function createCaptureCode(
     NOTHING_WAITING_DATA,
   ];
   const skillMessages = messages(
-    '<h2>Shape your weekend, right here</h2><p>A small Python skill prepares this interactive budget studio. Adjust the trip and watch the categories, total and remaining budget change together. These are example estimates; no booking prices were checked.</p><div class="lia-skill-app" data-registry-id="demo-weekend-budget"></div>',
+    `${answers.skill}<div class="lia-skill-app" data-registry-id="demo-weekend-budget"></div>`,
     {
       widgets: {
         'demo-weekend-budget': {
@@ -445,5 +547,5 @@ export function createCaptureCode(
     },
     'Create a visual budget studio for a weekend in Lyon: two travellers, two nights, and a budget I can adjust.'
   );
-  return `async (page) => (${capture.toString()})(page, ${JSON.stringify({ baseUrl, outputDir, time: CAPTURE_TIME, routes, debug: debugHistory, debugKey: DEBUG_HISTORY_KEY, skillMessages })})`;
+  return `async (page) => (${capture.toString()})(page, ${JSON.stringify({ baseUrl, outputDir, time: CAPTURE_TIME, routes, debug: debugHistory, debugKey: DEBUG_HISTORY_KEY, skillMessages, specs, measureOnly })}, ${assessShot.toString()}, ${placeCompanion.toString()})`;
 }

@@ -62,6 +62,7 @@ const at = (frame: number, sound: SfxName, volume: number): SfxCue => ({
 
 const CONTEXT = sectionFrom('context');
 const ACTION = sectionFrom('action');
+const INBOX = sectionFrom('inbox');
 const ANTICIPATE = sectionFrom('anticipate');
 const DEVICES = sectionFrom('devices');
 const LINKED = sectionFrom('linked');
@@ -111,6 +112,20 @@ export const SFX_CUES: SfxCue[] = [
 
   ...enumeration('act'),
 
+  // Inbox: the mails land, LIA classes each one, « À voir d'abord », the reply opened in one
+  // click, the promotion put back in its place for good (`scenes/Inbox.tsx`, origin +20).
+  at(INBOX - 4, 'whoosh-long', 0.4),
+  ...Array.from({ length: 8 }, (_, i) => at(INBOX + 20 + 18 + i * 9, 'tap', 0.55)),
+  ...Array.from({ length: 8 }, (_, i) => at(INBOX + 20 + 132 + i * 18, 'pop', 0.72)),
+  at(INBOX + 20 + 300, 'shimmer', 0.45),
+  at(INBOX + 20 + 450, 'click', 1.1),
+  at(INBOX + 20 + 458, 'swish', 0.5),
+  at(INBOX + 20 + 690, 'click', 0.9),
+  at(INBOX + 20 + 750, 'click', 0.8),
+  at(INBOX + 20 + 790, 'tap', 0.9),
+  at(INBOX + 20 + 840, 'click', 1.1),
+  at(INBOX + 20 + 850, 'success', 0.65),
+
   // Anticipate: LIA writes first, one tap, the run moves.
   at(ANTICIPATE - 4, 'whoosh-long', 0.4),
   at(ANTICIPATE + 62, 'notification', 0.85),
@@ -148,5 +163,6 @@ export const SFX_CUES: SfxCue[] = [
 export const DUCKS: Array<{ frame: number; gain: number }> = [
   { frame: ACTION + 180, gain: 0.62 },
   { frame: ACTION + 720, gain: 0.55 },
+  { frame: INBOX + 20 + 450, gain: 0.62 },
   { frame: ANTICIPATE + 180, gain: 0.6 },
 ];

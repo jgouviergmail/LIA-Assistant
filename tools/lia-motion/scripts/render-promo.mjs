@@ -8,6 +8,7 @@
  *   node scripts/render-promo.mjs audio                   # music + effects mix, -14 LUFS / -1.5 dBTP
  *   node scripts/render-promo.mjs mux                     # final MP4 + measurements
  *   node scripts/render-promo.mjs web                     # lighter review/web encode (CRF 20)
+ *   node scripts/render-promo.mjs beats                   # the landing's beat map, from the film's clock
  *
  * Exports go to exports/lia-motion/promo/ (ignored by Git). No render contacts
  * a LIA account or a provider: every screen and datum is fictitious.
@@ -25,7 +26,10 @@ const root = path.resolve(project, '../..');
 const output = path.join(root, 'exports/lia-motion/promo');
 const mode = process.argv[2] ?? 'stills';
 const args = process.argv.slice(3).map(Number);
-const SECONDS = 114;
+// The film's length is the timing module's: one declaration for the composition and the render.
+const { DURATION_SECONDS: SECONDS } = await import(
+  pathToFileURL(path.join(project, 'src/promo/timing.ts')).href
+);
 const FRAMES = SECONDS * 60;
 await mkdir(path.join(output, 'stills'), { recursive: true });
 await mkdir(path.join(output, 'chunks'), { recursive: true });
@@ -188,8 +192,37 @@ async function audio() {
   console.log(`mix ${final} (input ${json.input_i} LUFS, ${json.input_tp} dBTP)`);
 }
 
+/**
+ * The chunks the master is joined from: they must tile the film exactly, from frame 0 to its last
+ * frame, with no gap and no overlap. A chunk left by an earlier render (another length, a re-cut
+ * range) is refused by name, never joined: the cut at the film's length would keep its frames.
+ */
+function tilingChunks(names) {
+  const parsed = names.map((name) => {
+    const match = /^promo-(\d+)-(\d+)\.mp4$/.exec(name);
+    if (!match) throw new Error(`chunks/: ${name} is not a render chunk (promo-FROM-TO.mp4)`);
+    return { name, from: Number(match[1]), to: Number(match[2]) };
+  }).sort((a, b) => a.from - b.from || a.to - b.to);
+  const inventory = parsed.map((c) => `${c.name} [${c.from}-${c.to}]`).join(', ');
+  let next = 0;
+  for (const chunk of parsed) {
+    if (chunk.from !== next) {
+      const fault = chunk.from < next
+        ? `${chunk.name} overlaps frames already covered (up to ${next - 1})`
+        : `frames ${next}-${chunk.from - 1} are missing`;
+      throw new Error(
+        `chunks/ does not tile frames 0-${FRAMES - 1}: ${fault}. It holds ${inventory}. `
+          + 'Keep the chunks of ONE render there and move the others out.',
+      );
+    }
+    next = chunk.to + 1;
+  }
+  if (next !== FRAMES) throw new Error(`chunks/ ends at frame ${next - 1}, the film at ${FRAMES - 1}: render the rest first`);
+  return parsed.map((c) => c.name);
+}
+
 async function mux() {
-  const chunks = (await readdir(path.join(output, 'chunks'))).filter((n) => n.endsWith('.mp4')).sort();
+  const chunks = tilingChunks((await readdir(path.join(output, 'chunks'))).filter((n) => n.endsWith('.mp4')));
   const list = path.join(output, 'chunks.txt');
   await writeFile(list, chunks.map((n) => `file '${path.join(output, 'chunks', n).replaceAll('\\', '/')}'`).join('\n') + '\n');
   const master = path.join(output, 'lia-promo-fr-1080p60.mp4');
@@ -207,6 +240,16 @@ async function mux() {
   };
   await writeFile(path.join(output, 'verification.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(report);
+}
+
+/** The landing's beat map, as `src/promo/landing-beats.ts` derives it from the film's clock. */
+async function beats() {
+  const { SECTIONS, BEAT, FPS } = await import(pathToFileURL(path.join(project, 'src/promo/timing.ts')).href);
+  const { landingBeatMap } = await import(pathToFileURL(path.join(project, 'src/promo/landing-beats.ts')).href);
+  const map = landingBeatMap(SECTIONS, BEAT, FPS);
+  const destination = path.join(output, 'beats.json');
+  await writeFile(destination, `${JSON.stringify({ version: 1, beats: map })}\n`);
+  console.log({ file: destination, beats: map.length, first: map[0], last: map.at(-1) });
 }
 
 async function web() {
@@ -233,4 +276,5 @@ else if (mode === 'inspect') await inspect(args[0] ?? 0, args[1] ?? FRAMES - 1, 
 else if (mode === 'audio') await audio();
 else if (mode === 'mux') await mux();
 else if (mode === 'web') await web();
-else throw new Error('Use stills, sheet, inspect, render, audio, mux or web');
+else if (mode === 'beats') await beats();
+else throw new Error('Use stills, sheet, inspect, render, audio, mux, web or beats');

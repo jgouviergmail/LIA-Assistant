@@ -14,11 +14,12 @@
  * 76.0, ring-out to silence at 82.
  *
  * The film plays the recording with bars repeated on bar lines (`MUSIC_EDIT`):
- * the groove of 22-38 s again after 38 s (seam 0.996 similar), and the two-bar
- * alternation of 58-66 s twice after 66 s (0.997). The film lasts 114 s; its
- * landmarks: drop 8, riser 55-56 into the breakdown 56-64 (« Elle anticipe »),
- * fill 71-73 into « Partout avec toi », riser 103-104, build 104-108 under
- * « Tout est relié », final hit 108.0 on the closing line, silence at 114.
+ * the groove of 22-38 s twice more after 38 s (seam 0.996 similar), and the
+ * two-bar alternation of 58-66 s twice after 66 s (0.997). The film lasts 130 s;
+ * its landmarks: drop 8, the groove's fill 55-56 into the inbox scene (56-72),
+ * riser 71-72 into the breakdown 72-80 (« Elle anticipe »), fill 87-89 into
+ * « Partout avec toi », riser 119-120, build 120-124 under « Tout est relié »,
+ * final hit 124.0 on the closing line, silence at 130.
  */
 
 export const FPS = 60;
@@ -27,7 +28,7 @@ export const HEIGHT = 1080;
 /** Frames per beat at 120 BPM and 60 fps. */
 export const BEAT = 30;
 export const BAR = 4 * BEAT;
-export const DURATION_SECONDS = 114;
+export const DURATION_SECONDS = 130;
 export const TOTAL_FRAMES = DURATION_SECONDS * FPS;
 
 /** Frame of a beat counted from the start of the film (fractions allowed). */
@@ -40,6 +41,7 @@ export type SectionId =
   | 'know'
   | 'action'
   | 'act'
+  | 'inbox'
   | 'anticipate'
   | 'foresee'
   | 'devices'
@@ -57,14 +59,15 @@ export const SECTIONS: Record<SectionId, { start: number; beats: number }> = {
   know: { start: 48, beats: 16 },
   action: { start: 64, beats: 32 },
   act: { start: 96, beats: 16 },
-  anticipate: { start: 112, beats: 16 },
-  foresee: { start: 128, beats: 16 },
-  devices: { start: 144, beats: 8 },
-  channels: { start: 152, beats: 16 },
-  circle: { start: 168, beats: 12 },
-  control: { start: 180, beats: 16 },
-  linked: { start: 196, beats: 20 },
-  outro: { start: 216, beats: 12 },
+  inbox: { start: 112, beats: 32 },
+  anticipate: { start: 144, beats: 16 },
+  foresee: { start: 160, beats: 16 },
+  devices: { start: 176, beats: 8 },
+  channels: { start: 184, beats: 16 },
+  circle: { start: 200, beats: 12 },
+  control: { start: 212, beats: 16 },
+  linked: { start: 228, beats: 20 },
+  outro: { start: 248, beats: 12 },
 };
 
 export const sectionFrom = (id: SectionId): number => beat(SECTIONS[id].start);
@@ -73,6 +76,8 @@ export const sectionLength = (id: SectionId): number => beat(SECTIONS[id].beats)
 /** Source spans of the soundtrack in playback order (seconds of the recording). */
 export const MUSIC_EDIT: ReadonlyArray<{ from: number; to: number | null }> = [
   { from: 0, to: 38 },
+  { from: 22, to: 38 },
+  // The inbox scene's pass: the same groove once more, its fill landing on the cut.
   { from: 22, to: 38 },
   { from: 38, to: 66 },
   { from: 58, to: 66 },

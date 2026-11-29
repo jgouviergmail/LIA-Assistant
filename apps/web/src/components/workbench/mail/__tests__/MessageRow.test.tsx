@@ -87,11 +87,20 @@ describe('MessageRow — what it says of itself', () => {
   });
 
   it('keeps them at the end of a single line', () => {
-    row({ density: 'compact' });
+    row({ density: 'compact', narrow: false });
     const link = screen.getByRole('link', { name: /Budget meeting/ });
 
     expect(within(link).queryByRole('img', { name: 'workbench.mail.has_attachments' })).toBeNull();
     expect(screen.getByRole('img', { name: 'workbench.mail.has_attachments' })).toBeInTheDocument();
+  });
+
+  it('draws a compact row in full beside the open message, where one line cannot hold it', () => {
+    // About 320 px at `xl`: a 160-px sender column left the subject no room (2026-11-29).
+    row({ density: 'compact', narrow: true });
+    const link = screen.getByRole('link', { name: /Budget meeting/ });
+    const files = within(link).getByRole('img', { name: 'workbench.mail.has_attachments' });
+
+    expect(precedes(files, within(link).getByText('Claire Martin'))).toBe(true);
   });
 
   it('draws no empty place before the sender when it carries nothing', () => {

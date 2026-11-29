@@ -3,18 +3,298 @@
   "language": "en",
   "timezone": "Europe/Paris",
   "publicAgendaHtml": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-event lia-event--accepted \"><div class=\"lia-event__invitation\"><div class=\"lia-event__date-sheet\"><span class=\"lia-event__date-weekday\">Monday</span><strong>12</strong><span>October</span><span>2026</span></div><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">event_available</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__overline\"><span class=\"lia-chip lia-chip--green\"><span class=\"material-symbols-outlined\">check_circle</span>Accepted</span></div><a class=\"lia-card-top__title\" href=\"https://example.test/calendar/design-review\" target=\"_blank\" rel=\"noopener noreferrer\">Design review</a></div></div></div><div class=\"lia-event__schedule\"><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--time\"><span class=\"material-symbols-outlined\">schedule</span>10:00 AM - 11:00 AM</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">timer</span>1 hour</span></div></div><div style=\"margin-top:var(--lia-space-sm)\"><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\" style=\"font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20;color:#ef4444\">location_on</span><a href=\"https://www.google.com/maps/dir/?api=1&destination=Demo%20Studio%20%E2%80%94%20meeting%20room%20A\" target=\"_blank\">Demo Studio — meeting room A</a></div></div><div class=\"lia-event__organizer\"><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">person</span><span>Organized by <a href=\"mailto:morgan@example.test\">Morgan Demo</a><span class=\"lia-event__organizer-email\"> morgan@example.test</span></span></div></div><div class=\"lia-event__participants\"><div class=\"lia-event__participants-heading\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">group</span></span><span>3 Participants</span></div><ul class=\"lia-event__participants-list\"><li class=\"lia-event__participant lia-event__participant--accepted\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">check_circle</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:alex@example.test\">Alex Demo</a><span class=\"lia-part-item__email\">alex@example.test</span><span class=\"lia-event__participant-state\">Accepted</span></span></li><li class=\"lia-event__participant lia-event__participant--accepted\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">check_circle</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:morgan@example.test\">Morgan Demo</a><span class=\"lia-part-item__email\">morgan@example.test</span><span class=\"lia-event__participant-state\">Accepted</span></span></li><li class=\"lia-event__participant lia-event__participant--tentative\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">help</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:sam@example.test\">Sam Demo</a><span class=\"lia-part-item__email\">sam@example.test</span><span class=\"lia-event__participant-state\">Tentative</span></span></li></ul></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Details</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">calendar_month</span><span>Busy</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">calendar_month</span><span>Private</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Start: Monday, October 12, 2026 at 10:00 AM (Europe/Paris)</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>End: Monday, October 12, 2026 at 11:00 AM (Europe/Paris)</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Original time zone: Europe/Paris</span></div><div class=\"lia-desc-block\">Review the new concept, collect feedback and agree on the next design iteration. Bring the annotated prototype and the accessibility checklist.</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">notifications</span><span>Notification · 15 minutes before</span></div></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://example.test/calendar/design-review\" class=\"lia-action-btn lia-action-btn--events\" target=\"_blank\" rel=\"noopener\" data-card-open=\"true\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span>View</a><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=Demo%20Studio%20%E2%80%94%20meeting%20room%20A\" class=\"lia-action-btn lia-action-btn--events\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions</span></span>Directions</a></div></div>\n<div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-event lia-event--accepted \"><div class=\"lia-event__invitation\"><div class=\"lia-event__date-sheet\"><span class=\"lia-event__date-weekday\">Monday</span><strong>12</strong><span>October</span><span>2026</span></div><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">event_available</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__overline\"><span class=\"lia-chip lia-chip--green\"><span class=\"material-symbols-outlined\">check_circle</span>Accepted</span></div><a class=\"lia-card-top__title\" href=\"https://example.test/calendar/project-check-in\" target=\"_blank\" rel=\"noopener noreferrer\">Project check-in</a></div></div></div><div class=\"lia-event__schedule\"><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--time\"><span class=\"material-symbols-outlined\">schedule</span>2:30 PM - 3:00 PM</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">timer</span>30 min</span></div></div><div style=\"margin-top:var(--lia-space-sm)\"><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\" style=\"font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20;color:#ef4444\">location_on</span><a href=\"https://www.google.com/maps/dir/?api=1&destination=Video%20call\" target=\"_blank\">Video call</a></div></div><div class=\"lia-event__organizer\"><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">person</span><span>Organized by <a href=\"mailto:morgan@example.test\">Morgan Demo</a><span class=\"lia-event__organizer-email\"> morgan@example.test</span></span></div></div><div class=\"lia-event__participants\"><div class=\"lia-event__participants-heading\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">group</span></span><span>3 Participants</span></div><ul class=\"lia-event__participants-list\"><li class=\"lia-event__participant lia-event__participant--accepted\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">check_circle</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:alex@example.test\">Alex Demo</a><span class=\"lia-part-item__email\">alex@example.test</span><span class=\"lia-event__participant-state\">Accepted</span></span></li><li class=\"lia-event__participant lia-event__participant--accepted\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">check_circle</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:morgan@example.test\">Morgan Demo</a><span class=\"lia-part-item__email\">morgan@example.test</span><span class=\"lia-event__participant-state\">Accepted</span></span></li><li class=\"lia-event__participant lia-event__participant--tentative\"><span class=\"lia-event__participant-icon\" aria-hidden=\"true\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">help</span></span></span><span class=\"lia-event__participant-info\"><a href=\"mailto:sam@example.test\">Sam Demo</a><span class=\"lia-part-item__email\">sam@example.test</span><span class=\"lia-event__participant-state\">Tentative</span></span></li></ul></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Details</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">calendar_month</span><span>Busy</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">calendar_month</span><span>Private</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Start: Monday, October 12, 2026 at 2:30 PM (Europe/Paris)</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>End: Monday, October 12, 2026 at 3:00 PM (Europe/Paris)</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Original time zone: Europe/Paris</span></div><div class=\"lia-desc-block\">Share progress, surface blockers and confirm the owners of this week’s follow-ups. Demonstration meeting; no invitation has been sent.</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">notifications</span><span>Notification · 15 minutes before</span></div></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://example.test/calendar/project-check-in\" class=\"lia-action-btn lia-action-btn--events\" target=\"_blank\" rel=\"noopener\" data-card-open=\"true\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span>View</a><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=Video%20call\" class=\"lia-action-btn lia-action-btn--events\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions</span></span>Directions</a></div></div><hr class=\"lia-response-separator\">",
-  "dossierHtml": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"files\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">folder</span></span> Files</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-file lia-file--pdf \"><div class=\"lia-file__tab\"><div class=\"lia-chip-row lia-chip-row--sep-bottom\"><span class=\"lia-chip lia-chip--red\"><span class=\"material-symbols-outlined\">picture_as_pdf</span>PDF</span><span class=\"lia-chip lia-chip--indigo\"><span class=\"material-symbols-outlined\">group</span>Shared</span></div></div><div class=\"lia-file__sheet\"><div class=\"lia-file__record\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--red\"><span class=\"material-symbols-outlined\">picture_as_pdf</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"https://example.test/documents/launch-plan\" target=\"_blank\" rel=\"noopener noreferrer\">Launch plan.pdf</a></div></div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">folder</span>Project Atlas / Planning</div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">straighten</span>410 KB · Alex Demo (alex@example.test)</div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">edit</span>Modified: Friday, October 9, 2026 at 2:00 PM</div></div></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>See more</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-file__extended\"><div class=\"lia-file__detail-item\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">edit_note</span></span><div class=\"lia-card-text\">Approved scope and launch checklist. Target delivery: 19 October. Supplier confirmation is still required.</div></div><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>Shared</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://example.test/documents/launch-plan\" class=\"lia-action-btn lia-action-btn--files\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">description</span></span>View</a><button type=\"button\" class=\"lia-action-btn lia-action-btn--files\" data-action=\"delete\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Delete</button></div></div>\n  </div>\n</div>\n<hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"emails\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">mail</span></span> Emails</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-email lia-email--read  \"><div class=\"lia-email__overview\"><div class=\"lia-card-top lia-email__head\"><div class=\"lia-illus lia-illus--gray\"><span>AD</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__overline\"><span class=\"lia-email__signals\"><span class=\"lia-chip lia-chip--thread\"><span class=\"material-symbols-outlined\">forum</span>2</span></span><span class=\"lia-email__marks\"><span class=\"lia-chip\">Normal</span></span></div><a class=\"lia-card-top__title lia-email__subject\" href=\"https://example.test/mail/supplier-date\" target=\"_blank\" rel=\"noopener noreferrer\">Atlas delivery date · 22 October proposed</a><div class=\"lia-card-top__subtitle\">Friday at 3:30 PM</div></div></div><div class=\"lia-email__from\"><a class=\"lia-email__sender\" href=\"mailto:supplier@example.test\">Atlas supplier · demo</a><span class=\"lia-email__address\">supplier@example.test</span></div><p class=\"lia-email__snippet\">We can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October.</p></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>See more</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-sec lia-sec--first\"><div class=\"lia-illus-sm lia-illus--indigo\"><span class=\"material-symbols-outlined\">person</span></div><span class=\"lia-sec__label\">Recipients</span></div><div class=\"lia-part-list\"><div class=\"lia-part-item\"><a href=\"mailto:alex@example.test\">Alex Demo</a><span class=\"lia-part-item__email\">alex@example.test</span></div></div><div class=\"lia-sec\"><div class=\"lia-illus-sm lia-illus--indigo\"><span class=\"material-symbols-outlined\">description</span></div><span class=\"lia-sec__label\">Email content</span></div><div class=\"lia-email-original\" data-message-id=\"proof-supplier-date\"><div class=\"lia-desc-block\">Hello Alex,<br><br>We can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October. The agreed scope and checklist remain unchanged.<br><br>Thank you,<br>The demo supplier team</div></div></div></details></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"reply\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">reply</span></span>Reply</button><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"forward\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">forward</span></span>Fwd</button><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"delete_email\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Delete</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>",
+  "dossierHtml": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"files\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">folder</span></span> Files</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-file lia-file--pdf \"><div class=\"lia-file__tab\"><div class=\"lia-chip-row lia-chip-row--sep-bottom\"><span class=\"lia-chip lia-chip--red\"><span class=\"material-symbols-outlined\">picture_as_pdf</span>PDF</span><span class=\"lia-chip lia-chip--indigo\"><span class=\"material-symbols-outlined\">group</span>Shared</span></div></div><div class=\"lia-file__sheet\"><div class=\"lia-file__record\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--red\"><span class=\"material-symbols-outlined\">picture_as_pdf</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"https://example.test/documents/launch-plan\" target=\"_blank\" rel=\"noopener noreferrer\">Launch plan.pdf</a></div></div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">folder</span>Project Atlas / Planning</div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">straighten</span>410 KB · Alex Demo (alex@example.test)</div><div class=\"lia-file-meta\"><span class=\"material-symbols-outlined\">edit</span>Modified: Friday, October 9, 2026 at 2:00 PM</div></div></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>See more</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-file__extended\"><div class=\"lia-file__detail-item\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">edit_note</span></span><div class=\"lia-card-text\">Approved scope and launch checklist. Target delivery: 19 October. Supplier confirmation is still required.</div></div><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>Shared</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://example.test/documents/launch-plan\" class=\"lia-action-btn lia-action-btn--files\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">description</span></span>View</a><button type=\"button\" class=\"lia-action-btn lia-action-btn--files\" data-action=\"delete\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Delete</button></div></div>\n  </div>\n</div>\n<hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"emails\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">mail</span></span> Emails</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-email lia-email--read  \"><div class=\"lia-email__overview\"><div class=\"lia-card-top lia-email__head\"><div class=\"lia-illus lia-illus--gray\"><span>SN</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__overline\"><span class=\"lia-email__signals\"><span class=\"lia-chip lia-chip--thread\"><span class=\"material-symbols-outlined\">forum</span>2</span></span><span class=\"lia-email__marks\"><span class=\"lia-chip\">Normal</span></span></div><a class=\"lia-card-top__title lia-email__subject\" href=\"https://example.test/mail/supplier-date\" target=\"_blank\" rel=\"noopener noreferrer\">Supplier delivery — updated schedule</a><div class=\"lia-card-top__subtitle\">Today at 7:10 AM</div></div></div><div class=\"lia-email__from\"><a class=\"lia-email__sender\" href=\"mailto:studio@example.test\">Studio North</a><span class=\"lia-email__address\">studio@example.test</span></div><p class=\"lia-email__snippet\">We can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today.</p></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>See more</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><div class=\"lia-sec lia-sec--first\"><div class=\"lia-illus-sm lia-illus--indigo\"><span class=\"material-symbols-outlined\">person</span></div><span class=\"lia-sec__label\">Recipients</span></div><div class=\"lia-part-list\"><div class=\"lia-part-item\"><a href=\"mailto:alex@example.test\">Alex Demo</a><span class=\"lia-part-item__email\">alex@example.test</span></div></div><div class=\"lia-sec\"><div class=\"lia-illus-sm lia-illus--indigo\"><span class=\"material-symbols-outlined\">description</span></div><span class=\"lia-sec__label\">Email content</span></div><div class=\"lia-email-original\" data-message-id=\"proof-supplier-date\"><div class=\"lia-desc-block\">Hello Alex,<br><br>We can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today; after that, the next window opens on 29 October. The agreed scope and checklist remain unchanged.<br><br>Thank you,<br>Studio North</div></div></div></details></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"reply\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">reply</span></span>Reply</button><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"forward\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">forward</span></span>Fwd</button><button type=\"button\" class=\"lia-action-btn lia-action-btn--email\" data-action=\"delete_email\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Delete</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>",
   "geography": {
-    "places": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-place--open \"><div class=\"lia-place__sheet\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">coffee</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"https://www.google.com/maps/search/?api=1&amp;query=Caf%C3%A9%20des%20Rives%20%C2%B7%20demo%2C%208%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" target=\"_blank\">Café des Rives · demo</a></div></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--indigo\">Coffee &amp; light breakfast</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">payments</span>8–16 €</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">directions</span>450 m from Bellecour</span><span class=\"lia-chip lia-chip--stars\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined lia-chip__star-empty\" aria-hidden=\"true\">star</span> 4.7/5 (128)</span></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--green\"><span class=\"material-symbols-outlined\">check_circle</span>Open</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">schedule</span>Closes at 6:00 PM · Monday, October 12, 2026 · Europe/Paris</span></div><div class=\"lia-place__address\"><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">location_on</span><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=8%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" target=\"_blank\">8 rue de la Barre, 69002 Lyon</a></div></div><p class=\"lia-place__summary\">A calm morning stop near the river. Fictional venue, rating and opening hours for this demonstration.</p><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Opening hours</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><p class=\"lia-place-hours__timezone\">Place-local hours · Europe/Paris</p><div class=\"lia-kv-rows\"><div class=\"lia-kv-row\"><span class=\"lia-kv-row__key\">Monday–Friday</span><span class=\"lia-kv-row__value\">08:00–18:00</span></div><div class=\"lia-kv-row\"><span class=\"lia-kv-row__key\">Saturday–Sunday</span><span class=\"lia-kv-row__value\">09:00–17:00</span></div></div></div></details></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Accessibility</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>♿ Wheelchair accessible entrance</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div><div class=\"lia-availability-row\"><dt>♿ Wheelchair accessible seating</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></details></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Payment</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>💳 Credit cards accepted</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div><div class=\"lia-availability-row\"><dt>📱 Contactless payment</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></details></div><div class=\"lia-place-source\"><span class=\"lia-google-attribution\" translate=\"no\">Google Maps</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=8%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" class=\"lia-action-btn lia-action-btn--places\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions</span></span>Directions</a></div></div><hr class=\"lia-response-separator\">",
+    "places": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-place--open \"><div class=\"lia-place__sheet\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">coffee</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"https://www.google.com/maps/search/?api=1&amp;query=Caf%C3%A9%20des%20Rives%20%C2%B7%20demo%2C%208%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" target=\"_blank\">Café des Rives · demo</a></div></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--indigo\">Coffee &amp; light breakfast</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">payments</span>8–16 €</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">directions</span>450 m from Bellecour</span><span class=\"lia-chip lia-chip--stars\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined\" aria-hidden=\"true\">star</span><span class=\"material-symbols-outlined lia-chip__star-empty\" aria-hidden=\"true\">star</span> 4.7/5 (128)</span></div><div class=\"lia-chip-row\"><span class=\"lia-chip lia-chip--green\"><span class=\"material-symbols-outlined\">check_circle</span>Open</span><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">schedule</span>Closes at 6:00 PM · Monday, October 12, 2026 · Europe/Paris</span></div><div class=\"lia-place__address\"><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">location_on</span><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=8%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" target=\"_blank\">8 rue de la Barre, 69002 Lyon</a></div></div><p class=\"lia-place__summary\">A calm morning stop by the river, with pastries baked every morning.</p><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Opening hours</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><p class=\"lia-place-hours__timezone\">Place-local hours · Europe/Paris</p><div class=\"lia-kv-rows\"><div class=\"lia-kv-row\"><span class=\"lia-kv-row__key\">Monday–Friday</span><span class=\"lia-kv-row__value\">08:00–18:00</span></div><div class=\"lia-kv-row\"><span class=\"lia-kv-row__key\">Saturday–Sunday</span><span class=\"lia-kv-row__value\">09:00–17:00</span></div></div></div></details></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Accessibility</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>♿ Wheelchair accessible entrance</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div><div class=\"lia-availability-row\"><dt>♿ Wheelchair accessible seating</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></details></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Payment</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-availability-list\"><div class=\"lia-availability-row\"><dt>💳 Credit cards accepted</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div><div class=\"lia-availability-row\"><dt>📱 Contactless payment</dt><dd><span data-availability=\"true\" class=\"lia-availability\"><span class=\"material-symbols-outlined\" aria-hidden=\"true\">check_circle</span>Yes</span></dd></div></dl></div></details></div><div class=\"lia-place-source\"><span class=\"lia-google-attribution\" translate=\"no\">Google Maps</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=8%20rue%20de%20la%20Barre%2C%2069002%20Lyon\" class=\"lia-action-btn lia-action-btn--places\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions</span></span>Directions</a></div></div><hr class=\"lia-response-separator\">",
     "maps": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon, France&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.8320&amp;zoom=14&amp;width=640&amp;height=300&amp;width=800&amp;height=400\" alt=\"Open in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon, France</a></p><div class=\"lia-location__coordinates\"><dl><div><dt>Latitude</dt><dd>45.757800</dd></div><div><dt>Longitude</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Directions</a></div></div><hr class=\"lia-response-separator\">",
     "routes": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-route \"><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=Lyon%20Part-Dieu%20station&amp;travelmode=walking&amp;origin=Place%20Bellecour%2C%20Lyon\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-routes/static-map?polyline=u%60hvGsxn%5C~%40%60%40aAiH%5BoA%3FU_%40QXkBrAiHLk%40LUKW%5CuBj%40cDTe%40VuAD_%40%5CeB%40k%40Tc%40%5C%7BAIKCMY%5D%7B%40W%7D%40MAAMCWBaBMC_BUoG%5DuMUiG%5ByMq%40yUyBRCg%40EqBa%40gJa%40wHGq%40e%40a%40WqFoB%5EsBNEAF%5DBCCm%40E_C%40oABCJBdBH%3FYOE%3F%7D%40&amp;origin=45.7578,4.8320&amp;dest=45.7606,4.8596&amp;width=640&amp;height=300&amp;width=800&amp;height=400\" alt=\"Open in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--green\"><span class=\"material-symbols-outlined\">directions_walk</span></div><div class=\"lia-card-top__info\"><span class=\"lia-card-top__title\">→ Lyon Part-Dieu station</span><div class=\"lia-card-top__subtitle\">On foot</div></div></div><dl class=\"lia-route-summary\"><div><dt>Duration</dt><dd>38 min</dd></div><div><dt>Distance</dt><dd>2.685 km</dd></div></dl><div class=\"lia-route__endpoints\"><div class=\"lia-route__endpoint\"><span class=\"lia-route__endpoint-icon\"><span class=\"lia-icon lia-icon--sm lia-icon--route\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">flag</span></span></span><div class=\"lia-route__endpoint-content\"><span class=\"lia-route__endpoint-label\">From</span><span class=\"lia-route__endpoint-value\">Place Bellecour, Lyon</span></div></div></div><div class=\"lia-collapsible-wrapper\"><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>Steps (17)</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><ol class=\"lia-route__steps\"><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">1</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Head south</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">38 m · 29 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">2</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left toward Pl. Bellecour</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">164 m · 2 min 12 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">3</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left onto Pl. Bellecour</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">12 m · 10 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">4</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn right onto Rue de la Barre</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">174 m · 2 min 40 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">5</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Continue onto Pont de la Guillotière</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">332 m · 4 min 50 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">6</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left toward Quai Victor Augagneur</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">105 m · 1 min 22 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">7</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn right toward Quai Victor Augagneur</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">5 m · 4 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">8</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left onto Quai Victor Augagneur</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">73 m · 58 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">9</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn right onto Rue Chaponnay</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">895 m · 12 min 40 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">10</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left toward Rue Mazenod</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">68 m · 55 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">11</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn right onto Rue Mazenod</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">8 m · 7 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">12</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Continue onto Rue Dr Bouchut</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">455 m · 6 min 25 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">13</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left onto Bd Marius Vivier Merle</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">131 m · 1 min 41 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">14</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn right onto Rue Servient\nParts of this road are closed 8:00 AM – 5:00 PM</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">10 m · 10 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">15</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Turn left onto Bd Marius Vivier Merle</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">23 m · 35 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">16</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Continue onto Pl. Charles Béraudier</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">92 m · 1 min 17 s</p></div></details></li><li class=\"lia-route__step lia-route__step--walk\"><span class=\"lia-route__step-number\" aria-hidden=\"true\">17</span><details class=\"lia-route-step\"><summary><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">directions_walk</span></span><span class=\"lia-route__step-instruction\">Slight right to stay on Pl. Charles Béraudier</span></summary><div class=\"lia-route-step__detail\"><p class=\"lia-route__step-distance\">101 m · 1 min 25 s</p></div></details></li></ol></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/dir/?api=1&amp;destination=Lyon%20Part-Dieu%20station&amp;travelmode=walking&amp;origin=Place%20Bellecour%2C%20Lyon\" class=\"lia-action-btn lia-action-btn--route\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Open in Maps</a></div></div><hr class=\"lia-response-separator\">"
   },
-  "weatherHtml": "<hr class=\"lia-response-separator\"><div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-weather lia-weather--sunny \"><div class=\"lia-weather__layout\"><div class=\"lia-weather__left\"><span class=\"lia-weather__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span></span><span class=\"lia-weather__temp\">21°C</span><div class=\"lia-weather__desc\">Clear sky</div></div><div class=\"lia-weather__right\"><div class=\"lia-weather__date\">Today</div><div class=\"lia-weather__city\">Lyon</div><div class=\"lia-weather__environment\"><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">air</span><span>Air Quality: Good (AQI (FR))</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">allergy</span><span>Pollen: Ragweed Low</span></div></div></div></div><div class=\"lia-weather__stats\"><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">thermostat</span></span></span><span class=\"lia-weather__stat-label\">Feels like</span><span class=\"lia-weather__stat-value\">20°C</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">water_drop</span></span></span><span class=\"lia-weather__stat-label\">Humidity</span><span class=\"lia-weather__stat-value\">54%</span></div><div class=\"lia-weather__stat\"><span class=\"lia-weather__stat-icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">air</span></span></span><span class=\"lia-weather__stat-label\">Wind</span><span class=\"lia-weather__stat-value\">8 km/h</span></div></div><div class=\"lia-collapsible-wrapper\"><hr class=\"lia-separator lia-separator--collapsible\" /><details class=\"lia-collapsible\"><summary class=\"lia-collapsible__trigger\"><span>See more</span><span class=\"lia-collapsible__icon\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">expand_more</span></span></span></summary><div class=\"lia-collapsible__content\"><dl class=\"lia-weather-details\"><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">light_mode</span></span><span class=\"lia-weather-detail__name\">UV Index</span></dt><dd class=\"lia-weather-detail__value\">3 <span class=\"lia-weather-detail__band\">Moderate</span></dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">visibility</span></span><span class=\"lia-weather-detail__name\">Visibility</span></dt><dd class=\"lia-weather-detail__value\">10 km</dd></div><div class=\"lia-weather-detail\"><dt class=\"lia-weather-detail__label\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">filter_drama</span></span><span class=\"lia-weather-detail__name\">Cloud cover</span></dt><dd class=\"lia-weather-detail__value\">10%</dd></div></dl></div></details></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/search?q=weather+Lyon\" class=\"lia-action-btn lia-action-btn--weathers\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">date_range</span></span>Forecast</a></div></div><hr class=\"lia-response-separator\">",
   "skillFrame": {
     "title": "Weekend Budget Studio",
     "aspect_ratio": 1.65,
     "html": "<!DOCTYPE html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; img-src data: https:; font-src https:; connect-src 'none'; frame-src 'none';\"><!doctype html>\n<html lang=\"en\" data-theme=\"light\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<style>\n*{box-sizing:border-box}body{margin:0;padding:22px;background:#f8fbfc;color:#183342;font:14px system-ui,sans-serif}\nheader{display:flex;align-items:start;justify-content:space-between;gap:16px;margin-bottom:20px}\nh1{font-size:24px;line-height:1.15;margin:4px 0 8px;letter-spacing:-.7px}p{margin:0;color:#536d79;line-height:1.5}\n.tag{display:inline-block;padding:6px 10px;border-radius:8px;background:#dcf1ed;color:#176657;font-size:12px;font-weight:650}\n.layout{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:start}\n.overview{display:flex;align-items:center;gap:14px;background:white;padding:14px;border:1px solid #dce8ed;border-radius:14px}\n.ring{width:174px;height:174px;flex:none;position:relative}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}\n.total{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}\n.total strong{font-size:30px;letter-spacing:-1px}.total span{color:#617784;font-size:11px;margin-top:2px}\n.margin{font-size:25px;font-weight:750;color:#176657}.margin.over{color:#b13f32}\n.detail{margin-top:15px}.row{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:9px;margin:10px 0;font-size:13px}\n.dot{width:8px;height:8px;border-radius:50%}.row b{font-variant-numeric:tabular-nums}.bar{height:4px;background:#e7eef1;border-radius:3px;margin:-4px 0 12px 19px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}\nfieldset{border:0;margin:0;padding:0}legend{font-size:15px;font-weight:700;margin-bottom:14px}\nlabel{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600}\noutput{font-size:14px;color:#126f94;font-variant-numeric:tabular-nums}\ninput[type=range]{width:100%;accent-color:#147f9c;margin:9px 0 18px;cursor:pointer}\ninput:focus-visible{outline:3px solid #83c6e1;outline-offset:3px}\n.plan{border-top:1px solid #dce8ed;padding-top:13px;margin-top:2px;display:grid;gap:10px}\n.day{display:grid;grid-template-columns:36px 1fr;gap:9px;align-items:center;font-size:12px}\n.num{display:grid;place-items:center;width:32px;height:32px;background:#e4f1f7;border-radius:9px;color:#176487;font-weight:750}\n.day b{display:block;margin-bottom:2px;font-size:13px}.day small{color:#617784}\nfooter{border-top:1px solid #dce8ed;margin-top:18px;padding-top:11px;display:flex;justify-content:space-between;gap:12px;font-size:11px;color:#617784}\n@media(max-width:560px){body{padding:16px}.layout{grid-template-columns:1fr}.overview{justify-content:center}.ring{width:154px;height:154px}footer{display:block}}\n</style></head><body>\n<header><div><h1>A weekend in Lyon</h1><p>Shape the trip. See what changes.</p></div><span class=\"tag\">Budget studio</span></header>\n<main class=\"layout\">\n<section aria-label=\"Trip budget breakdown\">\n<div class=\"overview\">\n<div class=\"ring\"><svg viewBox=\"0 0 180 180\" role=\"img\" aria-label=\"Trip spending by category\" id=\"chart\"></svg>\n<div class=\"total\"><strong id=\"total\">€584</strong><span>estimated trip</span></div></div>\n<div><p id=\"margin-label\">Room in your budget</p><div id=\"margin\" class=\"margin\">€176</div><p id=\"per-person\">€292 per person</p><p id=\"stay\">2 travellers · 2 nights</p></div>\n</div><div id=\"breakdown\" class=\"detail\" aria-live=\"polite\"></div>\n</section>\n<section aria-label=\"Adjust your trip\"><fieldset><legend>Make it your weekend</legend>\n<label for=\"travellers\">Travellers <output id=\"travellers-value\">2</output></label>\n<input id=\"travellers\" type=\"range\" min=\"1\" max=\"6\" value=\"2\">\n<label for=\"nights\">Nights away <output id=\"nights-value\">2</output></label>\n<input id=\"nights\" type=\"range\" min=\"1\" max=\"5\" value=\"2\">\n<label for=\"budget\">Total budget <output id=\"budget-value\">€760</output></label>\n<input id=\"budget\" type=\"range\" min=\"400\" max=\"1800\" step=\"20\" value=\"760\">\n</fieldset><div class=\"plan\">\n<div class=\"day\"><span class=\"num\">01</span><div><b>Old Lyon &amp; the riverside</b><small>Train arrival, neighbourhood walk, dinner</small></div></div>\n<div class=\"day\"><span class=\"num\">02</span><div><b>Food hall &amp; city views</b><small>Local transport, market lunch, museum</small></div></div>\n</div></section></main>\n<footer><span>Example estimates · no booking prices checked</span><span>Adjustments calculate here instantly</span></footer>\n<script>\n(function(){\nvar euro=new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});\nvar ids=['travellers','nights','budget'];\nfunction money(n){return euro.format(n)}\nfunction update(){\nvar people=Number(document.getElementById('travellers').value);\nvar nights=Number(document.getElementById('nights').value);\nvar budget=Number(document.getElementById('budget').value);\nvar costs=[['Train travel',48*people,'#147f9c'],['Accommodation',110*nights,'#3455b0'],['Food & coffee',26*people*(nights+1),'#37a58d'],['Museums & activities',32*people,'#d6943c'],['Getting around',8*people*(nights+1),'#9a6cb6']];\nvar total=costs.reduce(function(sum,item){return sum+item[1]},0);\nvar left=budget-total,offset=0,circumference=2*Math.PI*73;\ndocument.getElementById('chart').innerHTML=costs.map(function(item){\nvar length=item[1]/total*circumference;\nvar arc='<circle cx=\"90\" cy=\"90\" r=\"73\" fill=\"none\" stroke=\"'+item[2]+'\" stroke-width=\"15\" stroke-dasharray=\"'+(length-2)+' '+(circumference-length+2)+'\" stroke-dashoffset=\"'+(-offset)+'\"/>';\noffset+=length;return arc}).join('');\ndocument.getElementById('breakdown').innerHTML=costs.map(function(item){return '<div class=\"row\"><span class=\"dot\" style=\"background:'+item[2]+'\"></span><span>'+item[0]+'</span><b>'+money(item[1])+'</b></div><div class=\"bar\"><i style=\"width:'+(item[1]/total*100)+'%;background:'+item[2]+'\"></i></div>'}).join('');\ndocument.getElementById('total').textContent=money(total);\ndocument.getElementById('margin-label').textContent=left>=0?'Room in your budget':'Above your budget';\ndocument.getElementById('margin').textContent=money(Math.abs(left));\ndocument.getElementById('margin').className=left>=0?'margin':'margin over';\ndocument.getElementById('per-person').textContent=money(Math.round(total/people))+' per person';\ndocument.getElementById('stay').textContent=people+' travellers · '+nights+' nights';\ndocument.getElementById('travellers-value').textContent=people;\ndocument.getElementById('nights-value').textContent=nights;\ndocument.getElementById('budget-value').textContent=money(budget);\n}\nids.forEach(function(id){document.getElementById(id).addEventListener('input',update)});\nupdate();\n})();\n</script><style>\nhtml,body{margin:0!important;}\nhtml{height:auto!important;}\nbody{height:auto!important;overflow:hidden!important;background:transparent!important;}\n</style><script>(function(){\n// -------- Theme sync --------\nfunction applyTheme(theme){\n  if(theme!=='dark'&&theme!=='light') return;\n  try{document.documentElement.dataset.theme=theme;}catch(e){}\n}\n// Initial OS fallback — overridden by host messages if they arrive.\ntry{\n  var mql=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');\n  applyTheme(mql&&mql.matches?'dark':'light');\n  if(mql&&mql.addEventListener){\n    mql.addEventListener('change',function(e){\n      // OS change only applies when host has not taken over (no explicit theme yet).\n      if(!document.documentElement.dataset.themeSource||\n         document.documentElement.dataset.themeSource==='os'){\n        document.documentElement.dataset.themeSource='os';\n        applyTheme(e.matches?'dark':'light');\n      }\n    });\n  }\n}catch(e){}\n\n// -------- Auto-resize --------\nvar lastH=0;\nfunction measure(){\n  if(!document.body) return 0;\n  var rect=document.body.getBoundingClientRect();\n  var h=Math.ceil(rect.bottom);\n  return isFinite(h)&&h>0?h:0;\n}\nfunction report(){\n  var h=measure();\n  if(h<=0) return;\n  if(Math.abs(h-lastH)<4) return;\n  lastH=h;\n  try{parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{height:h}},'*');}catch(e){}\n}\nfunction scheduleReport(){\n  requestAnimationFrame(function(){requestAnimationFrame(report);});\n}\nif(document.readyState==='complete'||document.readyState==='interactive'){\n  scheduleReport();\n}\ndocument.addEventListener('DOMContentLoaded',scheduleReport);\nwindow.addEventListener('load',scheduleReport);\nwindow.addEventListener('resize',report);\nif(typeof ResizeObserver!=='undefined'){\n  try{\n    var ro=new ResizeObserver(scheduleReport);\n    if(document.body) ro.observe(document.body);\n  }catch(e){}\n}\nif(document.fonts&&document.fonts.ready&&document.fonts.ready.then){\n  document.fonts.ready.then(scheduleReport).catch(function(){});\n}\n\n// -------- Host messages (theme + future) --------\nwindow.addEventListener('message',function(ev){\n  var msg=ev&&ev.data;\n  if(!msg||msg.jsonrpc!=='2.0') return;\n  // Response to our ui/initialize — theme lives in hostContext.theme\n  if(msg.id!=null&&msg.result&&msg.result.hostContext&&msg.result.hostContext.theme){\n    document.documentElement.dataset.themeSource='host';\n    applyTheme(msg.result.hostContext.theme);\n    return;\n  }\n  // Live notification: the user toggled the app theme.\n  if(msg.method==='ui/theme-changed'&&msg.params&&msg.params.theme){\n    document.documentElement.dataset.themeSource='host';\n    applyTheme(msg.params.theme);\n    return;\n  }\n  // Live notification: the user switched app locale.\n  if(msg.method==='ui/locale-changed'&&msg.params&&msg.params.locale){\n    try{document.documentElement.lang=String(msg.params.locale);}catch(e){}\n    return;\n  }\n});\n\n// -------- Kick ui/initialize handshake to receive hostContext.theme --------\ntry{\n  parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{}},'*');\n}catch(e){}\n})();</script></body></html>"
   },
+  "answers": {
+    "approval": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Draft · to Studio North</p>\n<p class=\"lia-lead__title\">Your message asks Studio North to <strong>confirm 19 October</strong>, or to say what makes 22 October necessary.</p>\n</div>\n<dl class=\"lia-kv\">\n<dt>To</dt><dd><strong>studio@example.test</strong></dd>\n<dt>Subject</dt><dd><strong>Atlas delivery date</strong></dd>\n<dt>Tone</dt><dd>Friendly and direct</dd>\n</dl>\n<div class=\"lia-callout lia-callout-info\">\n<p class=\"lia-callout__title\">Nothing has been sent</p>\n<p>Confirm, ask for a change or cancel on the card below.</p>\n</div>\n</div>",
+    "day": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Monday 12 October · Lyon</p>\n<p class=\"lia-lead__title\">Two meetings today, and <strong>one answer to send Studio North before 17:00</strong>.</p>\n<p>The design review at 10:00 is the right moment to settle the delivery date with Morgan and Sam.</p>\n</div>\n<h2><span class=\"material-symbols-outlined\">speed</span>Your day at a glance</h2>\n<div class=\"lia-stats\">\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">2</span><span class=\"lia-stat__label\">meetings</span></div>\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">3</span><span class=\"lia-stat__label\">tasks due today</span></div>\n<div class=\"lia-stat lia-stat--warn\"><span class=\"lia-stat__value\">17:00</span><span class=\"lia-stat__label\">Studio North’s deadline</span></div>\n<div class=\"lia-stat lia-stat--info\"><span class=\"lia-stat__value\">16 °C</span><span class=\"lia-stat__label\">sunny, storms from 15:00</span></div>\n</div>\n<h2><span class=\"material-symbols-outlined\">schedule</span>The course of your day</h2>\n<ol class=\"lia-timeline\">\n<li><time>09:45</time><p><strong>Reminder: bring your notebook</strong></p><p>Your notes for the design review.</p></li>\n<li><time>10:00</time><p><strong>Design review</strong></p><p>Demo Studio, meeting room A, with Morgan and Sam.</p></li>\n<li><time>14:30</time><p><strong>Project check-in</strong></p><p>A 30-minute video call.</p></li>\n<li><time>17:00</time><p><strong>Studio North’s deadline</strong></p><p>Confirm the delivery on 22 October, or the slot goes.</p></li>\n</ol>\n<h2><span class=\"material-symbols-outlined\">mail</span>To answer first</h2>\n<ul class=\"lia-rows\">\n<li><time>07:10</time> <strong>Studio North</strong> <span class=\"lia-rows__meta\">Delivery moves to 22 October; they hold the slot until 17:00.</span> <span class=\"lia-chip lia-chip--red\">Urgent</span></li>\n<li><time>09:10</time> <strong>Morgan Demo</strong> <span class=\"lia-rows__meta\">Three decisions before the review: the date, the €4,800 budget, accessibility.</span> <span class=\"lia-chip lia-chip--amber\">Action expected</span></li>\n</ul>\n<div class=\"lia-callout lia-callout-warning\">\n<p class=\"lia-callout__title\">Thunderstorms this afternoon</p>\n<p>A warning is in force from 14:00 to 21:00: take the 14:30 check-in from home, and an umbrella if you go out.</p>\n</div>\n</div>",
+    "launch-review": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Atlas launch review · today at 10:00</p>\n<p class=\"lia-lead__title\">One decision holds the launch: the brief targets <strong>19 October</strong>, Studio North now offers <strong>22 October</strong>.</p>\n<p>Friday’s review agreed on the scope, the checklist and the budget; only the date stays open.</p>\n</div>\n<h2><span class=\"material-symbols-outlined\">flag</span>What is at stake</h2>\n<div class=\"lia-stats\">\n<div class=\"lia-stat lia-stat--warn\"><span class=\"lia-stat__value\">+3 days</span><span class=\"lia-stat__label\">slip if you accept 22 October</span></div>\n<div class=\"lia-stat lia-stat--good\"><span class=\"lia-stat__value\">€4,800</span><span class=\"lia-stat__label\">revised budget, agreed</span></div>\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">2 of 3</span><span class=\"lia-stat__label\">decisions settled on Friday</span></div>\n<div class=\"lia-stat lia-stat--bad\"><span class=\"lia-stat__value\">17:00</span><span class=\"lia-stat__label\">Studio North holds the slot until</span></div>\n</div>\n<h2><span class=\"material-symbols-outlined\">description</span>What each source says</h2>\n<table>\n<thead><tr><th>Source</th><th>Delivery</th><th>Where it stands</th></tr></thead>\n<tbody>\n<tr><td>Launch plan.pdf</td><td>19 October</td><td><span class=\"lia-chip lia-chip--green\">Approved on 9 October</span></td></tr>\n<tr><td>Studio North, today at 07:10</td><td>22 October</td><td><span class=\"lia-chip lia-chip--amber\">Awaits your answer</span></td></tr>\n<tr><td>Friday’s minutes</td><td>Open</td><td><span class=\"lia-chip lia-chip--indigo\">To decide at 10:00</span></td></tr>\n</tbody>\n</table>\n<h2><span class=\"material-symbols-outlined\">checklist</span>Before the review</h2>\n<ol class=\"lia-steps\">\n<li>Ask Studio North whether a first batch can still leave on 19 October.</li>\n<li>Check the three-day slip against the checklist’s buffer with Morgan.</li>\n<li>Decide in the review, then confirm to Studio North before 17:00.</li>\n</ol>\n<div class=\"lia-callout lia-callout-info\">\n<p class=\"lia-callout__title\">Ready when you are</p>\n<p>I can draft the message to Studio North now; nothing leaves without your confirmation.</p>\n</div>\n</div>",
+    "map": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Meeting point</p>\n<p class=\"lia-lead__title\">Let’s meet at <strong>Place Bellecour</strong>, in the heart of the Presqu’île.</p>\n</div>\n<dl class=\"lia-kv\">\n<dt>Address</dt><dd><strong>Place Bellecour, 69002 Lyon</strong></dd>\n<dt>Coordinates</dt><dd>45.7578, 4.8320</dd>\n</dl>\n</div>",
+    "place": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Near Place Bellecour</p>\n<p class=\"lia-lead__title\"><strong>Café des Rives</strong> is 450 m away, open now and rated 4.7.</p>\n<p>A calm stop by the river, with coffee and a light breakfast from €8.</p>\n</div>\n<div class=\"lia-callout lia-callout-success\">\n<p class=\"lia-callout__title\">Easy access</p>\n<p>A step-free entrance and seating, and contactless payment.</p>\n</div>\n</div>",
+    "route": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">On foot · Bellecour to Part-Dieu</p>\n<p class=\"lia-lead__title\"><strong>38 minutes</strong> on foot, across the Rhône by the Pont de la Guillotière.</p>\n</div>\n<div class=\"lia-stats\">\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">38 min</span><span class=\"lia-stat__label\">walking</span></div>\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">2.7 km</span><span class=\"lia-stat__label\">distance</span></div>\n<div class=\"lia-stat\"><span class=\"lia-stat__value\">17</span><span class=\"lia-stat__label\">steps to follow</span></div>\n</div>\n</div>",
+    "skill": "<div class=\"lia-response\">\n<div class=\"lia-lead\">\n<p class=\"lia-lead__kicker\">Weekend in Lyon · 2 travellers, 2 nights</p>\n<p class=\"lia-lead__title\">Your budget studio is ready: <strong>€584</strong> planned, <strong>€316</strong> left of a €900 budget.</p>\n<p>Move the sliders: the categories, the total and what is left change together.</p>\n</div>\n</div>"
+  },
+  "meetingTemplates": [
+    {
+      "ref": "builtin:default_minutes",
+      "name": "Meeting minutes",
+      "description": "Summary, topics, decisions, actions with owners and deadlines, risks and open questions.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:key_points_decisions_tasks",
+      "name": "Key points, decisions and tasks",
+      "description": "Key points and decisions in order, a task table, the deadlines and the follow-up actions.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:meeting_secretary",
+      "name": "Meeting secretary",
+      "description": "An executive assistant's notes: executive summary, your own commitments, a breakdown by topic.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 3,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:meeting_highlights",
+      "name": "Meeting highlights",
+      "description": "Not a summary: the durable, transferable insights of the exchange, as a tree of ideas.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 1,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:it_project_meeting",
+      "name": "IT project meeting",
+      "description": "Status, key quotes, milestones, an action table, decisions, follow-ups, open points and risks.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 7,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:team_meeting_sentiment",
+      "name": "Team meeting with sentiment",
+      "description": "Points and decisions, next steps, an action table, a conclusion and the team's mood.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:daily_standup",
+      "name": "Daily stand-up",
+      "description": "What was done, what is planned today, what blocks, and the actions that came out of it.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 4,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:one_on_one",
+      "name": "One-on-one",
+      "description": "A one-on-one: context, feedback both ways, goals, blockers, commitments and follow-ups.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:hiring_interview",
+      "name": "Hiring interview",
+      "description": "The candidate's profile, skills observed, strengths, concerns, decisions and next steps.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:brainstorming",
+      "name": "Brainstorming",
+      "description": "The goal, every idea as it was voiced, the evaluation, the ideas kept and the actions.",
+      "category": "meeting",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:transcript_clean",
+      "name": "Clean transcript",
+      "description": "The whole exchange, turn by turn, made clean and readable — nothing added, nothing lost. Long and paid like a full rewrite.",
+      "category": "transcript",
+      "builtin": true,
+      "sections_count": 1,
+      "auto_selectable": false
+    },
+    {
+      "ref": "builtin:transcript_professional",
+      "name": "Professional transcript",
+      "description": "The whole exchange rewritten in a clear professional register, who said what preserved. Long and paid like a full rewrite.",
+      "category": "transcript",
+      "builtin": true,
+      "sections_count": 1,
+      "auto_selectable": false
+    },
+    {
+      "ref": "builtin:transcript_with_summary",
+      "name": "Transcript with summary",
+      "description": "A summary first, then the clean transcript of the whole exchange. Long and paid like a full rewrite.",
+      "category": "transcript",
+      "builtin": true,
+      "sections_count": 2,
+      "auto_selectable": false
+    },
+    {
+      "ref": "builtin:intent_analysis",
+      "name": "Intent analysis",
+      "description": "For customer relations: the speaker's most likely intent with a confidence level, the cues, and how to respond.",
+      "category": "analysis",
+      "builtin": true,
+      "sections_count": 3,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:speaker_psychology",
+      "name": "Speaker psychology",
+      "description": "Each speaker's role, communication style, emotions and traits, the group dynamics and neutral recommendations. Observations, not a diagnosis.",
+      "category": "analysis",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:power_dynamics",
+      "name": "Power dynamics",
+      "description": "For meetings and teams: a map of influence read from behaviour, not titles, and the key moments.",
+      "category": "analysis",
+      "builtin": true,
+      "sections_count": 3,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:behavior_analyst",
+      "name": "Behavior analyst",
+      "description": "A behavioural profile per main speaker — needs, drivers, indicators — and a practical influence strategy.",
+      "category": "analysis",
+      "builtin": true,
+      "sections_count": 2,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:quantitative_data",
+      "name": "Quantitative data",
+      "description": "Every figure spoken, named and given a unit, with the context around it.",
+      "category": "analysis",
+      "builtin": true,
+      "sections_count": 2,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:bant_analysis",
+      "name": "BANT analysis",
+      "description": "For sales: budget, authority, need and timeline to qualify the opportunity.",
+      "category": "business",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:consulting_session",
+      "name": "Consulting session",
+      "description": "A diagnosis of the challenges, ways forward (process, AI, strategy), insights beyond the obvious and next steps.",
+      "category": "business",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:requirements_gathering",
+      "name": "Software requirements gathering",
+      "description": "Goals, stakeholders, functional and non-functional requirements, assumptions, definitions, gaps and risks.",
+      "category": "business",
+      "builtin": true,
+      "sections_count": 9,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:sales_discovery_call",
+      "name": "Sales discovery call",
+      "description": "The customer's context, needs, objections, how they decide, and the next steps.",
+      "category": "business",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:technical_deep_dive",
+      "name": "Technical deep dive",
+      "description": "For engineers: a topic index, the technical details without simplification, code and commands, architecture, unresolved issues.",
+      "category": "technical",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:it_topics_for_clients",
+      "name": "IT topics for non-technical clients",
+      "description": "An IT meeting explained in plain words for a non-technical client, with the technical notes kept for the vendor.",
+      "category": "technical",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:medical_appointment",
+      "name": "Medical appointment",
+      "description": "Reason for the visit, findings, diagnosis, treatment as prescribed, exams to do, next appointment, questions to ask.",
+      "category": "personal",
+      "builtin": true,
+      "sections_count": 7,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:car_garage_appointment",
+      "name": "Car garage appointment",
+      "description": "The vehicle, the symptoms, the diagnosis, the work proposed with its prices, decisions and next steps.",
+      "category": "personal",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:bank_advisor_appointment",
+      "name": "Bank advisor appointment",
+      "description": "Your situation, the products proposed, conditions and fees, decisions, documents to provide, next steps.",
+      "category": "personal",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:legal_consultation",
+      "name": "Legal consultation",
+      "description": "The matter, the legal analysis, the options, the risks, documents to provide and next steps.",
+      "category": "personal",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:lecture_notes",
+      "name": "Lecture notes",
+      "description": "Outline, key concepts explained, definitions, examples, what to remember and open questions.",
+      "category": "learning",
+      "builtin": true,
+      "sections_count": 6,
+      "auto_selectable": true
+    },
+    {
+      "ref": "builtin:training_workshop",
+      "name": "Training or workshop",
+      "description": "Objectives, content by module, exercises, points of attention and the follow-ups.",
+      "category": "learning",
+      "builtin": true,
+      "sections_count": 5,
+      "auto_selectable": true
+    }
+  ],
   "payloads": {
     "publicAgenda": {
       "events": [
@@ -155,8 +435,8 @@
             "_provider": "microsoft",
             "webLink": "https://example.test/mail/supplier-date",
             "from": {
-              "name": "Atlas supplier · demo",
-              "email": "supplier@example.test"
+              "name": "Studio North",
+              "email": "studio@example.test"
             },
             "to": [
               {
@@ -164,10 +444,10 @@
                 "email": "alex@example.test"
               }
             ],
-            "subject": "Atlas delivery date · 22 October proposed",
-            "date": "2026-10-09T13:30:00Z",
-            "snippet": "We can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October.",
-            "body": "Hello Alex,\n\nWe can currently commit to 22 October. Please confirm whether the launch brief can be updated from 19 October. The agreed scope and checklist remain unchanged.\n\nThank you,\nThe demo supplier team",
+            "subject": "Supplier delivery — updated schedule",
+            "date": "2026-10-12T05:10:00Z",
+            "snippet": "We can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today.",
+            "body": "Hello Alex,\n\nWe can confirm delivery on 22 October, subject to your approval. We hold the slot until 17:00 today; after that, the next window opens on 29 October. The agreed scope and checklist remain unchanged.\n\nThank you,\nStudio North",
             "labelIds": [
               "INBOX"
             ],
@@ -258,7 +538,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/card_collection.py",
-      "sha256": "717c6d31ff04a86f6c54e94f3b05739b8eaed0abc0062a4cf649d890bfed1b8b"
+      "sha256": "717d99ebe22c05c076081de149ca3f38c0f6212f42bd64b7f0d448657caf6996"
     },
     {
       "source": "apps/api/src/domains/agents/display/card_navigation.py",
@@ -406,7 +686,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/components/media_facts.py",
-      "sha256": "999d6cd8587023705d902fdfa983caefaa75ce25db8127ce1068b52171eca4ff"
+      "sha256": "a68ca3deacc2615177c395423626aaa3c7170947454a31ff2ca7ad22023e0579"
     },
     {
       "source": "apps/api/src/domains/agents/display/components/page_app_sentinel.py",
@@ -414,7 +694,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/components/place_card.py",
-      "sha256": "792d42956d28926cb24e4abc9e4debc2143ab662ef1799917da4b92b479fcde2"
+      "sha256": "9388a7019e6420da6d4dd7fbbe4ca629fe8687d54373c257ef352f01468f3e9c"
     },
     {
       "source": "apps/api/src/domains/agents/display/components/place_dates.py",
@@ -502,7 +782,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/components/ticket_details.py",
-      "sha256": "f49a46206d3f0c5a1b12af3cd5d1cd97f2dc6d5f51fce894256be26b9cd201ea"
+      "sha256": "10f0bf453e21c319c829d7f176d49fbdfbe25ba6f1e378bafeabdd5dd03185c6"
     },
     {
       "source": "apps/api/src/domains/agents/display/components/ticket_fields.py",
@@ -550,7 +830,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/html_renderer.py",
-      "sha256": "824d04ff118049d51702e1aea3f9fc9e39a2906d0c83a30b16628125d17728eb"
+      "sha256": "9e94c8ab00abe52f7b5e4a0ca0e23e6bb635a42191c9b8ffedc219600ac4e2d3"
     },
     {
       "source": "apps/api/src/domains/agents/display/icons.py",
@@ -574,7 +854,7 @@
     },
     {
       "source": "apps/api/src/domains/agents/display/plain_text.py",
-      "sha256": "1906aab8c460b20af61fee5b191a5fe5a0508aad56627f1ab06210efc9d63eab"
+      "sha256": "ae6caffea9ae358788de95bf18c3b75109667d1af46a05a2e3990408cc9ec031"
     },
     {
       "source": "apps/api/src/domains/agents/display/response_structure.py",
@@ -623,6 +903,66 @@
     {
       "source": "apps/api/src/domains/shared/frame_policy.py",
       "sha256": "c4cef308489708882fc5cb33c3f27c2c6ac4643d3a6c8a86a75d52508c50e760"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/approval.html",
+      "sha256": "3f48cd0399d8eacb0c6431c4cad4163d1aa7aee0e390ae57d3834adc087a567b"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/day.html",
+      "sha256": "0a3a742f3d8c3c8aab20f9993f1359160ef7fd6ded1ae77347a8a0c4527b72a3"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/launch-review.html",
+      "sha256": "1c5f4e2f922a8fbc1a1e031977ea6b200af72ce81323d42f601dd24cccf178f7"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/map.html",
+      "sha256": "5e902a0e05749afbb013b0d98d6790a57ad09256e00b3c3ec34d22959f3181c1"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/place.html",
+      "sha256": "64817238128fa6116f5425b38577893304ba808900a04c7362fc68e63e526bc6"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/route.html",
+      "sha256": "0ee2a393b95cb47c41acb2b06763fc62d3f4bfb843f1c8512d3d6fb551efa2f9"
+    },
+    {
+      "source": "apps/web/e2e/capture/answers/skill.html",
+      "sha256": "cba3e1e60824e3fec21682ea40b633883955d1afa28345cea421b6878c232381"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/__init__.py",
+      "sha256": "e1cae0a25bcf49bc3b8f8d030c264a58d4e7ae67c5858508d48047114be34f48"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_analysis.py",
+      "sha256": "0b0e510df0f4b35d56e322968df5ee202d83dea0e230de5516d9d038e8b84adc"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_business.py",
+      "sha256": "fb78b5a175c6334cb82b0deaa552885662b06afb72aca1b3acb5cc434ff8784a"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_meeting.py",
+      "sha256": "020ea132e70c099eefa4d403434be1c5680293c22941aef976d543bebe5398ba"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_personal.py",
+      "sha256": "510f63c87e0086025fed1884fd7398713dcd50177694727d1f264d147d2462a7"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_shared.py",
+      "sha256": "6ec788988ffb4014afd166d09226b66ce75aa19ce0eef3ec9b50dd0a209773ac"
+    },
+    {
+      "source": "apps/api/src/domains/meetings/template_catalogue/_transcript.py",
+      "sha256": "22d81421d380023134ee894c71d81fe127e3588481389edaf204714115656979"
+    },
+    {
+      "source": "apps/api/src/core/i18n_meeting_templates.py",
+      "sha256": "be51b6475a60e5b2e775eddd2def9874917f307e8da264fb835929bca8de92e2"
     }
   ],
   "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML; the skill frame through parse_skill_stdout and build_skill_app_output (user skill). Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read."

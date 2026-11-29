@@ -84,36 +84,37 @@ describe('ScreenshotsSection', () => {
     expect(thumbnail).not.toHaveAttribute('srcset');
   });
 
-  it('starts with daily workflows and offers all 46 distinct application views', async () => {
+  it('starts with daily workflows and offers all 58 distinct application views', async () => {
     const user = userEvent.setup();
     render(<ScreenshotsSection />);
 
     const names = thumbnailNames();
-    expect(names).toHaveLength(46);
-    expect(new Set(names).size).toBe(46);
-    expect(applicationProof.images).toHaveLength(13);
+    expect(names).toHaveLength(58);
+    expect(new Set(names).size).toBe(58);
+    expect(applicationProof.images).toHaveLength(12);
     const extendedImages: { file: string }[] = extendedProof.images;
-    expect(extendedImages).toHaveLength(32);
+    expect(extendedImages).toHaveLength(44);
     // The v6.0.0 spaces follow the meetings, in the README's own group order.
-    const spaces = ['writing', 'media', 'theatre', 'language_quarter', 'focus'].map(
+    const spaces = ['writing', 'media', 'media_cinema', 'theatre', 'language_quarter', 'focus'].map(
       key => `landing.screenshots.proof.${key}`
     );
     const writingAt = names.indexOf(spaces[0]);
     expect(names.indexOf('landing.screenshots.proof.meeting_templates')).toBe(writingAt - 1);
     expect(names.slice(writingAt, writingAt + spaces.length)).toEqual(spaces);
+    // The day opens on the dashboard and what reached the person, then the inbox LIA sorted.
     expect(names.slice(0, 11)).toEqual(
       [
         'dashboard',
         'dashboard_actions',
+        'notifications',
+        'chat_selection',
         'tools',
-        'tools_mail_menu',
+        'tools_mail_analysis',
+        'tools_mail_analysis_classify',
+        'tools_mail_analysis_phone',
+        'tools_mail_ask',
         'tools_mail_assist',
-        'tools_calendar',
-        'tools_tasks',
-        'tools_contacts',
-        'tools_files',
-        'tools_lights',
-        'dossier',
+        'tools_search',
       ].map(key => `landing.screenshots.proof.${key}`)
     );
     // The World capture belongs to its chapter (7) and is not repeated here.

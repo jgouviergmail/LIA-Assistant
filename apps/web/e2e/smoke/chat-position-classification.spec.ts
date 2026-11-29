@@ -1183,6 +1183,10 @@ test('latest place selection owns its route and the short-lived cache', async ({
   await expect.poll(() => bodies.length).toBe(3);
   await expect(details.getByRole('status')).toContainText('1,2 km');
   const refresh = details.getByRole('button', { name: 'Actualiser le trajet' });
+  // The status keeps the route it showed while the third read is in flight, and a busy refresh
+  // ignores a press by design: wait until it offers itself again (CI, 2026-11-28: a press on the
+  // busy button sent nothing and the fourth read never came).
+  await expect(refresh).toHaveAttribute('aria-disabled', 'false');
   await refresh.focus();
   await refresh.press('Enter');
   await expect.poll(() => bodies.length).toBe(4);

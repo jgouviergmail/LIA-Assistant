@@ -407,3 +407,19 @@ most, one read per visit).
   list every chooser of the application uses (`ContactGroupsPicker`): an existing group, or a new
   one typed (2026-11-26).
 - **Lights**: on a room's card the scenes stand above the tone set by hand.
+
+## A mail row keeps its sender (2026-11-29)
+
+Measured with a fixed clock: an earlier day's label (« 11:07 PM yesterday », the longest English
+one) at the end of a row's first line, beside its delete and its « ⋮ », left the sender no room
+at 320 px and reduced it to an ellipsis in the list folded beside the open message at 1280 px.
+
+- On a phone and beside the open message, that label stands in two lines of 12 px, the time over
+  the day (`When`, `MessageRow.tsx`): together the sender's 24-px line, so the row keeps its
+  height and its acts stay centred on it. Today's label is its time alone, on the line.
+- A compact line needs a list that stands alone: on a phone and beside the open message (always,
+  from `xl`) every row is drawn in full, whatever density was chosen (`useShownDensity`,
+  `MailTool.tsx`; a 160-px sender column did not fit the 132-px link of the folded list), and the
+  density toggle is offered from `sm` to `xl` only.
+- Proven in `e2e/smoke/workbench-mail.spec.ts` at 1280, 390 and 320 px on a fixed night, so the
+  journey no longer depends on the hour it runs at (CI read « yesterday » at 00:07 in Paris).

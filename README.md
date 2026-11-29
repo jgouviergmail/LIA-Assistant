@@ -15,7 +15,7 @@ A complete environment of 60+ building blocks under the free AGPL license, combi
 
 https://github.com/user-attachments/assets/dcd4f489-edf2-4d35-96ac-62ee993f2e36
 
-**[Watch the presentation film in 1080p](https://github.com/jgouviergmail/LIA-Assistant/releases/download/v3.0.0/lia-presentation-v3.0.0.mp4)** (1 min 54, French) · [About the film](#product-presentation)
+**[Watch the presentation film in 1080p](https://github.com/jgouviergmail/LIA-Assistant/releases/download/v3.0.0/lia-presentation-v3.0.0.mp4)** (2 min 10, French) · [About the film](#product-presentation)
 
 **Start the guided installer:**
 
@@ -870,7 +870,7 @@ Define the deployment's identity, permissions, business sources, usage rules, in
 Browse the views that interest you; open any image at full resolution.
 
 <details>
-<summary><strong>Start here — your dashboard, conversations, Relations and personal Radio</strong></summary>
+<summary><strong>Start here — your dashboard, alerts, conversations, Relations, your circle and personal Radio</strong></summary>
 
 
 
@@ -882,6 +882,16 @@ Browse the views that interest you; open any image at full resolution.
 <p align="center">
   <a href="apps/web/public/screenshots/proof/dashboard-actions.png"><img src="apps/web/public/screenshots/proof/dashboard-actions.png" alt="Dashboard — appointment menu with directions, reminder and meeting preparation" width="1000" /></a>
   <br /><em>Act from a dashboard card: get directions, set a reminder or prepare an appointment.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/notifications.png"><img src="apps/web/public/screenshots/proof/notifications.png" alt="Alerts — LIA's proactive notifications beside the reminders, routines and tickets to come" width="1000" /></a>
+  <br /><em>See what LIA told you of its own accord, and the reminders and routines to come.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/chat-selection.png"><img src="apps/web/public/screenshots/chat-selection.png" alt="Chat — a selected passage of an answer with the Ask LIA about this text toolbar" width="1000" /></a>
+  <br /><em>Select a passage of an answer and ask LIA about exactly that.</em>
 </p>
 
 
@@ -897,6 +907,11 @@ Browse the views that interest you; open any image at full resolution.
 </p>
 
 <p align="center">
+  <a href="apps/web/public/screenshots/proof/peers.png"><img src="apps/web/public/screenshots/proof/peers.png" alt="Connections — a request with its message, and what each side of a connection shares" width="1000" /></a>
+  <br /><em>Connect with people on your instance and choose what each one sees.</em>
+</p>
+
+<p align="center">
   <a href="apps/web/public/screenshots/proof/radio.png"><img src="apps/web/public/screenshots/proof/radio.png" alt="Personal Radio — programme, transcript, upcoming segments and source articles" width="1000" /></a>
   <br /><em>Follow a personal programme with its transcript and inspectable sources.</em>
 </p>
@@ -909,7 +924,7 @@ Browse the views that interest you; open any image at full resolution.
 </details>
 
 <details>
-<summary><strong>Your tools — mail, calendar, tasks, contacts, files and lights</strong></summary>
+<summary><strong>Your tools — mail and its inbox analysis, calendar, tasks, contacts, files, lights and SMS</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/tools.png"><img src="apps/web/public/screenshots/proof/tools.png" alt="Mail — inbox, open message, attachments and labels" width="1000" /></a>
@@ -917,13 +932,33 @@ Browse the views that interest you; open any image at full resolution.
 </p>
 
 <p align="center">
-  <a href="apps/web/public/screenshots/proof/tools-mail-menu.png"><img src="apps/web/public/screenshots/proof/tools-mail-menu.png" alt="Mail — contextual menu on an open message" width="1000" /></a>
-  <br /><em>Open the real action menu for replies, labels and mailbox operations.</em>
+  <a href="apps/web/public/screenshots/proof/tools-mail-analysis.png"><img src="apps/web/public/screenshots/proof/tools-mail-analysis.png" alt="Inbox analysis — each new mail classed, with what to remember and the next step" width="1000" /></a>
+  <br /><em>Let LIA sort each new mail once — urgent, to act on, important, bills — with what to remember and the next step.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/tools-mail-analysis-classify.png"><img src="apps/web/public/screenshots/proof/tools-mail-analysis-classify.png" alt="Inbox analysis — correcting a mail's class, kept for every mail from its sender" width="1000" /></a>
+  <br /><em>Correct a class in one click and keep it for every mail from that sender.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/tools-mail-analysis-phone.png"><img src="apps/web/public/screenshots/proof/tools-mail-analysis-phone.png" alt="Inbox analysis on a phone — the same triage and its gestures" width="1000" /></a>
+  <br /><em>The same triage on your phone, a reply or an event one tap away.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/tools-mail-ask.png"><img src="apps/web/public/screenshots/proof/tools-mail-ask.png" alt="Mail — the Ask LIA list on an open message" width="1000" /></a>
+  <br /><em>Ask LIA from the mail itself: sum it up, translate it, propose a reply, make it an event or a task.</em>
 </p>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/tools-mail-assist.png"><img src="apps/web/public/screenshots/proof/tools-mail-assist.png" alt="Mail — LIA summary, key points and suggested next steps" width="1000" /></a>
   <br /><em>Ask LIA to summarize the message without leaving your mailbox.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/tools-search.png"><img src="apps/web/public/screenshots/proof/tools-search.png" alt="Search across your tools — mail, calendars, contacts and files answering one search" width="1000" /></a>
+  <br /><em>One search for your mail, calendars, contacts and files.</em>
 </p>
 
 <p align="center">
@@ -951,14 +986,24 @@ Browse the views that interest you; open any image at full resolution.
   <br /><em>Adjust connected lights through the native room and lamp controls.</em>
 </p>
 
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/sms.png"><img src="apps/web/public/screenshots/proof/sms.png" alt="My SMS — the texts received on the iPhone, by day, and one LIA handed back to it" width="1000" /></a>
+  <br /><em>Read the texts your iPhone receives, and the ones LIA handed back to it.</em>
+</p>
+
 </details>
 
 <details>
-<summary><strong>Native cards — weather, places, maps and routes</strong></summary>
+<summary><strong>Weather, places, maps and routes</strong></summary>
 
 <p align="center">
-  <a href="apps/web/public/screenshots/proof/weather.png"><img src="apps/web/public/screenshots/proof/weather.png" alt="Weather — native card with air quality, pollen and conditions" width="1000" /></a>
-  <br /><em>Read current conditions, air quality and pollen together on the weather card.</em>
+  <a href="apps/web/public/screenshots/proof/weather-page.png"><img src="apps/web/public/screenshots/proof/weather-page.png" alt="Weather — now, hour by hour, the days ahead and the official warning in force" width="1000" /></a>
+  <br /><em>Read the weather now, hour by hour and for the days ahead, with the warnings in force.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/weather-alerts.png"><img src="apps/web/public/screenshots/proof/weather-alerts.png" alt="Weather alerts — rules on your places, official level, quiet hours and history" width="1000" /></a>
+  <br /><em>Set your own thresholds and see what was notified, official warnings included.</em>
 </p>
 
 <p align="center">
@@ -979,7 +1024,7 @@ Browse the views that interest you; open any image at full resolution.
 </details>
 
 <details>
-<summary><strong>Memory, avatars, personal portrait and emotional context</strong></summary>
+<summary><strong>Memory, avatars, personal portrait, emotional context, habits and health</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/memory-library.png"><img src="apps/web/public/screenshots/proof/memory-library.png" alt="Memory library — remembered facts, preferences, categories and management controls" width="1000" /></a>
@@ -1012,8 +1057,13 @@ Browse the views that interest you; open any image at full resolution.
 </p>
 
 <p align="center">
-  <a href="apps/web/public/screenshots/proof/journal.png"><img src="apps/web/public/screenshots/proof/journal.png" alt="Personal journal — saved reflections and their context" width="1000" /></a>
-  <br /><em>Revisit the reflections and context kept in your personal journal.</em>
+  <a href="apps/web/public/screenshots/proof/habits.png"><img src="apps/web/public/screenshots/proof/habits.png" alt="Habits — the learned rhythm, recurring requests and the hourly activity map" width="1000" /></a>
+  <br /><em>See the rhythm LIA has learned — visible, correctable and deletable.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/health.png"><img src="apps/web/public/screenshots/proof/health.png" alt="Health data — heart rate and steps over time" width="1000" /></a>
+  <br /><em>Follow heart rate and steps over time, from your own devices.</em>
 </p>
 
 </details>
@@ -1092,6 +1142,11 @@ Browse the views that interest you; open any image at full resolution.
 </p>
 
 <p align="center">
+  <a href="apps/web/public/screenshots/proof/media-cinema.png"><img src="apps/web/public/screenshots/proof/media-cinema.png" alt="Media — this week's films in cinemas with their posters, ratings and the list" width="1000" /></a>
+  <br /><em>This week’s films in cinemas, with their posters, ratings and your list.</em>
+</p>
+
+<p align="center">
   <a href="apps/web/public/screenshots/proof/theatre.png"><img src="apps/web/public/screenshots/proof/theatre.png" alt="Theatre — a finished rehearsal and written feedback quoting each line" width="1000" /></a>
   <br /><em>Rehearse a difficult conversation and read feedback that quotes your own words.</em>
 </p>
@@ -1109,7 +1164,7 @@ Browse the views that interest you; open any image at full resolution.
 </details>
 
 <details>
-<summary><strong>Actions to approve, connected services and interactive skills</strong></summary>
+<summary><strong>Actions to approve, connected services, interactive skills and transparency registers</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/approval.png"><img src="apps/web/public/screenshots/proof/approval.png" alt="Approval — prepared message and confirm, modify and cancel controls" width="1000" /></a>
@@ -1129,6 +1184,11 @@ Browse the views that interest you; open any image at full resolution.
 <p align="center">
   <a href="apps/web/public/screenshots/proof/skill.png"><img src="apps/web/public/screenshots/proof/skill.png" alt="Weekend Budget Studio — interactive custom skill with a category breakdown and editable trip controls" width="1000" /></a>
   <br /><em>A custom skill example inside the conversation — adjust travellers, nights and budget to explore an illustrative spending breakdown.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/registers.png"><img src="apps/web/public/screenshots/proof/registers.png" alt="Transparency registers — every act of LIA, its outcome and origin, under an integrity seal" width="1000" /></a>
+  <br /><em>Everything LIA did, with its outcome and who set it in motion, under an integrity seal.</em>
 </p>
 
 </details>
@@ -1158,6 +1218,8 @@ The [Administration & Monitoring](#administration--monitoring) section below inc
 <details>
 <summary><strong>Capture notes, manifests and reproduction commands</strong></summary>
 
+The Media stills and film posters are generated pictures of fictional programmes and films; their model and prompts are recorded in [their manifest](apps/web/e2e/capture/media-stills/manifest.json).
+
 The World view is captured from the current application's canvas with fictional people and an isolated session. Its [provenance manifest](apps/web/public/screenshots/proof/world-manifest.json) records the unmodified screenshot.
 
 Explore the real application interface in English and light mode, filled with fictional demonstration data. The geographic maps and walking route use [real Google Maps imagery and geographic data](apps/web/e2e/fixtures/maps/provenance.json), prepared separately and served locally with attribution. The browser captures exercise the actual pages, controls and widgets without model inference, provider calls, connected accounts or external actions. Radio uses a local silent audio fixture. The interactive budget is a custom skill example produced by an executed [Python fixture generator](apps/web/e2e/capture/render_trip_budget.py); its estimates are illustrative and no booking is made.
@@ -1173,10 +1235,12 @@ Open any image at full resolution. The [home capture manifest](apps/web/public/s
 <details>
 <summary><strong>About the presentation film and its editable sources</strong></summary>
 
-The film at the [top of this page](#lia) runs 1 min 54 in French and follows six
+The film at the [top of this page](#lia) runs 2 min 10 in French and follows six
 chapters: what LIA knows about you, what it produces, how it anticipates, where it
 follows you, the circle it connects and the control you keep, before every
-capability links up around it. Every screen is rebuilt from the product's own
+capability links up around it. Between the second and the third, an inbox LIA has
+already sorted puts the urgent first, opens the reply it prepared and remembers a
+correction. Every screen is rebuilt from the product's own
 interface with fictional demonstration data, and the companions are played by
 their real animation rig. The landing's blue **Presentation** button opens the
 same film with sound and controls in an exclusive fullscreen player.

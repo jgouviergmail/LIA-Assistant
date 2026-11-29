@@ -1,0 +1,187 @@
+{
+  "purpose": "Fictional programme stills and film posters for the public screenshots of the Media page. Every title, scene and person is invented; no real broadcast, film or person is depicted. Served by the extended capture campaign in the manifest's order.",
+  "generator": {
+    "provider": "OpenAI",
+    "model": "gpt-image-2.5-flare",
+    "quality": "high",
+    "generated_on": "2026-11-29"
+  },
+  "pictures": [
+    {
+      "file": "tv-long-way-home.jpg",
+      "sha256": "41ac06fd4c66c9ba2c7c76292a714c0a33be25561e9d4fcdc3396f10e790b8e3",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Feature film: a man in his mid-forties in a worn canvas jacket walks alone down the quiet main street of a small English market town at dusk, warm shop windows glowing, wet cobblestones reflecting amber streetlights, light drizzle, shallow depth of field, melancholic yet hopeful mood, muted teal and amber grade, anamorphic lens, fine film grain. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-villages-south.jpg",
+      "sha256": "15165168613e9dc5c6f5eabd16f8c8a20a5416a17180d4d9121bce0053cdf982",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Travel documentary: golden hour over a hilltop village in the south of France, honey-coloured stone houses stacked up the hill, terracotta roofs, cypress trees and olive groves in the foreground, swallows in the evening sky, warm soft light, telephoto view from a neighbouring hill, crisp natural detail. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-night-inquiries.jpg",
+      "sha256": "804149dcacf8206a7a5c2720f210ba852e722b06afaf98ccd1109ef319457b26",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Crime drama: at night a woman detective in her fifties, dark wool coat, studies a wall of old photographs, maps and handwritten notes linked by red string, lit by a single desk lamp, rain streaks on the window behind her, city lights blurred outside, deep blue shadows with warm lamp highlights, shallow depth of field. Any paper notes are blurred and unreadable. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-great-kitchen.jpg",
+      "sha256": "9dc843ed4ed4b04b42e0ae1e179b7c54edf8934030944c90653aad2db988bd36",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Cooking competition: a bright modern studio kitchen with stainless steel workstations, three contestants of different ages and backgrounds in aprons plating colourful dishes with tweezers, steam rising from pans, warm studio lights glowing softly in the background, joyful energy, sharp focus on a plated dessert in the foreground. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-evening-match.jpg",
+      "sha256": "5aec7219bf8e242a3a1c89faed9fc781fb35803d97d97cc9982737e48d0f1bf8",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Live football broadcast: a night match under stadium floodlights, a player in a plain red kit strikes the ball in mid-air while a defender in a plain white kit lunges, packed stands blurred behind, fine rain visible in the floodlight beams, telephoto lens, fast shutter. Kits with no numbers, no badges and no sponsors. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-music-rails.jpg",
+      "sha256": "31a09549428fe6b23a7d42e6795b1bfabb0ebfe6233f683123eeaf3eaab6a541",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Music documentary: a small string orchestra plays inside a vintage wood-panelled train carriage, a violinist and a cellist in the foreground, passengers listening with smiles, warm golden lamps inside, an alpine valley passing by the windows at sunset with gentle motion blur, intimate and joyful. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-harbour-lights.jpg",
+      "sha256": "a5affb4aa030d422e5714d82996ce15b236a3d8f719a66bfe6bbfbe8d6c0c432",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Feature film: two women in their thirties laugh together on a small harbour wall at blue hour, fishing boats with glowing lanterns behind them, a lighthouse in the distance, wind in their hair, romantic drama, soft pastel grade, 35mm film look, shallow depth of field. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-homes-by-the-sea.jpg",
+      "sha256": "c8e5dd90e5e63d1a1b974e22e9f6937b377aa067c6ea967ee50daa42603f8ca8",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Architecture documentary: a modern timber and glass house on a grassy clifftop above the sea at dusk, large windows glowing warmly, waves breaking below, a couple walking toward the house on a gravel path, soft overcast light, editorial design-magazine look. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-late-night-stories.jpg",
+      "sha256": "1ca59d27795d781659f9128af8f7ad0c7b018522d9a9919de73e8570570a72d2",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Comedy series: four friends in their twenties crowded around a small kitchen table in a cosy shared flat late at night, takeaway boxes and fairy lights, one of them mid-joke while the others burst out laughing, warm practical lighting, candid and lively. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "tv-painters-at-work.jpg",
+      "sha256": "c2ccafd9fba7b41c409d4a7fcc707f5a3a0b784740d25164a65595867987c829",
+      "width": 768,
+      "height": 512,
+      "requested_size": "1536x1024",
+      "prompt": "Photorealistic still from a 2026 television broadcast, 3:2 frame, natural skin texture, believable light, professional cinematography. Arts documentary: a painter in her sixties with paint-stained hands works on a large abstract canvas in a bright north-light studio, brushes in jars, sunlight through tall windows with dust floating in the beams, calm and focused, natural colours. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-northern-lights-express.jpg",
+      "sha256": "adae40a60f447070bce7b70b6787ee803072d8ae961aecf54b7281d1d9f04d14",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. A vintage night train crosses a snowy mountain viaduct under a sky full of green and violet aurora, warm light in the carriage windows, a child's face pressed to a window. The only words on the poster are the title 'NORTHERN LIGHTS EXPRESS', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-the-quiet-orchard.jpg",
+      "sha256": "36a2dad77b1bfb8fdc801a579fa9cc26b19e261ba8d536f4fcc467bfe2b4070d",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. An old woman and a young girl walk hand in hand between rows of apple trees at golden hour, ladders against the trees, soft haze, tender and nostalgic. The only words on the poster are the title 'THE QUIET ORCHARD', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-signal-lost.jpg",
+      "sha256": "44dd766220d2ad561469524cd8b0f82206ad950fafece4dd6db9f39cf558e384",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. A lone astronaut stands on a red desert planet facing a giant radio dish half buried in sand, a pale blue moon rising, tense science-fiction atmosphere, deep shadows. The only words on the poster are the title 'SIGNAL LOST', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-paper-kites.jpg",
+      "sha256": "a72b4eff4914159fd29ca54f52644e1cc2bf634e6ff277ecc562035dcd7bf70c",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Hand-painted animated film look: dozens of colourful paper kites fly above a bright seaside town of white houses, two children running on the beach below, joyful and luminous. The only words on the poster are the title 'PAPER KITES', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-last-call-blue-room.jpg",
+      "sha256": "b68da4252a256745fe794dda74ba90e2bd278379e7298d8c00777487ab3b79c4",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. A jazz singer in a sequinned dress at an old microphone in a smoky club bathed in deep blue light, a trumpet player in silhouette behind her, film-noir mood. The only words on the poster are the title 'LAST CALL AT THE BLUE ROOM', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-summit.jpg",
+      "sha256": "28107f733500d823dc99012f7573e58cecf70bf268043a2a48abff37e0bb6e57",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Documentary key art: three climbers roped together on a sharp icy ridge at dawn, a sea of clouds below, first sunlight turning the snow pink and gold, vast and humbling. The only words on the poster are the title 'SUMMIT', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-the-recipe.jpg",
+      "sha256": "379eff0a2e8eed10f2f075f7bbdfff446eeef53d7b057aac49852ba9639bec5e",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Comedy key art: a three-generation family in a chaotic restaurant kitchen, flour flying in the air, a grandmother holding a wooden spoon like a conductor, everyone laughing, warm bright colours. The only words on the poster are the title 'THE RECIPE', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-tidewater.jpg",
+      "sha256": "74fe6a86ae943a5dd4b6cc4a0b9e40f1839c75303e474281531caa16826845e2",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Romantic drama key art: a man and a woman stand apart on a vast tidal beach at sunset, a walled granite town on the horizon, their reflections in the wet sand, wistful mood. The only words on the poster are the title 'TIDEWATER', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-glass-harbour.jpg",
+      "sha256": "0dca3c14355cda076c50c634cfb25c05f1b893dac515f70274debe4773b6f56e",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Thriller key art: a woman in a dark coat stands behind the glass wall of a high-rise office at night, the harbour's lights and cranes reflected over her silhouette, cold blue and amber light, tense mood. The only words on the poster are the title 'GLASS HARBOUR', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-wild-ponies.jpg",
+      "sha256": "37710ca4ffaab5f764d0a0e28266432ca4975fb209cca9d42ccaa85c60147269",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Family adventure key art: two children ride small ponies at full gallop along windswept dunes by the sea, manes and hair flying, golden afternoon light, sand spray, joyful. The only words on the poster are the title 'WILD PONIES', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-overture.jpg",
+      "sha256": "f872d9ef4b1df163587cde7721daf14ac5570acbd57d83dcc116c4a621c84ce1",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Music drama key art: a young conductor raises her baton in a grand gilded concert hall, the orchestra in soft focus below, one warm spotlight with dust in the light, emotional and triumphant. The only words on the poster are the title 'OVERTURE', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    },
+    {
+      "file": "film-second-spring.jpg",
+      "sha256": "52cd4d77b85b6ff2d92a7e06c4debf8ec4f09fdae18899e99b3b228a57459534",
+      "width": 512,
+      "height": 768,
+      "requested_size": "1024x1536",
+      "prompt": "Theatrical film poster for a 2026 cinema release, vertical 2:3 key art, high-end studio design, photographic and cinematic. Romantic comedy key art: a couple in their seventies laughing on a vintage pastel scooter along a sunny coastal road above a blue sea, her scarf flying, carefree and warm. The only words on the poster are the title 'SECOND SPRING', set once in large elegant letters, spelled exactly. No other words: no credits, no tagline, no dates, no logos, no rating. No text, no captions, no watermark, no logos, no brand names."
+    }
+  ]
+}

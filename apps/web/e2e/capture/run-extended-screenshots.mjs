@@ -31,12 +31,15 @@ const names = [
   'skills-library',
   'model-routing',
   'consumption',
-  'journal',
   'avatar-picker',
   'meetings-list',
   'tools',
-  'tools-mail-menu',
+  'tools-search',
+  'tools-mail-ask',
   'tools-mail-assist',
+  'tools-mail-analysis',
+  'tools-mail-analysis-classify',
+  'tools-mail-analysis-phone',
   'tools-calendar',
   'tools-tasks',
   'tools-contacts',
@@ -45,9 +48,18 @@ const names = [
   'dashboard-actions',
   'writing',
   'media',
+  'media-cinema',
   'theatre',
   'language-quarter',
   'focus',
+  'weather-page',
+  'health',
+  'habits',
+  'notifications',
+  'registers',
+  'peers',
+  'sms',
+  'weather-alerts',
 ];
 const selectedNames = selection?.startsWith('--only=')
   ? selection.slice('--only='.length).split(',')
@@ -58,11 +70,9 @@ if (
     !selection.startsWith('--only=') ||
     !selectedNames.length ||
     new Set(selectedNames).size !== selectedNames.length ||
-    selectedNames.some(name => !['avatar-picker', 'meetings-list'].includes(name)))
+    selectedNames.some(name => !names.includes(name)))
 )
-  throw new Error(
-    'Only the two new scenes may be captured independently: --only=avatar-picker,meetings-list'
-  );
+  throw new Error(`Capture only known scenes, each once: --only=${names.join(',')}`);
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 const execute = promisify(execFile);
 if (mode !== 'validate') fs.mkdirSync(output, { recursive: true });
@@ -70,6 +80,8 @@ if (mode !== 'validate') fs.mkdirSync(output, { recursive: true });
 function run(binary, args) {
   return execFileSync(binary, args, { cwd: packageRoot, encoding: 'utf8' });
 }
+/** The frame of each shot, as the campaign declared it (`shot-specs.ts`, carried by its report). */
+let shotSpecs = {};
 function inspectImage(name) {
   const buffer = fs.readFileSync(path.join(output, `${name}.png`));
   if (!buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
@@ -80,16 +92,10 @@ function inspectImage(name) {
     width: buffer.readUInt32BE(16),
     height: buffer.readUInt32BE(20),
   };
-  const height = ['psyche-evolution', 'knowledge-library'].includes(name)
-    ? 820
-    : ['avatar-picker', 'meetings-list'].includes(name)
-      ? 1300
-      : name === 'routine-studio'
-        ? 1440
-        : name === 'workboard'
-          ? 900
-          : 1100;
-  if (image.width !== 1440 || image.height !== height) throw new Error(`Wrong viewport ${name}`);
+  const spec = shotSpecs[name];
+  if (!spec) throw new Error(`No declared frame for ${name}`);
+  if (image.width !== spec.width || image.height !== spec.height)
+    throw new Error(`Wrong viewport ${name}: ${image.width}x${image.height}`);
   return image;
 }
 
@@ -156,9 +162,13 @@ if (mode === 'capture' || mode === 'typecheck') {
   if (!['127.0.0.1', 'localhost'].includes(url.hostname) || url.protocol !== 'http:')
     throw new Error('Capture the isolated local server only');
   let previousReport;
-  const retainedNames = names.filter(name => !selectedNames.includes(name));
+  // A calibration run is never published, so a targeted one merges into no reviewed campaign:
+  // it measures the scenes it names and keeps no other.
+  const calibrating = process.env.CAPTURE_QUALITY === 'measure';
+  const retainedNames = calibrating ? [] : names.filter(name => !selectedNames.includes(name));
   if (retainedNames.length) {
     previousReport = JSON.parse(fs.readFileSync(path.join(output, 'capture-report.json'), 'utf8'));
+    shotSpecs = previousReport.specs ?? {};
     if (
       previousReport.errors.length ||
       previousReport.unexpected.length ||
@@ -231,6 +241,34 @@ if (mode === 'capture' || mode === 'typecheck') {
   const { createExtendedCaptureCode } = await import(
     pathToFileURL(path.join(compiled, 'e2e/capture/extended-screenshots.js')).href
   );
+  // The backend's own outputs, generated offline: stale when a source they hash changed.
+  const nativeCards = JSON.parse(
+    fs.readFileSync(path.join(repo, 'apps/web/e2e/fixtures/native-cards.json'), 'utf8')
+  );
+  for (const source of nativeCards.renderers) {
+    const current = crypto
+      .createHash('sha256')
+      .update(fs.readFileSync(path.join(repo, source.source)))
+      .digest('hex');
+    if (current !== source.sha256)
+      throw new Error(`Regenerate native-cards.json after changing ${source.source}`);
+  }
+  // The Media pictures, generated once (the model and each prompt are in the manifest): every
+  // file must still be the picture the manifest describes, in the manifest's order.
+  const stillsDir = path.join(repo, 'apps/web/e2e/capture/media-stills');
+  const stills = JSON.parse(fs.readFileSync(path.join(stillsDir, 'manifest.json'), 'utf8'));
+  const mediaPictures = stills.pictures.map(picture => {
+    const bytes = fs.readFileSync(path.join(stillsDir, picture.file));
+    if (sha256(bytes) !== picture.sha256)
+      throw new Error(`${picture.file} is not the picture media-stills/manifest.json describes`);
+    return bytes.toString('base64');
+  });
+  // This runner names the scenes before anything is compiled: its list must be the data's.
+  const { EXTENDED_NAMES } = await import(
+    pathToFileURL(path.join(compiled, 'e2e/capture/extended-screenshot-data.js')).href
+  );
+  if (JSON.stringify([...names].sort()) !== JSON.stringify([...EXTENDED_NAMES].sort()))
+    throw new Error('The runner and EXTENDED_NAMES list different scenes');
   const { createApiNetworkGuard } = await import(
     pathToFileURL(path.join(compiled, 'e2e/fixtures/api-network-guard.js')).href
   );
@@ -260,7 +298,15 @@ if (mode === 'capture' || mode === 'typecheck') {
   const program = path.join(output, 'extended-capture-program.js');
   fs.writeFileSync(
     program,
-    createExtendedCaptureCode(baseUrl, output, usedCopy, selection ? selectedNames : undefined)
+    createExtendedCaptureCode(
+      baseUrl,
+      output,
+      usedCopy,
+      selection ? selectedNames : undefined,
+      // A calibration run records what misses its spec instead of stopping; it never publishes.
+      calibrating,
+      { meetingTemplates: nativeCards.meetingTemplates, mediaPictures }
+    )
   );
   const guard = await createApiNetworkGuard();
   const browserDir = fs
@@ -332,6 +378,7 @@ if (mode === 'capture' || mode === 'typecheck') {
     const match = result.match(/### Result\r?\n([\s\S]*?)\r?\n###/);
     if (!match) throw new Error('Missing extended capture result');
     const report = JSON.parse(match[1]);
+    shotSpecs = report.specs ?? {};
     if (
       report.errors.length ||
       report.unexpected.length ||
@@ -368,7 +415,7 @@ if (mode === 'capture' || mode === 'typecheck') {
           }),
       };
     }
-    report.images = names.map(inspectImage);
+    report.images = (calibrating ? selectedNames : names).map(inspectImage);
     report.capturedAt = new Date().toISOString();
     report.sourceCommit =
       process.env.LANDING_PROOF_SOURCE_COMMIT ??
@@ -414,6 +461,9 @@ if (mode === 'capture' || mode === 'typecheck') {
   }
 } else {
   const report = JSON.parse(fs.readFileSync(path.join(output, 'capture-report.json'), 'utf8'));
+  shotSpecs = report.specs ?? {};
+  if (report.qualityMode !== 'strict' || report.qualityIssues?.length)
+    throw new Error('A calibration capture is never published: run it strict');
   if (
     report.errors.length ||
     report.unexpected.length ||

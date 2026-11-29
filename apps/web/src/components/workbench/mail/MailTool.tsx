@@ -78,6 +78,7 @@ import type { ComposeFailure, ComposerFields } from '@/lib/workbench/mail-compos
 import { offerChange } from '@/lib/workbench/record-sources';
 import { dayIn } from '@/lib/workbench/tasks';
 import {
+  WORKBENCH_BEYOND_PHONE,
   WORKBENCH_DESKTOP,
   WORKBENCH_HEADER_ICON,
   WORKBENCH_HEADER_PRIMARY,
@@ -152,6 +153,18 @@ const FINE_POINTER = '(pointer: fine)';
 /** Before hydration the server renders the comfortable list. */
 const comfortable = (): MailDensity => 'comfortable';
 
+/**
+ * The density the list is drawn in. Below `sm` its toggle is not offered and a phone reads every
+ * row in full, so a density chosen on a wider screen never narrows a phone's rows (measured
+ * 2026-11-29: a compact row at 320 px laid its sender column over its subject and its time under
+ * its acts).
+ */
+function useShownDensity(): MailDensity {
+  const chosen = useSyncExternalStore(subscribeMailDensity, readMailDensity, comfortable);
+  const beyondPhone = useMediaQuery(WORKBENCH_BEYOND_PHONE);
+  return beyondPhone ? chosen : 'comfortable';
+}
+
 /** A field the person types in keeps its own Escape. */
 function isEditable(target: EventTarget): boolean {
   return (
@@ -209,7 +222,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   const desktop = useMediaQuery(WORKBENCH_DESKTOP);
   const dragsRows = useMediaQuery(`${WORKBENCH_DESKTOP} and ${FINE_POINTER}`);
   const sideBySide = useMediaQuery(WORKBENCH_SIDE_BY_SIDE);
-  const density = useSyncExternalStore(subscribeMailDensity, readMailDensity, comfortable);
+  const density = useShownDensity();
   const asked = useMailAddress(lng);
   const [search, setSearch] = useState<MailSearch>(EMPTY_MAIL_SEARCH);
   const [selecting, setSelecting] = useState(false);
@@ -759,7 +772,9 @@ function MailHeaderActions({
         onClick={() => writeMailDensity(compact ? 'comfortable' : 'compact')}
         aria-pressed={compact}
         aria-label={t('workbench.mail.compact_list')}
-        className={cn(TOGGLE, 'hidden sm:inline-flex')}
+        // Offered where a list can stand alone: a phone draws every row in full, and from `xl` the
+        // list always stands beside the open message, where its rows are drawn in full too.
+        className={cn(TOGGLE, 'hidden sm:inline-flex xl:hidden')}
       >
         {compact ? (
           <Rows4 className="h-4 w-4" aria-hidden="true" />

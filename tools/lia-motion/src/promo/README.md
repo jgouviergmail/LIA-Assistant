@@ -1,6 +1,6 @@
 # LIA promotional film — « Ton quotidien. LIA garde le fil. »
 
-A 114-second motion-design film in French, 1920 × 1080 at 60 fps, cut to the
+A 130-second motion-design film in French, 1920 × 1080 at 60 fps, cut to the
 measured beat grid of an original soundtrack. Since 2026-11-14 it is the
 landing's presentation film and opens the repository's README (ADR-341
 amendment). Its thread speaks to everyone: six chapters, each a strong scene and then an illustrated
@@ -31,14 +31,20 @@ played by the product's rig runtime, stepped at 60 Hz from each script's origin
 | 48-63 | 24-32 | `Chapter` 1 | « Les autres répondent. LIA te connaît. » — memory, interests, habits, personal growth (rehearse, practise a language, focus), portrait, psyche, personalities and avatars |
 | 64-95 | 32-48 | `Action` | One sentence, three specialists in parallel, one click on « Confirmer » |
 | 96-111 | 48-56 | `Chapter` 2 | « Elle fait le travail. » — documents, images, skills, MCP and plugins, knowledge spaces, writing with tracked suggestions, interactive pages |
-| 112-127 | 56-64 | `Anticipate` | On the phone, LIA writes first; one tap decides (the breakdown) |
-| 128-143 | 64-72 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, media (a listed film on the air), radio |
-| 144-151 | 72-76 | `Simple` | Computer and phone, four settings in four clicks |
-| 152-167 | 76-84 | `Chapter` 4 | « Partout avec toi. » — Live and Live direct, calls, Telegram, SMS, the mobile apps, the World, six languages |
-| 168-179 | 84-90 | `Chapter` 5 | « Ton cercle, connecté. » — relayed messages, connections, read-only sharing, shared capabilities, access log |
-| 180-195 | 90-98 | `Chapter` 6 | « Tout est tracé. » — registers, cost, human validation, export, security, dashboards, open source |
-| 196-215 | 98-108 | `Linked` | Twenty-four capabilities around LIA: « Tout est relié. » (riser and build) |
-| 216-227 | 108-114 | `Outro` | « Ton quotidien. LIA garde le fil. Tu gardes la main. » on the final hit |
+| 112-143 | 56-72 | `Inbox` | « Ta boîte, déjà triée. » — Tools › Mail's analysis: new mails classed once (Urgent, Action attendue, Important, Information, Facturation, Inutile), « À voir d'abord », the reply LIA prepared opened in one click, a promotion put back in its place « Toujours pour » its sender |
+| 144-159 | 72-80 | `Anticipate` | On the phone, LIA writes first; one tap decides (the breakdown) |
+| 160-175 | 80-88 | `Chapter` 3 | « Elle n'attend pas que tu demandes. » — proactive notifications and discussions, reminders, routines by time, condition or webhook, media (a listed film on the air), radio |
+| 176-183 | 88-92 | `Simple` | Computer and phone, four settings in four clicks |
+| 184-199 | 92-100 | `Chapter` 4 | « Partout avec toi. » — Live and Live direct, calls, Telegram, SMS, the mobile apps, the World, six languages |
+| 200-211 | 100-106 | `Chapter` 5 | « Ton cercle, connecté. » — relayed messages, connections, read-only sharing, shared capabilities, access log |
+| 212-227 | 106-114 | `Chapter` 6 | « Tout est tracé. » — registers, cost, human validation, export, security, dashboards, open source |
+| 228-247 | 114-124 | `Linked` | Twenty-four capabilities around LIA: « Tout est relié. » (riser and build) |
+| 248-259 | 124-130 | `Outro` | « Ton quotidien. LIA garde le fil. Tu gardes la main. » on the final hit |
+
+The application windows wear the header of v6.0.0 (its sixteen destinations, `parts/Ui.tsx`)
+and a chat answer its composed form (a kicker, then the lead). The inbox scene plays on one
+more pass of the measured groove (`MUSIC_EDIT`), its fill landing on the cut and its riser
+leading into the breakdown, so no new music was generated for it.
 
 Every word on screen lives in `copy.ts`; claims are the landing's own
 (`landing.*` in `apps/web/locales/fr/translation.json`). Another language is
@@ -50,21 +56,25 @@ From `tools/lia-motion`, with Node 24 and FFmpeg on the path:
 
 ```powershell
 node scripts/render-promo.mjs stills 480 1770 4200   # review stills
-node scripts/render-promo.mjs inspect 0 6839 20      # text overflow / edge / overlap audit
+node scripts/render-promo.mjs inspect 0 7799 20      # text overflow / edge / overlap audit
 node scripts/render-promo.mjs render 0 719           # one section (repeat per range)
 node scripts/render-promo.mjs audio                  # music + effects, ducked, -14 LUFS / -1.5 dBTP
 node scripts/render-promo.mjs mux                    # master MP4 (CRF 14) + verification.json
 node scripts/render-promo.mjs web                    # review/web MP4 (CRF 20), audio from the mix
+node scripts/render-promo.mjs beats                  # the landing's beat map, from the film's clock
 ```
 
 Outputs go to `exports/lia-motion/promo/` (ignored by Git). Sections are
 rendered as separate chunks so one can be redone alone; `mux` concatenates the
-chunks in order and adds the mix.
+chunks in order and adds the mix, and refuses a `chunks/` folder that does not
+tile the film exactly (a chunk of another cut left there is named, never joined).
+The landing's renditions take their audio from the PCM mix, never from the
+master's AAC ([publication](../../../../docs/technical/MOTION_DESIGN.md)).
 
 ## Sound
 
 `sound.ts` places each effect so that its measured peak lands on its visual
-event, and lists the three gestures under which the music dips briefly (send,
-confirm, the tap on « Oui, vas-y »). The music, the effects and the generated
+event, and lists the four gestures under which the music dips briefly (send,
+confirm, the reply opened in the inbox, the tap on « Oui, vas-y »). The music, the effects and the generated
 image are recorded with their prompts, generation ids and hashes in
 `public/audio/promo/PROVENANCE.json`.

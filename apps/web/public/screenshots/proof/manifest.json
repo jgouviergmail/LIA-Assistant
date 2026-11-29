@@ -1,6 +1,6 @@
 {
-  "revision": "ff95d7d8965dc06d",
-  "capturedAt": "2026-11-28T17:20:18.160Z",
+  "revision": "a401f0914d03f29a",
+  "capturedAt": "2026-11-29T02:09:58.306Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
@@ -17,7 +17,7 @@
     "preferences": "Real maximum XL preference through isolated browser localStorage and male cookie. Real mouse moves toward the screen centre renew native cursor gaze. Character, size, hybrid renderer and body asset checked before every capture; each PNG still requires pixel review."
   },
   "data": "Real frontend routes, handwritten fictional personal and venue data, and separately recorded real public geographical assets. Native domain cards are exact production backend renderer output from synthetic payloads; response prose uses the prompt HTML vocabulary. No account, backend server, model or external action was exercised during browser capture. Radio playback used only a local silent WAV; no generated voice was heard.",
-  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
+  "sourceCommit": "28d3bf166d76d8dc692125316371e84378b2fa90",
   "sourceIncludesLocalChanges": true,
   "browser": {
     "engine": "Chromium headless shell",
@@ -92,7 +92,7 @@
       "capturePolicy": "Prepare these public geographical assets once; browser capture fulfils the app's media proxy locally and makes no Google request."
     },
     "dataSource": "apps/web/e2e/fixtures/maps/cards.json",
-    "dataSha256": "697b7a1f42b6e0fae24c8130f63888577391c62f3a30a4e56a321093cfda79f3",
+    "dataSha256": "3ad939e09eae7fa38b6b8ef32b0979ec455d26e677927137879aa87dc16f9424",
     "renderers": [
       {
         "source": "apps/api/src/domains/agents/display/__init__.py",
@@ -108,7 +108,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/card_collection.py",
-        "sha256": "717c6d31ff04a86f6c54e94f3b05739b8eaed0abc0062a4cf649d890bfed1b8b"
+        "sha256": "717d99ebe22c05c076081de149ca3f38c0f6212f42bd64b7f0d448657caf6996"
       },
       {
         "source": "apps/api/src/domains/agents/display/card_navigation.py",
@@ -256,7 +256,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/media_facts.py",
-        "sha256": "999d6cd8587023705d902fdfa983caefaa75ce25db8127ce1068b52171eca4ff"
+        "sha256": "a68ca3deacc2615177c395423626aaa3c7170947454a31ff2ca7ad22023e0579"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/page_app_sentinel.py",
@@ -264,7 +264,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_card.py",
-        "sha256": "792d42956d28926cb24e4abc9e4debc2143ab662ef1799917da4b92b479fcde2"
+        "sha256": "9388a7019e6420da6d4dd7fbbe4ca629fe8687d54373c257ef352f01468f3e9c"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_dates.py",
@@ -352,7 +352,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_details.py",
-        "sha256": "f49a46206d3f0c5a1b12af3cd5d1cd97f2dc6d5f51fce894256be26b9cd201ea"
+        "sha256": "10f0bf453e21c319c829d7f176d49fbdfbe25ba6f1e378bafeabdd5dd03185c6"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_fields.py",
@@ -400,7 +400,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/html_renderer.py",
-        "sha256": "824d04ff118049d51702e1aea3f9fc9e39a2906d0c83a30b16628125d17728eb"
+        "sha256": "9e94c8ab00abe52f7b5e4a0ca0e23e6bb635a42191c9b8ffedc219600ac4e2d3"
       },
       {
         "source": "apps/api/src/domains/agents/display/icons.py",
@@ -424,7 +424,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/plain_text.py",
-        "sha256": "1906aab8c460b20af61fee5b191a5fe5a0508aad56627f1ab06210efc9d63eab"
+        "sha256": "ae6caffea9ae358788de95bf18c3b75109667d1af46a05a2e3990408cc9ec031"
       },
       {
         "source": "apps/api/src/domains/agents/display/response_structure.py",
@@ -473,14 +473,74 @@
       {
         "source": "apps/api/src/domains/shared/frame_policy.py",
         "sha256": "c4cef308489708882fc5cb33c3f27c2c6ac4643d3a6c8a86a75d52508c50e760"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/approval.html",
+        "sha256": "3f48cd0399d8eacb0c6431c4cad4163d1aa7aee0e390ae57d3834adc087a567b"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/day.html",
+        "sha256": "0a3a742f3d8c3c8aab20f9993f1359160ef7fd6ded1ae77347a8a0c4527b72a3"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/launch-review.html",
+        "sha256": "1c5f4e2f922a8fbc1a1e031977ea6b200af72ce81323d42f601dd24cccf178f7"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/map.html",
+        "sha256": "5e902a0e05749afbb013b0d98d6790a57ad09256e00b3c3ec34d22959f3181c1"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/place.html",
+        "sha256": "64817238128fa6116f5425b38577893304ba808900a04c7362fc68e63e526bc6"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/route.html",
+        "sha256": "0ee2a393b95cb47c41acb2b06763fc62d3f4bfb843f1c8512d3d6fb551efa2f9"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/skill.html",
+        "sha256": "cba3e1e60824e3fec21682ea40b633883955d1afa28345cea421b6878c232381"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/__init__.py",
+        "sha256": "e1cae0a25bcf49bc3b8f8d030c264a58d4e7ae67c5858508d48047114be34f48"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_analysis.py",
+        "sha256": "0b0e510df0f4b35d56e322968df5ee202d83dea0e230de5516d9d038e8b84adc"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_business.py",
+        "sha256": "fb78b5a175c6334cb82b0deaa552885662b06afb72aca1b3acb5cc434ff8784a"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_meeting.py",
+        "sha256": "020ea132e70c099eefa4d403434be1c5680293c22941aef976d543bebe5398ba"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_personal.py",
+        "sha256": "510f63c87e0086025fed1884fd7398713dcd50177694727d1f264d147d2462a7"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_shared.py",
+        "sha256": "6ec788988ffb4014afd166d09226b66ce75aa19ce0eef3ec9b50dd0a209773ac"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_transcript.py",
+        "sha256": "22d81421d380023134ee894c71d81fe127e3588481389edaf204714115656979"
+      },
+      {
+        "source": "apps/api/src/core/i18n_meeting_templates.py",
+        "sha256": "be51b6475a60e5b2e775eddd2def9874917f307e8da264fb835929bca8de92e2"
       }
     ]
   },
   "nativeCards": {
     "source": "apps/web/e2e/fixtures/native-cards.json",
-    "sourceSha256": "95d66a14bb2a0356e86435fa0e634d30cee8cba6b17376a013ed54fd3951401a",
+    "sourceSha256": "89465b262e6185b11e09e2f46ffca0bad0470826121a733b129daf0f1ada197e",
     "generator": "apps/web/e2e/capture/render_native_cards.py",
-    "generatorSha256": "0f1abbea3c943b705dec4df542c864e930804979ca7fe9c1ad34eedcf2808c19",
+    "generatorSha256": "76fbdddb386fc7d538493983da79839adfb982a2a6b937a751c6f27d3b780958",
     "policy": "Production HtmlRenderer.render(events) and HtmlRenderer.render_multi(files/emails), without editing their HTML; the skill frame through parse_skill_stdout and build_skill_app_output (user skill). Fictional complete provider-shaped inputs. The capture clock is fixed; inherited environment removed; empty cwd; socket connections forbidden. No account, provider call, backend server, credential file or .env read.",
     "renderers": [
       {
@@ -497,7 +557,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/card_collection.py",
-        "sha256": "717c6d31ff04a86f6c54e94f3b05739b8eaed0abc0062a4cf649d890bfed1b8b"
+        "sha256": "717d99ebe22c05c076081de149ca3f38c0f6212f42bd64b7f0d448657caf6996"
       },
       {
         "source": "apps/api/src/domains/agents/display/card_navigation.py",
@@ -645,7 +705,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/media_facts.py",
-        "sha256": "999d6cd8587023705d902fdfa983caefaa75ce25db8127ce1068b52171eca4ff"
+        "sha256": "a68ca3deacc2615177c395423626aaa3c7170947454a31ff2ca7ad22023e0579"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/page_app_sentinel.py",
@@ -653,7 +713,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_card.py",
-        "sha256": "792d42956d28926cb24e4abc9e4debc2143ab662ef1799917da4b92b479fcde2"
+        "sha256": "9388a7019e6420da6d4dd7fbbe4ca629fe8687d54373c257ef352f01468f3e9c"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/place_dates.py",
@@ -741,7 +801,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_details.py",
-        "sha256": "f49a46206d3f0c5a1b12af3cd5d1cd97f2dc6d5f51fce894256be26b9cd201ea"
+        "sha256": "10f0bf453e21c319c829d7f176d49fbdfbe25ba6f1e378bafeabdd5dd03185c6"
       },
       {
         "source": "apps/api/src/domains/agents/display/components/ticket_fields.py",
@@ -789,7 +849,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/html_renderer.py",
-        "sha256": "824d04ff118049d51702e1aea3f9fc9e39a2906d0c83a30b16628125d17728eb"
+        "sha256": "9e94c8ab00abe52f7b5e4a0ca0e23e6bb635a42191c9b8ffedc219600ac4e2d3"
       },
       {
         "source": "apps/api/src/domains/agents/display/icons.py",
@@ -813,7 +873,7 @@
       },
       {
         "source": "apps/api/src/domains/agents/display/plain_text.py",
-        "sha256": "1906aab8c460b20af61fee5b191a5fe5a0508aad56627f1ab06210efc9d63eab"
+        "sha256": "ae6caffea9ae358788de95bf18c3b75109667d1af46a05a2e3990408cc9ec031"
       },
       {
         "source": "apps/api/src/domains/agents/display/response_structure.py",
@@ -862,88 +922,142 @@
       {
         "source": "apps/api/src/domains/shared/frame_policy.py",
         "sha256": "c4cef308489708882fc5cb33c3f27c2c6ac4643d3a6c8a86a75d52508c50e760"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/approval.html",
+        "sha256": "3f48cd0399d8eacb0c6431c4cad4163d1aa7aee0e390ae57d3834adc087a567b"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/day.html",
+        "sha256": "0a3a742f3d8c3c8aab20f9993f1359160ef7fd6ded1ae77347a8a0c4527b72a3"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/launch-review.html",
+        "sha256": "1c5f4e2f922a8fbc1a1e031977ea6b200af72ce81323d42f601dd24cccf178f7"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/map.html",
+        "sha256": "5e902a0e05749afbb013b0d98d6790a57ad09256e00b3c3ec34d22959f3181c1"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/place.html",
+        "sha256": "64817238128fa6116f5425b38577893304ba808900a04c7362fc68e63e526bc6"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/route.html",
+        "sha256": "0ee2a393b95cb47c41acb2b06763fc62d3f4bfb843f1c8512d3d6fb551efa2f9"
+      },
+      {
+        "source": "apps/web/e2e/capture/answers/skill.html",
+        "sha256": "cba3e1e60824e3fec21682ea40b633883955d1afa28345cea421b6878c232381"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/__init__.py",
+        "sha256": "e1cae0a25bcf49bc3b8f8d030c264a58d4e7ae67c5858508d48047114be34f48"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_analysis.py",
+        "sha256": "0b0e510df0f4b35d56e322968df5ee202d83dea0e230de5516d9d038e8b84adc"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_business.py",
+        "sha256": "fb78b5a175c6334cb82b0deaa552885662b06afb72aca1b3acb5cc434ff8784a"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_meeting.py",
+        "sha256": "020ea132e70c099eefa4d403434be1c5680293c22941aef976d543bebe5398ba"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_personal.py",
+        "sha256": "510f63c87e0086025fed1884fd7398713dcd50177694727d1f264d147d2462a7"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_shared.py",
+        "sha256": "6ec788988ffb4014afd166d09226b66ce75aa19ce0eef3ec9b50dd0a209773ac"
+      },
+      {
+        "source": "apps/api/src/domains/meetings/template_catalogue/_transcript.py",
+        "sha256": "22d81421d380023134ee894c71d81fe127e3588481389edaf204714115656979"
+      },
+      {
+        "source": "apps/api/src/core/i18n_meeting_templates.py",
+        "sha256": "be51b6475a60e5b2e775eddd2def9874917f307e8da264fb835929bca8de92e2"
       }
     ]
   },
   "visualReview": {
-    "reviewedAt": "2026-11-28T17:23:42+00:00",
-    "method": "Each PNG opened at full resolution and read for layout, cropping, chronology, readable text, fictional data and the companion's placement before approval.",
+    "reviewedAt": "2026-11-29T03:15:18+00:00",
+    "method": "Every final PNG read on contact sheets for layout, cropping, chronology, readable text, fictional data, the shared header and the companion's placement; each scene changed since its last full-resolution reading opened again at full resolution before approval.",
     "images": [
       {
         "file": "dossier.png",
-        "sha256": "2222d3d53425ec9903eee12c7e830611819012d518b5dda6485b418f96774bf0",
+        "sha256": "0a50e4b7807419eccd6e2a2ae49a5f08ecb560e015af7c010d4bac500db0aa44",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "approval.png",
-        "sha256": "0dc5bb14a4b70616a52eb145fe77c0a3f1fa4dd2a739518f370b55337ad26c78",
+        "sha256": "7d0aa1b0ef392460b3d4a2fe4e3f754c1d8e97c22a936ff56d584b9f2c1d2e97",
         "approved": true,
-        "avatarPainted": true
+        "avatarPainted": false
       },
       {
         "file": "knowledge.png",
-        "sha256": "c097c1dbfb3fdd19b2b6e50865249d8703465728d832f0b0164b521840dd0c25",
+        "sha256": "3d7d248e1e81dea68cddd6c61bfd4cf347c5df000fe262a2b08daf7862a38dd5",
         "approved": true,
         "avatarPainted": false
       },
       {
         "file": "skill.png",
-        "sha256": "b46a2c96f9d45a193055e35114eeaa7fee42f9742cff63a66c404ef52356d88e",
+        "sha256": "f81bed3bac5a90ba1ec0c972bbdec802e14911113b807cc05fa20399a8df3db8",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "memory.png",
-        "sha256": "b6354425e9a9f54c51bfd3dceaeb7c84437d8b53120442a76f9f181515cc4621",
+        "sha256": "7319d84c5c37c14df05692148c22aab503f5e4b25dbd507cc1277b2912bec981",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "administration.png",
-        "sha256": "d23088ad044c63a47eed3bef99f6bbeae4b31e89c3e5dc4911c87f8e3f26f7cf",
+        "sha256": "203479d3ff309e9dd297bb6ccb5200866490c6c6775ea7107c3324b50c087dea",
         "approved": true,
         "avatarPainted": false
       },
       {
         "file": "relations.png",
-        "sha256": "dcfb5b029d306306d810c6d5fa0cb59bee2e5c075d86ba6f420c1589b7adc634",
+        "sha256": "9dc65ccc2c307ef3428b19ed715ecef7e92ca623b97f5df191cf3df2fcad0e70",
         "approved": true,
         "avatarPainted": false
       },
       {
         "file": "meetings.png",
-        "sha256": "a10e54dc6ccfe2d370dad23995dd26cecca21fbbe45e87f5af851f85453cbf21",
+        "sha256": "d68e6b834a2d89475f84ef983db9fc354a199b748f1824e898b665dcb062465f",
         "approved": true,
         "avatarPainted": false
       },
       {
         "file": "radio.png",
-        "sha256": "74d27207e54b099ad06c37ec64fe62ba5a13bb49d3361ebd9631230a35814462",
+        "sha256": "2d7c1c0b7f3e4471818c9505d4094c272cb2148a027d78f59ba56b3bf964eec4",
         "approved": true,
         "avatarPainted": false
       },
       {
         "file": "places.png",
-        "sha256": "7ba82a7748e2e728b5a668096aca4bf0cb5aae7084af621bb9b54a6eaf00787a",
+        "sha256": "1906a6381a55d1de628ababe1b824655c91c63f46138c95d89044c8e6a8ff651",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "maps.png",
-        "sha256": "a32b23953187036cf372bcbfc50b787fe221f95583ed079dc7c4d74448c4db7f",
+        "sha256": "e8f0c2522c8aa859ff0b51012256f83f324783b17bf44eb6929051195ba7684b",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "routes.png",
-        "sha256": "1d9eeae25977b17c4733c5fccd179d5f682966e90773e61c75eef38bf11749a0",
-        "approved": true,
-        "avatarPainted": true
-      },
-      {
-        "file": "weather.png",
-        "sha256": "03d31301b8a83f1941419dc843144137b261fafc3f9ad4e3f02071294819b0bc",
+        "sha256": "2b81e3d2abb99f4969a7008116a8c1068da7410c7fa8b52139cd125a3103cdac",
         "approved": true,
         "avatarPainted": true
       }
@@ -952,81 +1066,75 @@
   "images": [
     {
       "file": "dossier.png",
-      "sha256": "2222d3d53425ec9903eee12c7e830611819012d518b5dda6485b418f96774bf0",
+      "sha256": "0a50e4b7807419eccd6e2a2ae49a5f08ecb560e015af7c010d4bac500db0aa44",
       "width": 1600,
       "height": 1600
     },
     {
       "file": "approval.png",
-      "sha256": "0dc5bb14a4b70616a52eb145fe77c0a3f1fa4dd2a739518f370b55337ad26c78",
+      "sha256": "7d0aa1b0ef392460b3d4a2fe4e3f754c1d8e97c22a936ff56d584b9f2c1d2e97",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "knowledge.png",
-      "sha256": "c097c1dbfb3fdd19b2b6e50865249d8703465728d832f0b0164b521840dd0c25",
+      "sha256": "3d7d248e1e81dea68cddd6c61bfd4cf347c5df000fe262a2b08daf7862a38dd5",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "skill.png",
-      "sha256": "b46a2c96f9d45a193055e35114eeaa7fee42f9742cff63a66c404ef52356d88e",
+      "sha256": "f81bed3bac5a90ba1ec0c972bbdec802e14911113b807cc05fa20399a8df3db8",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "memory.png",
-      "sha256": "b6354425e9a9f54c51bfd3dceaeb7c84437d8b53120442a76f9f181515cc4621",
+      "sha256": "7319d84c5c37c14df05692148c22aab503f5e4b25dbd507cc1277b2912bec981",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "administration.png",
-      "sha256": "d23088ad044c63a47eed3bef99f6bbeae4b31e89c3e5dc4911c87f8e3f26f7cf",
+      "sha256": "203479d3ff309e9dd297bb6ccb5200866490c6c6775ea7107c3324b50c087dea",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "relations.png",
-      "sha256": "dcfb5b029d306306d810c6d5fa0cb59bee2e5c075d86ba6f420c1589b7adc634",
+      "sha256": "9dc65ccc2c307ef3428b19ed715ecef7e92ca623b97f5df191cf3df2fcad0e70",
       "width": 1600,
       "height": 1700
     },
     {
       "file": "meetings.png",
-      "sha256": "a10e54dc6ccfe2d370dad23995dd26cecca21fbbe45e87f5af851f85453cbf21",
+      "sha256": "d68e6b834a2d89475f84ef983db9fc354a199b748f1824e898b665dcb062465f",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "radio.png",
-      "sha256": "74d27207e54b099ad06c37ec64fe62ba5a13bb49d3361ebd9631230a35814462",
+      "sha256": "2d7c1c0b7f3e4471818c9505d4094c272cb2148a027d78f59ba56b3bf964eec4",
       "width": 1600,
       "height": 1100
     },
     {
       "file": "places.png",
-      "sha256": "7ba82a7748e2e728b5a668096aca4bf0cb5aae7084af621bb9b54a6eaf00787a",
+      "sha256": "1906a6381a55d1de628ababe1b824655c91c63f46138c95d89044c8e6a8ff651",
       "width": 1600,
       "height": 1400
     },
     {
       "file": "maps.png",
-      "sha256": "a32b23953187036cf372bcbfc50b787fe221f95583ed079dc7c4d74448c4db7f",
+      "sha256": "e8f0c2522c8aa859ff0b51012256f83f324783b17bf44eb6929051195ba7684b",
       "width": 1100,
       "height": 1100
     },
     {
       "file": "routes.png",
-      "sha256": "1d9eeae25977b17c4733c5fccd179d5f682966e90773e61c75eef38bf11749a0",
+      "sha256": "2b81e3d2abb99f4969a7008116a8c1068da7410c7fa8b52139cd125a3103cdac",
       "width": 1100,
       "height": 1300
-    },
-    {
-      "file": "weather.png",
-      "sha256": "03d31301b8a83f1941419dc843144137b261fafc3f9ad4e3f02071294819b0bc",
-      "width": 1600,
-      "height": 1100
     }
   ],
   "scenes": [
@@ -1047,22 +1155,6 @@
       "floatingCompanionMinimized": false
     },
     {
-      "name": "weather",
-      "route": "/en/dashboard/chat",
-      "viewport": {
-        "width": 1600,
-        "height": 1100
-      },
-      "exercised": [
-        "native weather card, current conditions, air quality and pollen visible on its main face"
-      ],
-      "illustrated": [
-        "fictional weather observations; no provider called"
-      ],
-      "avatarDomBoundsInViewport": 2,
-      "floatingCompanionMinimized": false
-    },
-    {
       "name": "approval",
       "route": "/en/dashboard/chat",
       "viewport": {
@@ -1075,8 +1167,8 @@
       "illustrated": [
         "draft contents; no decision submitted, no email sent"
       ],
-      "avatarDomBoundsInViewport": 2,
-      "floatingCompanionMinimized": false
+      "avatarDomBoundsInViewport": 1,
+      "floatingCompanionMinimized": true
     },
     {
       "name": "knowledge",

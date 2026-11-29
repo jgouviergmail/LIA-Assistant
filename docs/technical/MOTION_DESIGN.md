@@ -186,11 +186,25 @@ file (the host serves media as immutable for a year), the manifest is replaced
 last, and superseded files leave the host only after the public application
 resolves the new ones.
 
-The 2026-11-28 delivery (v6.0.0) adds Writing, Media and personal growth to the
-chapters and re-measures the agent count of the closing constellation. Its
-renditions and poster are new hash-named files beside the previous ones; the
-README alias `lia-presentation-v3.0.0.mp4` carries the new film, and the film it
-replaced stays published as `lia-presentation-2026-11-14.mp4` with its checksum.
+The v6.0.0 delivery (2026-11-29) lengthens the film to 130 seconds with an inbox
+scene (Tools › Mail's analysis), dresses every application window in the v6.0.0
+header, adds Writing, Media and personal growth to the chapters and re-measures the
+agent count of the closing constellation. Three rules came out of it:
+
+- `mux` joins only chunks that tile the film exactly, from frame 0 to its last
+  frame: a folder still holding another cut's chunks is refused by name, because
+  the cut at the film's length would otherwise keep the earlier opening;
+- the landing's beat map is derived from the film's clock
+  (`render-promo.mjs beats`: the breakdown, the build and the final hit move with
+  every edit), never reused from a previous cut;
+- every rendition's audio is encoded from the PCM mix, never transcoded from the
+  master's AAC: measured on this film, AAC 128 kb/s from the master's AAC peaks at
+  +2.9 dBFS true peak, from the mix at -0.8.
+
+Its renditions, poster and beat map are new hash-named files beside the previous
+ones; the README alias `lia-presentation-v3.0.0.mp4` carries the new film, and the
+film the landing presented until then stays published as
+`lia-presentation-2026-11-14.mp4` with its checksum.
 
 ## Preservation and cleanup
 

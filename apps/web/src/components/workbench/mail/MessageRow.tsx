@@ -105,6 +105,14 @@ const OVER_THE_FIRST_LINE_ON_A_PHONE =
 /** The room that line leaves them: a compact square (28 px) or a phone's (40 px) each, and a gap. */
 const CLEAR_OF_THE_ACTS = 'pr-[calc(var(--row-acts)*2rem)]';
 const CLEAR_OF_THE_ACTS_ON_A_PHONE = 'max-sm:pr-[calc(var(--row-acts)*2.75rem)]';
+/**
+ * Beside the open message and on a phone an earlier day's label stands in two lines of 12 px:
+ * together exactly the sender's 24-px line, so the row keeps its height and its acts stay
+ * centred on it.
+ */
+const WHEN_STACKED = 'flex flex-col items-end self-center leading-3';
+const WHEN_STACKED_ON_A_PHONE =
+  'max-sm:flex max-sm:flex-col max-sm:items-end max-sm:self-center max-sm:leading-3';
 
 /** Whether Shift was held: a checkbox's change comes from its click. */
 function shifted(event: Event): boolean {
@@ -144,7 +152,10 @@ export function MessageRow({
   const { t } = useTranslation(lng);
   const sender = message.sender ? addressLabel(message.sender) : t('workbench.mail.unknown_sender');
   const subject = message.subject || t('workbench.mail.no_subject');
-  const compact = density === 'compact';
+  // Beside the open message the list is a column (about 320 px at `xl`): one line cannot hold a
+  // 160-px sender column, a subject, a time and the acts (measured 2026-11-29), so every row is
+  // drawn in full there; the density is the list's when it stands alone.
+  const compact = density === 'compact' && !narrow;
   const roomy = !narrow;
   const stacked = roomy && !compact;
   const {
@@ -490,8 +501,22 @@ function Sender({ shown, column = false }: { shown: RowShown; column?: boolean }
   );
 }
 
-/** When it arrived: its time, then its day unless today. */
-function When({ shown, strong }: { shown: RowShown; strong: boolean }) {
+/**
+ * When it arrived: its time, then its day unless today. Beside the open message and on a phone
+ * the day stands under the time, the two centred on the first line: beside it, an earlier day's
+ * label (« 11:07 PM yesterday ») took that whole line and left the sender no room, at 320 px and
+ * in the list folded beside the reader at 1280 px (measured 2026-11-29).
+ */
+function When({
+  shown,
+  strong,
+  narrow = false,
+}: {
+  shown: RowShown;
+  strong: boolean;
+  /** Folded beside the open message: the label stands in two lines at every width. */
+  narrow?: boolean;
+}) {
   if (!shown.when) return null;
   const { time, day } = shown.when;
   return (
@@ -499,6 +524,7 @@ function When({ shown, strong }: { shown: RowShown; strong: boolean }) {
       dateTime={shown.message.received_at ?? undefined}
       className={cn(
         'shrink-0 whitespace-nowrap text-xs tabular-nums',
+        day && (narrow ? WHEN_STACKED : WHEN_STACKED_ON_A_PHONE),
         strong ? 'font-semibold text-primary' : 'text-muted-foreground'
       )}
     >
@@ -507,7 +533,7 @@ function When({ shown, strong }: { shown: RowShown; strong: boolean }) {
       {day && (
         <>
           {' '}
-          <span className="ml-0.5">{day}</span>
+          <span className={narrow ? undefined : 'ml-0.5 max-sm:ml-0'}>{day}</span>
         </>
       )}
     </time>
@@ -542,7 +568,7 @@ function ComfortableLines({
       >
         {marks}
         <Sender shown={shown} />
-        <When shown={shown} strong={unread} />
+        <When shown={shown} strong={unread} narrow={narrow} />
       </span>
       <span className={cn('min-w-0 truncate', unread && 'font-semibold')}>{subject}</span>
       {message.snippet && (

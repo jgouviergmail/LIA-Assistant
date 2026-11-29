@@ -27,7 +27,6 @@ const names = [
   'places',
   'maps',
   'routes',
-  'weather',
 ];
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 const execute = promisify(execFile);
@@ -247,7 +246,9 @@ if (!['publish', 'validate'].includes(mode)) {
       silentAudioPath,
       geography,
       nativeCards.dossierHtml,
-      nativeCards.weatherHtml
+      nativeCards.answers,
+      // A calibration run records what misses its spec instead of stopping; it never publishes.
+      process.env.CAPTURE_QUALITY === 'measure'
     )
   );
   const guard = await createApiNetworkGuard();
@@ -401,6 +402,8 @@ if (!['publish', 'validate'].includes(mode)) {
   }
 } else {
   const report = JSON.parse(fs.readFileSync(path.join(output, 'capture-report.json'), 'utf8'));
+  if (report.qualityMode !== 'strict' || report.qualityIssues?.length)
+    throw new Error('A calibration capture is never published: run it strict');
   if (
     report.errors.length ||
     report.unexpected.length ||

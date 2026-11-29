@@ -1,11 +1,11 @@
 {
-  "revision": "fa206a2b28492b72",
-  "capturedAt": "2026-11-28T17:19:31.860Z",
+  "revision": "cdc3189057db5371",
+  "capturedAt": "2026-11-29T02:08:55.952Z",
   "fixtureTime": "2026-10-12T07:30:00Z",
   "locale": "en",
   "theme": "light",
   "data": "Fictional demonstration data only; no account or backend access.",
-  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
+  "sourceCommit": "28d3bf166d76d8dc692125316371e84378b2fa90",
   "sourceIncludesLocalChanges": true,
   "transportGuard": {
     "blockedRequests": []
@@ -18,177 +18,189 @@
     "responsivePreview": "The dashboard and FAQ use the native minimize control to keep the demonstrated content clear."
   },
   "visualReview": {
-    "reviewedAt": "2026-11-28T17:23:42+00:00",
-    "method": "Each PNG opened at full resolution and read for layout, cropping, chronology, readable text, fictional data and the companion's placement before approval.",
+    "reviewedAt": "2026-11-29T03:15:18+00:00",
+    "method": "Every final PNG read on contact sheets for layout, cropping, chronology, readable text, fictional data, the shared header and the companion's placement; each scene changed since its last full-resolution reading opened again at full resolution before approval.",
     "images": [
       {
         "file": "homepage.png",
-        "sha256": "b5695de4be0e06269988bbff8f4f8381c37a608e9e953c8d65d70fabf6e7f3be",
+        "sha256": "1547a5c482451d9e6a975e9d33304f5754b6687b257ed06160eeea3163f864d2",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "chat.png",
-        "sha256": "ffa8f92500dd552fca430c2c49a55c45d5fdd9a6dbffaed531f22ba26de99640",
+        "sha256": "40877e0f5670e96578eb6d497011de2ad47c42a45c5e82754039d95feeb2ae69",
+        "approved": true,
+        "avatarPainted": true
+      },
+      {
+        "file": "chat-selection.png",
+        "sha256": "b83b7bd1dc5696402dc80443923ffabed23ec895ca924ef78929a6b12226598a",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "chat-debug-panel.png",
-        "sha256": "c8817f0cb0900a36aecbdab5e78bb16c3be1874a9b9f24f9ea4b7276b8d50696",
+        "sha256": "20c415710f9ca2bcf53bc9e9e12ecccca9ad8653e52a8649906ec8dcc96a68fb",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "chat-interactive-skills.png",
-        "sha256": "5b81c949af79666b5c6379ef0319679a702a77e31012f9b985fa341a28220f63",
+        "sha256": "f52972c2b6ad4a41e23907e95473688a45e32274cd4b9a31c09c13280c937a43",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-preferences.png",
-        "sha256": "76200163fffa24aa710645becc122b5f07bd9c081029215663306c9c51cd3f6a",
+        "sha256": "5f4221efede6a815f6fa3dac3fcb0ab6a414c6c6054b1a37f2c60c3372282df3",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-features.png",
-        "sha256": "dd3fa1c721c630d3dde33cb3c712d3fc7909aaa9b886748bbd6ecda8cc5aaf00",
+        "sha256": "105c768c60ab74816bf9e84ac058966becdf5c1389086e4345235b6581277982",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-features-memory.png",
-        "sha256": "4501cfcb03e31ce67e48db7dfbb9c8a33a698503b490f4a5cd4b719a9d15f4a6",
+        "sha256": "704d1465907b7930b6cde394537a41e152b3dc37576770f9f9e296f5d0eb2bfd",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-features-psyche.png",
-        "sha256": "42fd2204f9407fd57fda9cccfcd3b6ac2e04fe489c317cafb802a96ace1e6fe0",
+        "sha256": "74b740573157d5a5e4e66dfc9a7ccdeefb8ac9070ddc106c0ca720a22df670e9",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-administration.png",
-        "sha256": "fbad6259337e04837e41843056015895220bdef4b16825cad58372ed2f9c8261",
+        "sha256": "addbcb54c64fe9d36f561c756d567f2e7af21fcc6cc975aeb28ff9777d30bd6d",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-administration-oneclick.png",
-        "sha256": "18764205bb2d51a130ac557dfdf15bae4485f0edae84a73a11ca451b9ce42976",
+        "sha256": "50e6ee1542794093c2d074363fc953cdeaf38f0ef69548ff90be0c1de4ccb00c",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "settings-administration-llm.png",
-        "sha256": "c6c509fbbe24ce81af7913cc5b235c3df4288a68d58b9609c84d7e63675b5a26",
+        "sha256": "e04198f116f34e4ab3cd92f07a3ae02da037510d4c71797e6000d4fc95f3cd2e",
         "approved": true,
         "avatarPainted": true
       },
       {
         "file": "faq.png",
-        "sha256": "740da46b9c58a1030390d540f11514d72d007900a93fbab193472f8f7793ac47",
+        "sha256": "37d967482a8dff78150b2f6828ecd31b9d8c85f7f54d0197ba36e987183f1b10",
         "approved": true,
-        "avatarPainted": false
+        "avatarPainted": true
       },
       {
         "file": "dashboard-wide.png",
-        "sha256": "b235c311945adcb11335c6aeb333df3c86a4c712bd07ff21c9e69b5902e7fefc",
+        "sha256": "98acb0e99740eb838f41afaf50e0c43f30e6ab19bb234e89b32d9038ad92bf95",
         "approved": true,
-        "avatarPainted": false
+        "avatarPainted": true
       },
       {
         "file": "dashboard-narrow.png",
-        "sha256": "93802c864e4a3c4a78724a385aa746d9c0ae7a51908f092023c178c711ef688c",
+        "sha256": "11d05195d96a91baf933a6f487dc71615125d08bf3c1edb27ebf98555491b60a",
         "approved": true,
-        "avatarPainted": false
+        "avatarPainted": true
       }
     ]
   },
   "images": [
     {
       "file": "homepage.png",
-      "sha256": "b5695de4be0e06269988bbff8f4f8381c37a608e9e953c8d65d70fabf6e7f3be",
+      "sha256": "1547a5c482451d9e6a975e9d33304f5754b6687b257ed06160eeea3163f864d2",
       "width": 1600,
-      "height": 3459
+      "height": 3597
     },
     {
       "file": "chat.png",
-      "sha256": "ffa8f92500dd552fca430c2c49a55c45d5fdd9a6dbffaed531f22ba26de99640",
+      "sha256": "40877e0f5670e96578eb6d497011de2ad47c42a45c5e82754039d95feeb2ae69",
+      "width": 1600,
+      "height": 1600
+    },
+    {
+      "file": "chat-selection.png",
+      "sha256": "b83b7bd1dc5696402dc80443923ffabed23ec895ca924ef78929a6b12226598a",
       "width": 1600,
       "height": 1600
     },
     {
       "file": "chat-debug-panel.png",
-      "sha256": "c8817f0cb0900a36aecbdab5e78bb16c3be1874a9b9f24f9ea4b7276b8d50696",
+      "sha256": "20c415710f9ca2bcf53bc9e9e12ecccca9ad8653e52a8649906ec8dcc96a68fb",
       "width": 1600,
       "height": 1600
     },
     {
       "file": "chat-interactive-skills.png",
-      "sha256": "5b81c949af79666b5c6379ef0319679a702a77e31012f9b985fa341a28220f63",
+      "sha256": "f52972c2b6ad4a41e23907e95473688a45e32274cd4b9a31c09c13280c937a43",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-preferences.png",
-      "sha256": "76200163fffa24aa710645becc122b5f07bd9c081029215663306c9c51cd3f6a",
+      "sha256": "5f4221efede6a815f6fa3dac3fcb0ab6a414c6c6054b1a37f2c60c3372282df3",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-features.png",
-      "sha256": "dd3fa1c721c630d3dde33cb3c712d3fc7909aaa9b886748bbd6ecda8cc5aaf00",
+      "sha256": "105c768c60ab74816bf9e84ac058966becdf5c1389086e4345235b6581277982",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-features-memory.png",
-      "sha256": "4501cfcb03e31ce67e48db7dfbb9c8a33a698503b490f4a5cd4b719a9d15f4a6",
+      "sha256": "704d1465907b7930b6cde394537a41e152b3dc37576770f9f9e296f5d0eb2bfd",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-features-psyche.png",
-      "sha256": "42fd2204f9407fd57fda9cccfcd3b6ac2e04fe489c317cafb802a96ace1e6fe0",
+      "sha256": "74b740573157d5a5e4e66dfc9a7ccdeefb8ac9070ddc106c0ca720a22df670e9",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-administration.png",
-      "sha256": "fbad6259337e04837e41843056015895220bdef4b16825cad58372ed2f9c8261",
+      "sha256": "addbcb54c64fe9d36f561c756d567f2e7af21fcc6cc975aeb28ff9777d30bd6d",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-administration-oneclick.png",
-      "sha256": "18764205bb2d51a130ac557dfdf15bae4485f0edae84a73a11ca451b9ce42976",
+      "sha256": "50e6ee1542794093c2d074363fc953cdeaf38f0ef69548ff90be0c1de4ccb00c",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "settings-administration-llm.png",
-      "sha256": "c6c509fbbe24ce81af7913cc5b235c3df4288a68d58b9609c84d7e63675b5a26",
+      "sha256": "e04198f116f34e4ab3cd92f07a3ae02da037510d4c71797e6000d4fc95f3cd2e",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "faq.png",
-      "sha256": "740da46b9c58a1030390d540f11514d72d007900a93fbab193472f8f7793ac47",
+      "sha256": "37d967482a8dff78150b2f6828ecd31b9d8c85f7f54d0197ba36e987183f1b10",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "dashboard-wide.png",
-      "sha256": "b235c311945adcb11335c6aeb333df3c86a4c712bd07ff21c9e69b5902e7fefc",
+      "sha256": "98acb0e99740eb838f41afaf50e0c43f30e6ab19bb234e89b32d9038ad92bf95",
       "width": 1600,
       "height": 1500
     },
     {
       "file": "dashboard-narrow.png",
-      "sha256": "93802c864e4a3c4a78724a385aa746d9c0ae7a51908f092023c178c711ef688c",
+      "sha256": "11d05195d96a91baf933a6f487dc71615125d08bf3c1edb27ebf98555491b60a",
       "width": 390,
       "height": 844
     }
