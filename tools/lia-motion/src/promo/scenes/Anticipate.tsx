@@ -1,5 +1,5 @@
 /**
- * Section « anticipate » (beats 80-95, 40-48 s, the soundtrack's breakdown):
+ * Section « anticipate » (beats 224-239, 112-120 s, the soundtrack's breakdown):
  * « Elle anticipe. » « Tu décides. »
  *
  * LIA speaks first, on the phone: the landing demo's second scene — showers

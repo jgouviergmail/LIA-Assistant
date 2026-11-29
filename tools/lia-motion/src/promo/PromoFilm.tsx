@@ -1,7 +1,7 @@
 /**
  * LIA promotional film — « Ton quotidien. LIA garde le fil. »
  *
- * 130 seconds, 1920x1080, 60 fps, French, cut to the measured beat grid of
+ * 170 seconds, 1920x1080, 60 fps, French, cut to the measured beat grid of
  * its original soundtrack (see `timing.ts`, including the repeated bars).
  * Six chapters, each a strong scene then an illustrated enumeration: she
  * knows you, she acts, she anticipates, she follows you everywhere, your
@@ -21,6 +21,7 @@ import { Context } from './scenes/Context';
 import { Action } from './scenes/Action';
 import { Anticipate } from './scenes/Anticipate';
 import { Inbox } from './scenes/Inbox';
+import { Spaces } from './scenes/Spaces';
 import { ACT, CHANNELS, CIRCLE, CONTROL, FORESEE, KNOW } from './scenes/Chapters';
 import { Simple } from './scenes/Simple';
 import { Linked } from './scenes/Linked';
@@ -60,6 +61,9 @@ export function PromoFilm({ withAudio, inspect = false }: PromoProps) {
       </Sequence>
       <Sequence from={sectionFrom('inbox') - 20} durationInFrames={sectionLength('inbox') + 40} name="Inbox">
         <Inbox />
+      </Sequence>
+      <Sequence from={sectionFrom('spaces')} durationInFrames={sectionLength('spaces') + 30} name="Spaces">
+        <Spaces />
       </Sequence>
       <Sequence from={sectionFrom('anticipate') - 20} durationInFrames={sectionLength('anticipate') + 30} name="Anticipate">
         <Anticipate />

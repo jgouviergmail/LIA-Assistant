@@ -139,8 +139,9 @@ documents are read by OCR, and every screen refreshes in place without losing yo
   Quarter and Focus, each opening on a real capture; every capture of the README and the landing
   gallery is retaken, and the gallery shows 58 views (the inbox analysis on a computer and a phone,
   the « Ask LIA » lists, the Weather page and its alerts, notifications, SMS, connections, registers,
-  habits, health and the cinema beside the five spaces); the presentation film runs 2 min 10, with
-  an inbox LIA has already sorted and the new header; « How LIA works » gains one card for these
+  habits, health and the cinema beside the five spaces); the presentation film runs 2 min 50: an
+  inbox LIA has already sorted, then Writing, Media, the Theatre, the Language Quarter and Focus,
+  each at work on its own page, and the new header; « How LIA works » gains one card for these
   spaces; /more adds the quiet refresh and the header that answers the mouse; the public counts are
   re-measured (39 agents, 356 native tools).
 

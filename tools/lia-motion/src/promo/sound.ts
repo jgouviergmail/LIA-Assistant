@@ -6,6 +6,7 @@
  * the music; offsets put each sound's measured peak on its visual event.
  */
 import { ENUMERATIONS, beat, sectionFrom, type EnumerationId } from './timing.ts';
+import { FOCUS, LANGUAGES, MEDIA, OPENER, SLOTS, THEATRE, WRITING } from './scenes/spaces/timeline.ts';
 
 export type SfxName =
   | 'whoosh-fast'
@@ -63,6 +64,7 @@ const at = (frame: number, sound: SfxName, volume: number): SfxCue => ({
 const CONTEXT = sectionFrom('context');
 const ACTION = sectionFrom('action');
 const INBOX = sectionFrom('inbox');
+const SPACES = sectionFrom('spaces');
 const ANTICIPATE = sectionFrom('anticipate');
 const DEVICES = sectionFrom('devices');
 const LINKED = sectionFrom('linked');
@@ -126,6 +128,41 @@ export const SFX_CUES: SfxCue[] = [
   at(INBOX + 20 + 840, 'click', 1.1),
   at(INBOX + 20 + 850, 'success', 0.65),
 
+  // The spaces (`scenes/Spaces.tsx`, frames from `scenes/spaces/timeline.ts`): the opener's five
+  // tiles, then each window flying in and the person's gestures on it.
+  at(SPACES + OPENER.title, 'impact', 0.32),
+  ...OPENER.tiles.map((frame) => at(SPACES + frame, 'pop', 0.74)),
+  ...(['writing', 'media', 'theatre', 'languages', 'focus'] as const).map((id) => at(SPACES + SLOTS[id].at - 8, 'whoosh-long', 0.34)),
+  at(SPACES + SLOTS.writing.at + WRITING.ask, 'click', 1.0),
+  at(SPACES + SLOTS.writing.at + WRITING.marks, 'shimmer', 0.42),
+  ...Array.from({ length: WRITING.markCount }, (_, i) =>
+    at(SPACES + SLOTS.writing.at + WRITING.marks + i * WRITING.markStep, 'tap', 0.4),
+  ),
+  at(SPACES + SLOTS.writing.at + WRITING.accept, 'click', 1.05),
+  at(SPACES + SLOTS.writing.at + WRITING.accept + 14, 'success', 0.6),
+  at(SPACES + SLOTS.media.at + MEDIA.star, 'click', 0.95),
+  at(SPACES + SLOTS.media.at + MEDIA.star + 4, 'pop', 0.7),
+  at(SPACES + SLOTS.media.at + MEDIA.remind, 'click', 0.95),
+  at(SPACES + SLOTS.media.at + MEDIA.remind + 10, 'notification', 0.5),
+  at(SPACES + SLOTS.media.at + MEDIA.cinema, 'click', 0.9),
+  at(SPACES + SLOTS.media.at + MEDIA.cinema + 6, 'swish', 0.45),
+  at(SPACES + SLOTS.theatre.at + THEATRE.asked, 'pop', 0.6),
+  at(SPACES + SLOTS.theatre.at + THEATRE.typeFrom, 'typing', 0.45),
+  at(SPACES + SLOTS.theatre.at + THEATRE.send, 'click', 1.0),
+  at(SPACES + SLOTS.theatre.at + THEATRE.pushback, 'pop', 0.6),
+  at(SPACES + SLOTS.theatre.at + THEATRE.review, 'click', 0.95),
+  at(SPACES + SLOTS.theatre.at + THEATRE.coach, 'shimmer', 0.5),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.greet, 'pop', 0.6),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.typeFrom, 'typing', 0.45),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.send, 'click', 1.0),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.correct, 'tap', 0.7),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.answer, 'pop', 0.6),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.notebook, 'swish', 0.5),
+  at(SPACES + SLOTS.languages.at + LANGUAGES.notebook + 40, 'success', 0.55),
+  ...FOCUS.people.map((frame) => at(SPACES + SLOTS.focus.at + frame, 'pop', 0.55)),
+  at(SPACES + SLOTS.focus.at + FOCUS.done, 'click', 1.0),
+  at(SPACES + SLOTS.focus.at + FOCUS.done + 10, 'success', 0.62),
+
   // Anticipate: LIA writes first, one tap, the run moves.
   at(ANTICIPATE - 4, 'whoosh-long', 0.4),
   at(ANTICIPATE + 62, 'notification', 0.85),
@@ -162,6 +199,7 @@ export const SFX_CUES: SfxCue[] = [
  */
 export const DUCKS: Array<{ frame: number; gain: number }> = [
   { frame: ACTION + 180, gain: 0.62 },
+  { frame: SPACES + SLOTS.writing.at + WRITING.accept, gain: 0.62 },
   { frame: ACTION + 720, gain: 0.55 },
   { frame: INBOX + 20 + 450, gain: 0.62 },
   { frame: ANTICIPATE + 180, gain: 0.6 },

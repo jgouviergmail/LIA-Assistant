@@ -186,10 +186,11 @@ file (the host serves media as immutable for a year), the manifest is replaced
 last, and superseded files leave the host only after the public application
 resolves the new ones.
 
-The v6.0.0 delivery (2026-11-29) lengthens the film to 130 seconds with an inbox
-scene (Tools › Mail's analysis), dresses every application window in the v6.0.0
-header, adds Writing, Media and personal growth to the chapters and re-measures the
-agent count of the closing constellation. Three rules came out of it:
+The v6.0.0 delivery (2026-11-29) lengthens the film to 170 seconds: an inbox scene
+(Tools › Mail's analysis), then « Tes espaces à toi », where Writing, Media, the
+Theatre, the Language Quarter and Focus each play their own gesture on their own
+page; every application window wears the v6.0.0 header and the agent count of the
+closing constellation is re-measured. Three rules came out of it:
 
 - `mux` joins only chunks that tile the film exactly, from frame 0 to its last
   frame: a folder still holding another cut's chunks is refused by name, because

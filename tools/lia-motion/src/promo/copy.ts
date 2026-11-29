@@ -45,6 +45,16 @@ export const COPY = {
     first: ['L’urgent', 'd’abord.'],
     learns: ['Tu corriges,', [{ g: 'elle retient.' }] as Segment[]],
   },
+  spaces: {
+    title: ['Tes espaces', [{ g: 'à toi.' }] as Segment[]],
+    /** The opener's tiles, with the names the spaces' pages wear (`apps/web/locales/fr`). */
+    tiles: ['Rédaction', 'Média', 'Théâtre', 'Quartier des langues', 'Concentration'],
+    writing: ['Elle propose,', [{ g: 'tu acceptes.' }] as Segment[]],
+    media: ['Ce soir,', [{ g: 'à l’écran.' }] as Segment[]],
+    theatre: ['Répète', [{ g: 'avant le vrai.' }] as Segment[]],
+    languages: ['En italien,', [{ g: 'pour de vrai.' }] as Segment[]],
+    focus: ['Une chose.', [{ g: 'Rien d’autre.' }] as Segment[]],
+  },
   anticipate: {
     first: ['Elle', 'anticipe.'],
     second: ['Tu', 'décides.'],

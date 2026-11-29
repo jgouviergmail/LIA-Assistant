@@ -28,11 +28,13 @@ test('the current cut pulses from the drop to the final hit, silent through the 
 });
 
 test('the rule reproduces the map published for the 114-second cut (2026-11-14)', () => {
-  // That cut had no inbox scene: every section after `act` started 32 beats earlier.
+  // That cut had neither the inbox nor the spaces: every section after `act` started earlier
+  // by their beats.
+  const inserted = SECTIONS.inbox.beats + SECTIONS.spaces.beats;
   const previous = Object.fromEntries(
     Object.entries(SECTIONS)
-      .filter(([id]) => id !== 'inbox')
-      .map(([id, s]) => [id, { ...s, start: s.start >= SECTIONS.anticipate.start ? s.start - 32 : s.start }]),
+      .filter(([id]) => id !== 'inbox' && id !== 'spaces')
+      .map(([id, s]) => [id, { ...s, start: s.start >= SECTIONS.anticipate.start ? s.start - inserted : s.start }]),
   ) as Sections;
   const map = landingBeatMap(previous, BEAT, FPS);
   // The published file: 89 entries, 8 s to 108 s, silent 56-63 s and 104-107 s.

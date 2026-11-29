@@ -2,6 +2,8 @@
 public/avatars/
 public/fonts/
 public/screenshots/
+# The Media stills generated for the public captures (their manifest holds model, prompts, hashes).
+public/promo/media-stills/
 public/logo.svg
 public/audio/*.wav
 public/audio/*.flac

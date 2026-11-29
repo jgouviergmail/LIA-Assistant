@@ -305,6 +305,10 @@ test.describe('dashboard header: the row under a mouse', () => {
   // 1064 px: the narrowest width the row is drawn at (owner, 2026-11-26).
   for (const width of [1064, 1280, 1536]) {
     test(`the wave reaches neither the logo nor the controls at ${width} px`, async ({ page }) => {
+      // Forty-eight pointer positions, each read once the row rests: 56 to 66 s on an idle
+      // runner, 84 s under load and past the default 90 s at 1536 px (CI, 2026-11-29, frames
+      // drawn every 166 ms). Twice the longest green run, as the glide below.
+      test.setTimeout(180_000);
       const rest = await openRow(page, width);
       const y = rest.icons[0].box.top + 18;
       await page.mouse.move(middle(rest.icons[0].box), y, { steps: 4 });

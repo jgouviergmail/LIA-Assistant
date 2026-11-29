@@ -209,6 +209,14 @@ propriétaire demande un travail autonome, exigeant, générique et robuste. D'o
   temps forts de la landing était réutilisée d'un montage à l'autre (dérivée de l'horloge du film,
   testée), et l'audio des versions de la landing était réencodé depuis l'AAC du master (crête à
   +2,9 dBFS ; pris au mix PCM : −0,8). Livraison prête dans `exports/lia-motion/promo/landing-v6b`.
+- 29/11, 10 h 30 : reproche du propriétaire (« pas de théâtre, pas de quartier des langues, pas de
+  Rédaction… ») : les cinq espaces de la v6.0.0 n'étaient que des tuiles. Release mise en pause, rien
+  déployé. Séquence « Tes espaces à toi » (40 s) ajoutée après la boîte de réception : Rédaction
+  (proposition en modifications suivies, « Accepter »), Média (soirée TV avec les images générées,
+  « À voir », « Me le rappeler », Cinéma), Théâtre (LIA joue Morgan, bilan écrit), Quartier des
+  langues (commande en italien corrigée, mot au carnet), Concentration (minuteur partagé, bilan).
+  Musique prolongée sur des raccords mesurés (40 -> 58 à 0,963, 66 -> 58 à 0,992, 66 -> 16 à 0,972) ;
+  film de 170 s ; audit de mise en page sans constat sur la séquence.
 - 29/11 : ménage. Fichiers de travail, rendus remplacés et anciens résultats de test déplacés dans
   `C:\Users\jgouv\LIA-sauvegardes\backupv600` (registre `MOVED.json`, rien de supprimé). Non
   touchés, à décider par le propriétaire : `.tmp/` à la racine (33 Go, partagé par d'autres

@@ -1,5 +1,5 @@
 /**
- * Section « outro » (beats 152-163, 76-82 s): the soundtrack's final hit,
+ * Section « outro » (beats 328-339, 164-170 s): the soundtrack's final hit,
  * then its ring-out. The landing's own three lines — « Ton quotidien. LIA
  * garde le fil. Tu gardes la main. » — under the mark, BIP beside them, and
  * a last quiet fade to the cosmos so the loop on the landing restarts clean.

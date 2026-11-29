@@ -1,6 +1,6 @@
 /**
- * Section « simple » (beats 144-151, 72-76 s, the build before the last
- * hit): the same conversation on a computer and on a phone, then four
+ * Section « devices » (beats 256-263, 128-132 s, the fill into « Partout avec
+ * toi »): the same conversation on a computer and on a phone, then four
  * settings switched on in four clicks — « Quelques clics. Aucune commande à
  * retenir. »
  */

@@ -1,5 +1,5 @@
 /**
- * Section « linked » (beats 196-215, 98-108 s, the soundtrack's riser and
+ * Section « linked » (beats 308-327, 154-164 s, the soundtrack's riser and
  * build): every capability the film showed blooms around LIA's mark — « Tout
  * est relié. » — then the pairs that work together light up one per beat (the
  * weather moves the run, an e-mail becomes a task, a memory becomes a

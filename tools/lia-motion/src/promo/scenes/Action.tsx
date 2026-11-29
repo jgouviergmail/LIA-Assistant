@@ -1,5 +1,5 @@
 /**
- * Section « action » (beats 48-79, 24-40 s): « Une phrase suffit. »,
+ * Section « action » (beats 64-95, 32-48 s): « Une phrase suffit. »,
  * « Trois actions, en parallèle. », « Tu valides d'un clic. », « Tu gardes
  * la main. »
  *
