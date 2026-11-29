@@ -67,18 +67,22 @@ From `tools/lia-motion`, with Node 24 and FFmpeg on the path:
 node scripts/render-promo.mjs stills 480 1770 4200   # review stills
 node scripts/render-promo.mjs inspect 0 7799 20      # text overflow / edge / overlap audit
 node scripts/render-promo.mjs render 0 719           # one section (repeat per range)
-node scripts/render-promo.mjs audio                  # music + effects, ducked, -14 LUFS / -1.5 dBTP
+node scripts/render-promo.mjs audio                  # music + effects, ducked, -14 LUFS / -2 dBTP
 node scripts/render-promo.mjs mux                    # master MP4 (CRF 14) + verification.json
 node scripts/render-promo.mjs web                    # review/web MP4 (CRF 20), audio from the mix
 node scripts/render-promo.mjs beats                  # the landing's beat map, from the film's clock
+python scripts/package_promo_landing.py --label <name> --hosted-manifest <file> --hosted-sha256 <digest>
 ```
 
 Outputs go to `exports/lia-motion/promo/` (ignored by Git). Sections are
 rendered as separate chunks so one can be redone alone; `mux` concatenates the
 chunks in order and adds the mix, and refuses a `chunks/` folder that does not
 tile the film exactly (a chunk of another cut left there is named, never joined).
-The landing's renditions take their audio from the PCM mix, never from the
-master's AAC ([publication](../../../../docs/technical/MOTION_DESIGN.md)).
+`package_promo_landing.py` builds the landing's renditions, the README's player and
+alias and the manifest (from the one the release serves, checked by its digest): every
+rendition takes its audio from the PCM mix, never from the master's AAC, and decodes at or
+below -1.0 dBFS true peak, its audio alone encoded again with the trim it needs when AAC
+overshoots ([publication](../../../../docs/technical/MOTION_DESIGN.md)).
 
 ## Sound
 

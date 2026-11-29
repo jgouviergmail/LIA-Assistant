@@ -228,6 +228,12 @@ propriétaire demande un travail autonome, exigeant, générique et robuste. D'o
   En chemin : les sept composants partagés du film (`src/promo/parts/`) n'avaient jamais été dans
   le dépôt (règle `parts/` du modèle Python, non ancrée) ; règle ancrée, composants versionnés,
   garde `tracked-imports.guard.test.ts`.
+- 29/11, 14 h 30 : l'empaquetage refuse deux fois son propre résultat (crête vraie décodée au-dessus
+  de −0,5 dBFS : le lecteur README puis les versions AAC 128 kb/s). Le mix s'arrête désormais à
+  −2 dBTP, et chaque version est mesurée une fois encodée : au-dessus de −1,0 dBFS, son audio seul
+  est réencodé avec l'atténuation nécessaire (−0,8 dB pour les 128 kb/s de cette coupe). Le script
+  d'empaquetage entre dans le dépôt (`tools/lia-motion/scripts/package_promo_landing.py`) : les
+  règles que la documentation annonçait n'étaient appliquées que par un script de travail.
 - 29/11 : ménage. Fichiers de travail, rendus remplacés et anciens résultats de test déplacés dans
   `C:\Users\jgouv\LIA-sauvegardes\backupv600` (registre `MOVED.json`, rien de supprimé). Non
   touchés, à décider par le propriétaire : `.tmp/` à la racine (33 Go, partagé par d'autres

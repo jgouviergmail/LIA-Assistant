@@ -224,7 +224,9 @@ documents are read by OCR, and every screen refreshes in place without losing yo
   tests read the landing as text and hold the frozen film to features that are still public. The
   presentation film's master is joined only from chunks that tile it, its landing beat map is
   derived from the film's clock, and its renditions take their audio from the PCM mix: transcoded
-  from the master's AAC, a rendition peaked above full scale. The film's seven shared components
+  from the master's AAC, a rendition peaked above full scale. The mix stops at -2 dBTP and every
+  rendition is measured once encoded, its audio alone trimmed when AAC overshoots, by a packaging
+  script the repository now holds (`tools/lia-motion/scripts/package_promo_landing.py`). The film's seven shared components
   had never been in the repository: the Python template's `parts/` ignore rule, unanchored,
   matched their folder, so a fresh clone could not build the film. The rule is anchored like
   `/lib/`, the components are versioned, and a guard reads every tracked module with the

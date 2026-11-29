@@ -5,7 +5,7 @@
  *   node scripts/render-promo.mjs sheet 0 4919 60         # contact sheet every 60 frames
  *   node scripts/render-promo.mjs render                  # silent video, all frames
  *   node scripts/render-promo.mjs render 2880 4319        # one range only
- *   node scripts/render-promo.mjs audio                   # music + effects mix, -14 LUFS / -1.5 dBTP
+ *   node scripts/render-promo.mjs audio                   # music + effects mix, -14 LUFS / -2 dBTP
  *   node scripts/render-promo.mjs mux                     # final MP4 + measurements
  *   node scripts/render-promo.mjs web                     # lighter review/web encode (CRF 20)
  *   node scripts/render-promo.mjs beats                   # the landing's beat map, from the film's clock
@@ -143,7 +143,11 @@ async function render(from = 0, to = FRAMES - 1) {
 }
 
 async function audio() {
-  // Mix the music with every effect cue, then normalise to -14 LUFS / -1 dBTP (two passes).
+  // Mix the music with every effect cue, then normalise to -14 LUFS / -2 dBTP (two passes). The
+  // ceiling leaves an AAC encode room for its overshoot (measured 2026-11-29: on a -1.5 dBTP mix,
+  // AAC 192 kb/s decoded at -0.4 dBFS true peak; on this -2 dBTP mix, at -1.0). An overshoot is
+  // decided by the content, so the delivery still measures every rendition it encodes
+  // (`scripts/package_promo_landing.py`).
   const { SFX_CUES: SFX, DUCKS } = await import(pathToFileURL(path.join(project, 'src/promo/sound.ts')).href);
   const { MUSIC_EDIT } = await import(pathToFileURL(path.join(project, 'src/promo/timing.ts')).href);
   // The bed follows MUSIC_EDIT: one decoded input per span (inputs 0..n-1), joined on bar lines with
@@ -183,11 +187,11 @@ async function audio() {
   const premix = path.join(output, 'premix.wav');
   // Float premix: an intermediate above full scale is kept, never clipped; loudnorm then limits true peaks.
   run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-filter_complex', graph, '-map', '[mix]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_f32le', premix]);
-  const probe = run('ffmpeg', ['-hide_banner', '-i', premix, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-']);
+  const probe = run('ffmpeg', ['-hide_banner', '-i', premix, '-af', 'loudnorm=I=-14:TP=-2:LRA=11:print_format=json', '-f', 'null', '-']);
   const json = JSON.parse(probe.slice(probe.lastIndexOf('{'), probe.lastIndexOf('}') + 1));
   const final = path.join(output, 'mix.wav');
   run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', premix, '-af',
-    `loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=${json.input_i}:measured_TP=${json.input_tp}:measured_LRA=${json.input_lra}:measured_thresh=${json.input_thresh}:offset=${json.target_offset}:linear=true`,
+    `loudnorm=I=-14:TP=-2:LRA=11:measured_I=${json.input_i}:measured_TP=${json.input_tp}:measured_LRA=${json.input_lra}:measured_thresh=${json.input_thresh}:offset=${json.target_offset}:linear=true`,
     '-ar', '48000', '-c:a', 'pcm_s24le', final]);
   console.log(`mix ${final} (input ${json.input_i} LUFS, ${json.input_tp} dBTP)`);
 }

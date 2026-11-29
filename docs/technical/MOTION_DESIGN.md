@@ -204,7 +204,14 @@ seconds and a half before it moves on. Four rules came out of it:
   every edit), never reused from a previous cut;
 - every rendition's audio is encoded from the PCM mix, never transcoded from the
   master's AAC: measured on this film, AAC 128 kb/s from the master's AAC peaks at
-  +2.9 dBFS true peak, from the mix at -0.8;
+  +2.9 dBFS true peak, from the mix at -0.8. The mix stops at -2 dBTP, and every
+  rendition is measured once encoded: AAC overshoots by what the content decides
+  (+0.9 dB at 192 kb/s, +1.6 dB at 128 kb/s on one transient of the 194-second cut),
+  so a rendition above -1.0 dBFS has its audio alone encoded again with the trim it
+  needs, the video copied. `tools/lia-motion/scripts/package_promo_landing.py` holds
+  these rules and builds the whole delivery: renditions, poster, the README's player
+  (its bitrate derived from the film's length to stay under GitHub's 10 MiB) and
+  alias, and the manifest from the one the release serves;
 - the film's source is what git holds: the Python template's unanchored `parts/`
   ignore rule had hidden the seven shared components (`src/promo/parts/`) since the
   film was written, so a clone could not build it. The rule is anchored, and
